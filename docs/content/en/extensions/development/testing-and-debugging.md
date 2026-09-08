@@ -125,7 +125,22 @@ mago extension list
 mago extension list --json
 ```
 
-`extension validate` exercises host startup and linter registration. `extension list` reports hosts, logical extensions, and linter rules; it does not currently list analyzer plugins. Run an analyzer fixture to validate analyzer registration, plugin selection, targets, and capabilities.
+`extension validate` exercises host startup, both registrations, and the initialization hooks of enabled analyzer plugins, and reports how many linter rules and analyzer plugins were advertised. `extension list` reports hosts, logical extensions, linter rules, and analyzer plugins:
+
+```
+Registered extensions:
+Conventions (acme/conventions)
+  Version: 1.2.0
+  Linter rules: 1
+    acme/prefer-interpolation (error)
+  Analyzer plugins: 2
+    acme/doctrine (enabled): method-return-type-provider, after-analysis-hook
+    acme/symfony-security (disabled): node-analysis-hook
+```
+
+A disabled plugin is registered but never invoked: it declares `defaultEnabled: false` or `[analyzer].disable-default-plugins` is true, and `[analyzer].plugins` does not select it. Each capability is named after the `PluginRegistry` method that registered it: `method-return-type-provider` comes from `registerMethodReturnTypeProvider()`. The same fields are in `--json` under `analyzer-plugins`, with `enabled`, `default-enabled`, `aliases`, and `capabilities`.
+
+Both commands run the `register()` method of every analyzer plugin, so a plugin whose registration throws makes them fail.
 
 Every worker in one pool must register identical extension identifiers, rule definitions, plugin selectors, targets, and capabilities. Do not make registration depend on a process ID, random value, request order, or mutable remote service.
 

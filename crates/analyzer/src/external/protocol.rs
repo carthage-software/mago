@@ -677,6 +677,7 @@ pub(super) fn decode_registration(payload: &[u8]) -> Result<Registration, Extern
                 after_file_expression_types: lifecycle & 16 != 0,
                 node_analysis,
                 after_analysis: lifecycle & 4 != 0,
+                capabilities: Vec::new(),
             };
 
             extension_plugins.push(plugin.clone());
@@ -732,6 +733,62 @@ pub(super) fn decode_registration(payload: &[u8]) -> Result<Registration, Extern
         "method assertion provider",
     )?;
     validate_provider_indices(codebase_scan_hooks.iter().map(|hook| hook.index), "codebase-scan hook")?;
+
+    let capabilities_of = |plugin: u16| {
+        [
+            (initialization_plugins.contains(&plugin), "initialization-hook"),
+            (codebase_scan_hooks.iter().any(|hook| hook.plugin == plugin), "codebase-scan-hook"),
+            (function_providers.iter().any(|provider| provider.plugin == plugin), "function-return-type-provider"),
+            (method_providers.iter().any(|provider| provider.plugin == plugin), "method-return-type-provider"),
+            (
+                function_throw_type_providers.iter().any(|provider| provider.plugin == plugin),
+                "function-throw-type-provider",
+            ),
+            (
+                method_throw_type_providers.iter().any(|provider| provider.plugin == plugin),
+                "method-throw-type-provider",
+            ),
+            (
+                expression_throw_type_providers.iter().any(|provider| provider.plugin == plugin),
+                "expression-throw-type-provider",
+            ),
+            (
+                function_assertion_providers.iter().any(|provider| provider.plugin == plugin),
+                "function-assertion-provider",
+            ),
+            (method_assertion_providers.iter().any(|provider| provider.plugin == plugin), "method-assertion-provider"),
+            (property_providers.iter().any(|provider| provider.plugin == plugin), "property-type-provider"),
+            (
+                property_initialization_providers.iter().any(|provider| provider.plugin == plugin),
+                "property-initialization-provider",
+            ),
+            (
+                class_initializer_providers.iter().any(|provider| provider.plugin == plugin),
+                "class-initializer-provider",
+            ),
+            (entry_points.iter().any(|entry_point| entry_point.plugin == plugin), "entry-point"),
+            (attributed_entry_points.iter().any(|entry_point| entry_point.plugin == plugin), "attributed-entry-point"),
+            (class_initializers.iter().any(|initializer| initializer.plugin == plugin), "class-initializer"),
+            (
+                attributed_class_initializers.iter().any(|initializer| initializer.plugin == plugin),
+                "attributed-class-initializer",
+            ),
+            (issue_filter_hooks.iter().any(|hook| hook.plugin == plugin), "issue-filter-hook"),
+            (before_analysis_plugins.contains(&plugin), "before-analysis-hook"),
+            (after_file_analysis_plugins.contains(&plugin), "after-file-analysis-hook"),
+            (node_analysis_hooks.iter().any(|hook| hook.plugin == plugin), "node-analysis-hook"),
+            (method_call_analysis_hooks.iter().any(|hook| hook.plugin == plugin), "method-call-analysis-hook"),
+            (class_like_analysis_hooks.iter().any(|hook| hook.plugin == plugin), "class-like-analysis-hook"),
+            (after_analysis_plugins.contains(&plugin), "after-analysis-hook"),
+        ]
+        .into_iter()
+        .filter_map(|(registered, capability)| registered.then_some(capability))
+        .collect::<Vec<_>>()
+    };
+    for plugin in plugins.iter_mut().chain(extensions.iter_mut().flat_map(|extension| extension.plugins.iter_mut())) {
+        plugin.capabilities = capabilities_of(plugin.index);
+    }
+
     Ok(Registration {
         extensions,
         plugins,
@@ -3754,6 +3811,14 @@ pub(super) mod testing {
         writer.write_u32(2);
         writer.write_u32(2);
         decode_issue_filter_response(&writer.finish(), 4).unwrap_err();
+    }
+
+    #[test]
+    fn registration_names_what_each_plugin_registers() {
+        let registration = decode_registration(&registration_response_with_initialization()).unwrap();
+
+        assert_eq!(registration.plugins[0].capabilities, ["initialization-hook", "function-return-type-provider"]);
+        assert_eq!(registration.extensions[0].plugins, registration.plugins);
     }
 
     pub fn registration_response() -> Vec<u8> {
