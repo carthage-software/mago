@@ -10,8 +10,8 @@ use tempfile::NamedTempFile;
 use tower_lsp_server::gen_lsp_types::Uri;
 
 use crate::consts::VERSION;
-use crate::prelude::PRELUDE;
 use crate::language_server::uri::UriFilePath;
+use crate::prelude::PRELUDE;
 use mago_server::workspace::paths::relative_source_name;
 
 static PRELUDE_DIRECTORY: LazyLock<PathBuf> =

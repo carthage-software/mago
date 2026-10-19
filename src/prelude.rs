@@ -18,7 +18,7 @@ use zstd::zstd_safe::WriteBuf;
 
 include!(concat!(env!("OUT_DIR"), "/prelude_frames.rs"));
 
-pub static PRELUDE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/prelude.zst"));
+pub(crate) static PRELUDE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/prelude.zst"));
 
 include!(concat!(env!("OUT_DIR"), "/builtin_symbols.rs"));
 

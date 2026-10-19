@@ -58,8 +58,7 @@ fn build(folder: PathBuf, server_config: &ServerConfig, strict: bool) -> Result<
             server_config.configuration.clone()
         }
     };
-    let prelude = crate::prelude::load();
-    let Prelude { database: prelude_db, metadata, symbol_references } = prelude;
+    let Prelude { database: prelude_db, metadata, symbol_references } = crate::prelude::load();
 
     let parser_settings = configuration.parser.to_settings();
     let analyzer_settings = configuration.analyzer.to_settings(configuration.php_version, ColorChoice::Never, false);
