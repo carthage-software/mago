@@ -278,6 +278,7 @@ namespace {
         public function prepend(...$nodes): void;
 
         /** @param DOMNode|string $nodes */
+        #[Mago\AvailableSince(80300)]
         public function replaceChildren(...$nodes): void;
     }
 
@@ -297,11 +298,17 @@ namespace {
 
     class DOMNode
     {
+        #[Mago\AvailableSince(80400)]
         public const int DOCUMENT_POSITION_DISCONNECTED = 0x01;
+        #[Mago\AvailableSince(80400)]
         public const int DOCUMENT_POSITION_PRECEDING = 0x02;
+        #[Mago\AvailableSince(80400)]
         public const int DOCUMENT_POSITION_FOLLOWING = 0x04;
+        #[Mago\AvailableSince(80400)]
         public const int DOCUMENT_POSITION_CONTAINS = 0x08;
+        #[Mago\AvailableSince(80400)]
         public const int DOCUMENT_POSITION_CONTAINED_BY = 0x10;
+        #[Mago\AvailableSince(80400)]
         public const int DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC = 0x20;
 
         /**
@@ -324,6 +331,7 @@ namespace {
         /**
          * @readonly
          */
+        #[Mago\AvailableSince(80300)]
         public ?DOMElement $parentElement;
 
         /**
@@ -362,6 +370,7 @@ namespace {
         /**
          * @readonly
          */
+        #[Mago\AvailableSince(80300)]
         public bool $isConnected;
 
         /**
@@ -424,6 +433,7 @@ namespace {
 
         public function isSameNode(DOMNode $otherNode): bool {}
 
+        #[Mago\AvailableSince(80300)]
         public function isEqualNode(?DOMNode $otherNode): bool {}
 
         public function isSupported(string $feature, string $version): bool {}
@@ -440,14 +450,19 @@ namespace {
         /** @return DOMNode|false */
         public function replaceChild(DOMNode $node, DOMNode $child) {}
 
+        #[Mago\AvailableSince(80300)]
         public function contains(DOMNode|DOMNameSpaceNode|null $other): bool {}
 
+        #[Mago\AvailableSince(80300)]
         public function getRootNode(?array $options = null): DOMNode {}
 
+        #[Mago\AvailableSince(80400)]
         public function compareDocumentPosition(DOMNode $other): int {}
 
+        #[Mago\AvailableSince(80100)]
         public function __sleep(): array {}
 
+        #[Mago\AvailableSince(80100)]
         public function __wakeup(): void {}
     }
 
@@ -486,6 +501,7 @@ namespace {
         /**
          * @readonly
          */
+        #[Mago\AvailableSince(80300)]
         public bool $isConnected;
 
         /**
@@ -501,15 +517,19 @@ namespace {
         /**
          * @readonly
          */
+        #[Mago\AvailableSince(80300)]
         public ?DOMElement $parentElement;
 
+        #[Mago\AvailableSince(80100)]
         public function __sleep(): array {}
 
+        #[Mago\AvailableSince(80100)]
         public function __wakeup(): void {}
     }
 
     class DOMImplementation
     {
+        #[Mago\AvailableUntil(80399)]
         public function getFeature(string $feature, string $version): never {}
 
         public function hasFeature(string $feature, string $version): bool {}
@@ -558,6 +578,7 @@ namespace {
         /**
          * @param DOMNode|string $nodes
          */
+        #[Mago\AvailableSince(80300)]
         public function replaceChildren(...$nodes): void {}
     }
 
@@ -700,8 +721,10 @@ namespace {
          */
         public string $tagName;
 
+        #[Mago\AvailableSince(80300)]
         public string $className;
 
+        #[Mago\AvailableSince(80300)]
         public string $id;
 
         /**
@@ -738,6 +761,7 @@ namespace {
 
         public function getAttribute(string $qualifiedName): string {}
 
+        #[Mago\AvailableSince(80300)]
         public function getAttributeNames(): array {}
 
         public function getAttributeNS(?string $namespace, string $localName): string {}
@@ -786,6 +810,7 @@ namespace {
 
         public function setIdAttributeNode(DOMAttr $attr, bool $isId): void {}
 
+        #[Mago\AvailableSince(80300)]
         public function toggleAttribute(string $qualifiedName, ?bool $force = null): bool {}
 
         public function remove(): void {}
@@ -806,10 +831,13 @@ namespace {
         public function prepend(...$nodes): void {}
 
         /** @param DOMNode|string $nodes */
+        #[Mago\AvailableSince(80300)]
         public function replaceChildren(...$nodes): void {}
 
+        #[Mago\AvailableSince(80300)]
         public function insertAdjacentElement(string $where, DOMElement $element): ?DOMElement {}
 
+        #[Mago\AvailableSince(80300)]
         public function insertAdjacentText(string $where, string $data): void {}
     }
 
@@ -977,6 +1005,7 @@ namespace {
         public function prepend(...$nodes): void {}
 
         /** @param DOMNode|string $nodes */
+        #[Mago\AvailableSince(80300)]
         public function replaceChildren(...$nodes): void {}
     }
 
@@ -1125,8 +1154,10 @@ namespace {
 
         public function registerPhpFunctions(string|array|null $restrict = null): void {}
 
+        #[Mago\AvailableSince(80400)]
         public function registerPhpFunctionNS(string $namespaceURI, string $name, callable $callable): void {}
 
+        #[Mago\AvailableSince(80400)]
         public static function quote(string $str): string {}
     }
 
