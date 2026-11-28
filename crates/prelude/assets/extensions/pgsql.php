@@ -2,12 +2,12 @@
 
 namespace {
     /**
-     * @var string
+     * @var non-empty-string
      */
     const PGSQL_LIBPQ_VERSION = UNKNOWN;
 
     /**
-     * @var string
+     * @var non-empty-string
      */
     #[Deprecated(since: '8.0', message: 'as it is the same as PGSQL_LIBPQ_VERSION')]
     const PGSQL_LIBPQ_VERSION_STR = UNKNOWN;
