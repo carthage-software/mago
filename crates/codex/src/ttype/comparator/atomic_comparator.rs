@@ -1124,7 +1124,8 @@ fn is_surely_non_empty(array: &TArray) -> bool {
     match array {
         TArray::List(list) => list.non_empty,
         TArray::Keyed(keyed) => {
-            keyed.known_items.as_ref().is_some_and(|items| items.values().any(|(optional, _)| !optional))
+            keyed.non_empty
+                || keyed.known_items.as_ref().is_some_and(|items| items.values().any(|(optional, _)| !optional))
         }
     }
 }

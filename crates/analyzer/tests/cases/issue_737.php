@@ -40,10 +40,8 @@ function int_keys_vs_list(array $a): void
 /** @param array<string, mixed> $a */
 function string_key_type_vs_list(array $a): void
 {
-    // @mago-expect analysis:impossible-type-comparison
-    // @mago-expect analysis:impossible-condition
     if (array_is_list($a)) {
-        echo 'never';
+        echo 'only the empty array';
     }
 }
 

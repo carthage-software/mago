@@ -2002,14 +2002,28 @@ fn assertion_excludes_null(assertion: &Assertion) -> bool {
 }
 
 fn generic_keyed_array_can_be_list(asserted_type: &TUnion, assertion_type: &TUnion) -> bool {
-    if !assertion_type.types.iter().any(|atomic| matches!(atomic, TAtomic::Array(TArray::List(_)))) {
+    let mut lists = assertion_type.types.iter().filter_map(|atomic| match atomic {
+        TAtomic::Array(TArray::List(list)) => Some(list),
+        _ => None,
+    });
+
+    let Some(first_list) = lists.next() else {
         return false;
-    }
+    };
+
+    let empty_list_fits = !first_list.non_empty || lists.any(|list| !list.non_empty);
 
     asserted_type.types.iter().any(|atomic| {
         let TAtomic::Array(TArray::Keyed(keyed)) = atomic else {
             return false;
         };
+
+        if empty_list_fits
+            && !keyed.non_empty
+            && keyed.known_items.as_ref().is_none_or(|items| items.values().all(|(optional, _)| *optional))
+        {
+            return true;
+        }
 
         let Some((key_type, _)) = keyed.parameters.as_ref() else {
             return false;

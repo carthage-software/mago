@@ -2499,7 +2499,7 @@ function is_array(mixed $value): bool {}
  *
  * @assert-if-true list<V> $array
  *
- * @return ($array is list<V> ? true : false)
+ * @return ($array is list<V> ? true : ($array is array{} ? true : false))
  *
  * @pure
  */

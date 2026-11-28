@@ -3782,6 +3782,11 @@ test_case!(string_literal_identical_to_class_string);
 test_case!(instanceof_parent_keeps_negated_type);
 test_case!(class_string_of_closure, expected_issue_counts = [("invalid-argument", 1)]);
 test_case!(yield_from_without_send_type_sends_null, expected_issue_counts = [("yield-from-invalid-send-type", 2)]);
+test_case!(
+    array_is_list_of_string_keyed_array_can_be_empty,
+    expected_issue_counts =
+        [("impossible-type-comparison", 1), ("impossible-condition", 1), ("redundant-type-comparison", 1)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]

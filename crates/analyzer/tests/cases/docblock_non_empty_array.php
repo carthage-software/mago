@@ -9,5 +9,5 @@ function neArrayAL(array $a): int
 }
 
 echo neArrayAL(['x' => 1]);
-/** @mago-expect analysis:possibly-invalid-argument */
+/** @mago-expect analysis:invalid-argument */
 echo neArrayAL([]);

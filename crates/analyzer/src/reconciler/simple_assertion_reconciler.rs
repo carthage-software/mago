@@ -846,6 +846,10 @@ where
                 let element_type = if let Some((key_parameter, value_parameter)) = parameters {
                     if !key_parameter.has_int() {
                         did_remove_type = true;
+                        if !is_non_empty && !*non_empty && known_items.is_none() {
+                            acceptable_types.push(TAtomic::Array(TArray::Keyed(TKeyedArray::new())));
+                        }
+
                         continue 'outer;
                     }
 

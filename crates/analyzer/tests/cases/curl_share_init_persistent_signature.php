@@ -9,6 +9,6 @@ function share_dns(): CurlSharePersistentHandle
 
 function share_nothing(): void
 {
-    /** @mago-expect analysis:possibly-invalid-argument */
+    /** @mago-expect analysis:invalid-argument */
     curl_share_init_persistent([]);
 }
