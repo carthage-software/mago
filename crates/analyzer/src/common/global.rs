@@ -122,7 +122,7 @@ std::thread_local! {
             known_items.insert(ArrayKey::String(word("REQUEST_TIME")), (true, get_int_range(Some(REQUEST_TIME_MIN), None)));
             known_items.insert(ArrayKey::String(word("REQUEST_TIME_FLOAT")), (true, get_float()));
             known_items.insert(ArrayKey::String(word("QUERY_STRING")), (true, get_string()));
-            known_items.insert(ArrayKey::String(word("DOCUMENT_ROOT")), (true, get_non_empty_string()));
+            known_items.insert(ArrayKey::String(word("DOCUMENT_ROOT")), (true, get_string()));
             known_items.insert(ArrayKey::String(word("HTTP_ACCEPT")), (true, get_non_empty_string()));
             known_items.insert(ArrayKey::String(word("HTTP_ACCEPT_CHARSET")), (true, get_non_empty_string()));
             known_items.insert(ArrayKey::String(word("HTTP_ACCEPT_ENCODING")), (true, get_non_empty_string()));
@@ -137,11 +137,11 @@ std::thread_local! {
             known_items.insert(ArrayKey::String(word("REMOTE_PORT")), (true, get_string()));
             known_items.insert(ArrayKey::String(word("REMOTE_USER")), (true, get_non_empty_string()));
             known_items.insert(ArrayKey::String(word("REDIRECT_REMOTE_USER")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("SCRIPT_FILENAME")), (false, get_non_empty_string()));
+            known_items.insert(ArrayKey::String(word("SCRIPT_FILENAME")), (false, get_string()));
             known_items.insert(ArrayKey::String(word("SERVER_ADMIN")), (true, get_non_empty_string()));
             known_items.insert(ArrayKey::String(word("SERVER_PORT")), (true, get_non_empty_string()));
             known_items.insert(ArrayKey::String(word("SERVER_SIGNATURE")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("PATH_TRANSLATED")), (true, get_non_empty_string()));
+            known_items.insert(ArrayKey::String(word("PATH_TRANSLATED")), (true, get_string()));
             known_items.insert(ArrayKey::String(word("SCRIPT_NAME")), (false, get_non_empty_string()));
             known_items.insert(ArrayKey::String(word("REQUEST_URI")), (true, get_non_empty_string()));
             known_items.insert(ArrayKey::String(word("PHP_AUTH_DIGEST")), (true, get_non_empty_string()));

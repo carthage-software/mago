@@ -3789,6 +3789,7 @@ test_case!(
 );
 test_case!(count_narrows_sealed_list, expected_issue_counts = [("never-return", 1)]);
 test_case!(isset_offset_of_ignore_nullable_array_may_be_null);
+test_case!(server_paths_may_be_empty_in_cli);
 
 #[test]
 #[cfg_attr(miri, ignore)]
