@@ -3805,6 +3805,10 @@ test_case!(
     break_before_assignment_in_entered_loop_is_possibly_undefined,
     expected_issue_counts = [("possibly-undefined-variable", 1)]
 );
+test_case!(
+    continue_assignment_reaches_the_end_of_a_loop_that_may_not_run,
+    expected_issue_counts = [("possibly-undefined-variable", 1)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]

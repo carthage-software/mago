@@ -417,6 +417,18 @@ fn inherit_loop_block_context<'ctx, A>(
                     continue;
                 }
 
+                let variable_type = match loop_scope.possibly_defined_loop_variables.get(&variable) {
+                    Some(continue_type) if !loop_scope.parent_context_variables.contains_key(&variable) => {
+                        combine_union_types_rc(
+                            &variable_type,
+                            continue_type,
+                            context.codebase,
+                            CombinerOptions::default(),
+                        )
+                    }
+                    _ => variable_type,
+                };
+
                 if let Some(break_type) = block_context.locals.get(&variable) {
                     if has_break
                         && !loop_scope.parent_context_variables.contains_key(&variable)
@@ -444,6 +456,20 @@ fn inherit_loop_block_context<'ctx, A>(
                 variable_type.set_possibly_undefined(true, None);
                 block_context.locals.insert(variable, Rc::new(variable_type));
                 block_context.possibly_undefined_variable_ids.insert(variable);
+            }
+
+            for (variable, continue_type) in &loop_scope.possibly_defined_loop_variables {
+                if block_context.locals.contains_key(variable)
+                    || variable.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
+                {
+                    continue;
+                }
+
+                let mut variable_type = (**continue_type).clone();
+                variable_type.set_possibly_undefined(true, None);
+                block_context.locals.insert(*variable, Rc::new(variable_type));
+                block_context.possibly_undefined_variable_ids.insert(*variable);
+                block_context.variables_possibly_in_scope.insert(*variable);
             }
         }
     } else {
