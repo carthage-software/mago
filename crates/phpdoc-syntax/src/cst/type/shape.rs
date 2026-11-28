@@ -36,6 +36,7 @@ pub struct ShapeType<'arena> {
 pub enum ShapeKey<'arena> {
     String {
         value: &'arena [u8],
+        raw: &'arena [u8],
         span: Span,
     },
     Integer {
