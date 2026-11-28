@@ -3781,6 +3781,7 @@ test_case!(offset_set_accepts_null_key, expected_issue_counts = [("invalid-argum
 test_case!(string_literal_identical_to_class_string);
 test_case!(instanceof_parent_keeps_negated_type);
 test_case!(class_string_of_closure, expected_issue_counts = [("invalid-argument", 1)]);
+test_case!(yield_from_without_send_type_sends_null, expected_issue_counts = [("yield-from-invalid-send-type", 2)]);
 
 #[test]
 #[cfg_attr(miri, ignore)]

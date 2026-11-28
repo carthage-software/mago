@@ -287,9 +287,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldFrom<'arena> {
             let (key, value) = if let Some(generator) = atomic.get_generator_parameters() {
                 // the iterator is a generator! not only does it have to match key and value,
                 // but also `send` type must be compatible with the current generator's `send` type
+                let sent = if s.is_mixed() { get_null() } else { s.clone() };
                 if !union_comparator::is_contained_by(
                     context.codebase,
-                    &s,
+                    &sent,
                     &generator.2,
                     false,
                     false,
@@ -300,7 +301,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldFrom<'arena> {
                         IssueCode::YieldFromInvalidSendType,
                         Issue::error(format!(
                             "Incompatible `send` type for `yield from`: current generator expects to be sent `{}`, but yielded generator expects `{}`.",
-                            s.get_id(),
+                            sent.get_id(),
                             generator.2.get_id()
                         ))
                         .with_annotation(
