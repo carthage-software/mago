@@ -3824,6 +3824,7 @@ test_case!(
     expected_issue_counts = [("possibly-undefined-variable", 1)]
 );
 test_case!(int_literal_division_is_a_float_literal);
+test_case!(pow_of_float_literals_is_a_literal);
 
 #[test]
 #[cfg_attr(miri, ignore)]

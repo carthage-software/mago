@@ -55,12 +55,26 @@ impl FunctionReturnTypeProvider for PowProvider {
                     (
                         TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_)),
                         TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_)),
-                    ) => result.push(TAtomic::Scalar(TScalar::float())),
+                    ) => result.push(TAtomic::Scalar(
+                        literal_number(base_atomic)
+                            .zip(literal_number(exponent_atomic))
+                            .map_or_else(TScalar::float, |(base, exponent)| {
+                                TScalar::literal_float(base.powf(exponent))
+                            }),
+                    )),
                     _ => return None,
                 }
             }
         }
 
         (!result.is_empty()).then(|| TUnion::from_vec(result))
+    }
+}
+
+fn literal_number(atomic: &TAtomic) -> Option<f64> {
+    match atomic {
+        TAtomic::Scalar(TScalar::Integer(integer)) => integer.get_literal_value().map(|value| value as f64),
+        TAtomic::Scalar(TScalar::Float(float)) => float.get_literal_value(),
+        _ => None,
     }
 }
