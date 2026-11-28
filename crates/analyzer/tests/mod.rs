@@ -3795,6 +3795,7 @@ test_case!(ds_hashable_exists);
 test_case!(get_debug_type_is_non_falsy);
 test_case!(pgsql_libpq_version_is_non_empty);
 test_case!(weak_map_offset_methods_take_named_arguments);
+test_case!(memcached_exception_uses_exception_constructor);
 
 #[test]
 #[cfg_attr(miri, ignore)]
