@@ -64,6 +64,18 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
             return Ok(());
         }
 
+        if !context.settings.analyze_dead_code
+            && (key_type.is_never() || value_type.is_never())
+            && artifacts.get_expression_type(iterator).is_some_and(|iterator_type| {
+                iterator_type
+                    .types
+                    .iter()
+                    .all(|atomic| atomic.is_array() || atomic.is_iterable() || atomic.is_traversable(context.codebase))
+            })
+        {
+            return Ok(());
+        }
+
         if key_type.is_never() {
             key_type = get_mixed();
         }
