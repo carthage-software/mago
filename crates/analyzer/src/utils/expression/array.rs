@@ -457,6 +457,14 @@ where
                                 .with_help("Ensure the variable holds an array before accessing it."),
                         );
                     }
+                } else if block_context.flags.inside_isset()
+                    && !in_assignment
+                    && matches!(
+                        atomic_var_type,
+                        TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_) | TScalar::Bool(_))
+                    )
+                {
+                    value_type = Some(add_optional_union_type(get_null(), value_type.as_ref(), context.codebase));
                 }
 
                 has_valid_expected_index = true;
