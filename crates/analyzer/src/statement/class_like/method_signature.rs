@@ -4,6 +4,7 @@ use mago_codex::metadata::parameter::FunctionLikeParameterMetadata;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
@@ -324,6 +325,9 @@ pub fn validate_method_signature_compatibility(
             false,
             false,
             &mut ComparisonResult::new(),
+        ) && !native_int_only_fits_as_float(
+            parent_param.type_declaration_metadata.as_ref().map(|metadata| &metadata.type_union),
+            child_param.type_declaration_metadata.as_ref().map(|metadata| &metadata.type_union),
         );
 
         if !is_compatible {
@@ -381,15 +385,16 @@ pub fn validate_method_signature_compatibility(
         }
 
         let mut comparison_result = ComparisonResult::new();
-        let is_compatible = union_comparator::is_contained_by(
-            codebase,
-            &expanded_child_return_type,
-            &expanded_parent_return_type,
-            false,
-            false,
-            false,
-            &mut comparison_result,
-        );
+        let is_compatible =
+            union_comparator::is_contained_by(
+                codebase,
+                &expanded_child_return_type,
+                &expanded_parent_return_type,
+                false,
+                false,
+                false,
+                &mut comparison_result,
+            ) && !native_int_only_fits_as_float(Some(&child_return.type_union), Some(&parent_return.type_union));
 
         if !is_compatible {
             issues.push(SignatureCompatibilityIssue::IncompatibleReturnType {
@@ -455,6 +460,24 @@ pub fn validate_method_signature_compatibility(
     }
 
     issues
+}
+
+/// PHP's signature check does not let `int` stand in for `float`, unlike argument passing: a native `int` must meet
+/// a native type that accepts ints itself.
+fn native_int_only_fits_as_float(narrower: Option<&TUnion>, wider: Option<&TUnion>) -> bool {
+    let (Some(narrower), Some(wider)) = (narrower, wider) else {
+        return false;
+    };
+
+    narrower.types.iter().any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Integer(_))))
+        && wider.types.iter().any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Float(_))))
+        && !wider.types.iter().any(|atomic| {
+            matches!(
+                atomic,
+                TAtomic::Mixed(_)
+                    | TAtomic::Scalar(TScalar::Integer(_) | TScalar::Generic | TScalar::Numeric | TScalar::ArrayKey)
+            )
+        })
 }
 
 const fn is_visibility_narrowed(child_visibility: Visibility, parent_visibility: Visibility) -> bool {

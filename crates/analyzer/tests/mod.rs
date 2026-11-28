@@ -3829,6 +3829,10 @@ test_case!(negating_php_int_min_is_a_float);
 test_case!(float_cast_of_numeric_string_reads_exponent, expected_issue_counts = [("invalid-type-cast", 1)]);
 test_case!(get_object_vars_reads_visible_properties, expected_issue_counts = [("unused-property", 1)]);
 test_case!(match_over_a_large_enum_listing_every_case);
+test_case!(
+    int_does_not_stand_in_for_float_in_overrides,
+    expected_issue_counts = [("incompatible-parameter-type", 1), ("incompatible-return-type", 1)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]
