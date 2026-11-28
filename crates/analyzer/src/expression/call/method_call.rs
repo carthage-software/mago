@@ -20,6 +20,7 @@ use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::union::TUnion;
 use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::Access;
 use mago_syntax::cst::ArgumentList;
 use mago_syntax::cst::Call;
 use mago_syntax::cst::ClassLikeMemberSelector;
@@ -321,9 +322,9 @@ where
         return Ok(());
     }
 
-    // The arguments of a nullsafe call only run when the receiver is not null.
-    let narrowed_receiver = if is_null_safe
-        && let Some(object_id) = get_block_expression_id(object, context, block_context)
+    // The arguments of a nullsafe call, or of a later call in its chain, only run when the receiver is not null.
+    let narrowed_receiver = if let Some(receiver) = if is_null_safe { Some(object) } else { nullsafe_receiver(object) }
+        && let Some(object_id) = get_block_expression_id(receiver, context, block_context)
         && let Some(object_type) = block_context.locals.get(&object_id).cloned()
         && object_type.can_be_null()
     {
@@ -723,6 +724,19 @@ where
     }
 
     false
+}
+
+/// The receiver of the nearest `?->` in a call or property chain; PHP skips the rest of the chain when it is null.
+fn nullsafe_receiver<'ast, 'arena>(mut expression: &'ast Expression<'arena>) -> Option<&'ast Expression<'arena>> {
+    loop {
+        expression = match expression {
+            Expression::Call(Call::NullSafeMethod(call)) => return Some(call.object),
+            Expression::Access(Access::NullSafeProperty(access)) => return Some(access.object),
+            Expression::Call(Call::Method(call)) => call.object,
+            Expression::Access(Access::Property(access)) => access.object,
+            _ => return None,
+        };
+    }
 }
 
 #[cfg(test)]

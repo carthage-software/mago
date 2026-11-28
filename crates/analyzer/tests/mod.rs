@@ -3837,6 +3837,11 @@ test_case!(template_bound_names_a_later_template);
 test_case!(only_enums_implement_enum_interfaces, expected_issue_counts = [("impossible-condition", 1)]);
 test_case!(isset_with_literal_union_key_reads_those_keys, expected_issue_counts = [("invalid-return-statement", 1)]);
 test_case!(enum_with_invoke_is_callable);
+test_case!(
+    nullsafe_chain_arguments_see_a_non_null_receiver,
+    expected_issue_counts =
+        [("possibly-null-property-access", 1), ("possibly-null-argument", 1), ("possible-method-access-on-null", 1)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]
