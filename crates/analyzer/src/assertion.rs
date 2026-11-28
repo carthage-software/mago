@@ -2350,7 +2350,10 @@ where
                     if_types.insert(
                         counter_variable_id,
                         vec![vec![Assertion::IsType(TAtomic::Object(TObject::Named(TNamedObject::new(
-                            *parent_id_ref,
+                            context
+                                .codebase
+                                .get_class_like(parent_id_ref.as_bytes())
+                                .map_or(*parent_id_ref, |class| class.original_name),
                         ))))]],
                     );
                 }
