@@ -6,6 +6,7 @@ use mago_codex::ttype::atomic::callable::TCallableSignature;
 use mago_codex::ttype::cast::cast_atomic_to_callable;
 use mago_codex::ttype::expander::contains_parameter_variable;
 use mago_codex::ttype::template::TemplateResult;
+use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -27,6 +28,7 @@ use crate::invocation::InvocationArgumentsSource;
 use crate::invocation::InvocationTarget;
 use crate::plugin::ExpressionHookResult;
 use crate::plugin::context::HookContext;
+use crate::visibility::is_visible_from_scope;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionCall<'arena> {
     fn analyze<'ctx, A>(
@@ -87,6 +89,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionCall<'arena> {
             block_context.flags.set_has_extracted_variables(true);
         }
 
+        if resolved_function.is_some_and(|name| name.as_bytes().eq_ignore_ascii_case(b"get_object_vars")) {
+            add_object_vars_references(context, block_context, artifacts, self);
+        }
+
         if context.plugin_registry.has_function_call_hooks() {
             let mut hook_context = HookContext::new(context.codebase, context.source_file, block_context, artifacts)
                 .with_resolved_function(resolved_function);
@@ -97,6 +103,52 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionCall<'arena> {
         }
 
         Ok(())
+    }
+}
+
+/// `get_object_vars()` reads every property it can see, so none of them is unused.
+fn add_object_vars_references<A>(
+    context: &Context<'_, '_, A>,
+    block_context: &BlockContext<'_>,
+    artifacts: &mut AnalysisArtifacts,
+    call: &FunctionCall<'_>,
+) where
+    A: Arena,
+{
+    let Some(object) = call
+        .argument_list
+        .arguments
+        .first()
+        .and_then(|argument| artifacts.get_expression_type(argument.value()))
+        .and_then(TUnion::get_single_named_object)
+    else {
+        return;
+    };
+
+    let Some(class_metadata) = context.codebase.get_class_like(object.name.as_bytes()) else {
+        return;
+    };
+
+    let current_class = block_context.scope.get_class_like_name();
+    for (property_name, declaring_class) in &class_metadata.appearing_property_ids {
+        let visible = context.codebase.get_property(declaring_class.as_bytes(), property_name.as_bytes()).is_some_and(
+            |property| {
+                is_visible_from_scope(
+                    context.codebase,
+                    property.read_visibility,
+                    declaring_class.as_bytes(),
+                    current_class,
+                )
+            },
+        );
+
+        if visible {
+            artifacts.symbol_references.add_reference_for_property_read(
+                &block_context.scope,
+                *declaring_class,
+                *property_name,
+            );
+        }
     }
 }
 
