@@ -3842,6 +3842,7 @@ test_case!(
     expected_issue_counts =
         [("possibly-null-property-access", 1), ("possibly-null-argument", 1), ("possible-method-access-on-null", 1)]
 );
+test_case!(clone_of_this_is_static_not_this, expected_issue_counts = [("less-specific-return-statement", 1)]);
 
 #[test]
 #[cfg_attr(miri, ignore)]

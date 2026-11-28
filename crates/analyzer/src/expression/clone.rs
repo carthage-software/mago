@@ -136,7 +136,22 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Clone<'arena> {
         }
 
         let resulting_type = if invalid_clone_atomics.is_empty() {
-            object_type
+            if object_type
+                .types
+                .iter()
+                .any(|atomic| matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.is_this))
+            {
+                let mut cloned_type = (*object_type).clone();
+                for atomic in cloned_type.types.to_mut() {
+                    if let TAtomic::Object(TObject::Named(named)) = atomic {
+                        named.is_this = false;
+                    }
+                }
+
+                Rc::new(cloned_type)
+            } else {
+                object_type
+            }
         } else {
             Rc::new(if has_mixed_type {
                 get_mixed()
