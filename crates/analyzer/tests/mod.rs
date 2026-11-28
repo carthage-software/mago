@@ -3815,6 +3815,7 @@ test_case!(
 );
 test_case!(str_replace_keeps_subject_keys);
 test_case!(do_while_condition_on_unchanged_variable);
+test_case!(loose_comparison_with_empty_array);
 
 #[test]
 #[cfg_attr(miri, ignore)]

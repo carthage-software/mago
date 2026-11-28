@@ -10,6 +10,7 @@ use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
+use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
@@ -1584,7 +1585,14 @@ where
         if is_identity {
             if_types.insert(var_name, vec![vec![Assertion::EmptyCountable]]);
         } else {
-            if_types.insert(var_name, vec![vec![Assertion::Falsy]]);
+            if_types.insert(
+                var_name,
+                vec![vec![
+                    Assertion::IsType(TAtomic::Array(TArray::Keyed(TKeyedArray::new()))),
+                    Assertion::IsType(TAtomic::Null),
+                    Assertion::IsType(TAtomic::Scalar(TScalar::r#false())),
+                ]],
+            );
         }
     }
 
@@ -1613,7 +1621,14 @@ where
         if operator.is_identity() {
             if_types.insert(var_name, vec![vec![Assertion::NonEmptyCountable(true)]]);
         } else {
-            if_types.insert(var_name, vec![vec![Assertion::Truthy]]);
+            if_types.insert(
+                var_name,
+                vec![
+                    vec![Assertion::NonEmptyCountable(true)],
+                    vec![Assertion::IsNotType(TAtomic::Null)],
+                    vec![Assertion::IsNotType(TAtomic::Scalar(TScalar::r#false()))],
+                ],
+            );
         }
     }
 
