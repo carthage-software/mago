@@ -3788,6 +3788,7 @@ test_case!(
         [("impossible-type-comparison", 1), ("impossible-condition", 1), ("redundant-type-comparison", 1)]
 );
 test_case!(count_narrows_sealed_list, expected_issue_counts = [("never-return", 1)]);
+test_case!(isset_offset_of_ignore_nullable_array_may_be_null);
 
 #[test]
 #[cfg_attr(miri, ignore)]

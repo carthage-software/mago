@@ -311,7 +311,7 @@ where
                 has_valid_expected_index = true;
             }
             TAtomic::Null | TAtomic::Void => {
-                if !array_like_type.ignore_nullable_issues()
+                if (!array_like_type.ignore_nullable_issues() || block_context.flags.inside_isset())
                     && (!in_assignment || block_context.flags.inside_reference())
                 {
                     value_type = Some(add_optional_union_type(get_null(), value_type.as_ref(), context.codebase));
