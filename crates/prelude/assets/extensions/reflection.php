@@ -395,7 +395,7 @@ class ReflectionClassConstant implements Reflector
     public function __toString(): string {}
 
     /**
-     * @template A
+     * @template A of object
      *
      * @param class-string<A>|null $name
      * @param int $flags
@@ -587,7 +587,7 @@ class ReflectionProperty implements Reflector
     public function getDefaultValue(): mixed {}
 
     /**
-     * @template A
+     * @template A of object
      *
      * @param class-string<A>|null $name
      * @param int $flags
@@ -851,7 +851,7 @@ class ReflectionParameter implements Reflector
     public function isPromoted(): bool {}
 
     /**
-     * @template A
+     * @template A of object
      *
      * @param class-string<A>|null $name
      * @param int $flags
@@ -1005,7 +1005,7 @@ abstract class ReflectionFunctionAbstract implements Reflector
     public function hasReturnType(): bool {}
 
     /**
-     * @template A
+     * @template A of object
      *
      * @param class-string<A>|null $name
      *
@@ -1534,7 +1534,7 @@ class ReflectionClass implements Reflector
     public function getShortName(): string {}
 
     /**
-     * @template A
+     * @template A of object
      *
      * @param class-string<A>|null $name
      *
@@ -1552,6 +1552,9 @@ class ReflectionClass implements Reflector
     #[Mago\AvailableSince(80100)]
     public function isEnum(): bool {}
 
+    /**
+     * @return T
+     */
     #[Mago\AvailableSince(80400)]
     public function newLazyGhost(callable $initializer, int $options = 0): object {}
 
