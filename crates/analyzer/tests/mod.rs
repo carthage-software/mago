@@ -3834,6 +3834,7 @@ test_case!(
     expected_issue_counts = [("incompatible-parameter-type", 1), ("incompatible-return-type", 1)]
 );
 test_case!(template_bound_names_a_later_template);
+test_case!(only_enums_implement_enum_interfaces, expected_issue_counts = [("impossible-condition", 1)]);
 
 #[test]
 #[cfg_attr(miri, ignore)]

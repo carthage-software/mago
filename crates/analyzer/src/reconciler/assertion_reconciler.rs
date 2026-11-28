@@ -378,6 +378,16 @@ where
     let first_name = first.get_name();
     let second_name = second.get_name();
 
+    let only_enums_implement = |name: Word| {
+        name.as_bytes().eq_ignore_ascii_case(b"UnitEnum") || name.as_bytes().eq_ignore_ascii_case(b"BackedEnum")
+    };
+
+    if (only_enums_implement(first_name) && context.codebase.class_exists(second_name.as_bytes()))
+        || (only_enums_implement(second_name) && context.codebase.class_exists(first_name.as_bytes()))
+    {
+        return false;
+    }
+
     (context.codebase.interface_exists(first_name.as_bytes())
         && context.codebase.is_inheritable(second_name.as_bytes()))
         || (context.codebase.interface_exists(second_name.as_bytes())
