@@ -719,6 +719,16 @@ fn expand_global_reference(
 fn expand_object(object: &mut TObject, codebase: &CodebaseMetadata, options: &TypeExpansionOptions) {
     resolve_special_class_names(object, codebase, options);
 
+    if let TObject::Named(named) = object
+        && let Some(intersection_types) = named.intersection_types.as_deref_mut()
+    {
+        for intersection_type in intersection_types {
+            if let TAtomic::Object(intersection_object) = intersection_type {
+                resolve_special_class_names(intersection_object, codebase, options);
+            }
+        }
+    }
+
     let TObject::Named(named) = object else {
         return;
     };
