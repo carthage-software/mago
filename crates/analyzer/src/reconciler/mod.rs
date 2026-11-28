@@ -22,6 +22,8 @@ use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::combiner::CombinerOptions;
+use mago_codex::ttype::comparator::ComparisonResult;
+use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
@@ -399,7 +401,16 @@ pub fn reconcile_keyed_types<'ctx, A>(
                         continue;
                     }
 
-                    if !new_types.contains_key(&new_key) && var_has_root(new_key, *key) {
+                    if !new_types.contains_key(&new_key)
+                        && var_has_root(new_key, *key)
+                        && !narrowing_keeps_property(
+                            context.codebase,
+                            before_adjustment.as_deref(),
+                            &result_type,
+                            key_str,
+                            new_key.as_bytes(),
+                        )
+                    {
                         if let Some(references_map) = reference_graph.get(&new_key) {
                             let ref_count = references_map.len();
                             match ref_count {
@@ -1803,6 +1814,73 @@ where
     };
 
     if parameter.constraint.is_never() { None } else { Some(TAtomic::GenericParameter(parameter)) }
+}
+
+/// Whether what is known of `$object->property` still holds after `$object` was narrowed: it is the same object, so
+/// narrowing it to a subtype keeps the property, unless the classes declare the property differently or its type
+/// names a template the narrowing may bind.
+pub(crate) fn narrowing_keeps_property(
+    codebase: &CodebaseMetadata,
+    before: Option<&TUnion>,
+    after: &TUnion,
+    object_id: &[u8],
+    property_id: &[u8],
+) -> bool {
+    let Some(before) = before else {
+        return false;
+    };
+
+    let Some(rest) = property_id.strip_prefix(object_id).and_then(|rest| rest.strip_prefix(b"->")) else {
+        return false;
+    };
+
+    let name = &rest[..rest.iter().position(|byte| matches!(byte, b'-' | b'[')).unwrap_or(rest.len())];
+    if name.is_empty() || !name.iter().all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_') {
+        return false;
+    }
+
+    let property_name = concat_word!(b"$", name);
+    let mut declaring_class = None;
+    for atomic in before.types.iter().chain(after.types.iter()) {
+        let TAtomic::Object(TObject::Named(named)) = atomic else {
+            return false;
+        };
+
+        let Some(declaring) = codebase.get_declaring_property_class(named.name.as_bytes(), property_name.as_bytes())
+        else {
+            return false;
+        };
+
+        if declaring_class.is_some_and(|declaring_class| declaring_class != declaring) {
+            return false;
+        }
+
+        declaring_class = Some(declaring);
+    }
+
+    let Some(declaring_class) = declaring_class else {
+        return false;
+    };
+
+    if codebase
+        .get_declaring_property(declaring_class.as_bytes(), property_name.as_bytes())
+        .and_then(|property| property.type_metadata.as_ref())
+        .is_none_or(|type_metadata| type_metadata.type_union.has_template_types())
+    {
+        return false;
+    }
+
+    before.types.iter().all(|before_part| {
+        union_comparator::is_contained_by(
+            codebase,
+            after,
+            &TUnion::from_atomic(before_part.clone()),
+            false,
+            false,
+            false,
+            &mut ComparisonResult::new(),
+        )
+    })
 }
 
 #[cfg(test)]

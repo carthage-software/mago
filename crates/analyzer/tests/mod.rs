@@ -3800,6 +3800,7 @@ test_case!(php85_runtime_and_socket_constants);
 test_case!(array_callable_of_class_string, expected_issue_counts = [("less-specific-nested-argument-type", 1)]);
 test_case!(foreach_over_never_values_is_dead);
 test_case!(shape_key_escapes_follow_quote_style);
+test_case!(narrowing_an_object_keeps_its_properties, expected_issue_counts = [("possible-method-access-on-null", 1)]);
 
 #[test]
 #[cfg_attr(miri, ignore)]
