@@ -1166,6 +1166,18 @@ const ZEND_THREAD_SAFE = false;
 
 const ZEND_DEBUG_BUILD = false;
 
+/**
+ * @var non-empty-string
+ */
+#[Mago\AvailableSince(80500)]
+const ZEND_VM_KIND = UNKNOWN;
+
+/**
+ * @var non-empty-string
+ */
+#[Mago\AvailableSince(80500)]
+const PHP_BUILD_PROVIDER = UNKNOWN;
+
 const PHP_WINDOWS_VERSION_BUILD = 0;
 
 const PHP_WINDOWS_VERSION_MAJOR = 0;
