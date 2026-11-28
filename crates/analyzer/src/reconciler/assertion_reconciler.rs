@@ -1497,6 +1497,36 @@ where
             TAtomic::Null if is_loose_equality && assertion_str_val.is_empty() => {
                 acceptable_types.push(existing_var_atomic_type.clone());
             }
+            TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Literal { value })) => {
+                if value.as_bytes() == assertion_str_val {
+                    acceptable_types.push(existing_var_atomic_type.clone());
+                } else {
+                    did_remove_type = true;
+                }
+            }
+            TAtomic::Scalar(TScalar::ClassLikeString(_)) => {
+                if !context.codebase.class_like_exists(assertion_str_val) {
+                    acceptable_types.push(literal_asserted_type.clone());
+                    continue;
+                }
+
+                let narrowed = handle_literal_equality_with_class_string(
+                    context,
+                    assertion,
+                    word(assertion_str_val),
+                    &TUnion::from_atomic(existing_var_atomic_type.clone()),
+                    None,
+                    old_var_type_atom,
+                    None,
+                    negated,
+                );
+
+                if narrowed.is_never() {
+                    did_remove_type = true;
+                } else {
+                    acceptable_types.extend(narrowed.types.iter().cloned());
+                }
+            }
             TAtomic::GenericParameter(generic_parameter) => {
                 did_remove_type = true;
                 let get_string_literal = || TUnion::from_atomic(literal_asserted_type.clone());
