@@ -595,6 +595,25 @@ where
         {
             return Some(TAtomic::Array(TArray::Keyed(TKeyedArray::new())));
         }
+        (TAtomic::Array(TArray::Keyed(keyed)), TAtomic::Array(TArray::List(list)))
+        | (TAtomic::Array(TArray::List(list)), TAtomic::Array(TArray::Keyed(keyed)))
+            if keyed.known_items.is_none()
+                && list.known_elements.is_none()
+                && keyed
+                    .parameters
+                    .as_ref()
+                    .is_some_and(|(key, _)| key.has_int() || key.has_array_key() || key.has_mixed()) =>
+        {
+            let (_, value) = keyed.parameters.as_ref()?;
+            let element_type = intersect_union_with_union(context, value, &list.element_type)?;
+
+            return Some(TAtomic::Array(TArray::List(TList {
+                element_type: Arc::new(element_type),
+                known_elements: None,
+                known_count: list.known_count,
+                non_empty: keyed.non_empty || list.non_empty,
+            })));
+        }
         (TAtomic::GenericParameter(TGenericParameter { constraint, .. }), TAtomic::Object(TObject::Named(_))) => {
             let new_as = intersect_union_with_atomic(context, constraint, second_type);
 
