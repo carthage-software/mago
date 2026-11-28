@@ -419,7 +419,6 @@ final class WeakMap implements ArrayAccess, Countable, IteratorAggregate
      * @param K $object
      *
      * @pure
-     * @no-named-arguments
      */
     public function offsetExists($object): bool {}
 
@@ -429,22 +428,17 @@ final class WeakMap implements ArrayAccess, Countable, IteratorAggregate
      * @return V
      *
      * @pure
-     * @no-named-arguments
      */
     public function offsetGet($object): mixed {}
 
     /**
      * @param K $object
      * @param V $value
-     *
-     * @no-named-arguments
      */
     public function offsetSet($object, mixed $value): void {}
 
     /**
      * @param K $object
-     *
-     * @no-named-arguments
      */
     public function offsetUnset($object): void {}
 

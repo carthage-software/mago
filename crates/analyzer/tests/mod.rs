@@ -3794,6 +3794,7 @@ test_case!(php_debug_and_zts_are_bool_since_php84, expected_issue_counts = [("re
 test_case!(ds_hashable_exists);
 test_case!(get_debug_type_is_non_falsy);
 test_case!(pgsql_libpq_version_is_non_empty);
+test_case!(weak_map_offset_methods_take_named_arguments);
 
 #[test]
 #[cfg_attr(miri, ignore)]
