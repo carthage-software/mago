@@ -1922,14 +1922,30 @@ where
 
             if needs_replacement {
                 existing_var_type.remove_type(atomic);
+                let new_known_count = if exact { Some(count) } else { known_count.map(|_| count) };
                 if !element_type.is_never() {
-                    let new_known_count = if exact { Some(count) } else { known_count.map(|_| count) };
-
                     existing_var_type.types.to_mut().push(TAtomic::Array(TArray::List(TList {
                         element_type: Arc::clone(element_type),
                         known_elements: known_elements.clone(),
                         known_count: new_known_count,
                         non_empty: true,
+                    })));
+                } else if let Some(known_elements) = known_elements
+                    && known_count.is_none()
+                    && count <= known_elements.len()
+                    && (!exact || known_elements.values().filter(|(optional, _)| !optional).count() <= count)
+                {
+                    let known_elements = known_elements
+                        .iter()
+                        .filter(|(index, _)| !exact || **index < count)
+                        .map(|(index, (optional, value))| (*index, (*optional && *index >= count, value.clone())))
+                        .collect();
+
+                    existing_var_type.types.to_mut().push(TAtomic::Array(TArray::List(TList {
+                        element_type: Arc::clone(element_type),
+                        known_elements: Some(Arc::new(known_elements)),
+                        known_count: new_known_count,
+                        non_empty: count > 0,
                     })));
                 }
 

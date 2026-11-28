@@ -3787,6 +3787,7 @@ test_case!(
     expected_issue_counts =
         [("impossible-type-comparison", 1), ("impossible-condition", 1), ("redundant-type-comparison", 1)]
 );
+test_case!(count_narrows_sealed_list, expected_issue_counts = [("never-return", 1)]);
 
 #[test]
 #[cfg_attr(miri, ignore)]
