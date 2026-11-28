@@ -11,6 +11,13 @@ use OutOfRangeException;
 use Traversable;
 use UnderflowException;
 
+interface Hashable
+{
+    public function equals($obj): bool;
+
+    public function hash();
+}
+
 /**
  * @template-covariant TKey
  * @template-covariant TValue
