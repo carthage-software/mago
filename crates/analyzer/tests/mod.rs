@@ -3847,6 +3847,7 @@ test_case!(
     always_true_offset_condition_drops_the_other_path,
     expected_issue_counts = [("redundant-comparison", 1), ("redundant-condition", 1)]
 );
+test_case!(foreach_target_is_reassigned_every_pass, expected_issue_counts = [("possibly-invalid-argument", 1)]);
 
 #[test]
 #[cfg_attr(miri, ignore)]

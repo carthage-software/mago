@@ -195,6 +195,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
         };
 
         let mut loop_scope = LoopScope::new(self.span(), block_context.locals.clone(), None);
+        loop_scope.header_assigned_variables.extend(value_expression_id.into_iter().chain(key_expression_id));
         if let Some((_, _, _, entry_id, entry_type)) = &foreach_entry {
             loop_scope.parent_context_variables.insert(*entry_id, Rc::clone(entry_type));
             loop_scope.tracks_assignment_targets = true;
