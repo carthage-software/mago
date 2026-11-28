@@ -21,6 +21,8 @@ use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::string::TString;
+use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
@@ -1217,6 +1219,61 @@ fn for_each_path_part<'path>(path: &'path [u8], mut visit: impl FnMut(&'path [u8
     }
 }
 
+/// The array keys a key variable can hold, when every part of its type is a literal key.
+fn literal_array_keys(key_type: &TUnion) -> Option<Vec<ArrayKey>> {
+    key_type
+        .types
+        .iter()
+        .map(|atomic| match atomic {
+            TAtomic::Scalar(TScalar::String(TString { literal: Some(TStringLiteral::Value(value)), .. })) => {
+                Some(ArrayKey::from_string(*value))
+            }
+            TAtomic::Scalar(TScalar::Integer(integer)) => integer.get_literal_value().map(ArrayKey::Integer),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The values a shape holds under any of these keys, possibly undefined when a key may be missing; keys a sealed
+/// shape cannot have add no value, an unsealed shape adds its fallback value for them.
+fn items_of_keys<A>(
+    keys: &[ArrayKey],
+    known_items: &BTreeMap<ArrayKey, (bool, TUnion)>,
+    fallback_value: Option<&TUnion>,
+    context: &Context<'_, '_, A>,
+) -> Option<TUnion>
+where
+    A: Arena,
+{
+    let mut values: Option<TUnion> = None;
+    let mut possibly_undefined = false;
+    for key in keys {
+        let value = match (known_items.get(key), fallback_value) {
+            (Some((optional, value)), _) => {
+                possibly_undefined |= *optional;
+                value
+            }
+            (None, Some(fallback_value)) => {
+                possibly_undefined = true;
+                fallback_value
+            }
+            (None, None) => {
+                possibly_undefined = true;
+                continue;
+            }
+        };
+
+        values = Some(add_optional_union_type(value.clone(), values.as_ref(), context.codebase));
+    }
+
+    let mut values = values?;
+    if possibly_undefined {
+        values.set_possibly_undefined(true, None);
+    }
+
+    Some(values)
+}
+
 #[allow(clippy::multiple_unsafe_ops_per_block)]
 #[allow(clippy::semicolon_inside_block)]
 fn get_value_for_key<A>(
@@ -1309,6 +1366,16 @@ where
             key_parts.pop();
 
             let resolved_key = resolve_literal_array_key(array_key);
+            let variable_keys = if resolved_key.is_none()
+                && array_key.starts_with(b"$")
+                && !has_inverted_isset
+                && !has_inverted_key_exists
+                && !has_empty
+            {
+                block_context.locals.get(&word(array_key)).and_then(|key_type| literal_array_keys(key_type))
+            } else {
+                None
+            };
             let array_key_offset = match resolved_key {
                 Some(ArrayKey::Integer(i)) => usize::try_from(i).ok(),
                 _ => None,
@@ -1349,12 +1416,28 @@ where
                             None
                         };
 
+                        let variable_key_items =
+                            variable_keys.as_deref().zip(known_items.as_deref()).and_then(|(keys, known_items)| {
+                                items_of_keys(
+                                    keys,
+                                    known_items,
+                                    parameters.as_ref().map(|(_, value)| &**value),
+                                    context,
+                                )
+                            });
+
                         if let Some(known_item) = known_item {
                             new_base_type_candidate = known_item.1.clone();
 
                             if known_item.0 {
                                 new_base_type_candidate.set_possibly_undefined(true, None);
                             }
+                        } else if let Some(mut variable_key_items) = variable_key_items {
+                            if has_isset && new_assertions.contains_key(&new_base_key_atom) {
+                                variable_key_items.set_possibly_undefined(true, None);
+                            }
+
+                            new_base_type_candidate = variable_key_items;
                         } else {
                             if has_empty {
                                 return None;
