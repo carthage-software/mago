@@ -444,12 +444,43 @@ fn scan_function_like_docblock<A>(
     }
 
     let mut type_context = metadata.type_resolution_context.take().unwrap_or_default();
+    for resolve_bounds in [false, true] {
+        for tag in document.tags() {
+            let TagValue::Template(template) = &tag.value else {
+                continue;
+            };
+
+            let template_name = word(template.name.value);
+            let placeholder = type_context.get_template_definitions_mut().remove(&template_name);
+            let bound = match &template.bound {
+                Some(bound) if resolve_bounds => {
+                    builder::get_union_from_type(bound.r#type, scope, &type_context, classname).ok()
+                }
+                _ => None,
+            };
+
+            type_context = match bound {
+                Some(bound) => type_context.with_template_definition(
+                    template_name,
+                    vec![GenericTemplate::new(GenericParent::FunctionLike(functionlike_id), bound)],
+                ),
+                None => type_context.with_template_definition(
+                    template_name,
+                    placeholder.unwrap_or_else(|| {
+                        vec![GenericTemplate::new(GenericParent::FunctionLike(functionlike_id), get_mixed())]
+                    }),
+                ),
+            };
+        }
+    }
+
     for tag in document.tags() {
         let TagValue::Template(template) = &tag.value else {
             continue;
         };
 
         let template_name = word(template.name.value);
+        type_context.get_template_definitions_mut().remove(&template_name);
         let template_as_type = if let Some(bound) = &template.bound {
             match builder::get_union_from_type(bound.r#type, scope, &type_context, classname) {
                 Ok(tunion) => tunion,

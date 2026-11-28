@@ -3833,6 +3833,7 @@ test_case!(
     int_does_not_stand_in_for_float_in_overrides,
     expected_issue_counts = [("incompatible-parameter-type", 1), ("incompatible-return-type", 1)]
 );
+test_case!(template_bound_names_a_later_template);
 
 #[test]
 #[cfg_attr(miri, ignore)]

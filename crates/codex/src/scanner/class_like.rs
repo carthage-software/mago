@@ -473,6 +473,35 @@ where
             type_context = type_context.with_type_alias(word(type_alias.alias.value));
         }
 
+        for resolve_bounds in [false, true] {
+            for tag in document.tags() {
+                let TagValue::Template(template) = &tag.value else {
+                    continue;
+                };
+
+                let template_name = word(template.name.value);
+                let placeholder = type_context.get_template_definitions_mut().remove(&template_name);
+                let bound = match &template.bound {
+                    Some(bound) if resolve_bounds => {
+                        builder::get_union_from_type(bound.r#type, scope, &type_context, Some(original_name)).ok()
+                    }
+                    _ => None,
+                };
+
+                type_context = match bound {
+                    Some(bound) => type_context.with_template_definition(
+                        template_name,
+                        vec![GenericTemplate::new(GenericParent::ClassLike(name), bound)],
+                    ),
+                    None => type_context.with_template_definition(
+                        template_name,
+                        placeholder
+                            .unwrap_or_else(|| vec![GenericTemplate::new(GenericParent::ClassLike(name), get_mixed())]),
+                    ),
+                };
+            }
+        }
+
         let mut template_variance = Vec::new();
         for tag in document.tags() {
             let TagValue::Template(template) = &tag.value else {
@@ -480,6 +509,7 @@ where
             };
 
             let template_name = word(template.name.value);
+            type_context.get_template_definitions_mut().remove(&template_name);
             let template_as_type = if let Some(bound) = &template.bound {
                 match builder::get_union_from_type(bound.r#type, scope, &type_context, Some(original_name)) {
                     Ok(tunion) => tunion,
