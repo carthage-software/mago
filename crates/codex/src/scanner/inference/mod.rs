@@ -1,4 +1,5 @@
 use mago_allocator::Arena;
+use mago_php_version::PHPVersion;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -132,7 +133,7 @@ pub(crate) fn is_null_literal(expression: &Expression<'_>) -> bool {
 /// These constants have values that vary across platforms (e.g. 32-bit vs 64-bit),
 /// so their types should be ranges or unions rather than host-specific literals.
 #[inline]
-pub fn get_platform_constant_type(name: &[u8]) -> Option<TUnion> {
+pub fn get_platform_constant_type(name: &[u8], php_version: PHPVersion) -> Option<TUnion> {
     static DIR_SEPARATOR_SLICE: LazyLock<[TAtomic; 2]> = LazyLock::new(|| {
         [
             TAtomic::Scalar(TScalar::String(TString {
@@ -223,6 +224,7 @@ pub fn get_platform_constant_type(name: &[u8]) -> Option<TUnion> {
         b"PHP_VERSION_ID" => Some(get_positive_int()),
         b"PHP_RELEASE_VERSION" | b"PHP_MINOR_VERSION" => Some(get_non_negative_int()),
         b"PHP_MAJOR_VERSION" => Some(TUnion::from_single(Cow::Borrowed(PHP_MAJOR_VERSION_ATOMIC))),
+        b"PHP_ZTS" | b"PHP_DEBUG" if php_version >= PHPVersion::PHP84 => Some(get_bool()),
         b"PHP_ZTS" => Some(TUnion::from_single(Cow::Borrowed(PHP_ZTS_ATOMIC))),
         b"PHP_DEBUG" => Some(TUnion::from_single(Cow::Borrowed(PHP_DEBUG_ATOMIC))),
         b"PHP_INT_SIZE" => Some(TUnion::from_single(Cow::Borrowed(PHP_INT_SIZE_ATOMIC))),
@@ -634,7 +636,9 @@ where
             Construct::Print(_) => Some(get_literal_int(1)),
             _ => None,
         },
-        Expression::ConstantAccess(access) => infer_constant(context.resolved_names, &access.name, constants),
+        Expression::ConstantAccess(access) => {
+            infer_constant(context.resolved_names, &access.name, constants, context.php_version)
+        }
         Expression::Access(Access::ClassConstant(ClassConstantAccess {
             class,
             constant: ClassLikeConstantSelector::Identifier(identifier),
@@ -863,6 +867,7 @@ fn infer_constant<'ctx, 'arena>(
     names: &'ctx ResolvedNames<'arena>,
     constant: &'ctx Identifier<'arena>,
     constants_map: Option<&WordMap<ConstantMetadata>>,
+    php_version: PHPVersion,
 ) -> Option<TUnion> {
     let (short_name, fqn) = if names.is_imported(constant) {
         (names.get(constant), names.get(constant))
@@ -877,7 +882,7 @@ fn infer_constant<'ctx, 'arena>(
     }
 
     if fqn.trim_prefix(b"\\") == short_name
-        && let Some(t) = get_platform_constant_type(short_name)
+        && let Some(t) = get_platform_constant_type(short_name, php_version)
     {
         return Some(t);
     }

@@ -97,17 +97,18 @@ impl<'arena> Analyzable<'_, 'arena> for ConstantAccess<'arena> {
 
         crate::utils::availability::check_constant_availability(context, constant_metadata, &name, self.span());
 
-        let mut constant_type = if let Some(t) = get_platform_constant_type(constant_metadata.name.as_bytes()) {
-            t
-        } else {
-            match &constant_metadata.type_metadata {
-                Some(t) => t.type_union.clone(),
-                None => match &constant_metadata.inferred_type {
-                    Some(t) => t.clone(),
-                    _ => get_mixed(),
-                },
-            }
-        };
+        let mut constant_type =
+            if let Some(t) = get_platform_constant_type(constant_metadata.name.as_bytes(), context.settings.version) {
+                t
+            } else {
+                match &constant_metadata.type_metadata {
+                    Some(t) => t.type_union.clone(),
+                    None => match &constant_metadata.inferred_type {
+                        Some(t) => t.clone(),
+                        _ => get_mixed(),
+                    },
+                }
+            };
 
         expander::expand_union(context.codebase, &mut constant_type, &TypeExpansionOptions::default());
 
