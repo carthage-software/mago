@@ -1494,6 +1494,21 @@ where
                         .as_ref()
                         .is_some_and(|defined_at_every_break| defined_at_every_break.contains(variable_id))
                 {
+                    let mut variable_type = match loop_scope.possibly_defined_loop_parent_variables.get(variable_id) {
+                        Some(possibly_defined_type) => combine_loop_types(
+                            variable_type,
+                            possibly_defined_type,
+                            codebase,
+                            CombinerOptions::default(),
+                            preserve_array_shapes_for.contains(variable_id),
+                        ),
+                        None => (**variable_type).clone(),
+                    };
+
+                    variable_type.set_possibly_undefined(true, None);
+                    loop_parent_context.locals.insert(*variable_id, Rc::new(variable_type));
+                    loop_parent_context.possibly_undefined_variable_ids.insert(*variable_id);
+                    loop_parent_context.variables_possibly_in_scope.insert(*variable_id);
                     continue;
                 }
 
