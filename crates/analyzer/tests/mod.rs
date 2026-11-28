@@ -3780,6 +3780,7 @@ test_case!(url_encoding_keeps_non_empty, expected_issue_counts = [("possibly-inv
 test_case!(offset_set_accepts_null_key, expected_issue_counts = [("invalid-argument", 1)]);
 test_case!(string_literal_identical_to_class_string);
 test_case!(instanceof_parent_keeps_negated_type);
+test_case!(class_string_of_closure, expected_issue_counts = [("invalid-argument", 1)]);
 
 #[test]
 #[cfg_attr(miri, ignore)]

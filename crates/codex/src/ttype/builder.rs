@@ -1238,6 +1238,12 @@ fn get_class_string_type(
                     TAtomic::Object(TObject::Any) => {
                         class_strings.push(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::any(kind))));
                     }
+                    TAtomic::Callable(TCallable::Signature(signature)) if signature.is_closure() => {
+                        class_strings.push(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::of_type(
+                            kind,
+                            TAtomic::Object(TObject::Named(TNamedObject::new(word("Closure")))),
+                        ))));
+                    }
                     TAtomic::GenericParameter(TGenericParameter {
                         parameter_name,
                         defining_entity,
