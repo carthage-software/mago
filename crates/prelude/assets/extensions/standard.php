@@ -1458,12 +1458,14 @@ function addcslashes(string $string, string $characters): string {}
 function rtrim(string $string, string $characters = " \n\r\t\v\0"): string {}
 
 /**
+ * @template K of array-key
+ *
  * @param string|array<scalar|Stringable|null> $search
  * @param string|array<scalar|Stringable|null> $replace
- * @param string|array<string> $subject
+ * @param string|array<K, scalar|Stringable|null> $subject
  *
  * @return ($subject is string ? string : (
- *   $subject is array<string> ? array<string> : string|array<string>
+ *   $subject is array ? array<K, string> : string|array<K, string>
  * ))
  *
  * @pure
@@ -1476,12 +1478,14 @@ function str_replace(
 ): array|string {}
 
 /**
+ * @template K of array-key
+ *
  * @param string|array<scalar|Stringable|null> $search
  * @param string|array<scalar|Stringable|null> $replace
- * @param string|array<string> $subject
+ * @param string|array<K, scalar|Stringable|null> $subject
  *
  * @return ($subject is string ? string : (
- *   $subject is array<string> ? array<string> : string|array<string>
+ *   $subject is array ? array<K, string> : string|array<K, string>
  * ))
  *
  * @pure

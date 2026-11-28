@@ -3813,6 +3813,7 @@ test_case!(
     ini_get_of_core_setting_is_string,
     expected_issue_counts = [("falsable-return-statement", 1), ("invalid-return-statement", 1)]
 );
+test_case!(str_replace_keeps_subject_keys);
 
 #[test]
 #[cfg_attr(miri, ignore)]

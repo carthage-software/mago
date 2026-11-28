@@ -73,7 +73,7 @@ function preg_match_all(string $pattern, string $subject, &$matches = null, int 
  *
  * @param string|array<string> $pattern
  * @param string|array<string> $replacement
- * @param string|array<K, string> $subject
+ * @param string|array<K, scalar|Stringable|null> $subject
  *
  * @param-out non-negative-int $count
  *
