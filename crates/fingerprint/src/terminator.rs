@@ -55,8 +55,8 @@ mod tests {
         let closing_tag = Terminator::ClosingTag(ClosingTag { span: make_span(0, 2) });
         let tag_pair = Terminator::TagPair(
             ClosingTag { span: make_span(0, 2) },
-            OpeningTag::Short(ShortOpeningTag { span: make_span(2, 2) }),
             None,
+            OpeningTag::Short(ShortOpeningTag { span: make_span(2, 2) }),
         );
 
         assert_eq!(fingerprint_item(&semicolon, &opts, &names), fingerprint_item(&closing_tag, &opts, &names));

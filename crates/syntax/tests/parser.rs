@@ -1762,7 +1762,7 @@ mod semantics {
                 SwitchBody::ColonDelimited(body) => body.optional_terminator,
                 SwitchBody::BraceDelimited(body) => body.optional_terminator,
             };
-            let Some(Terminator::TagPair(_, _, separator)) = terminator else {
+            let Some(Terminator::TagPair(_, separator, _)) = terminator else {
                 panic!("expected a tag pair terminator, got {terminator:?}");
             };
 

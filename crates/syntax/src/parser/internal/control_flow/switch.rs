@@ -95,7 +95,7 @@ where
         if is_newline && matches!(self.stream.peek_kind(1)?, Some(T!["<?php" | "<?"])) {
             let separator = self.stream.consume_span()?;
 
-            return Ok(Some(Terminator::TagPair(closing_tag, self.parse_opening_tag()?, Some(separator))));
+            return Ok(Some(Terminator::TagPair(closing_tag, Some(separator), self.parse_opening_tag()?)));
         }
 
         Ok(terminator)

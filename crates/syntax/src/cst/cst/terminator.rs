@@ -20,8 +20,8 @@ pub enum Terminator<'arena> {
     /// A closing tag followed by an opening tag, with an optional newline span between them.
     TagPair(
         ClosingTag,
-        OpeningTag<'arena>,
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))] Option<Span>,
+        OpeningTag<'arena>,
     ),
     /// Missing terminator.
     #[strum(disabled)]
@@ -47,7 +47,7 @@ impl HasSpan for Terminator<'_> {
         match self {
             Terminator::Semicolon(s) => *s,
             Terminator::ClosingTag(t) => t.span(),
-            Terminator::TagPair(c, o, _) => c.span().join(o.span()),
+            Terminator::TagPair(c, _, o) => c.span().join(o.span()),
             Terminator::Missing(s) => *s,
         }
     }

@@ -50,9 +50,13 @@ fn tag_pair_json_includes_the_separator_only_when_present() {
 
     assert_eq!(adjacent["type"], "TagPair");
     assert_eq!(adjacent["value"].as_array().unwrap().len(), 2);
+    assert_eq!(adjacent["value"][1]["type"], "Full");
+    assert_eq!(adjacent["value"][0]["span"]["end"], adjacent["value"][1]["value"]["span"]["start"]);
+
     assert_eq!(separated["type"], "TagPair");
     assert_eq!(separated["value"].as_array().unwrap().len(), 3);
-    let separator = &separated["value"][2];
+    let separator = &separated["value"][1];
     assert_eq!(separator["start"], separated["value"][0]["span"]["end"]);
-    assert_eq!(separator["end"], separated["value"][1]["value"]["span"]["start"]);
+    assert_eq!(separator["end"], separated["value"][2]["value"]["span"]["start"]);
+    assert_eq!(separated["value"][2]["type"], "Full");
 }
