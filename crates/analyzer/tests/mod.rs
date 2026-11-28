@@ -3843,6 +3843,10 @@ test_case!(
         [("possibly-null-property-access", 1), ("possibly-null-argument", 1), ("possible-method-access-on-null", 1)]
 );
 test_case!(clone_of_this_is_static_not_this, expected_issue_counts = [("less-specific-return-statement", 1)]);
+test_case!(
+    always_true_offset_condition_drops_the_other_path,
+    expected_issue_counts = [("redundant-comparison", 1), ("redundant-condition", 1)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]

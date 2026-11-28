@@ -333,6 +333,14 @@ pub fn reconcile_keyed_types<'ctx, A>(
                     context.codebase,
                     false,
                 );
+            } else if key_str.ends_with(b"]")
+                && !has_isset
+                && !has_inverted_isset
+                && !has_inverted_key_exists
+                && before_adjustment.as_deref().is_some_and(|existing| !existing.possibly_undefined())
+            {
+                // An offset the array surely has can never hold here: the branch is unreachable.
+                block_context.locals.insert(*key, Rc::new(result_type));
             }
 
             continue;
