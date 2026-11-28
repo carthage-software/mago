@@ -199,7 +199,11 @@ where
     }
 
     if let Some(object_type) = artifacts.get_expression_type(object) {
-        let is_nullable = object_type.can_be_null() || object_type.possibly_undefined();
+        let is_nullable =
+            object_type.can_be_null() || object_type.possibly_undefined() || object_type.possibly_undefined_from_try();
+        if is_null_safe && (object_type.possibly_undefined() || object_type.possibly_undefined_from_try()) {
+            result.encountered_null = true;
+        }
         let is_all_null = object_type.is_null() || object_type.is_void();
 
         if is_null_safe && !is_nullable && !is_all_null && !object_type.has_nullsafe_null() {

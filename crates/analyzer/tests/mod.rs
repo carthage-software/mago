@@ -3819,6 +3819,10 @@ test_case!(loose_comparison_with_empty_array);
 test_case!(static_in_an_intersection_resolves_to_the_receiver);
 test_case!(list_assertion_on_non_empty_int_keyed_array);
 test_case!(isset_offset_of_scalar_is_false);
+test_case!(
+    nullsafe_call_under_coalesce_on_possibly_undefined_variable,
+    expected_issue_counts = [("possibly-undefined-variable", 1)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]

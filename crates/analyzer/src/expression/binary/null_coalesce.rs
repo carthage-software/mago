@@ -13,6 +13,7 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_syntax::cst::Binary;
+use mago_syntax::cst::Call;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::Variable;
@@ -55,10 +56,11 @@ where
 {
     let was_inside_isset = block_context.flags.inside_isset();
     let was_inside_coalesce = block_context.flags.inside_coalesce();
-    block_context.flags.set_inside_isset(matches!(
-        binary.lhs,
-        Expression::Variable(_) | Expression::Access(_) | Expression::ArrayAccess(_)
-    ));
+    block_context.flags.set_inside_isset(match binary.lhs {
+        Expression::Variable(_) | Expression::Access(_) | Expression::ArrayAccess(_) => true,
+        Expression::Call(Call::NullSafeMethod(call)) => matches!(call.object, Expression::Variable(_)),
+        _ => false,
+    });
     block_context.flags.set_inside_coalesce(true);
     binary.lhs.analyze(context, block_context, artifacts)?;
     block_context.flags.set_inside_isset(was_inside_isset);
