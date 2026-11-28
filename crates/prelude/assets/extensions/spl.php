@@ -834,7 +834,7 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
     public function offsetGet($key) {}
 
     /**
-     * @param K $key
+     * @param K|null $key
      * @param V $value
      *
      * @return void
@@ -991,7 +991,7 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Coun
     public function offsetGet($key) {}
 
     /**
-     * @param K $key
+     * @param K|null $key
      *
      * @param V $value
      *
