@@ -38,7 +38,8 @@ pub fn str_is_numeric(input: &str) -> bool {
     maybe_numeric.parse::<f64>().is_ok()
 }
 
-pub fn string_to_int(input: &[u8]) -> i64 {
+/// The leading number PHP reads when it converts a string, after leading whitespace: sign, digits, fraction, exponent.
+fn numeric_prefix(input: &[u8]) -> Option<&str> {
     let input = input.trim_ascii_start();
     let mut offset = 0;
 
@@ -61,7 +62,7 @@ pub fn string_to_int(input: &[u8]) -> i64 {
     }
 
     if !has_digits {
-        return 0;
+        return None;
     }
 
     if matches!(input.get(offset), Some(b'e' | b'E')) {
@@ -82,11 +83,20 @@ pub fn string_to_int(input: &[u8]) -> i64 {
         }
     }
 
-    let Ok(number) = std::str::from_utf8(&input[..offset]) else {
+    std::str::from_utf8(&input[..offset]).ok()
+}
+
+pub fn string_to_int(input: &[u8]) -> i64 {
+    let Some(number) = numeric_prefix(input) else {
         return 0;
     };
 
     number.parse::<i64>().unwrap_or_else(|_| number.parse::<f64>().map_or(0, |number| number as i64))
+}
+
+/// What `(float)` gives for a string, or `None` when it has no leading number (PHP gives `0.0`).
+pub fn string_to_float(input: &[u8]) -> Option<f64> {
+    numeric_prefix(input).and_then(|number| number.parse::<f64>().ok())
 }
 
 pub fn numeric_string_equals_int(input: &[u8], expected: i64) -> bool {

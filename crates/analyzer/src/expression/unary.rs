@@ -76,6 +76,7 @@ use crate::resolver::method::retain_narrowest_returns;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::php_emulation::str_increment_bytes;
 use crate::utils::php_emulation::str_is_numeric_bytes;
+use crate::utils::php_emulation::string_to_float;
 use crate::utils::php_emulation::string_to_int;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
@@ -1463,25 +1464,10 @@ where
                     TScalar::Float(f) => resulting_float_atomics.push(TAtomic::Scalar(TScalar::Float(*f))),
                     TScalar::String(s) => {
                         if let Some(TStringLiteral::Value(val)) = &s.literal {
-                            let val_bytes = val.as_bytes();
-                            let mut num_str = String::new();
-                            for &b in val_bytes {
-                                let ch = b as char;
-                                if ch.is_ascii_digit() || ch == '.' || (num_str.is_empty() && (ch == '+' || ch == '-'))
-                                {
-                                    num_str.push(ch);
-                                } else {
-                                    break;
-                                }
-                            }
+                            let value = string_to_float(val.as_bytes());
+                            resulting_float_atomics.push(TAtomic::Scalar(TScalar::literal_float(value.unwrap_or(0.0))));
 
-                            if let Ok(f_val) = num_str.parse::<f64>() {
-                                resulting_float_atomics.push(TAtomic::Scalar(TScalar::literal_float(f_val)));
-                            } else {
-                                resulting_float_atomics.push(TAtomic::Scalar(TScalar::literal_float(0.0)));
-                            }
-
-                            if !val.is_empty() && num_str.is_empty() && val_bytes != b"0" {
+                            if !val.is_empty() && value.is_none() {
                                 context.collector.report_with_code(
                                     IssueCode::InvalidTypeCast,
                                     Issue::warning(format!("String `{val}` implicitly cast to float `0.0`."))

@@ -3826,6 +3826,7 @@ test_case!(
 test_case!(int_literal_division_is_a_float_literal);
 test_case!(pow_of_float_literals_is_a_literal);
 test_case!(negating_php_int_min_is_a_float);
+test_case!(float_cast_of_numeric_string_reads_exponent, expected_issue_counts = [("invalid-type-cast", 1)]);
 
 #[test]
 #[cfg_attr(miri, ignore)]
