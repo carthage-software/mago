@@ -3823,6 +3823,7 @@ test_case!(
     nullsafe_call_under_coalesce_on_possibly_undefined_variable,
     expected_issue_counts = [("possibly-undefined-variable", 1)]
 );
+test_case!(int_literal_division_is_a_float_literal);
 
 #[test]
 #[cfg_attr(miri, ignore)]

@@ -748,6 +748,10 @@ fn determine_numeric_result(op: &BinaryOperator<'_>, left: &TAtomic, right: &TAt
                     if matches!(op, BinaryOperator::Division(_)) {
                         if right_int.is_zero() {
                             vec![TAtomic::Never]
+                        } else if let (Some(left), Some(right)) =
+                            (left_int.get_literal_value(), right_int.get_literal_value())
+                        {
+                            vec![TAtomic::Scalar(TScalar::literal_float(left as f64 / right as f64))]
                         } else {
                             vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::float())]
                         }
