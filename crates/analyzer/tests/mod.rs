@@ -3825,6 +3825,7 @@ test_case!(
 );
 test_case!(int_literal_division_is_a_float_literal);
 test_case!(pow_of_float_literals_is_a_literal);
+test_case!(negating_php_int_min_is_a_float);
 
 #[test]
 #[cfg_attr(miri, ignore)]

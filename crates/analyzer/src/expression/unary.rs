@@ -228,7 +228,11 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                                 }
                             },
                             TScalar::Integer(integer) => {
-                                resulting_types.push(TAtomic::Scalar(TScalar::Integer(integer.negated())));
+                                if integer.get_literal_value() == Some(i64::MIN) {
+                                    resulting_types.push(TAtomic::Scalar(TScalar::literal_float(-(i64::MIN as f64))));
+                                } else {
+                                    resulting_types.push(TAtomic::Scalar(TScalar::Integer(integer.negated())));
+                                }
                             }
                             TScalar::Float(float) => match float {
                                 TFloat::Literal(value) => {
