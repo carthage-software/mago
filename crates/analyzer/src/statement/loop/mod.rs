@@ -1408,6 +1408,19 @@ where
         if !negated_pre_condition_types.is_empty() {
             let mut changed_variable_ids = WordSet::default();
 
+            if is_do {
+                for variable_id in negated_pre_condition_types.keys() {
+                    if let Some(pre_loop_type) = loop_parent_context.locals.get(variable_id)
+                        && let Some(end_type) = continue_context.locals.get(variable_id)
+                        && end_type != pre_loop_type
+                    {
+                        let combined =
+                            combine_union_types(pre_loop_type, end_type, codebase, CombinerOptions::default());
+                        continue_context.locals.insert(*variable_id, Rc::new(combined));
+                    }
+                }
+            }
+
             reconcile_keyed_types(
                 context,
                 &negated_pre_condition_types,

@@ -3814,6 +3814,7 @@ test_case!(
     expected_issue_counts = [("falsable-return-statement", 1), ("invalid-return-statement", 1)]
 );
 test_case!(str_replace_keeps_subject_keys);
+test_case!(do_while_condition_on_unchanged_variable);
 
 #[test]
 #[cfg_attr(miri, ignore)]
