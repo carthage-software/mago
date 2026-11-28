@@ -187,6 +187,14 @@ fn handle_array_callable(
         return Some(Cow::Owned(TCallable::Alias(FunctionLikeIdentifier::Method(class_name, method_name))));
     }
 
+    let class_object;
+    let class_or_object = if let TAtomic::Scalar(TScalar::ClassLikeString(class_string)) = class_or_object {
+        class_object = class_string.get_object_type(codebase);
+        &class_object
+    } else {
+        class_or_object
+    };
+
     // Collect all atomics to check - handle intersections and generic parameters
     let atomics_to_check = collect_atomics_to_check(class_or_object);
 

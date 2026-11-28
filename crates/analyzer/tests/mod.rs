@@ -3797,6 +3797,7 @@ test_case!(pgsql_libpq_version_is_non_empty);
 test_case!(weak_map_offset_methods_take_named_arguments);
 test_case!(memcached_exception_uses_exception_constructor);
 test_case!(php85_runtime_and_socket_constants);
+test_case!(array_callable_of_class_string, expected_issue_counts = [("less-specific-nested-argument-type", 1)]);
 
 #[test]
 #[cfg_attr(miri, ignore)]
