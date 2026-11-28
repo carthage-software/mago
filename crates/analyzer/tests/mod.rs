@@ -3809,6 +3809,10 @@ test_case!(
     continue_assignment_reaches_the_end_of_a_loop_that_may_not_run,
     expected_issue_counts = [("possibly-undefined-variable", 1)]
 );
+test_case!(
+    ini_get_of_core_setting_is_string,
+    expected_issue_counts = [("falsable-return-statement", 1), ("invalid-return-statement", 1)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]

@@ -2855,6 +2855,9 @@ function hrtime(bool $as_number = false): array|int|float|false {}
 
 function php_strip_whitespace(string $filename): string {}
 
+/**
+ * @return ($option is 'date.timezone'|'default_socket_timeout'|'max_execution_time'|'max_input_time'|'memory_limit'|'precision' ? string : string|false)
+ */
 function ini_get(string $option): string|false {}
 
 /**
