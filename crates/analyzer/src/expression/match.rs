@@ -175,6 +175,15 @@ fn get_array_product_parts<'expression, 'arena>(
     Some((keys, values))
 }
 
+/// An enum with more cases than the analysis expands keeps its cases when arms remove them, so whether the arms cover
+/// it is unknown.
+fn has_unexpanded_enum(r#type: &TUnion, codebase: &CodebaseMetadata) -> bool {
+    r#type.types.iter().any(|atomic| {
+        matches!(atomic, TAtomic::Object(TObject::Enum(r#enum)) if r#enum.case.is_none()
+            && codebase.get_enum(r#enum.name.as_bytes()).is_some_and(|metadata| metadata.enum_cases.len() > MAX_ENUM_CASES_FOR_ANALYSIS))
+    })
+}
+
 fn expand_finite_match_type(r#type: &TUnion, codebase: &CodebaseMetadata) -> Option<Vec<TAtomic>> {
     let mut alternatives = Vec::new();
 
@@ -447,7 +456,9 @@ where
                 let unhandled_type =
                     running_else_context.locals.get(&subject_id).cloned().unwrap_or_else(|| Rc::new(get_mixed()));
 
-                self.report_non_exhaustive(&subject_type, &unhandled_type);
+                if !has_unexpanded_enum(&unhandled_type, self.context.codebase) {
+                    self.report_non_exhaustive(&subject_type, &unhandled_type);
+                }
                 self.set_unhandled_match_error(Some(&mut running_else_context), self.stmt.span(), false);
             }
 
