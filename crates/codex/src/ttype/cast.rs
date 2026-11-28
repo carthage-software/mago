@@ -105,6 +105,13 @@ pub fn cast_atomic_to_callable<'atomic>(
         }
     }
 
+    if let TAtomic::Object(TObject::Enum(enum_object)) = atomic {
+        let method_identifier = MethodIdentifier::new(enum_object.get_name(), word("__invoke"));
+        if codebase.method_exists(method_identifier.get_class_name().as_bytes(), b"__invoke") {
+            return Some(Cow::Owned(TCallable::Alias(method_identifier.into())));
+        }
+    }
+
     if let TAtomic::Object(TObject::HasMethod(has_method)) = atomic
         && has_method.has_method(b"__invoke")
     {
