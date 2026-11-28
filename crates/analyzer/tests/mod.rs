@@ -3792,6 +3792,7 @@ test_case!(isset_offset_of_ignore_nullable_array_may_be_null);
 test_case!(server_paths_may_be_empty_in_cli);
 test_case!(php_debug_and_zts_are_bool_since_php84, expected_issue_counts = [("redundant-comparison", 1)]);
 test_case!(ds_hashable_exists);
+test_case!(get_debug_type_is_non_falsy);
 
 #[test]
 #[cfg_attr(miri, ignore)]

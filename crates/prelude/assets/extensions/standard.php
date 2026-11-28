@@ -4129,7 +4129,7 @@ function realpath_cache_size(): int {}
 function get_mangled_object_vars(object $object): array {}
 
 /**
- * @return non-empty-string
+ * @return non-falsy-string
  *
  * @pure
  */
