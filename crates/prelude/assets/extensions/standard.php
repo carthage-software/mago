@@ -1827,21 +1827,29 @@ function parse_url(string $url, int $component = -1): array|string|int|false|nul
 
 /**
  * @pure
+ *
+ * @return ($string is non-empty-string ? non-empty-string : '')
  */
 function urlencode(string $string): string {}
 
 /**
  * @pure
+ *
+ * @return ($string is non-empty-string ? non-empty-string : '')
  */
 function urldecode(string $string): string {}
 
 /**
  * @pure
+ *
+ * @return ($string is non-empty-string ? non-empty-string : '')
  */
 function rawurlencode(string $string): string {}
 
 /**
  * @pure
+ *
+ * @return ($string is non-empty-string ? non-empty-string : '')
  */
 function rawurldecode(string $string): string {}
 

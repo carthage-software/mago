@@ -3776,6 +3776,7 @@ test_case!(
     static_in_assertion_is_late_static_for_open_receivers,
     expected_issue_counts = [("redundant-type-comparison", 1)]
 );
+test_case!(url_encoding_keeps_non_empty, expected_issue_counts = [("possibly-invalid-argument", 1)]);
 
 #[test]
 #[cfg_attr(miri, ignore)]
