@@ -101,6 +101,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             None
         };
 
+        let catch_scope = (!self.catch_clauses.is_empty()).then(|| Rc::new(RefCell::new(FinallyScope::new())));
+        let outer_catch_scope = catch_scope.as_ref().map(|scope| block_context.catch_scope.replace(Rc::clone(scope)));
+
         let was_inside_try = block_context.flags.inside_try();
         block_context.flags.set_inside_try(true);
         let mut exception_entry_locals: WordMap<Vec<WordSet>> = WordMap::default();
@@ -172,6 +175,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
         block_context.flags.set_inside_try(was_inside_try);
         if let Some(outer_finally_scope) = outer_finally_scope {
             block_context.finally_scope = outer_finally_scope;
+        }
+
+        if let Some(outer_catch_scope) = outer_catch_scope {
+            block_context.catch_scope = outer_catch_scope;
         }
 
         if !self.catch_clauses.is_empty() {
@@ -302,6 +309,18 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                     possibly_undefined_type.set_possibly_undefined(variable_type.possibly_undefined(), Some(true));
 
                     *variable_type = Rc::new(possibly_undefined_type);
+                }
+            }
+
+            if let Some(catch_scope) = &catch_scope {
+                for (variable_id, thrown_type) in &catch_scope.borrow().locals {
+                    if catch_block_context.locals.contains_key(variable_id) {
+                        continue;
+                    }
+
+                    let mut possibly_undefined_type = (**thrown_type).clone();
+                    possibly_undefined_type.set_possibly_undefined(true, Some(true));
+                    catch_block_context.locals.insert(*variable_id, Rc::new(possibly_undefined_type));
                 }
             }
 

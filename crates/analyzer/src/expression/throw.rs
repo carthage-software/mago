@@ -57,6 +57,28 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Throw<'arena> {
             }
         }
 
+        if let Some(scope) = block_context.catch_scope.as_ref() {
+            let mut catch_scope = scope.borrow_mut();
+
+            for (variable, variable_type) in &block_context.locals {
+                if variable.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':')) {
+                    continue;
+                }
+
+                let resulting_type = match catch_scope.locals.get(variable) {
+                    Some(existing_type) => Rc::new(combine_union_types(
+                        existing_type.as_ref(),
+                        variable_type.as_ref(),
+                        context.codebase,
+                        context.settings.combiner_options(),
+                    )),
+                    None => Rc::clone(variable_type),
+                };
+
+                catch_scope.locals.insert(*variable, resulting_type);
+            }
+        }
+
         if let Some(exception_type) = artifacts.get_expression_type(self.exception) {
             for exception_atomic in exception_type.types.as_ref() {
                 for thrown_atomic in get_throw_type_atomics(exception_atomic) {
