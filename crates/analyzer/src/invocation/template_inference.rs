@@ -174,6 +174,24 @@ fn infer_templates_from_input_and_container_types<A>(
         return;
     }
 
+    if input_type.is_never() && !container_type.is_generic_parameter() {
+        for template in container_type.get_template_types() {
+            if template.is_generic_parameter() {
+                let template = wrap_atomic(template.clone());
+                infer_templates_from_input_and_container_types(
+                    context,
+                    &template,
+                    input_type,
+                    template_result,
+                    options,
+                    violations,
+                );
+            }
+        }
+
+        return;
+    }
+
     let (generic_container_parts, concrete_container_parts) =
         container_type.types.iter().partition::<Vec<_>, _>(|t| match t {
             TAtomic::GenericParameter(_)
