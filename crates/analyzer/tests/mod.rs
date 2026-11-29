@@ -3945,6 +3945,15 @@ test_case!(issue_2719);
 test_case!(issue_2799);
 test_case!(issue_2767, expected_issue_counts = [("invalid-return-statement", 2), ("unhandled-thrown-type", 3)]);
 test_case!(issue_2802, expected_issue_counts = [("invalid-argument", 1), ("less-specific-nested-return-statement", 1)]);
+test_case!(
+    issue_2798,
+    {
+        let mut settings = crate::framework::default_test_settings();
+        settings.strict_array_index_existence = true;
+        settings
+    },
+    expected_issue_counts = [("possibly-undefined-string-array-index", 2)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]

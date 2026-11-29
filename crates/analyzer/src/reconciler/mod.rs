@@ -1689,10 +1689,20 @@ pub(crate) fn trigger_issue_for_impossible<A>(
     }
 
     let mut redundant = redundant;
-    if negated {
+    let negation;
+    let assertion = if negated {
+        let was_negative = not_operator;
         not_operator = !not_operator;
         redundant = !redundant;
-    }
+        if was_negative {
+            negation = assertion.get_negation();
+            &negation
+        } else {
+            assertion
+        }
+    } else {
+        assertion
+    };
 
     if redundant {
         if not_operator {

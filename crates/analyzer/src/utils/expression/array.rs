@@ -1364,7 +1364,7 @@ where
             *has_possibly_undefined = true;
         }
 
-        if (context.settings.strict_array_index_existence
+        if ((context.settings.strict_array_index_existence && (key_possibly_missing || !all_keys_known))
             || (key_possibly_missing
                 && (!has_value_parameter
                     || (!context.settings.allow_possibly_undefined_array_keys
