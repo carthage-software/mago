@@ -146,7 +146,11 @@ impl AnalysisService {
 
         let before = self
             .plugin_registry
-            .run_external_before_analysis_hooks(&self.codebase, external_session.as_ref())
+            .run_external_before_analysis_hooks(
+                &self.codebase,
+                external_session.as_ref(),
+                self.settings.find_unused_definitions,
+            )
             .map_err(AnalysisError::from)?;
         issues.extend(before.issues);
         let additional_symbol_references = before.references;
@@ -299,6 +303,7 @@ impl AnalysisService {
         let plugin_registry = Arc::clone(&self.plugin_registry);
         let before_plugin_registry = self.plugin_registry;
         let before_external_session = external_session.clone();
+        let resolve_entry_points = self.settings.find_unused_definitions;
         let before_capabilities = Arc::clone(&lifecycle_capabilities);
         let map_capabilities = lifecycle_capabilities;
         let before_additional_symbol_references = Arc::clone(&additional_symbol_references);
@@ -334,7 +339,11 @@ impl AnalysisService {
                 #[cfg(not(target_arch = "wasm32"))]
                 let lifecycle_start = trace_enabled.then(Instant::now);
                 let before = before_plugin_registry
-                    .run_external_before_analysis_hooks(codebase, before_external_session.as_deref())
+                    .run_external_before_analysis_hooks(
+                        codebase,
+                        before_external_session.as_deref(),
+                        resolve_entry_points,
+                    )
                     .map_err(AnalysisError::from)?;
                 if !before.references.is_empty() {
                     symbol_references.extend(before.references.clone());

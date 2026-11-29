@@ -1081,6 +1081,7 @@ impl<T> Backend<T> {
             return 0;
         }
 
+        let attributed_methods = self.attributed_methods(codebase);
         let mut matches = 0;
         for class in codebase.class_likes.values() {
             for entry_point in &self.registration.entry_points {
@@ -1107,21 +1108,26 @@ impl<T> Backend<T> {
                 }
             }
 
-            for entry_point in &self.registration.attributed_entry_points {
-                if !class_pattern_matches(codebase, &entry_point.class, class.name.as_bytes()) {
-                    continue;
-                }
+            if attributed_methods.is_empty() {
+                continue;
+            }
 
-                let mut matched_class = false;
-                for declaring_method in class.declaring_method_ids.values() {
-                    let Some(method) = codebase.get_method_by_id(declaring_method) else {
-                        continue;
-                    };
-                    if !method
-                        .attributes
-                        .iter()
-                        .any(|attribute| attribute.name.as_bytes().eq_ignore_ascii_case(&entry_point.attribute))
-                    {
+            let mut class_matches = vec![None; self.registration.attributed_entry_points.len()];
+            let mut matched_entry_points = vec![false; self.registration.attributed_entry_points.len()];
+            for declaring_method in class.declaring_method_ids.values() {
+                let key = (
+                    declaring_method.get_class_name().to_ascii_lowercase(),
+                    declaring_method.get_method_name().to_ascii_lowercase(),
+                );
+                let Some(entry_point_indices) = attributed_methods.get(&key) else {
+                    continue;
+                };
+
+                for &index in entry_point_indices {
+                    let entry_point = &self.registration.attributed_entry_points[index];
+                    if !*class_matches[index].get_or_insert_with(|| {
+                        class_pattern_matches(codebase, &entry_point.class, class.name.as_bytes())
+                    }) {
                         continue;
                     }
 
@@ -1130,16 +1136,53 @@ impl<T> Backend<T> {
                         (declaring_method.get_class_name(), declaring_method.get_method_name()),
                         false,
                     );
-                    matched_class = true;
+                    matched_entry_points[index] = true;
                     matches += 1;
                 }
-                if matched_class {
+            }
+
+            for (entry_point, matched) in self.registration.attributed_entry_points.iter().zip(matched_entry_points) {
+                if matched {
                     references.add_symbol_reference_to_symbol(entry_point.source, class.name, false);
                 }
             }
         }
 
         matches
+    }
+
+    /// The registered attributed entry points each method carries, read once per declaring method.
+    fn attributed_methods(&self, codebase: &CodebaseMetadata) -> HashMap<(Word, Word), Vec<usize>> {
+        let mut methods = HashMap::default();
+        if self.registration.attributed_entry_points.is_empty() {
+            return methods;
+        }
+
+        for ((class_name, method_name), method) in &codebase.function_likes {
+            if method.attributes.is_empty() || method_name.is_empty() {
+                continue;
+            }
+
+            let indices: Vec<usize> = self
+                .registration
+                .attributed_entry_points
+                .iter()
+                .enumerate()
+                .filter(|(_, entry_point)| {
+                    method
+                        .attributes
+                        .iter()
+                        .any(|attribute| attribute.name.as_bytes().eq_ignore_ascii_case(&entry_point.attribute))
+                })
+                .map(|(index, _)| index)
+                .collect();
+
+            if !indices.is_empty() {
+                methods.insert((*class_name, *method_name), indices);
+            }
+        }
+
+        methods
     }
 
     fn matching_function_throw_type_providers(&self, function: &[u8]) -> Option<ProviderIndices> {
@@ -1902,12 +1945,18 @@ where
         &self,
         codebase: &CodebaseMetadata,
         session: &ExternalAnalysisSession,
+        resolve_entry_points: bool,
     ) -> Result<BeforeAnalysisResult, ExternalAnalyzerError> {
         let mut result = BeforeAnalysisResult::default();
         for backend in &self.backends {
             let entry_point_start = self.trace_enabled.then(Instant::now);
-            let entry_point_matches = backend.contribute_entry_point_references(codebase, &mut result.references);
+            let entry_point_matches = if resolve_entry_points {
+                backend.contribute_entry_point_references(codebase, &mut result.references)
+            } else {
+                0
+            };
             if let Some(start) = entry_point_start
+                && resolve_entry_points
                 && (!backend.registration.entry_points.is_empty()
                     || !backend.registration.attributed_entry_points.is_empty())
             {

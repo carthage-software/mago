@@ -54,14 +54,10 @@ final class ConcreteTest extends FrameworkTestCase
 }
 ";
 
-#[test]
-fn declarative_entry_points_reference_inherited_trait_and_attributed_methods_without_callbacks()
--> Result<(), Box<dyn std::error::Error>> {
-    let repository = Path::new(env!("CARGO_MANIFEST_DIR"));
-    if !common::php_sdk_is_available(repository, "the external analyzer entry-point test") {
-        return Ok(());
-    }
-
+fn analyze(
+    repository: &Path,
+    find_unused_definitions: bool,
+) -> Result<(IncrementalAnalysisService, Vec<String>), Box<dyn std::error::Error>> {
     let command = WorkerCommand::new("php")
         .with_argument(repository.join("composer/tests/Sdk/Fixtures/analyzer-entry-point-worker.php"))
         .with_current_directory(repository);
@@ -80,7 +76,7 @@ fn declarative_entry_points_reference_inherited_trait_and_attributed_methods_wit
     ));
 
     let mut settings = Settings::new(PHPVersion::PHP85);
-    settings.find_unused_definitions = true;
+    settings.find_unused_definitions = find_unused_definitions;
     settings.find_unused_expressions = false;
     settings.find_unused_parameters = false;
     let mut service = IncrementalAnalysisService::new(
@@ -97,8 +93,21 @@ fn declarative_entry_points_reference_inherited_trait_and_attributed_methods_wit
         .issues
         .iter()
         .filter(|issue| issue.code.as_deref() == Some("unused-method"))
-        .map(|issue| issue.message.as_ref())
+        .map(|issue| issue.message.to_string())
         .collect::<Vec<_>>();
+
+    Ok((service, unused_methods))
+}
+
+#[test]
+fn declarative_entry_points_reference_inherited_trait_and_attributed_methods_without_callbacks()
+-> Result<(), Box<dyn std::error::Error>> {
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR"));
+    if !common::php_sdk_is_available(repository, "the external analyzer entry-point test") {
+        return Ok(());
+    }
+
+    let (service, unused_methods) = analyze(repository, true)?;
     assert_eq!(unused_methods.len(), 1, "only the undeclared entry point should be unused: {unused_methods:#?}");
     assert!(unused_methods[0].contains("actuallyUnused"));
 
@@ -115,6 +124,26 @@ fn declarative_entry_points_reference_inherited_trait_and_attributed_methods_wit
             "declarative entry-point matching should reference {symbol:?}; recorded {recorded_references:#?}"
         );
     }
+
+    Ok(())
+}
+
+#[test]
+fn declarative_entry_points_are_not_resolved_without_unused_definition_checks() -> Result<(), Box<dyn std::error::Error>>
+{
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR"));
+    if !common::php_sdk_is_available(repository, "the external analyzer entry-point test") {
+        return Ok(());
+    }
+
+    let (service, unused_methods) = analyze(repository, false)?;
+    assert!(unused_methods.is_empty());
+    assert_eq!(
+        service
+            .symbol_references()
+            .count_referencing_symbols(&(word(b"concretetest"), word(b"attributedmatched")), false),
+        0
+    );
 
     Ok(())
 }

@@ -352,11 +352,14 @@ impl PluginRegistry {
         &self,
         codebase: &CodebaseMetadata,
         session: Option<&ExternalAnalysisSession>,
+        resolve_entry_points: bool,
     ) -> PluginResult<BeforeAnalysisResult> {
         self.external_analyzer
             .as_deref()
             .zip(session)
-            .map(|(analyzer, session)| analyzer.with(|analyzer| analyzer.run_before_analysis_hooks(codebase, session)))
+            .map(|(analyzer, session)| {
+                analyzer.with(|analyzer| analyzer.run_before_analysis_hooks(codebase, session, resolve_entry_points))
+            })
             .transpose()
             .map(Option::unwrap_or_default)
             .map_err(PluginError::from)

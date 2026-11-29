@@ -1569,7 +1569,11 @@ impl IncrementalAnalysisService {
         #[cfg(not(target_arch = "wasm32"))]
         let before_start = trace_enabled.then(Instant::now);
         let before = plugin_registry
-            .run_external_before_analysis_hooks(codebase, external_session.as_deref())
+            .run_external_before_analysis_hooks(
+                codebase,
+                external_session.as_deref(),
+                self.settings.find_unused_definitions,
+            )
             .map_err(mago_analyzer::error::AnalysisError::from)?;
         let references_changed = before.references != self.external_symbol_references;
         let external_symbol_references = before.references;
