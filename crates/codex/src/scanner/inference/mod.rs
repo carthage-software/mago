@@ -902,12 +902,16 @@ fn infer_constant<'ctx, 'arena>(
     }
 
     if let Some(constants) = constants_map {
-        let normalized_name = ascii_lowercase_constant_name_word(fqn);
+        // An unqualified name in a namespace falls back to the global constant, as in PHP.
+        let global_fallback =
+            (constant.is_local() && !names.is_imported(constant) && fqn != constant.value()).then(|| constant.value());
 
-        if let Some(constant_metadata) = constants.get(&normalized_name)
-            && let Some(inferred_type) = &constant_metadata.inferred_type
-        {
-            return Some(inferred_type.clone());
+        for name in std::iter::once(fqn).chain(global_fallback) {
+            if let Some(constant_metadata) = constants.get(&ascii_lowercase_constant_name_word(name))
+                && let Some(inferred_type) = &constant_metadata.inferred_type
+            {
+                return Some(inferred_type.clone());
+            }
         }
     }
 
