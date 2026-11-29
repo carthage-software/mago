@@ -728,9 +728,14 @@ fn resolve_method_inheritance(
     let parent_parameters = &parent_method.parameters;
     let parent_template_types = &parent_method.template_types;
     let parent_thrown_types = &parent_method.thrown_types;
-    let parent_assertions = &parent_method.assertions;
-    let parent_if_true_assertions = &parent_method.if_true_assertions;
-    let parent_if_false_assertions = &parent_method.if_false_assertions;
+    // Assertions mago inferred from the parent's body describe that body, not an override's.
+    let no_assertions = BTreeMap::new();
+    let (parent_assertions, parent_if_true_assertions, parent_if_false_assertions) =
+        if parent_method.assertions_inferred {
+            (&no_assertions, &no_assertions, &no_assertions)
+        } else {
+            (&parent_method.assertions, &parent_method.if_true_assertions, &parent_method.if_false_assertions)
+        };
 
     let child_class = codebase.class_likes.get(&class_name)?;
 
