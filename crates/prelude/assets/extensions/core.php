@@ -1310,7 +1310,7 @@ const STDOUT = STDOUT;
 
 const STDERR = STDERR;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80000)]
 const PHP_FD_SETSIZE = 1024;
 
 const PHP_OUTPUT_HANDLER_WRITE = 0;

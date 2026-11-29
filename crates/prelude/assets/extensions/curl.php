@@ -136,7 +136,7 @@ function curl_multi_errno(CurlMultiHandle $multi_handle): int {}
 
 function curl_share_errno(CurlShareHandle $share_handle): int {}
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80000)]
 function curl_share_strerror(int $error_code): ?string {}
 
 #[Mago\AvailableSince(80200)]
@@ -365,7 +365,7 @@ const CURLOPT_CONNECTTIMEOUT_MS = 156;
 
 const CURLOPT_SSL_VERIFYPEER = 64;
 
-#[Mago\AvailableSince(80200)]
+#[Mago\AvailableSince(80000)]
 const CURLOPT_CAINFO = 10065;
 
 const CURLOPT_CAPATH = 10097;
@@ -788,7 +788,7 @@ const CURL_HTTP_VERSION_2 = 3;
 
 const CURL_HTTP_VERSION_2TLS = 4;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80000)]
 const CURL_HTTP_VERSION_2_PRIOR_KNOWLEDGE = 5;
 
 const CURLOPT_SASL_IR = 218;
@@ -975,10 +975,10 @@ const CURLINFO_TOTAL_TIME_T = 6291506;
 
 const CURLOPT_DISALLOW_USERNAME_IN_URL = 278;
 
-#[Mago\AvailableSince(80400)]
+#[Mago\AvailableSince(80000)]
 const CURLOPT_PROXY_TLS13_CIPHERS = 10277;
 
-#[Mago\AvailableSince(80400)]
+#[Mago\AvailableSince(80000)]
 const CURLOPT_TLS13_CIPHERS = 10276;
 
 const CURLOPT_FTP_RESPONSE_TIMEOUT = 112;

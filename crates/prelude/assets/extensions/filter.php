@@ -69,7 +69,7 @@ const FILTER_VALIDATE_INT = 257;
 #[Mago\AvailableSince(80000)]
 const FILTER_VALIDATE_BOOLEAN = 258;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80000)]
 const FILTER_VALIDATE_BOOL = 258;
 
 const FILTER_VALIDATE_FLOAT = 259;
