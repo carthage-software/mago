@@ -327,6 +327,11 @@ fn replace_atomic(
                 *parameter = replace_with_polarity(parameter, template_result, codebase, polarity);
             }
         }
+        TAtomic::Object(TObject::WithProperties(shape)) => {
+            for (_, property_type) in shape.known_properties.values_mut() {
+                *property_type = replace_with_polarity(property_type, template_result, codebase, polarity);
+            }
+        }
         TAtomic::Object(TObject::Named(named_object)) => {
             if let Some(type_parameters) = named_object.get_type_parameters_mut() {
                 for parameter in type_parameters {
