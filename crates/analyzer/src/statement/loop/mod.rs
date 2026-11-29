@@ -816,7 +816,8 @@ where
 
             variables.always.into_iter().chain(variables.sometimes).collect()
         };
-        let unseeded_variables = get_unseeded_variables(statements, pre_conditions, &post_expressions);
+        let (unseeded_variables, nested_loop_variables) =
+            get_unseeded_variables(statements, pre_conditions, &post_expressions);
         let mut previous_pass_types: WordMap<Rc<TUnion>> = WordMap::default();
         while i <= assignment_depth {
             let previous_output = previous_input
@@ -826,6 +827,8 @@ where
             let mut variables_to_remove = Vec::new();
 
             loop_scope.iteration_count += 1;
+            #[cfg(test)]
+            convergence::record_body_pass();
 
             let mut has_changes = pre_loop_context
                 .locals
@@ -939,7 +942,7 @@ where
                         continue_context.locals.insert(variable_id, Rc::new(combined));
                     }
                 } else {
-                    if !recorded_issues.is_empty() {
+                    if !recorded_issues.is_empty() && (is_do || !nested_loop_variables.contains(&variable_id)) {
                         has_changes = true;
                     }
 
@@ -1921,14 +1924,14 @@ fn get_unseeded_variables(
     statements: &[Statement<'_>],
     pre_conditions: &[&Expression<'_>],
     post_expressions: &[&Expression<'_>],
-) -> WordSet {
+) -> (WordSet, WordSet) {
     let mut owners = NestedLoopOwners::default();
     for statement in statements {
         owners.walk_statement(statement, &mut ());
     }
 
     if owners.breaks_loop {
-        return WordSet::default();
+        return (WordSet::default(), WordSet::default());
     }
 
     for expression in pre_conditions.iter().chain(post_expressions) {
@@ -1960,8 +1963,9 @@ fn get_unseeded_variables(
         }
     }
 
-    unseeded.extend(owners.owners.into_iter().filter_map(|(variable, owner)| owner.map(|_| variable)));
-    unseeded
+    let nested: WordSet = owners.owners.into_iter().filter_map(|(variable, owner)| owner.map(|_| variable)).collect();
+    unseeded.extend(nested.iter().copied());
+    (unseeded, nested)
 }
 
 fn collect_variables(node: Node<'_, '_>, variables: &mut WordSet) {

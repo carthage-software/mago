@@ -28,11 +28,17 @@ use crate::context::scope::loop_scope::LoopScope;
 #[cfg(test)]
 thread_local! {
     static SKIPPED_PASSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static BODY_PASSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
 pub(super) fn record_skipped_passes(count: usize) {
     SKIPPED_PASSES.with(|skipped| skipped.set(skipped.get() + count));
+}
+
+#[cfg(test)]
+pub(super) fn record_body_pass() {
+    BODY_PASSES.with(|passes| passes.set(passes.get() + 1));
 }
 
 pub(super) fn supports_context<'ctx, A>(
@@ -576,6 +582,41 @@ mod tests {
             3,
         );
         assert!(skipped > 0, "the fixture must exercise the fixed-point path");
+    }
+
+    fn count_body_passes(source: &str) -> usize {
+        let arena = LocalArena::new();
+        let file = File::ephemeral(Cow::Borrowed(b"passes.php"), Cow::Owned(source.as_bytes().to_vec()));
+        let program = parse_file(&arena, &file);
+        let names = NameResolver::new(&arena).resolve(program);
+        let settings = Settings::default();
+        let mut codebase = scan_program(&arena, &file, program, &names, settings.version);
+        let mut references = SymbolReferences::new();
+        populate_codebase(&mut codebase, &mut references, WordSet::default(), HashSet::default());
+        let registry = PluginRegistry::with_library_providers();
+        let mut result = AnalysisResult::new(references);
+        BODY_PASSES.with(|passes| passes.set(0));
+        Analyzer::new(&arena, &file, &names, &codebase, &registry, settings)
+            .analyze_with_artifacts(program, &mut result)
+            .unwrap_or_else(|error| panic!("{error}"));
+        assert!(!result.issues.is_empty(), "the fixture must record issues in the loop body");
+        BODY_PASSES.with(std::cell::Cell::get)
+    }
+
+    #[test]
+    fn a_variable_of_a_nested_loop_does_not_add_a_pass() {
+        let passes = count_body_passes(
+            "<?php
+            function nested(array $rows, array $columns): void {
+                foreach ($rows as $row) {
+                    foreach ($columns as $column) {
+                        echo $row . $column;
+                    }
+                }
+            }
+        ",
+        );
+        assert_eq!(passes, 1, "a nested loop's own variable must not force another pass of the outer loop");
     }
 
     #[test]
