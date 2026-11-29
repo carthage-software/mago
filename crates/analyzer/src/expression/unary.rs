@@ -1737,6 +1737,15 @@ where
                 TAtomic::Scalar(TScalar::literal_int(1))
             }
             TAtomic::Never => return get_never(),
+            TAtomic::GenericParameter(parameter)
+                if parameter
+                    .constraint
+                    .types
+                    .iter()
+                    .all(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Integer(_)))) =>
+            {
+                t.clone()
+            }
             TAtomic::Scalar(scalar) => match scalar {
                 TScalar::Numeric | TScalar::ArrayKey => {
                     return get_int();
