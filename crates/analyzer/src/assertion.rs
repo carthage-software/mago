@@ -42,6 +42,7 @@ use mago_syntax::cst::Access;
 use mago_syntax::cst::ArrayElement;
 use mago_syntax::cst::Assignment;
 use mago_syntax::cst::AssignmentOperator;
+use mago_syntax::cst::Binary;
 use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Call;
 use mago_syntax::cst::ClassConstantAccess;
@@ -1007,6 +1008,10 @@ where
                 } else {
                     if_types.insert(array_variable_id, vec![vec![Assertion::HasExactCount(number_on_right as usize)]]);
                 }
+            } else if number_on_right != 0
+                && let Some(array_variable_id) = get_coalesced_count_argument_id(assertion_context, left)
+            {
+                if_types.insert(array_variable_id, vec![vec![Assertion::HasExactCount(number_on_right as usize)]]);
             }
 
             return if if_types.is_empty() { vec![] } else { vec![if_types] };
@@ -1020,6 +1025,10 @@ where
                 } else {
                     if_types.insert(array_variable_id, vec![vec![Assertion::HasExactCount(number_on_left as usize)]]);
                 }
+            } else if number_on_left != 0
+                && let Some(array_variable_id) = get_coalesced_count_argument_id(assertion_context, right)
+            {
+                if_types.insert(array_variable_id, vec![vec![Assertion::HasExactCount(number_on_left as usize)]]);
             }
 
             return if if_types.is_empty() { vec![] } else { vec![if_types] };
@@ -2935,6 +2944,46 @@ where
 }
 
 #[inline]
+fn get_coalesced_count_argument_id<A>(
+    assertion_context: AssertionContext<'_, '_, A>,
+    expression: &Expression,
+) -> Option<Word>
+where
+    A: Arena,
+{
+    let Expression::Call(Call::Function(FunctionCall { argument_list, .. })) = expression else {
+        return None;
+    };
+
+    let argument = argument_list.arguments.first()?;
+    if argument.is_unpacked() {
+        return None;
+    }
+
+    let Expression::Binary(Binary { lhs, operator: BinaryOperator::NullCoalesce(_), rhs }) =
+        unwrap_expression(argument.value())
+    else {
+        return None;
+    };
+
+    let is_empty_array = match unwrap_expression(rhs) {
+        Expression::Array(array) => array.elements.is_empty(),
+        Expression::LegacyArray(array) => array.elements.is_empty(),
+        _ => false,
+    };
+
+    if !is_empty_array {
+        return None;
+    }
+
+    get_expression_id(
+        lhs,
+        assertion_context.this_class_name,
+        assertion_context.resolved_names,
+        Some(assertion_context.codebase),
+    )
+}
+
 fn get_first_argument_expression_id<A>(
     assertion_context: AssertionContext<'_, '_, A>,
     expression: &Expression,

@@ -2003,6 +2003,9 @@ where
                     known_non_list: *known_non_list,
                 })));
             }
+        } else if atomic.is_null() {
+            existing_var_type.remove_type(atomic);
+            did_remove_type = true;
         }
     }
 

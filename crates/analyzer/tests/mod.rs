@@ -3883,6 +3883,7 @@ test_case!(
     offset_write_drops_scalars_that_throw,
     expected_issue_counts = [("possibly-invalid-array-access", 1), ("possibly-false-array-access", 1)]
 );
+test_case!(count_of_coalesce_to_empty_array_narrows_the_left_side);
 
 #[test]
 #[cfg_attr(miri, ignore)]
