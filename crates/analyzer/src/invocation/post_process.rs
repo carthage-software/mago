@@ -18,6 +18,7 @@ use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::TypeRef;
+use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
@@ -29,6 +30,7 @@ use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::resource::TResource;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::bool::TBool;
+use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator::can_expression_types_be_identical;
 use mago_codex::ttype::comparator::union_comparator::is_contained_by;
@@ -36,6 +38,7 @@ use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::expander::expand_union;
 use mago_codex::ttype::get_array_parameters;
+use mago_codex::ttype::get_empty_keyed_array;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_never;
 use mago_codex::ttype::template::TemplateResult;
@@ -861,6 +864,33 @@ fn with_unpacked_values(array_type: &TUnion, value_type: TUnion, codebase: &Code
     )
 }
 
+fn appends_only_possibly_empty_values(
+    invocation: &Invocation<'_, '_, '_>,
+    artifacts: &AnalysisArtifacts,
+    array_type: &TUnion,
+) -> bool {
+    let is_appending = matches!(
+        invocation.target.get_function_like_identifier(),
+        Some(FunctionLikeIdentifier::Function(name))
+            if name.as_bytes().eq_ignore_ascii_case(b"array_push") || name.as_bytes().eq_ignore_ascii_case(b"array_unshift")
+    );
+
+    if !is_appending || array_type.types.iter().all(TAtomic::is_non_empty_array) {
+        return false;
+    }
+
+    let arguments = invocation.arguments_source.get_arguments();
+
+    arguments.len() > 1
+        && arguments.iter().skip(1).all(|argument| {
+            argument.is_unpacked()
+                && !argument
+                    .value()
+                    .and_then(|value| artifacts.get_expression_type(value))
+                    .is_some_and(|value_type| value_type.types.iter().all(TAtomic::is_non_empty_array))
+        })
+}
+
 fn update_by_reference_argument_types<'ctx, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,
@@ -941,6 +971,11 @@ where
             if invocation.arguments_source.get_argument(parameter_offset).is_some_and(|argument| argument.is_unpacked())
             {
                 new_type = with_unpacked_values(&argument_type, new_type, context.codebase);
+            }
+
+            if parameter_offset == 0 && appends_only_possibly_empty_values(invocation, artifacts, &argument_type) {
+                new_type =
+                    add_union_type(new_type, &get_empty_keyed_array(), context.codebase, CombinerOptions::default());
             }
 
             new_type.set_by_reference(true);

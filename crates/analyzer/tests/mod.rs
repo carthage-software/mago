@@ -3884,6 +3884,10 @@ test_case!(
     expected_issue_counts = [("possibly-invalid-array-access", 1), ("possibly-false-array-access", 1)]
 );
 test_case!(count_of_coalesce_to_empty_array_narrows_the_left_side);
+test_case!(
+    array_push_of_possibly_empty_unpacked_values_may_add_nothing,
+    expected_issue_counts = [("redundant-comparison", 1)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]
