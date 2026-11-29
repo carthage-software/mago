@@ -42,6 +42,7 @@ use crate::context::scope::finally_scope::FinallyScope;
 use crate::context::scope::loop_scope::LoopScope;
 use crate::context::utils::inherit_branch_context_properties;
 use crate::context::utils::inherit_thrown_exceptions;
+use crate::context::utils::is_plain_variable_id;
 use crate::error::AnalysisError;
 use crate::statement::analyze_statements;
 
@@ -559,7 +560,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                                 CombinerOptions::default(),
                             )),
                         );
-                    } else {
+                    } else if is_plain_variable_id(variable_id.as_bytes()) {
                         let mut possibly_undefined_type = (**variable_type).clone();
                         possibly_undefined_type.set_possibly_undefined(true, None);
                         block_context.locals.insert(*variable_id, Rc::new(possibly_undefined_type));

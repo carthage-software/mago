@@ -3941,6 +3941,7 @@ test_case!(issue_2803);
 test_case!(issue_2807, expected_issue_counts = [("invalid-return-statement", 1)]);
 test_case!(issue_2808, expected_issue_counts = [("falsable-return-statement", 2), ("invalid-return-statement", 2)]);
 test_case!(issue_2831, expected_issue_counts = [("non-documented-method", 1), ("non-existent-method", 1)]);
+test_case!(issue_2719);
 
 #[test]
 #[cfg_attr(miri, ignore)]

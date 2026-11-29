@@ -47,6 +47,7 @@ use crate::context::scope::if_scope::IfScope;
 use crate::context::scope::var_has_root;
 use crate::context::scope::var_references_dynamic;
 use crate::context::utils::inherit_branch_context_properties;
+use crate::context::utils::is_plain_variable_id;
 use crate::error::AnalysisError;
 use crate::formula;
 use crate::formula::negate_or_synthesize;
@@ -1436,13 +1437,7 @@ fn update_if_scope<'ctx, A>(
             continue;
         }
 
-        let variable_id_bytes = variable_id.as_bytes();
-        if !variable_id_bytes.starts_with(b"$")
-            || variable_id_bytes.contains(&b'[')
-            || memchr::memmem::find(variable_id_bytes, b"->").is_some()
-            || memchr::memmem::find(variable_id_bytes, b"::").is_some()
-            || variable_id_bytes.ends_with(b"()")
-        {
+        if !is_plain_variable_id(variable_id.as_bytes()) {
             continue;
         }
 

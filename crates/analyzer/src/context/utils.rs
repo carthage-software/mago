@@ -9,6 +9,15 @@ use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 
+/// A plain `$variable`, not a property, array item, static member or call result.
+pub(crate) fn is_plain_variable_id(variable_id: &[u8]) -> bool {
+    variable_id.starts_with(b"$")
+        && !variable_id.contains(&b'[')
+        && !variable_id.ends_with(b"()")
+        && memchr::memmem::find(variable_id, b"->").is_none()
+        && memchr::memmem::find(variable_id, b"::").is_none()
+}
+
 /// Inherits specific properties from a source context (e.g., a branch) into a destination context.
 ///
 /// This function is responsible for merging:
