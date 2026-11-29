@@ -54,7 +54,17 @@ pub(super) fn is_argument_mutated_by_reference(
         return !argument_type.is_int();
     }
 
-    declared_by_reference
+    declared_by_reference && (argument_type.has_mixed() || !moves_only_the_array_pointer(invocation_target))
+}
+
+/// `end()`, `reset()`, `next()` and `prev()` take the array by reference only to move its internal pointer, so a
+/// known array keeps its type; a `mixed` one still learns it is an array or an object.
+fn moves_only_the_array_pointer(invocation_target: &InvocationTarget<'_>) -> bool {
+    matches!(
+        invocation_target.get_function_like_identifier(),
+        Some(FunctionLikeIdentifier::Function(name))
+            if [b"end".as_slice(), b"reset", b"next", b"prev"].iter().any(|function| name.as_bytes().eq_ignore_ascii_case(function))
+    )
 }
 
 fn requires_referenceable_argument(invocation_target: &InvocationTarget<'_>, declared_by_reference: bool) -> bool {
