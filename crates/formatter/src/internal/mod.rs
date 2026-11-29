@@ -1,5 +1,6 @@
 use std::cell::Cell;
 
+use foldhash::HashMap;
 use mago_allocator::Arena;
 use mago_allocator::CollectIn;
 use mago_allocator::vec::Vec as BumpVec;
@@ -147,6 +148,7 @@ where
     condition_group_id: Option<GroupIdentifier>,
     is_wrapped_in_parens: bool,
     is_in_inlined_binary_chain: bool,
+    left_chain_comments: HashMap<Span, bool>,
     halted_compilation: bool,
     alignment: Option<Alignment>,
     trailing_comment_limit: Option<u32>,
@@ -207,6 +209,7 @@ where
             condition_group_id: None,
             is_wrapped_in_parens: false,
             is_in_inlined_binary_chain: false,
+            left_chain_comments: HashMap::default(),
             halted_compilation: false,
             in_script_terminating_statement: false,
             alignment: None,

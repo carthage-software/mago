@@ -809,7 +809,7 @@ where
     }
 }
 
-fn has_own_line_comment_in_left_chain<A>(f: &FormatterState<'_, '_, A>, expr: &Expression) -> bool
+fn has_own_line_comment_in_left_chain<A>(f: &mut FormatterState<'_, '_, A>, expr: &Expression) -> bool
 where
     A: Arena,
 {
@@ -818,21 +818,22 @@ where
     }
 
     let expr = unwrap_parenthesized(expr);
-    match expr {
-        Expression::Binary(binary) => {
-            let lhs = unwrap_parenthesized(binary.lhs);
-            let rhs = unwrap_parenthesized(binary.rhs);
-            f.has_placed_trailing_line_comment(lhs.span())
-                || f.has_placed_leading_own_line_comment(rhs.span())
-                || has_own_line_comment_in_left_chain(f, binary.lhs)
-        }
-        Expression::Conditional(Conditional { then: None, condition, r#else, .. }) => {
-            let cond = unwrap_parenthesized(condition);
-            let else_expr = unwrap_parenthesized(r#else);
-            f.has_placed_trailing_line_comment(cond.span())
-                || f.has_placed_leading_own_line_comment(else_expr.span())
-                || has_own_line_comment_in_left_chain(f, condition)
-        }
-        _ => false,
+    let (left, right) = match expr {
+        Expression::Binary(binary) => (binary.lhs, binary.rhs),
+        Expression::Conditional(Conditional { then: None, condition, r#else, .. }) => (*condition, *r#else),
+        _ => return false,
+    };
+
+    let span = expr.span();
+    if let Some(result) = f.left_chain_comments.get(&span) {
+        return *result;
     }
+
+    let result = f.has_placed_trailing_line_comment(unwrap_parenthesized(left).span())
+        || f.has_placed_leading_own_line_comment(unwrap_parenthesized(right).span())
+        || has_own_line_comment_in_left_chain(f, left);
+
+    f.left_chain_comments.insert(span, result);
+
+    result
 }
