@@ -325,13 +325,17 @@ where
     // The arguments of a nullsafe call, or of a later call in its chain, only run when the receiver is not null.
     let narrowed_receiver = if let Some(receiver) = if is_null_safe { Some(object) } else { nullsafe_receiver(object) }
         && let Some(object_id) = get_block_expression_id(receiver, context, block_context)
-        && let Some(object_type) = block_context.locals.get(&object_id).cloned()
-        && object_type.can_be_null()
     {
-        let narrowed = Rc::new(object_type.to_non_nullable());
-        block_context.locals.insert(object_id, Rc::clone(&narrowed));
+        let existing_type = block_context.locals.get(&object_id).cloned();
+        match existing_type.clone().or_else(|| artifacts.get_rc_expression_type(receiver).cloned()) {
+            Some(object_type) if object_type.can_be_null() => {
+                let narrowed = Rc::new(object_type.to_non_nullable());
+                block_context.locals.insert(object_id, Rc::clone(&narrowed));
 
-        Some((object_id, object_type, narrowed))
+                Some((object_id, existing_type, narrowed))
+            }
+            _ => None,
+        }
     } else {
         None
     };
@@ -453,10 +457,13 @@ where
         artifacts.set_expression_type(&span, get_mixed_maybe_from_loop(true));
     }
 
-    if let Some((object_id, object_type, narrowed)) = narrowed_receiver
+    if let Some((object_id, existing_type, narrowed)) = narrowed_receiver
         && block_context.locals.get(&object_id).is_some_and(|current| Rc::ptr_eq(current, &narrowed))
     {
-        block_context.locals.insert(object_id, object_type);
+        match existing_type {
+            Some(existing_type) => block_context.locals.insert(object_id, existing_type),
+            None => block_context.locals.remove(&object_id),
+        };
     }
 
     Ok(())
