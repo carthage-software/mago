@@ -965,11 +965,21 @@ final class ComponentInitializers implements ClassInitializerProvider
 }
 </code></pre>
 <p>Mago analyzes each returned method and its transitive calls with the same definite-initialization rules used for constructors. Every returned name must be a valid PHP method identifier. Return only lifecycle methods that the framework guarantees will run as part of instance setup.</p>
+<h2 id="declarative-class-initializers">Declarative class initializers</h2>
+<p>When the lifecycle method is known by name or by attribute, register it instead of writing a provider. Mago resolves these itself and never asks the worker during analysis:</p>
+<pre><code class="language-php">use PHPUnit\Framework\Attributes\Before;
+use PHPUnit\Framework\TestCase;
+
+$registry-&gt;registerClassInitializer(TestCase::class, 'setUp');
+$registry-&gt;registerAttributedClassInitializer(TestCase::class, Before::class);
+</code></pre>
+<p>The class target includes descendants and implementations. Passing a class string is shorthand for <code>ClassTarget::exact()</code>. Attributed methods from traits count. A private method declared in a parent class does not, because the framework cannot call it for a subclass.</p>
 <h2 id="choosing-the-right-provider">Choosing the right provider</h2>
 <table><thead><tr><th style="text-align: left">Framework behavior</th><th style="text-align: left">Provider</th></tr></thead><tbody>
 <tr><td style="text-align: left">Dynamic or declared property has a framework-authoritative access type</td><td style="text-align: left"><code>PropertyTypeProvider</code></td></tr>
 <tr><td style="text-align: left">Declared property is populated by dependency injection or hydration</td><td style="text-align: left"><code>PropertyInitializationProvider</code></td></tr>
-<tr><td style="text-align: left">Framework always invokes one or more methods that initialize properties</td><td style="text-align: left"><code>ClassInitializerProvider</code></td></tr>
+<tr><td style="text-align: left">Framework always invokes a method known by name or attribute</td><td style="text-align: left"><code>registerClassInitializer()</code>, <code>registerAttributedClassInitializer()</code></td></tr>
+<tr><td style="text-align: left">Framework always invokes methods chosen at runtime</td><td style="text-align: left"><code>ClassInitializerProvider</code></td></tr>
 </tbody></table>
 <p>These providers can be combined, but each should express only its own fact. Precise separation gives Mago better diagnostics and avoids hiding genuine uninitialized-property errors.</p>
 
@@ -993,6 +1003,10 @@ final class ComponentInitializers implements ClassInitializerProvider
     
     <li class="doc-toc__item doc-toc__item--lvl2">
       <a class="doc-toc__link" href="#class-initializer-methods">Class initializer methods</a>
+    </li>
+    
+    <li class="doc-toc__item doc-toc__item--lvl2">
+      <a class="doc-toc__link" href="#declarative-class-initializers">Declarative class initializers</a>
     </li>
     
     <li class="doc-toc__item doc-toc__item--lvl2">

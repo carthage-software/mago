@@ -886,7 +886,7 @@
 <li>The flag can be repeated to substitute several files at once.</li>
 <li>Conflicts with <code>--stdin-input</code> and <code>--staged</code>.</li>
 </ul>
-<p>Under the hood, <code>TEMP</code> is added to host paths and <code>ORIG</code> is added to excludes for this run, so cross-file type inference continues to see the mutation. Reported issues and baseline entries reference <code>TEMP</code> rather than <code>ORIG</code>.</p>
+<p>Under the hood, <code>TEMP</code> is added to host paths and <code>ORIG</code> is added to excludes for this run, so cross-file type inference continues to see the mutation. Issues are reported under the path of <code>ORIG</code>, and the baseline and ignore rules apply to them as if the mutation were in <code>ORIG</code>.</p>
 <h2 id="watch-mode">Watch mode</h2>
 <p><code>--watch</code> keeps the analyzer running and re-runs whenever a PHP file in the workspace is created, modified, or deleted.</p>
 <pre><code class="language-sh">mago analyze --watch

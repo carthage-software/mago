@@ -647,7 +647,7 @@
 <li>L'indicateur peut être répété pour substituer plusieurs fichiers à la fois.</li>
 <li>En conflit avec <code>--stdin-input</code> et <code>--staged</code>.</li>
 </ul>
-<p>En interne, <code>TEMP</code> est ajouté aux chemins hôtes et <code>ORIG</code> est ajouté aux exclusions pour cette exécution, de sorte que l'inférence de types inter-fichiers continue de voir la mutation. Les problèmes signalés et les entrées de baseline référencent <code>TEMP</code> plutôt que <code>ORIG</code>.</p>
+<p>En interne, <code>TEMP</code> est ajouté aux chemins hôtes et <code>ORIG</code> est ajouté aux exclusions pour cette exécution, de sorte que l'inférence de types inter-fichiers continue de voir la mutation. Les problèmes sont signalés sous le chemin de <code>ORIG</code>, et la baseline et les règles d'ignorance s'appliquent comme si la mutation se trouvait dans <code>ORIG</code>.</p>
 <h2 id="watch-mode">Mode watch</h2>
 <p><code>--watch</code> maintient l'analyseur en cours d'exécution et le ré-exécute chaque fois qu'un fichier PHP de l'espace de travail est créé, modifié ou supprimé.</p>
 <pre><code class="language-sh">mago analyze --watch

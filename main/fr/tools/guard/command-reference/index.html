@@ -648,7 +648,7 @@
 <li>L'indicateur peut être répété pour substituer plusieurs fichiers à la fois.</li>
 <li>En conflit avec <code>--stdin-input</code>.</li>
 </ul>
-<p>En interne, <code>TEMP</code> est ajouté aux chemins hôtes et <code>ORIG</code> est ajouté aux exclusions pour cette exécution, de sorte que l'analyse des dépendances continue de voir la mutation. Les problèmes signalés référencent <code>TEMP</code> plutôt que <code>ORIG</code>.</p>
+<p>En interne, <code>TEMP</code> est ajouté aux chemins hôtes et <code>ORIG</code> est ajouté aux exclusions pour cette exécution, de sorte que l'analyse des dépendances continue de voir la mutation. Les problèmes sont signalés sous le chemin de <code>ORIG</code>, comme si la mutation se trouvait dans ce fichier.</p>
 
     </article>
 

@@ -675,7 +675,7 @@
 <li>该标志可以重复使用,以便一次替换多个文件。</li>
 <li>与 <code>--stdin-input</code> 互斥。</li>
 </ul>
-<p>在内部,<code>TEMP</code> 会被加入宿主路径,<code>ORIG</code> 会被加入本次运行的排除项,因此依赖分析仍然可以看到该变异。报告的问题引用的是 <code>TEMP</code> 而非 <code>ORIG</code>。</p>
+<p>在内部,<code>TEMP</code> 会被加入宿主路径,<code>ORIG</code> 会被加入本次运行的排除项,因此依赖分析仍然可以看到该变异。问题会以 <code>ORIG</code> 的路径报告,就像变异位于该文件中一样。</p>
 
     </article>
 

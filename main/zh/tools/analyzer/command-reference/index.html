@@ -674,7 +674,7 @@
 <li>该标志可以重复使用,以便一次替换多个文件。</li>
 <li>与 <code>--stdin-input</code> 和 <code>--staged</code> 互斥。</li>
 </ul>
-<p>在内部,<code>TEMP</code> 会被加入宿主路径,<code>ORIG</code> 会被加入本次运行的排除项,因此跨文件的类型推断仍然可以看到该变异。报告的问题和 baseline 条目引用的是 <code>TEMP</code> 而非 <code>ORIG</code>。</p>
+<p>在内部,<code>TEMP</code> 会被加入宿主路径,<code>ORIG</code> 会被加入本次运行的排除项,因此跨文件的类型推断仍然可以看到该变异。问题会以 <code>ORIG</code> 的路径报告,baseline 和忽略规则也按变异位于 <code>ORIG</code> 中的情况生效。</p>
 <h2 id="watch-mode">监视模式</h2>
 <p><code>--watch</code> 让分析器持续运行,在工作区中创建、修改或删除任何 PHP 文件时重新执行分析。</p>
 <pre><code class="language-sh">mago analyze --watch

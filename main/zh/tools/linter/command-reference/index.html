@@ -674,7 +674,7 @@
 <li>该标志可以重复使用,以便一次替换多个文件。</li>
 <li>与 <code>--stdin-input</code> 和 <code>--staged</code> 互斥。</li>
 </ul>
-<p>在内部,<code>TEMP</code> 会被加入宿主路径,<code>ORIG</code> 会被加入本次运行的排除项,因此跨文件的规则仍然可以看到该变异。报告的问题和 baseline 条目引用的是 <code>TEMP</code> 而非 <code>ORIG</code>。变异测试工具通常会比较干净运行与替换运行之间的问题数量,因此这并不会改变工作流。</p>
+<p>在内部,<code>TEMP</code> 会被加入宿主路径,<code>ORIG</code> 会被加入本次运行的排除项,因此跨文件的规则仍然可以看到该变异。问题会以 <code>ORIG</code> 的路径报告,baseline 和忽略规则也按变异位于 <code>ORIG</code> 中的情况生效。</p>
 
     </article>
 

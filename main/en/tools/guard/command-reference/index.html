@@ -887,7 +887,7 @@
 <li>The flag can be repeated to substitute several files at once.</li>
 <li>Conflicts with <code>--stdin-input</code>.</li>
 </ul>
-<p>Under the hood, <code>TEMP</code> is added to host paths and <code>ORIG</code> is added to excludes for this run, so dependency analysis continues to see the mutation. Reported issues reference <code>TEMP</code> rather than <code>ORIG</code>.</p>
+<p>Under the hood, <code>TEMP</code> is added to host paths and <code>ORIG</code> is added to excludes for this run, so dependency analysis continues to see the mutation. Issues are reported under the path of <code>ORIG</code>, as if the mutation were in that file.</p>
 
     </article>
 
