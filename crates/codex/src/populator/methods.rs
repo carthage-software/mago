@@ -41,6 +41,15 @@ pub fn inherit_methods_from_parent(
         None
     };
 
+    let inheritable_count = parent_metadata.inheritable_method_ids.len();
+    let appearing_count = parent_metadata.appearing_method_ids.len();
+    metadata.appearing_method_ids.reserve(appearing_count.saturating_sub(metadata.appearing_method_ids.len()));
+    metadata.declaring_method_ids.reserve(inheritable_count.saturating_sub(metadata.declaring_method_ids.len()));
+    metadata.inheritable_method_ids.reserve(inheritable_count.saturating_sub(metadata.inheritable_method_ids.len()));
+    if !parent_is_trait {
+        metadata.overridden_method_ids.reserve(inheritable_count.saturating_sub(metadata.overridden_method_ids.len()));
+    }
+
     for (method_name_lc, appearing_method_id) in &parent_metadata.appearing_method_ids {
         let inherit_original =
             !parent_is_trait || !metadata.excludes_trait_method(parent_metadata.name, *method_name_lc, codebase);
