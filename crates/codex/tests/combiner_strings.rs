@@ -99,10 +99,10 @@ fn lowercase_string_absorbs_lowercase_literal() {
 }
 
 #[test]
-fn lowercase_with_empty_literal_collapses_to_general_string() {
+fn lowercase_with_empty_literal_keeps_the_casing() {
     let result = combine_default(vec![t_lower_string(), t_lit_string("")]);
     assert_eq!(result.len(), 1);
-    assert_eq!(atomic_id_string(&result[0]), "string");
+    assert_eq!(atomic_id_string(&result[0]), "lowercase-string");
 }
 
 #[test]
@@ -124,10 +124,10 @@ fn uppercase_string_absorbs_uppercase_literal() {
 }
 
 #[test]
-fn uppercase_with_empty_literal_collapses_to_general_string() {
+fn uppercase_with_empty_literal_keeps_the_casing() {
     let result = combine_default(vec![t_upper_string(), t_lit_string("")]);
     assert_eq!(result.len(), 1);
-    assert_eq!(atomic_id_string(&result[0]), "string");
+    assert_eq!(atomic_id_string(&result[0]), "uppercase-string");
 }
 
 #[test]

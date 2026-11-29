@@ -117,7 +117,7 @@ fn string_megatable() {
 
     expect("lower∨'abc'", vec![t_lower_string(), t_lit_string("abc")], &["lowercase-string"]);
     expect("lower∨'ABC'", vec![t_lower_string(), t_lit_string("ABC")], &["lowercase-string", "string('ABC')"]);
-    expect("lower∨''", vec![t_lower_string(), t_lit_string("")], &["string"]);
+    expect("lower∨''", vec![t_lower_string(), t_lit_string("")], &["lowercase-string"]);
 
     expect("upper∨'ABC'", vec![t_upper_string(), t_lit_string("ABC")], &["uppercase-string"]);
     expect("upper∨'abc'", vec![t_upper_string(), t_lit_string("abc")], &["string('abc')", "uppercase-string"]);

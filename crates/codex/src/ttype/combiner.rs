@@ -1716,6 +1716,19 @@ fn get_combiner_key(name: Word, type_params: &[TUnion], codebase: &CodebaseMetad
 }
 
 fn combine_string_scalars(s1: &TString, s2: TString) -> TString {
+    let casing_of = |string: &TString| match &string.literal {
+        Some(TStringLiteral::Value(value)) if !value.as_bytes().iter().any(u8::is_ascii_alphabetic) => None,
+        _ => Some(string.casing),
+    };
+
+    let casing = match (casing_of(s1), casing_of(&s2)) {
+        (Some(TStringCasing::Lowercase) | None, Some(TStringCasing::Lowercase))
+        | (Some(TStringCasing::Lowercase), None) => TStringCasing::Lowercase,
+        (Some(TStringCasing::Uppercase) | None, Some(TStringCasing::Uppercase))
+        | (Some(TStringCasing::Uppercase), None) => TStringCasing::Uppercase,
+        _ => TStringCasing::Unspecified,
+    };
+
     TString {
         literal: match (&s1.literal, s2.literal) {
             (Some(TStringLiteral::Value(v1)), Some(TStringLiteral::Value(v2))) => {
@@ -1734,11 +1747,7 @@ fn combine_string_scalars(s1: &TString, s2: TString) -> TString {
         is_truthy: s1.is_truthy && s2.is_truthy,
         is_non_empty: s1.is_non_empty && s2.is_non_empty,
         is_callable: s1.is_callable && s2.is_callable,
-        casing: match (s1.casing, s2.casing) {
-            (TStringCasing::Lowercase, TStringCasing::Lowercase) => TStringCasing::Lowercase,
-            (TStringCasing::Uppercase, TStringCasing::Uppercase) => TStringCasing::Uppercase,
-            _ => TStringCasing::Unspecified,
-        },
+        casing,
     }
 }
 
