@@ -102,10 +102,12 @@ use mago_word::word;
 
 use crate::artifacts::AnalysisArtifacts;
 use crate::external::AnalysisHookRegistration;
+use crate::external::AttributedClassInitializer;
 use crate::external::AttributedEntryPoint;
 use crate::external::ClassInitializerProvider;
 use crate::external::ClassLikeAnalysisHookRegistration;
 use crate::external::CodebaseScanHookRegistration;
+use crate::external::DeclarativeClassInitializer;
 use crate::external::EffectivePropertyType;
 use crate::external::EntryPoint;
 use crate::external::ExternalAnalysisSession;
@@ -133,7 +135,7 @@ use crate::invocation::MethodTargetContext;
 
 pub const ANALYZER_PROTOCOL_MAGIC: [u8; 4] = *b"MANA";
 pub const ANALYZER_PROTOCOL_MAJOR: u16 = 2;
-pub const ANALYZER_PROTOCOL_MINOR: u16 = 2;
+pub const ANALYZER_PROTOCOL_MINOR: u16 = 3;
 
 const HEADER_LENGTH: usize = 12;
 const INITIAL_MESSAGE_CAPACITY: usize = 256;
@@ -246,6 +248,8 @@ pub(super) struct Registration {
     pub class_initializer_providers: Vec<ClassInitializerProvider>,
     pub entry_points: Vec<EntryPoint>,
     pub attributed_entry_points: Vec<AttributedEntryPoint>,
+    pub class_initializers: Vec<DeclarativeClassInitializer>,
+    pub attributed_class_initializers: Vec<AttributedClassInitializer>,
     pub issue_filter_hooks: Vec<IssueFilterHookRegistration>,
     pub node_analysis_hooks: Vec<NodeAnalysisHookRegistration>,
     pub method_call_analysis_hooks: Vec<MethodCallAnalysisHookRegistration>,
@@ -400,6 +404,8 @@ pub(super) fn decode_registration(payload: &[u8]) -> Result<Registration, Extern
     let mut class_initializer_providers = Vec::new();
     let mut entry_points = Vec::new();
     let mut attributed_entry_points = Vec::new();
+    let mut class_initializers = Vec::new();
+    let mut attributed_class_initializers = Vec::new();
     let mut issue_filter_hooks = Vec::new();
     let mut node_analysis_hooks = Vec::new();
     let mut method_call_analysis_hooks = Vec::new();
@@ -544,6 +550,37 @@ pub(super) fn decode_registration(payload: &[u8]) -> Result<Registration, Extern
                     class,
                     attribute,
                 });
+            }
+
+            let class_initializer_count = reader.read_count("class initializers", MAXIMUM_TARGETS)?;
+            for _ in 0..class_initializer_count {
+                let class =
+                    non_empty(reader.read_bytes("class initializer class")?.to_vec(), "class initializer class")?;
+                let method =
+                    non_empty(reader.read_bytes("class initializer method")?.to_vec(), "class initializer method")?;
+                validate_method_pattern(&class)?;
+                if !is_valid_identifier(&method) {
+                    return Err(protocol("class initializer method must be a valid PHP identifier"));
+                }
+                class_initializers.push(DeclarativeClassInitializer { plugin: index, class, method });
+            }
+
+            let attributed_class_initializer_count =
+                reader.read_count("attributed class initializers", MAXIMUM_TARGETS)?;
+            for _ in 0..attributed_class_initializer_count {
+                let class = non_empty(
+                    reader.read_bytes("attributed class initializer class")?.to_vec(),
+                    "attributed class initializer class",
+                )?;
+                let attribute = non_empty(
+                    reader.read_bytes("class initializer attribute")?.to_vec(),
+                    "class initializer attribute",
+                )?;
+                validate_method_pattern(&class)?;
+                if !is_valid_symbol_name(&attribute) {
+                    return Err(protocol("class initializer attribute must be a valid PHP class-like name"));
+                }
+                attributed_class_initializers.push(AttributedClassInitializer { plugin: index, class, attribute });
             }
 
             let issue_filter_count = reader.read_count("issue-filter hooks", MAXIMUM_PROVIDERS)?;
@@ -710,6 +747,8 @@ pub(super) fn decode_registration(payload: &[u8]) -> Result<Registration, Extern
         class_initializer_providers,
         entry_points,
         attributed_entry_points,
+        class_initializers,
+        attributed_class_initializers,
         issue_filter_hooks,
         node_analysis_hooks,
         method_call_analysis_hooks,
@@ -3651,6 +3690,12 @@ pub(super) mod testing {
         writer.write_u32(1);
         writer.write_bytes(b"FrameworkTestCase").unwrap();
         writer.write_bytes(b"Framework\\Test").unwrap();
+        writer.write_u32(1);
+        writer.write_bytes(b"FrameworkTestCase").unwrap();
+        writer.write_bytes(b"setUp").unwrap();
+        writer.write_u32(1);
+        writer.write_bytes(b"FrameworkTestCase").unwrap();
+        writer.write_bytes(b"Framework\\Before").unwrap();
         for _ in 0..6 {
             writer.write_u32(0);
         }
@@ -3670,6 +3715,11 @@ pub(super) mod testing {
         assert_eq!(registration.attributed_entry_points[0].source, word(b"demo/plugin"));
         assert_eq!(registration.attributed_entry_points[0].class, b"FrameworkTestCase");
         assert_eq!(registration.attributed_entry_points[0].attribute, b"Framework\\Test");
+        assert_eq!(registration.class_initializers.len(), 1);
+        assert_eq!(registration.class_initializers[0].class, b"FrameworkTestCase");
+        assert_eq!(registration.class_initializers[0].method, b"setUp");
+        assert_eq!(registration.attributed_class_initializers.len(), 1);
+        assert_eq!(registration.attributed_class_initializers[0].attribute, b"Framework\\Before");
         assert_eq!(registration.codebase_scan_hooks.len(), 1);
         assert_eq!(registration.codebase_scan_hooks[0].index, 0);
         assert_eq!(registration.codebase_scan_hooks[0].targets, ["database/migrations/**/*.php"]);
@@ -3730,6 +3780,8 @@ pub(super) mod testing {
         writer.write_u32(0);
         writer.write_u32(0);
         writer.write_u32(0);
+        writer.write_u32(0);
+        writer.write_u32(0);
         writer.finish()
     }
 
@@ -3758,6 +3810,8 @@ pub(super) mod testing {
         writer.write_u32(1);
         writer.write_u8(TARGET_EXACT);
         writer.write_bytes(b"demo_service").unwrap();
+        writer.write_u32(0);
+        writer.write_u32(0);
         writer.write_u32(0);
         writer.write_u32(0);
         writer.write_u32(0);

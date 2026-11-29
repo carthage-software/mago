@@ -497,6 +497,20 @@ struct AttributedEntryPoint {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+struct DeclarativeClassInitializer {
+    plugin: u16,
+    class: Vec<u8>,
+    method: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AttributedClassInitializer {
+    plugin: u16,
+    class: Vec<u8>,
+    attribute: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct AnalysisHookRegistration<T> {
     plugin: u16,
     index: u16,
@@ -1151,6 +1165,53 @@ impl<T> Backend<T> {
         matches
     }
 
+    /// Adds the initializers registered with a class target or an attribute, without asking the worker.
+    ///
+    /// Attributed methods follow PHPUnit: methods from traits count, private methods declared in a parent
+    /// class do not.
+    fn add_declarative_class_initializers(
+        &self,
+        codebase: &CodebaseMetadata,
+        class: &ClassLikeMetadata,
+        initializers: &mut WordSet,
+    ) {
+        for initializer in &self.registration.class_initializers {
+            if class_pattern_matches(codebase, &initializer.class, class.name.as_bytes()) {
+                initializers.insert(ascii_lowercase_word(&initializer.method));
+            }
+        }
+
+        let attributes = self
+            .registration
+            .attributed_class_initializers
+            .iter()
+            .filter(|initializer| class_pattern_matches(codebase, &initializer.class, class.name.as_bytes()))
+            .map(|initializer| initializer.attribute.as_slice())
+            .collect::<Vec<_>>();
+        if attributes.is_empty() {
+            return;
+        }
+
+        for (method_name, declaring_method) in &class.declaring_method_ids {
+            let Some(method) = codebase.get_method_by_id(declaring_method) else {
+                continue;
+            };
+
+            let declaring_class = declaring_method.get_class_name().to_ascii_lowercase();
+            if method.method_metadata.as_ref().is_some_and(|metadata| metadata.visibility.is_private())
+                && class.all_parent_classes.contains(&declaring_class)
+            {
+                continue;
+            }
+
+            if method.attributes.iter().any(|attribute| {
+                attributes.iter().any(|expected| attribute.name.as_bytes().eq_ignore_ascii_case(expected))
+            }) {
+                initializers.insert(method_name.to_ascii_lowercase());
+            }
+        }
+    }
+
     /// The registered attributed entry points each method carries, read once per declaring method.
     fn attributed_methods(&self, codebase: &CodebaseMetadata) -> HashMap<(Word, Word), Vec<usize>> {
         let mut methods = HashMap::default();
@@ -1698,7 +1759,11 @@ impl<T> ExternalAnalyzer<T> {
             method_assertions: any(|backend| !backend.registration.method_assertion_providers.is_empty()),
             property_types: any(|backend| !backend.registration.property_providers.is_empty()),
             property_initialization: any(|backend| !backend.registration.property_initialization_providers.is_empty()),
-            class_initializers: any(|backend| !backend.registration.class_initializer_providers.is_empty()),
+            class_initializers: any(|backend| {
+                !backend.registration.class_initializer_providers.is_empty()
+                    || !backend.registration.class_initializers.is_empty()
+                    || !backend.registration.attributed_class_initializers.is_empty()
+            }),
             issue_filters: any(|backend| !backend.issue_filter_indices.is_empty()),
             method_call_analysis: any(|backend| !backend.registration.method_call_analysis_hooks.is_empty()),
             after_file_analysis: any(|backend| {
@@ -3174,6 +3239,8 @@ where
         let mut initializers = WordSet::default();
         let mut dispatched = false;
         for backend in &self.backends {
+            backend.add_declarative_class_initializers(codebase, class, &mut initializers);
+
             let matching_start = self.trace_enabled.then(Instant::now);
             let (indices, candidates) = backend.matching_class_initializer_providers(codebase, class.name.as_bytes());
             if self.trace_enabled {
@@ -3355,6 +3422,8 @@ where
             registration.class_initializer_providers.retain(|provider| enabled.contains(&provider.plugin));
             registration.entry_points.retain(|entry_point| enabled.contains(&entry_point.plugin));
             registration.attributed_entry_points.retain(|entry_point| enabled.contains(&entry_point.plugin));
+            registration.class_initializers.retain(|initializer| enabled.contains(&initializer.plugin));
+            registration.attributed_class_initializers.retain(|initializer| enabled.contains(&initializer.plugin));
             registration.issue_filter_hooks.retain(|hook| enabled.contains(&hook.plugin));
             registration.node_analysis_hooks.retain(|hook| enabled.contains(&hook.plugin));
             registration.method_call_analysis_hooks.retain(|hook| enabled.contains(&hook.plugin));

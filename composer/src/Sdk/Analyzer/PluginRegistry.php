@@ -86,6 +86,16 @@ final class PluginRegistry
     private array $attributedEntryPoints = [];
 
     /**
+     * @var list<ClassInitializer>
+     */
+    private array $classInitializers = [];
+
+    /**
+     * @var list<AttributedClassInitializer>
+     */
+    private array $attributedClassInitializers = [];
+
+    /**
      * @var list<IssueFilterHook>
      */
     private array $issueFilterHooks = [];
@@ -199,6 +209,28 @@ final class PluginRegistry
     public function registerAttributedEntryPoint(string|ClassTarget $class, string $attribute): void
     {
         $this->attributedEntryPoints[] = new AttributedEntryPoint($class, $attribute);
+    }
+
+    /**
+     * Marks a method that the framework runs before any other method of the class, so the
+     * properties it sets are initialized.
+     *
+     * Mago resolves the target without invoking the extension during analysis. The class target
+     * matches subclasses and implementations.
+     */
+    public function registerClassInitializer(string|ClassTarget $class, string $method): void
+    {
+        $this->classInitializers[] = new ClassInitializer($class, $method);
+    }
+
+    /**
+     * Marks methods carrying an attribute as class initializers.
+     *
+     * Methods from traits count; private methods declared in a parent class do not.
+     */
+    public function registerAttributedClassInitializer(string|ClassTarget $class, string $attribute): void
+    {
+        $this->attributedClassInitializers[] = new AttributedClassInitializer($class, $attribute);
     }
 
     public function registerIssueFilterHook(IssueFilterHook $hook): void
@@ -359,6 +391,24 @@ final class PluginRegistry
     public function getAttributedEntryPoints(): array
     {
         return $this->attributedEntryPoints;
+    }
+
+    /**
+     * @internal
+     * @return list<ClassInitializer>
+     */
+    public function getClassInitializers(): array
+    {
+        return $this->classInitializers;
+    }
+
+    /**
+     * @internal
+     * @return list<AttributedClassInitializer>
+     */
+    public function getAttributedClassInitializers(): array
+    {
+        return $this->attributedClassInitializers;
     }
 
     /**

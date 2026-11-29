@@ -455,6 +455,8 @@ final class Worker
                     $registeredClassInitializerProviders,
                     $registry->getEntryPoints(),
                     $registry->getAttributedEntryPoints(),
+                    $registry->getClassInitializers(),
+                    $registry->getAttributedClassInitializers(),
                     $registeredIssueFilterHooks,
                     $registry->getInitializationHooks(),
                     $registeredCodebaseScanHooks,

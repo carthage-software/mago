@@ -143,12 +143,27 @@ final class ComponentInitializers implements ClassInitializerProvider
 
 Mago analyzes each returned method and its transitive calls with the same definite-initialization rules used for constructors. Every returned name must be a valid PHP method identifier. Return only lifecycle methods that the framework guarantees will run as part of instance setup.
 
+## Declarative class initializers
+
+When the lifecycle method is known by name or by attribute, register it instead of writing a provider. Mago resolves these itself and never asks the worker during analysis:
+
+```php
+use PHPUnit\Framework\Attributes\Before;
+use PHPUnit\Framework\TestCase;
+
+$registry->registerClassInitializer(TestCase::class, 'setUp');
+$registry->registerAttributedClassInitializer(TestCase::class, Before::class);
+```
+
+The class target includes descendants and implementations. Passing a class string is shorthand for `ClassTarget::exact()`. Attributed methods from traits count. A private method declared in a parent class does not, because the framework cannot call it for a subclass.
+
 ## Choosing the right provider
 
 | Framework behavior | Provider |
 | :--- | :--- |
 | Dynamic or declared property has a framework-authoritative access type | `PropertyTypeProvider` |
 | Declared property is populated by dependency injection or hydration | `PropertyInitializationProvider` |
-| Framework always invokes one or more methods that initialize properties | `ClassInitializerProvider` |
+| Framework always invokes a method known by name or attribute | `registerClassInitializer()`, `registerAttributedClassInitializer()` |
+| Framework always invokes methods chosen at runtime | `ClassInitializerProvider` |
 
 These providers can be combined, but each should express only its own fact. Precise separation gives Mago better diagnostics and avoids hiding genuine uninitialized-property errors.

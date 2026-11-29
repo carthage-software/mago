@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use itertools::Itertools;
 use mago_word::WordSet;
 
+use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::property::PropertyMetadata;
 use mago_reporting::Annotation;
@@ -548,7 +549,7 @@ where
         };
 
         for initializer_name in context.applicable_class_initializers(parent_meta) {
-            if let Some(method_id) = parent_meta.declaring_method_ids.get(&initializer_name) {
+            if let Some(method_id) = inherited_initializer(context, parent_meta, initializer_name) {
                 let declaring_class_name = method_id.get_class_name();
 
                 let initialized = compute_transitive_initializations(
@@ -592,7 +593,7 @@ where
                 };
                 if context
                     .applicable_class_initializers(parent_meta)
-                    .any(|init_name| parent_meta.declaring_method_ids.contains_key(&init_name))
+                    .any(|init_name| inherited_initializer(context, parent_meta, init_name).is_some())
                 {
                     found = true;
                     break;
@@ -612,7 +613,7 @@ where
 
             let parent_has_initializer = context
                 .applicable_class_initializers(parent_meta)
-                .any(|init_name| parent_meta.declaring_method_ids.contains_key(&init_name));
+                .any(|init_name| inherited_initializer(context, parent_meta, init_name).is_some());
 
             if parent_has_initializer {
                 for (prop_name, declaring_class) in &parent_meta.declaring_property_ids {
@@ -627,6 +628,24 @@ where
     }
 
     all_initialized
+}
+
+/// The initializer a parent class gives its subclasses; a framework cannot call a parent's private method for them.
+fn inherited_initializer<'meta, A>(
+    context: &Context<'_, '_, A>,
+    parent: &'meta ClassLikeMetadata,
+    name: Word,
+) -> Option<&'meta MethodIdentifier>
+where
+    A: Arena,
+{
+    let method_id = parent.declaring_method_ids.get(&name)?;
+    let is_private = context
+        .codebase
+        .get_method_visibility(method_id.get_class_name().as_bytes(), method_id.get_method_name().as_bytes())
+        .is_some_and(|visibility| visibility.is_private());
+
+    (!is_private).then_some(method_id)
 }
 
 /// A method is trustworthy if it cannot be overridden by subclasses,
