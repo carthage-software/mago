@@ -9,6 +9,7 @@ pub(crate) enum ScanningIssueKind {
     InvalidReturnTag,
     InvalidWhereTag,
     InvalidParamOutTag,
+    InvalidThisOutTag,
     InvalidParamClosureThisTag,
     InvalidParamTag,
     InvalidThrowsTag,

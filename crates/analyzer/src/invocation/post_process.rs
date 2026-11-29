@@ -356,6 +356,18 @@ where
         parameters,
     );
 
+    if let Some(this_out_type) = metadata.method_metadata.as_ref().and_then(|method| method.this_out_type.as_ref()) {
+        apply_this_out_type(
+            context,
+            block_context,
+            invoication,
+            this_variable,
+            &this_out_type.type_union,
+            template_result,
+            parameters,
+        );
+    }
+
     apply_plugin_assertions(
         context,
         block_context,
@@ -833,6 +845,44 @@ fn apply_assertion_to_call_context<'ctx, 'arena, A>(
         false,
         false,
     );
+}
+
+fn apply_this_out_type<'ctx, 'arena, A>(
+    context: &Context<'ctx, 'arena, A>,
+    block_context: &mut BlockContext<'ctx>,
+    invocation: &Invocation<'ctx, '_, 'arena>,
+    this_variable: Option<&[u8]>,
+    this_out_type: &TUnion,
+    template_result: &TemplateResult,
+    parameters: &WordMap<TUnion>,
+) where
+    A: Arena,
+{
+    let Some(this_variable) = this_variable.map(word) else {
+        return;
+    };
+
+    let Some(current_type) = block_context.locals.get(&this_variable).filter(|current| current.is_single()) else {
+        return;
+    };
+
+    let this_out_type =
+        resolve_invocation_type(context, invocation, template_result, parameters, this_out_type.clone());
+    if !is_contained_by(
+        context.codebase,
+        &this_out_type,
+        current_type,
+        false,
+        false,
+        false,
+        &mut ComparisonResult::default(),
+    ) {
+        return;
+    }
+
+    let mut narrowed_type = current_type.as_ref().clone();
+    narrowed_type.types = this_out_type.types;
+    block_context.locals.insert(this_variable, Rc::new(narrowed_type));
 }
 
 /// Unpacking an array into by-reference parameters binds each of its values, so the out type replaces the values.

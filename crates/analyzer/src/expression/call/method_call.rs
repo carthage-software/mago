@@ -458,12 +458,17 @@ where
     }
 
     if let Some((object_id, existing_type, narrowed)) = narrowed_receiver
-        && block_context.locals.get(&object_id).is_some_and(|current| Rc::ptr_eq(current, &narrowed))
+        && let Some(current) = block_context.locals.get(&object_id)
     {
-        match existing_type {
-            Some(existing_type) => block_context.locals.insert(object_id, existing_type),
-            None => block_context.locals.remove(&object_id),
-        };
+        if Rc::ptr_eq(current, &narrowed) {
+            match existing_type {
+                Some(existing_type) => block_context.locals.insert(object_id, existing_type),
+                None => block_context.locals.remove(&object_id),
+            };
+        } else if !current.can_be_null() {
+            let current = add_optional_union_type(current.as_ref().clone(), Some(&get_null()), context.codebase);
+            block_context.locals.insert(object_id, Rc::new(current));
+        }
     }
 
     Ok(())

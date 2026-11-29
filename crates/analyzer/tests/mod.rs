@@ -3954,6 +3954,7 @@ test_case!(
     },
     expected_issue_counts = [("possibly-undefined-string-array-index", 2)]
 );
+test_case!(issue_2395, expected_issue_counts = [("possible-method-access-on-null", 1)]);
 
 #[test]
 #[cfg_attr(miri, ignore)]

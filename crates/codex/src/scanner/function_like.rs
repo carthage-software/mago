@@ -128,6 +128,7 @@ where
             Visibility::Public
         },
         where_constraints: WordMap::default(),
+        this_out_type: None,
     };
 
     if let MethodBody::Concrete(block) = &method.body {
@@ -776,6 +777,22 @@ fn scan_function_like_docblock<A>(
                     .with_note(typing_error.note())
                     .with_help(typing_error.help()),
             ),
+        }
+    }
+
+    if let Some(method_metadata) = metadata.method_metadata.as_mut()
+        && let Some(this_out) = find_most_trusted_tag(&document, |tag| match &tag.value {
+            TagValue::SelfOut(this_out) => Some(*this_out),
+            _ => None,
+        })
+    {
+        match get_type_metadata_from_type(this_out.r#type, classname, &type_context, scope) {
+            Ok(this_out_type) => method_metadata.this_out_type = Some(this_out_type),
+            Err(typing_error) => metadata.issues.push(typing_error_issue(
+                "Invalid `@this-out` type string.",
+                ScanningIssueKind::InvalidThisOutTag,
+                &typing_error,
+            )),
         }
     }
 
