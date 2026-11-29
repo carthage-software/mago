@@ -517,32 +517,46 @@ where
             let lhs = infer_with_constant_sources(context, scope, lhs, enclosing_class, constants, class_constants);
             let rhs = infer_with_constant_sources(context, scope, rhs, enclosing_class, constants, class_constants);
 
-            match (
-                lhs.and_then(|v| v.get_single_literal_int_value()),
-                rhs.and_then(|v| v.get_single_literal_int_value()),
-            ) {
-                (Some(lhs_val), Some(rhs_val)) => {
-                    let result = match operator {
-                        BinaryOperator::Addition(_) => lhs_val.checked_add(rhs_val),
-                        BinaryOperator::Subtraction(_) => lhs_val.checked_sub(rhs_val),
-                        BinaryOperator::Multiplication(_) => lhs_val.checked_mul(rhs_val),
-                        #[allow(clippy::modulo_arithmetic)]
-                        BinaryOperator::Modulo(_) if rhs_val != 0 => Some(lhs_val % rhs_val),
-                        BinaryOperator::Exponentiation(_) if rhs_val >= 0 => lhs_val.checked_pow(rhs_val as u32),
-                        BinaryOperator::Division(_) if rhs_val != 0 && lhs_val % rhs_val == 0 => {
-                            Some(lhs_val / rhs_val)
-                        }
-                        _ => None,
-                    };
-
-                    match result {
-                        Some(v) => Some(get_literal_int(v)),
-                        None => Some(get_int_or_float()),
+            let literals = (
+                lhs.as_ref().and_then(TUnion::get_single_literal_int_value),
+                rhs.as_ref().and_then(TUnion::get_single_literal_int_value),
+            );
+            let literal_result = match literals {
+                (Some(lhs_val), Some(rhs_val)) => match operator {
+                    BinaryOperator::Addition(_) => lhs_val.checked_add(rhs_val),
+                    BinaryOperator::Subtraction(_) => lhs_val.checked_sub(rhs_val),
+                    BinaryOperator::Multiplication(_) => lhs_val.checked_mul(rhs_val),
+                    BinaryOperator::Modulo(_) if rhs_val != 0 => Some(lhs_val.wrapping_rem(rhs_val)),
+                    BinaryOperator::Exponentiation(_) if rhs_val >= 0 => {
+                        u32::try_from(rhs_val).ok().and_then(|exponent| lhs_val.checked_pow(exponent))
                     }
+                    BinaryOperator::Division(_) if lhs_val.checked_rem(rhs_val) == Some(0) => {
+                        lhs_val.checked_div(rhs_val)
+                    }
+                    _ => None,
+                },
+                _ => None,
+            };
+
+            let both_int = lhs.as_ref().is_some_and(TUnion::is_int)
+                && rhs.as_ref().is_some_and(TUnion::is_int)
+                && !matches!(literals, (Some(_), Some(_)));
+
+            Some(match literal_result {
+                Some(value) => get_literal_int(value),
+                None if matches!(operator, BinaryOperator::Modulo(_)) => get_int(),
+                None if both_int
+                    && matches!(
+                        operator,
+                        BinaryOperator::Addition(_)
+                            | BinaryOperator::Subtraction(_)
+                            | BinaryOperator::Multiplication(_)
+                    ) =>
+                {
+                    get_int()
                 }
-                // Can't compute - return int|float
-                _ => Some(get_int_or_float()),
-            }
+                None => get_int_or_float(),
+            })
         }
         Expression::ArrayAccess(array_access) => {
             let array_type = infer_with_constant_sources(
