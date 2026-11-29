@@ -3859,6 +3859,7 @@ test_case!(coalesce_right_side_that_throws_keeps_no_writes);
 test_case!(static_property_does_not_satisfy_an_object_shape, expected_issue_counts = [("invalid-argument", 1)]);
 test_case!(iterable_or_generator_closure_parameter_infers_templates);
 test_case!(negative_offsets_of_a_literal_string, expected_issue_counts = [("invalid-array-index", 1)]);
+test_case!(unpacked_array_keeps_its_string_keys);
 
 #[test]
 #[cfg_attr(miri, ignore)]
