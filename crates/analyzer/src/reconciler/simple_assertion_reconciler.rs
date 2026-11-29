@@ -2582,6 +2582,10 @@ where
                     known_non_list: false,
                 }));
                 acceptable_types.extend(keyed_array.types.into_owned());
+                acceptable_types.push(TAtomic::Object(TObject::Named(TNamedObject::new(word("ArrayAccess")))));
+                if matches!(key_name, ArrayKey::Integer(_)) {
+                    acceptable_types.push(TAtomic::Scalar(TScalar::non_empty_string()));
+                }
             }
             TAtomic::Object(TObject::Named(_) | TObject::Any) => {
                 acceptable_types.push(atomic);

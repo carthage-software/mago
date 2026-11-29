@@ -3909,6 +3909,7 @@ test_case!(
     expected_issue_counts = [("redundant-type-comparison", 1), ("redundant-condition", 1)]
 );
 test_case!(catch_sees_variables_assigned_before_a_throw, expected_issue_counts = [("possibly-undefined-variable", 1)]);
+test_case!(isset_offset_on_mixed_keeps_array_access_objects);
 
 #[test]
 #[cfg_attr(miri, ignore)]
