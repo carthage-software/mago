@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use mago_names::kind::NameKind;
 use mago_names::scope::NamespaceScope;
+use mago_phpdoc_syntax::cst::ConstantExpression;
 use mago_phpdoc_syntax::cst::TagValue;
 use mago_phpdoc_syntax::cst::Visibility as DocblockVisibility;
 use mago_reporting::Annotation;
@@ -1058,9 +1059,17 @@ where
                 );
 
                 if let Some(parameter_type) = argument.r#type {
-                    function_parameter_metadata.set_type_declaration_metadata(
-                        get_type_metadata_from_type(parameter_type, Some(original_name), &type_context, scope).ok(),
-                    );
+                    let mut type_metadata =
+                        get_type_metadata_from_type(parameter_type, Some(original_name), &type_context, scope).ok();
+
+                    // As for a real parameter, a `null` default makes the type nullable.
+                    if let Some(type_metadata) = type_metadata.as_mut()
+                        && argument.default.is_some_and(|default| matches!(default.value, ConstantExpression::Null(_)))
+                    {
+                        type_metadata.type_union = type_metadata.type_union.clone().as_nullable();
+                    }
+
+                    function_parameter_metadata.set_type_declaration_metadata(type_metadata);
                 }
 
                 if argument.is_variadic() {

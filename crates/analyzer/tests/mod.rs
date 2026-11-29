@@ -3862,6 +3862,7 @@ test_case!(negative_offsets_of_a_literal_string, expected_issue_counts = [("inva
 test_case!(unpacked_array_keeps_its_string_keys);
 test_case!(clone_gives_an_object, expected_issue_counts = [("possibly-invalid-clone", 2), ("mixed-clone", 1)]);
 test_case!(method_exists_on_mixed_keeps_class_names);
+test_case!(method_tag_parameter_with_null_default_is_nullable);
 
 #[test]
 #[cfg_attr(miri, ignore)]
