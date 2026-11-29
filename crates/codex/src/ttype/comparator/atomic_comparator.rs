@@ -385,7 +385,7 @@ pub fn is_contained_by(
                     // property governs; otherwise a magic `@property*` tag applies, when the
                     // class has a `__get` to serve it.
                     let declared_property = match real_property {
-                        Some(real) if real.read_visibility.is_public() => Some(real),
+                        Some(real) if real.read_visibility.is_public() && !real.flags.is_static() => Some(real),
                         _ if class_like_metadata.flags.allows_dynamic_properties()
                             || class_like_metadata.declaring_method_ids.contains_key(&word("__get")) =>
                         {

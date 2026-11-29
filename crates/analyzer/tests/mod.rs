@@ -3856,6 +3856,7 @@ test_case!(intersection_with_a_scalar_hint_does_not_crash);
 test_case!(array_pointer_functions_keep_the_array_type);
 test_case!(falsy_mixed_narrowed_by_a_type_check);
 test_case!(coalesce_right_side_that_throws_keeps_no_writes);
+test_case!(static_property_does_not_satisfy_an_object_shape, expected_issue_counts = [("invalid-argument", 1)]);
 
 #[test]
 #[cfg_attr(miri, ignore)]
