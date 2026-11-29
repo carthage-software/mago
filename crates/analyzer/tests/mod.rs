@@ -3910,6 +3910,7 @@ test_case!(
 );
 test_case!(catch_sees_variables_assigned_before_a_throw, expected_issue_counts = [("possibly-undefined-variable", 1)]);
 test_case!(isset_offset_on_mixed_keeps_array_access_objects);
+test_case!(static_return_keeps_method_templates_resolved_to_their_bounds);
 
 #[test]
 #[cfg_attr(miri, ignore)]
