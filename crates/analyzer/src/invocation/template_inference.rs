@@ -569,7 +569,7 @@ fn infer_templates_from_input_and_container_types<A>(
             TAtomic::Iterable(container_iterable) => {
                 for input_atomic in residual_input_type.types.as_ref() {
                     let Some(input_params) = get_iterable_parameters(input_atomic, context.codebase) else {
-                        return;
+                        continue;
                     };
 
                     infer_templates_from_input_and_container_types(
