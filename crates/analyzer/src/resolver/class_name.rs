@@ -557,7 +557,13 @@ pub fn get_class_name_from_atomic(codebase: &CodebaseMetadata, atomic: &TAtomic)
             TAtomic::Callable(callable) if callable.is_closure() => {
                 ResolvedClassname::new(Some(word("Closure")), ResolutionOrigin::Object { is_this: false }, true)
             }
-            TAtomic::Mixed(_) => ResolvedClassname::new(None, ResolutionOrigin::Mixed, false),
+            TAtomic::Mixed(_) => ResolvedClassname::new(
+                None,
+                active_class_string.map_or(ResolutionOrigin::Mixed, |class_string| {
+                    ResolutionOrigin::SpecificClassLikeString(class_string.clone())
+                }),
+                false,
+            ),
             _ => {
                 // This type cannot be interpreted as a class name.
                 return None;
