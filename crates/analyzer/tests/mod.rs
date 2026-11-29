@@ -3888,6 +3888,7 @@ test_case!(
     array_push_of_possibly_empty_unpacked_values_may_add_nothing,
     expected_issue_counts = [("redundant-comparison", 1)]
 );
+test_case!(empty_of_a_nullsafe_property_narrows_its_root);
 
 #[test]
 #[cfg_attr(miri, ignore)]

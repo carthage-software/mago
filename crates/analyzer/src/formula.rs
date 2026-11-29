@@ -1216,6 +1216,17 @@ where
     match negated_clauses {
         Some(mut negated_clauses) => {
             normalize_array_key_clauses(&mut negated_clauses);
+            if let Expression::Construct(Construct::Empty(empty)) = unwrap_expression(conditional) {
+                add_access_base_clauses(
+                    empty.value,
+                    &mut negated_clauses,
+                    conditional.span(),
+                    conditional.span(),
+                    assertion_context,
+                    artifacts,
+                );
+            }
+
             add_conditional_assertion_clauses(
                 conditional,
                 false,
