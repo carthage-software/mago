@@ -15,6 +15,7 @@ use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::mixed::TMixed;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner::combine;
@@ -427,6 +428,38 @@ where
                 if let Some(item_key_value) = item_key_value {
                     array_creation_info.property_types.insert(item_key_value, (false, value_type.clone()));
                 } else {
+                    let key_is_finite = key_type.types.iter().all(|atomic| {
+                        matches!(atomic, TAtomic::Scalar(TScalar::Integer(TInteger::Literal(_) | TInteger::Range(..))))
+                            || atomic.get_literal_string_value().is_some()
+                    });
+
+                    if !item_is_list_item && key_is_finite {
+                        for (property_key, (_, property_type)) in &mut array_creation_info.property_types {
+                            let property_key_type = match property_key {
+                                ArrayKey::Integer(integer) => get_literal_int(*integer),
+                                ArrayKey::String(string) => TUnion::from_atomic(TAtomic::Scalar(TScalar::String(
+                                    TString::known_literal(*string),
+                                ))),
+                                _ => continue,
+                            };
+
+                            if union_comparator::can_expression_types_be_identical(
+                                context.codebase,
+                                &property_key_type,
+                                &key_type,
+                                false,
+                                false,
+                            ) {
+                                *property_type = combine_union_types(
+                                    property_type,
+                                    value_type,
+                                    context.codebase,
+                                    context.settings.combiner_options(),
+                                );
+                            }
+                        }
+                    }
+
                     array_creation_info.can_create_objectlike = false;
                     array_creation_info.item_key_atomic_types.extend(key_type.types.into_owned());
                     array_creation_info.item_value_atomic_types.extend(value_type.types.iter().cloned());
