@@ -141,7 +141,7 @@ where
                 && let Some(first_argument) = argument_list.arguments.first()
                 && let Some(first_argument_expression_id) = assertion_context.get_expression_id(first_argument.value())
             {
-                if is_count_or_size_of_call(expression, assertion_context) {
+                if is_count_or_size_of_call(expression, artifacts, assertion_context) {
                     if_types.insert(first_argument_expression_id, vec![vec![Assertion::NonEmptyCountable(true)]]);
                 } else if is_function_call_to(expression, assertion_context, b"function_exists") {
                     if_types.insert(
@@ -2488,9 +2488,9 @@ fn resolve_count_comparison<A>(
 where
     A: Arena,
 {
-    if is_count_or_size_of_call(left, assertion_context) {
+    if is_count_or_size_of_call(left, artifacts, assertion_context) {
         (None, get_expression_integer_value(artifacts, right).and_then(|integer| integer.get_literal_value()))
-    } else if is_count_or_size_of_call(right, assertion_context) {
+    } else if is_count_or_size_of_call(right, artifacts, assertion_context) {
         (get_expression_integer_value(artifacts, left).and_then(|integer| integer.get_literal_value()), None)
     } else {
         (None, None)
@@ -2574,14 +2574,30 @@ fn get_expression_array_key(artifacts: &AnalysisArtifacts, expression: &Expressi
     artifacts.get_expression_type(expression).and_then(mago_codex::ttype::union::TUnion::get_single_array_key)
 }
 
-fn is_count_or_size_of_call<A>(expression: &Expression, assertion_context: AssertionContext<'_, '_, A>) -> bool
+fn is_count_or_size_of_call<A>(
+    expression: &Expression,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+) -> bool
 where
     A: Arena,
 {
     const COUNT_FUNCTIONS: &[&[u8]] = &[b"count", b"sizeof", b"Psl\\Iter\\count"];
 
-    if let Expression::Call(Call::Function(FunctionCall { argument_list, .. })) = expression
-        && argument_list.arguments.len() == 2
+    let Expression::Call(Call::Function(FunctionCall { argument_list, .. })) = expression else {
+        return false;
+    };
+
+    if argument_list
+        .arguments
+        .first()
+        .and_then(|argument| artifacts.get_expression_type(argument.value()))
+        .is_some_and(|argument_type| argument_type.has_object_type() && !argument_type.has_array())
+    {
+        return false;
+    }
+
+    if argument_list.arguments.len() == 2
         && let Some(mode) = argument_list.arguments.get(1)
         && !mode.is_unpacked()
         && is_count_normal(mode.value())
