@@ -3899,6 +3899,10 @@ test_case!(string_without_letters_keeps_the_other_side_casing);
 test_case!(docblock_string_literal_decodes_hex_octal_and_unicode_escapes);
 test_case!(class_constant_keeps_every_branch_of_its_value);
 test_case!(bool_is_not_always_non_empty_mixed);
+test_case!(
+    static_of_a_class_with_fewer_templates_keeps_the_receiver_arguments,
+    expected_issue_counts = [("unused-template-parameter", 2)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]

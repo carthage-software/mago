@@ -1095,7 +1095,9 @@ fn should_use_static_type_params(named: &TNamedObject, static_obj: &TNamedObject
         return true;
     };
 
-    let Some(class_metadata) = codebase.get_class_like_by_name(static_obj.name) else {
+    let Some(class_metadata) =
+        codebase.get_class_like_by_name(named.name).or_else(|| codebase.get_class_like_by_name(static_obj.name))
+    else {
         return false;
     };
 
