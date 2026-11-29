@@ -619,7 +619,12 @@ where
         );
 
         let target_int_or_float = if target.is_single() { target.effective_int_or_float() } else { None };
+        let target_is_null = target.is_null();
         let are_parts_disjoint = subject.types.iter().all(|subject_part| {
+            if target_is_null && matches!(subject_part, TAtomic::Mixed(mixed) if mixed.is_non_null()) {
+                return true;
+            }
+
             let subject_part = TUnion::from_atomic(subject_part.clone());
 
             matches!(
