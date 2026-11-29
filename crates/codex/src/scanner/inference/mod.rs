@@ -27,6 +27,7 @@ use mago_syntax::cst::MagicConstant;
 use mago_syntax::cst::StringPart;
 use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::UnaryPrefixOperator;
+use mago_syntax_core::utils::parse_literal_integer_as_float;
 use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::ascii_lowercase_constant_name_word;
@@ -67,6 +68,7 @@ use crate::ttype::get_float;
 use crate::ttype::get_int;
 use crate::ttype::get_int_or_float;
 use crate::ttype::get_int_range;
+use crate::ttype::get_literal_float;
 use crate::ttype::get_literal_int;
 use crate::ttype::get_literal_string;
 use crate::ttype::get_mixed;
@@ -349,7 +351,12 @@ where
                 })
             }
             Literal::Integer(literal_integer) => Some(match literal_integer.value {
-                Some(value) => get_literal_int(value as i64),
+                Some(value) => match i64::try_from(value) {
+                    Ok(value) => get_literal_int(value),
+                    Err(_) => {
+                        get_literal_float(parse_literal_integer_as_float(literal_integer.raw).unwrap_or(value as f64))
+                    }
+                },
                 None => get_int_or_float(),
             }),
             Literal::Float(_) => Some(get_float()),

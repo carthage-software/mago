@@ -3903,6 +3903,7 @@ test_case!(
     static_of_a_class_with_fewer_templates_keeps_the_receiver_arguments,
     expected_issue_counts = [("unused-template-parameter", 2)]
 );
+test_case!(integer_literal_above_the_int_range_is_its_float_value);
 
 #[test]
 #[cfg_attr(miri, ignore)]
