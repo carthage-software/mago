@@ -973,9 +973,14 @@ where
                     artifacts.finish_expression_type_checkpoint(CheckpointAction::Keep);
                 }
                 continue_context.flags.set_inside_loop_expressions(true);
-                for post_expression in &post_expressions {
-                    post_expression.analyze(context, &mut continue_context, artifacts)?;
-                }
+                let (result, _) = context.record(|context| {
+                    for post_expression in &post_expressions {
+                        post_expression.analyze(context, &mut continue_context, artifacts)?;
+                    }
+
+                    Ok::<(), AnalysisError>(())
+                });
+                result?;
                 continue_context.flags.set_inside_loop_expressions(false);
 
                 break;

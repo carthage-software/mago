@@ -3869,6 +3869,7 @@ test_case!(namespaced_constant_initializer_reads_a_global_constant);
 test_case!(count_drops_sealed_shapes_of_another_size);
 test_case!(override_does_not_inherit_assertions_inferred_from_the_parent_body);
 test_case!(template_inside_an_object_shape_is_bound);
+test_case!(for_update_on_the_converged_pass_reports_nothing, expected_issue_counts = [("invalid-argument", 1)]);
 
 #[test]
 #[cfg_attr(miri, ignore)]
