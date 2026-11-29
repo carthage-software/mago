@@ -3933,6 +3933,11 @@ $length2 = \strlen("hello");
 
 // OK: Explicitly namespaced
 $value = namespace\my_function();
+
+function shout(string $value): string { return $value; }
+
+// OK: declared in this file, in this namespace
+$shouted = shout("hello");
 </code></pre>
 </div>
 </div>
