@@ -3866,6 +3866,7 @@ test_case!(method_tag_parameter_with_null_default_is_nullable);
 test_case!(int_cast_of_an_int_template_keeps_it);
 test_case!(new_of_an_unbounded_class_string_template);
 test_case!(namespaced_constant_initializer_reads_a_global_constant);
+test_case!(count_drops_sealed_shapes_of_another_size);
 
 #[test]
 #[cfg_attr(miri, ignore)]

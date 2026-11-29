@@ -1981,6 +1981,14 @@ where
         {
             did_remove_type = true;
 
+            if parameters.is_none()
+                && let Some(items) = known_items
+                && (items.len() < count || (exact && items.values().filter(|(optional, _)| !optional).count() > count))
+            {
+                existing_var_type.remove_type(atomic);
+                continue;
+            }
+
             if !non_empty {
                 existing_var_type.remove_type(atomic);
 
