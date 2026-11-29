@@ -312,15 +312,18 @@ impl<'config> DatabaseLoader<'config> {
         Ok(db)
     }
 
-    #[allow(clippy::set_contains_or_insert, reason = "A duplicate insert can grow a full set.")]
     fn record_directory_symlink(&self, entry: &walkdir::DirEntry) {
-        if let Some(symlinks) = &self.directory_symlinks
-            && entry.file_type().is_dir()
-            && entry.path_is_symlink()
-        {
+        if entry.file_type().is_dir() && entry.path_is_symlink() {
+            self.record_symlink(entry.path());
+        }
+    }
+
+    #[allow(clippy::set_contains_or_insert, reason = "A duplicate insert can grow a full set.")]
+    fn record_symlink(&self, path: &Path) {
+        if let Some(symlinks) = &self.directory_symlinks {
             let mut symlinks = symlinks.lock().unwrap_or_else(PoisonError::into_inner);
-            if !symlinks.contains(entry.path()) {
-                symlinks.insert(entry.path().to_path_buf());
+            if !symlinks.contains(path) {
+                symlinks.insert(path.to_path_buf());
             }
         }
     }
@@ -558,7 +561,7 @@ impl<'config> DatabaseLoader<'config> {
                         {
                             let fallback = AtomicBool::new(false);
                             if let Some(files) = try_load_directory_parallel(
-                                &root,
+                                &WalkAncestor { path: &root, depth: 0, parent: None },
                                 specificity,
                                 &load_path,
                                 &|path| {
@@ -569,8 +572,8 @@ impl<'config> DatabaseLoader<'config> {
                                         dir_prune_globs,
                                     )
                                 },
+                                &|path| self.record_symlink(path),
                                 &fallback,
-                                0,
                             ) {
                                 return files;
                             }
@@ -647,34 +650,63 @@ enum LoadedDirectoryEntry {
     Directory(Option<Result<Vec<FileWithSpecificity>, DatabaseError>>),
 }
 
+/// A directory on the path from a walk root, used to find symlink loops as `WalkDir` does.
+#[cfg(unix)]
+struct WalkAncestor<'walk> {
+    path: &'walk Path,
+    depth: usize,
+    parent: Option<&'walk WalkAncestor<'walk>>,
+}
+
+#[cfg(unix)]
+impl<'walk> WalkAncestor<'walk> {
+    fn find_loop(&self, target: &std::fs::Metadata) -> Option<&'walk Path> {
+        use std::os::unix::fs::MetadataExt;
+
+        let mut ancestor = Some(self);
+        while let Some(current) = ancestor {
+            if std::fs::metadata(current.path)
+                .is_ok_and(|metadata| metadata.dev() == target.dev() && metadata.ino() == target.ino())
+            {
+                return Some(current.path);
+            }
+
+            ancestor = current.parent;
+        }
+
+        None
+    }
+}
+
 // Windows WalkDir also opens ancestor handles, with distinct error behavior.
 #[cfg(unix)]
-fn try_load_directory_parallel<F, P>(
-    root: &Path,
+fn try_load_directory_parallel<F, P, R>(
+    directory: &WalkAncestor<'_>,
     specificity: usize,
     load_path: &F,
     is_pruned: &P,
+    record_symlink: &R,
     fallback: &AtomicBool,
-    depth: usize,
 ) -> Option<Result<Vec<FileWithSpecificity>, DatabaseError>>
 where
     F: Fn((PathBuf, usize, bool)) -> Option<Result<FileWithSpecificity, DatabaseError>> + Sync,
     P: Fn(&Path) -> bool + Sync,
+    R: Fn(&Path) + Sync,
 {
     let use_walker = || {
         fallback.store(true, Ordering::Relaxed);
         None
     };
 
-    if depth == 64 || fallback.load(Ordering::Relaxed) {
+    if directory.depth == 64 || fallback.load(Ordering::Relaxed) {
         return use_walker();
     }
 
-    let Ok(directory) = std::fs::read_dir(root) else {
+    let Ok(entries) = std::fs::read_dir(directory.path) else {
         return use_walker();
     };
 
-    let entries = directory
+    let entries = entries
         .map(|entry| {
             let entry = entry?;
             Ok((entry.path(), entry.file_type()?))
@@ -683,27 +715,58 @@ where
     let Ok(entries) = entries else {
         return use_walker();
     };
-    if entries.iter().any(|(_, file_type)| !file_type.is_file() && !file_type.is_dir()) {
+
+    let mut resolved = Vec::with_capacity(entries.len());
+    for (path, file_type) in entries {
+        if !file_type.is_symlink() {
+            resolved.push((path, file_type, false));
+            continue;
+        }
+
+        let Ok(metadata) = std::fs::metadata(&path) else {
+            return use_walker();
+        };
+
+        if metadata.is_dir()
+            && let Some(ancestor) = directory.find_loop(&metadata)
+        {
+            tracing::warn!(
+                "Skipping symlink loop at `{}`: link cycles back to `{}`.",
+                path.display(),
+                ancestor.display()
+            );
+
+            continue;
+        }
+
+        resolved.push((path, metadata.file_type(), true));
+    }
+
+    if resolved.iter().any(|(_, file_type, _)| !file_type.is_file() && !file_type.is_dir()) {
         return use_walker();
     }
 
     // Drop directory handles before recursing; keep native entry order in the result.
-    let entries: Vec<_> = entries
+    let entries: Vec<_> = resolved
         .into_par_iter()
-        .map(|(path, file_type)| {
+        .map(|(path, file_type, is_symlink)| {
             if fallback.load(Ordering::Relaxed) {
                 LoadedDirectoryEntry::Directory(None)
             } else if file_type.is_dir() {
                 if is_pruned(&path) {
                     LoadedDirectoryEntry::File(None)
                 } else {
+                    if is_symlink {
+                        record_symlink(&path);
+                    }
+
                     LoadedDirectoryEntry::Directory(try_load_directory_parallel(
-                        &path,
+                        &WalkAncestor { path: &path, depth: directory.depth + 1, parent: Some(directory) },
                         specificity,
                         load_path,
                         is_pruned,
+                        record_symlink,
                         fallback,
-                        depth + 1,
                     ))
                 }
             } else {
@@ -1453,6 +1516,41 @@ mod tests {
             let names = db.files().map(|file| file.name.to_vec()).collect::<Vec<_>>();
             assert_eq!(names, [b"src/nested/Real.php".to_vec()]);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn parallel_walks_follow_symlinks_like_the_walker() {
+        let temp_dir = TempDir::new().unwrap();
+        let external = TempDir::new().unwrap();
+        create_test_file(&temp_dir, "vendor/a/Kept.php", "<?php class Kept {}\n");
+        create_test_file(&external, "pkg/Linked.php", "<?php class Linked {}\n");
+        create_test_file(&external, "File.php", "<?php class File {}\n");
+        std::os::unix::fs::symlink(external.path().join("pkg"), temp_dir.path().join("vendor/a/pkg")).unwrap();
+        std::os::unix::fs::symlink(external.path().join("File.php"), temp_dir.path().join("vendor/a/File.php"))
+            .unwrap();
+        std::os::unix::fs::symlink(temp_dir.path().join("vendor/a"), temp_dir.path().join("vendor/a/pkg-loop"))
+            .unwrap();
+
+        let config = create_test_config(&temp_dir, vec![], vec!["vendor/"]);
+        let load = |threads| {
+            let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+            let (database, mut symlinks) =
+                pool.install(|| DatabaseLoader::new(config.clone()).load_with_directory_symlinks().unwrap());
+            symlinks.sort();
+            let mut files =
+                database.files().map(|file| (file.name.to_vec(), file.contents.to_vec())).collect::<Vec<_>>();
+            files.sort();
+            (files, symlinks)
+        };
+
+        let (files, symlinks) = load(4);
+        assert_eq!(
+            files.iter().map(|(name, _)| name.as_slice()).collect::<Vec<_>>(),
+            [b"vendor/a/File.php".as_slice(), b"vendor/a/Kept.php", b"vendor/a/pkg/Linked.php"]
+        );
+        assert_eq!(symlinks, [temp_dir.path().canonicalize().unwrap().join("vendor/a/pkg")]);
+        assert_eq!((files, symlinks), load(1));
     }
 
     #[test]
