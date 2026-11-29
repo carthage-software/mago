@@ -3861,6 +3861,7 @@ test_case!(iterable_or_generator_closure_parameter_infers_templates);
 test_case!(negative_offsets_of_a_literal_string, expected_issue_counts = [("invalid-array-index", 1)]);
 test_case!(unpacked_array_keeps_its_string_keys);
 test_case!(clone_gives_an_object, expected_issue_counts = [("possibly-invalid-clone", 2), ("mixed-clone", 1)]);
+test_case!(method_exists_on_mixed_keeps_class_names);
 
 #[test]
 #[cfg_attr(miri, ignore)]

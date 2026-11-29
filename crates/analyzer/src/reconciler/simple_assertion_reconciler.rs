@@ -84,7 +84,15 @@ where
     if let Some(assertion_type) = assertion.get_type() {
         // `mixed is T` -> `T`, and a truthy `mixed` keeps its truthiness
         if existing_var_type.is_mixed() && (!assertion_type.is_null() || existing_var_type.can_be_null()) {
-            let asserted_type = wrap_atomic(assertion_type.clone());
+            // `method_exists()` also holds for the name of a class with that method.
+            let asserted_type = if matches!(assertion_type, TAtomic::Object(TObject::HasMethod(_))) {
+                TUnion::from_vec(vec![
+                    assertion_type.clone(),
+                    TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::class_string())),
+                ])
+            } else {
+                wrap_atomic(assertion_type.clone())
+            };
             if let [TAtomic::Mixed(mixed)] = existing_var_type.types.as_ref()
                 && !assertion.has_equality()
             {
