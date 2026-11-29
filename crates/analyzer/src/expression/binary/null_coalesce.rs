@@ -147,7 +147,11 @@ where
         block_context.flags.set_has_returned(block_context.flags.has_returned() && has_returned);
 
         if let Some(pre_rhs_locals) = pre_rhs_locals {
-            merge_conditional_locals(context, block_context, &pre_rhs_locals);
+            if artifacts.get_expression_type(&binary.rhs).is_some_and(TUnion::is_never) {
+                block_context.locals = pre_rhs_locals;
+            } else {
+                merge_conditional_locals(context, block_context, &pre_rhs_locals);
+            }
         }
 
         let rhs_type =

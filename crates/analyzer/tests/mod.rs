@@ -3855,6 +3855,7 @@ test_case!(cyclic_class_hierarchy_does_not_hang, expected_issue_counts = [("inva
 test_case!(intersection_with_a_scalar_hint_does_not_crash);
 test_case!(array_pointer_functions_keep_the_array_type);
 test_case!(falsy_mixed_narrowed_by_a_type_check);
+test_case!(coalesce_right_side_that_throws_keeps_no_writes);
 
 #[test]
 #[cfg_attr(miri, ignore)]
