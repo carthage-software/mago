@@ -1732,7 +1732,10 @@ where
             if val.is_empty() {
                 get_never()
             } else {
-                TUnion::from_atomic(TAtomic::Scalar(TScalar::Integer(TInteger::Range(0, val.len() as i64 - 1))))
+                TUnion::from_atomic(TAtomic::Scalar(TScalar::Integer(TInteger::Range(
+                    -(val.len() as i64),
+                    val.len() as i64 - 1,
+                ))))
             }
         } else {
             get_int()
