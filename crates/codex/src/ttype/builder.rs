@@ -2,10 +2,12 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use mago_allocator::LocalArena;
 use mago_names::kind::NameKind;
 use mago_names::scope::NamespaceScope;
 use mago_phpdoc_syntax::cst::r#type::*;
 use mago_span::*;
+use mago_syntax_core::utils::parse_literal_string_in;
 use mago_word::*;
 
 use crate::misc::VariableIdentifier;
@@ -601,37 +603,9 @@ fn unescape_literal_string<'value>(value: &'value [u8], raw: &[u8]) -> Cow<'valu
         return Cow::Borrowed(value);
     }
 
-    let double_quoted = raw.first() == Some(&b'"');
-    let mut result = Vec::with_capacity(value.len());
-    let mut bytes = value.iter().copied().peekable();
-    while let Some(byte) = bytes.next() {
-        if byte != b'\\' {
-            result.push(byte);
-            continue;
-        }
-
-        let escaped = match bytes.peek().copied() {
-            Some(b'\\') => b'\\',
-            Some(b'\'') if !double_quoted => b'\'',
-            Some(b'"') if double_quoted => b'"',
-            Some(b'$') if double_quoted => b'$',
-            Some(b'n') if double_quoted => b'\n',
-            Some(b't') if double_quoted => b'\t',
-            Some(b'r') if double_quoted => b'\r',
-            Some(b'v') if double_quoted => 0x0B,
-            Some(b'e') if double_quoted => 0x1B,
-            Some(b'f') if double_quoted => 0x0C,
-            _ => {
-                result.push(byte);
-                continue;
-            }
-        };
-
-        bytes.next();
-        result.push(escaped);
-    }
-
-    Cow::Owned(result)
+    let arena = LocalArena::new();
+    parse_literal_string_in(&arena, raw, None, true)
+        .map_or(Cow::Borrowed(value), |decoded| Cow::Owned(decoded.to_vec()))
 }
 
 fn collect_intersection_members<'arena>(ttype: &'arena Type<'arena>, members: &mut Vec<&'arena Type<'arena>>) {

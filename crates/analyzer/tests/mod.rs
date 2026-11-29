@@ -3896,6 +3896,7 @@ test_case!(
 test_case!(property_annotation_narrows_a_templated_parent_property);
 test_case!(call_does_not_bind_a_template_of_the_calling_class);
 test_case!(string_without_letters_keeps_the_other_side_casing);
+test_case!(docblock_string_literal_decodes_hex_octal_and_unicode_escapes);
 
 #[test]
 #[cfg_attr(miri, ignore)]
