@@ -347,6 +347,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                 let rc = Rc::new(TUnion::from_vec(atomics));
 
                 block_context.locals.insert(array_id, Rc::clone(&rc));
+                block_context.forget_in_array_facts(array_id);
                 block_context.remove_variable_from_conflicting_clauses(context, array_id, Some(rc.as_ref()));
                 write_back_to_holding_arrays(context, block_context, artifacts, array_access.array, rc);
             };
@@ -412,6 +413,7 @@ fn write_back_to_holding_arrays<A>(
 
         array_type = Rc::new(holder_type);
         block_context.locals.insert(holder_id, Rc::clone(&array_type));
+        block_context.forget_in_array_facts(holder_id);
         array = holder_access.array;
     }
 }

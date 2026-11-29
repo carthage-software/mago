@@ -1,8 +1,11 @@
 use mago_allocator::Arena;
+use mago_codex::assertion::Assertion;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::ttype::TType;
+use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::callable::TCallableSignature;
+use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::cast::cast_atomic_to_callable;
 use mago_codex::ttype::expander::contains_parameter_variable;
 use mago_codex::ttype::template::TemplateResult;
@@ -17,6 +20,7 @@ use mago_word::word;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
+use crate::assertion::get_in_array_fact_id;
 use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
@@ -93,6 +97,22 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionCall<'arena> {
             add_object_vars_references(context, block_context, artifacts, self);
         }
 
+        if resolved_function.is_some_and(|name| name.as_bytes().eq_ignore_ascii_case(b"in_array")) {
+            let assertion_context = context.get_assertion_context_from_block(block_context);
+            if let Some(fact_id) = get_in_array_fact_id(assertion_context, artifacts, self, None) {
+                let span = self.span();
+                artifacts
+                    .true_branch_only_assertions
+                    .entry((span.start.offset, span.end.offset))
+                    .or_default()
+                    .insert(fact_id, vec![vec![Assertion::IsType(TAtomic::Scalar(TScalar::r#true()))]]);
+            }
+        }
+
+        if resolved_function.is_some_and(|name| name.as_bytes().eq_ignore_ascii_case(b"array_search")) {
+            drop_false_after_in_array(context, block_context, artifacts, self);
+        }
+
         if context.plugin_registry.has_function_call_hooks() {
             let mut hook_context = HookContext::new(context.codebase, context.source_file, block_context, artifacts)
                 .with_resolved_function(resolved_function);
@@ -103,6 +123,35 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionCall<'arena> {
         }
 
         Ok(())
+    }
+}
+
+/// `array_search()` finds the needle when `in_array()` with the same arguments is known to be true; a strict
+/// `in_array()` also covers a loose search.
+fn drop_false_after_in_array<'ctx, 'arena, A>(
+    context: &Context<'ctx, 'arena, A>,
+    block_context: &BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+    call: &FunctionCall<'arena>,
+) where
+    A: Arena,
+{
+    let assertion_context = context.get_assertion_context_from_block(block_context);
+    let found = get_in_array_fact_id(assertion_context, artifacts, call, None)
+        .into_iter()
+        .chain(get_in_array_fact_id(assertion_context, artifacts, call, Some(true)))
+        .any(|fact_id| block_context.locals.get(&fact_id).is_some_and(|fact| fact.is_true()));
+
+    if !found {
+        return;
+    }
+
+    if let Some(result) = artifacts.get_expression_type(call)
+        && result.types.iter().any(TAtomic::is_false)
+    {
+        let found_type =
+            result.clone_with_types(result.types.iter().filter(|atomic| !atomic.is_false()).cloned().collect());
+        artifacts.set_expression_type(call, found_type);
     }
 }
 

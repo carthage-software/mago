@@ -712,6 +712,46 @@ where
     if_types
 }
 
+/// The id under which the body of `if (in_array($needle, $haystack[, $strict]))` remembers the call held, rooted
+/// at the haystack so any change to it forgets the fact. `array_search()` with the same arguments then cannot
+/// return `false`.
+pub(crate) fn get_in_array_fact_id<A>(
+    assertion_context: AssertionContext<'_, '_, A>,
+    artifacts: &AnalysisArtifacts,
+    call: &FunctionCall,
+    strict: Option<bool>,
+) -> Option<Word>
+where
+    A: Arena,
+{
+    let arguments = &call.argument_list.arguments;
+    if arguments.iter().any(mago_syntax::cst::Argument::is_unpacked) {
+        return None;
+    }
+
+    let needle = arguments.first()?.value();
+    let haystack_id = assertion_context.get_expression_id(arguments.get(1)?.value())?;
+    let needle_id = get_index_id(
+        needle,
+        assertion_context.this_class_name,
+        assertion_context.resolved_names,
+        Some(assertion_context.codebase),
+    )?;
+    let strict = strict.unwrap_or_else(|| {
+        arguments
+            .get(2)
+            .and_then(|argument| artifacts.get_expression_type(argument.value()))
+            .is_some_and(TUnion::is_true)
+    });
+
+    Some(concat_word!(
+        haystack_id.as_bytes(),
+        b"::in_array(",
+        needle_id.as_bytes(),
+        if strict { b", strict)" as &[u8] } else { b")" }
+    ))
+}
+
 fn get_in_array_assertions(haystack: &TUnion, codebase: &CodebaseMetadata) -> Option<Vec<Assertion>> {
     let mut value_types = None;
     let mut required_values: Option<BTreeSet<TAtomic>> = None;

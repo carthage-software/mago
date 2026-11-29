@@ -620,6 +620,20 @@ impl<'ctx> BlockContext<'ctx> {
         });
     }
 
+    /// Forgets what a true `in_array()` proved about an array whose items changed.
+    pub(crate) fn forget_in_array_facts(&mut self, array_id: Word) {
+        let is_fact = |key: &Word| {
+            key.as_bytes().strip_prefix(array_id.as_bytes()).is_some_and(|rest| rest.starts_with(b"::in_array("))
+        };
+
+        if !self.locals.keys().any(is_fact) {
+            return;
+        }
+
+        self.locals.retain(|key, _| !is_fact(key));
+        self.clauses.retain(|clause| !clause.possibilities.keys().any(is_fact));
+    }
+
     /// Registers a variable that is referenced conditionally, like in a property
     /// or array access (`$foo->bar`, `$foo[0]`).
     pub fn add_conditionally_referenced_variable(&mut self, var_name: &[u8]) {
