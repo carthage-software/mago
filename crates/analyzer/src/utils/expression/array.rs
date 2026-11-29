@@ -288,13 +288,24 @@ where
                 accumulate_value_type(&mut value_type, new_type, context.codebase, preserve_array_shapes);
             }
             TAtomic::Scalar(TScalar::String(_)) => {
-                let new_type = handle_array_access_on_string(
+                let mut new_type = handle_array_access_on_string(
                     context,
                     atomic_var_type.clone(),
                     index_type,
                     &mut has_valid_expected_index,
                     &mut expected_index_types,
                 );
+
+                if block_context.flags.inside_isset()
+                    && index_type.types.iter().all(|index| {
+                        index.get_literal_string_value().is_some_and(|value| {
+                            std::str::from_utf8(value).ok().and_then(|v| v.parse::<i64>().ok()).is_none()
+                        })
+                    })
+                {
+                    new_type = get_null();
+                    new_type.set_possibly_undefined(true, None);
+                }
 
                 accumulate_value_type(&mut value_type, new_type, context.codebase, preserve_array_shapes);
             }

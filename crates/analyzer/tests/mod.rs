@@ -3919,6 +3919,10 @@ test_case!(
 test_case!(cached_property_read_still_evaluates_its_receiver);
 test_case!(array_literal_key_that_may_repeat_an_earlier_key_overwrites_it);
 test_case!(nullsafe_call_arguments_see_a_non_null_offset_receiver);
+test_case!(
+    isset_of_a_non_numeric_string_offset_on_a_string_is_false,
+    expected_issue_counts = [("invalid-array-index", 1), ("redundant-null-coalesce", 1)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]
