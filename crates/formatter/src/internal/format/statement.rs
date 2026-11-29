@@ -203,7 +203,7 @@ where
             if let Some(line_start_offset) = f.file.get_line_start_offset(line) {
                 let c = &f.source_text[line_start_offset as usize..offset as usize];
                 let ws_len = c.iter().take_while(|&&b| b.is_ascii_whitespace()).count();
-                let ws: &[u8] = &c[..ws_len];
+                let mut ws: &[u8] = &c[..ws_len];
                 let c_ends_in_html = {
                     let (mut in_php, mut i, mut ok_to_align) = (false, 0usize, true);
                     while i < c.len() {
@@ -217,11 +217,18 @@ where
                             // `?>` seen while not in tracked PHP context: the line started
                             // inside PHP code. Only allow alignment if the tail between the
                             // leading whitespace and this `?>` is purely closing syntax
-                            // (`)`, `]`, `}`, `;`, whitespace), i.e. the leftover of a
-                            // broken multi-line expression — not actual statement code.
+                            // (`)`, `]`, `}`, `;`, `{`, `:`, whitespace), i.e. the leftover of a
+                            // broken multi-line expression or control structure header — not
+                            // actual statement code.
                             let tail = &c[ws_len..i];
-                            if !tail.iter().all(|&byte| matches!(byte, b')' | b']' | b'}' | b';' | b' ' | b'\t')) {
-                                ok_to_align = false;
+                            if !tail
+                                .iter()
+                                .all(|&byte| matches!(byte, b')' | b']' | b'}' | b';' | b'{' | b':' | b' ' | b'\t'))
+                            {
+                                match echo_region_indentation(f.source_text, line_start_offset as usize) {
+                                    Some(echo_indentation) => ws = echo_indentation,
+                                    None => ok_to_align = false,
+                                }
                             }
                             i += 2;
                         } else {
@@ -284,6 +291,21 @@ where
     }
 
     parts
+}
+
+/// The leading whitespace of the line that opens the `<?=` echo a line continues, so a tag after
+/// a broken echo expression aligns as it did before the echo broke.
+fn echo_region_indentation(source: &[u8], line_start: usize) -> Option<&[u8]> {
+    let opener = memchr::memmem::rfind(&source[..line_start], b"<?")?;
+    if !source[opener..].starts_with(b"<?=") {
+        return None;
+    }
+
+    let opener_line_start = memchr::memrchr(b'\n', &source[..opener]).map_or(0, |index| index + 1);
+    let line = &source[opener_line_start..opener];
+    let width = line.iter().take_while(|&&byte| byte == b' ' || byte == b'\t').count();
+
+    Some(&line[..width])
 }
 
 // New function to format statements with spacing and newlines

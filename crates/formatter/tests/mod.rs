@@ -142,6 +142,7 @@ test_case!(inline_php);
 test_case!(inline_html_alignment);
 test_case!(inline_echo);
 test_case!(inline_php_closing_tag_idempotency);
+test_case!(inline_php_alignment_after_broken_tag_line);
 test_case!(broken_concatenation_chain_is_indented);
 test_case!(statement_terminator_stays_on_last_line);
 test_case!(parameter_attributes);
