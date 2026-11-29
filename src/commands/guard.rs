@@ -53,6 +53,7 @@ use mago_prelude::Prelude;
 
 use crate::commands::args::baseline_reporting::BaselineReportingArgs;
 use crate::commands::args::substitution::SubstitutionArgs;
+use crate::commands::args::substitution::rename_substituted_files;
 use crate::commands::outcome::CommandOutcome;
 use crate::commands::stdin_input;
 use crate::config::Configuration;
@@ -234,6 +235,7 @@ impl GuardCommand {
             Some(database),
             stdin_override,
         )?;
+        rename_substituted_files(&mut database, &configuration.source.workspace, &substitutions);
 
         let load_database_duration = load_database_start.map(|s| s.elapsed());
 

@@ -61,4 +61,4 @@ mago lint --substitute /abs/path/to/src/Foo.php=/tmp/mutation-42.php
 - 该标志可以重复使用,以便一次替换多个文件。
 - 与 `--stdin-input` 和 `--staged` 互斥。
 
-在内部,`TEMP` 会被加入宿主路径,`ORIG` 会被加入本次运行的排除项,因此跨文件的规则仍然可以看到该变异。报告的问题和 baseline 条目引用的是 `TEMP` 而非 `ORIG`。变异测试工具通常会比较干净运行与替换运行之间的问题数量,因此这并不会改变工作流。
+在内部,`TEMP` 会被加入宿主路径,`ORIG` 会被加入本次运行的排除项,因此跨文件的规则仍然可以看到该变异。问题会以 `ORIG` 的路径报告,baseline 和忽略规则也按变异位于 `ORIG` 中的情况生效。

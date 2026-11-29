@@ -61,4 +61,4 @@ Règles :
 - L'indicateur peut être répété pour substituer plusieurs fichiers à la fois.
 - En conflit avec `--stdin-input` et `--staged`.
 
-En interne, `TEMP` est ajouté aux chemins hôtes et `ORIG` est ajouté aux exclusions pour cette exécution, de sorte que les règles inter-fichiers continuent de voir la mutation. Les problèmes signalés et les entrées de baseline référencent `TEMP` plutôt que `ORIG`. Les outils de test de mutation comparent généralement le nombre de problèmes entre une exécution propre et l'exécution substituée, ce qui ne change donc pas le flux de travail.
+En interne, `TEMP` est ajouté aux chemins hôtes et `ORIG` est ajouté aux exclusions pour cette exécution, de sorte que les règles inter-fichiers continuent de voir la mutation. Les problèmes sont signalés sous le chemin de `ORIG`, et la baseline et les règles d'ignorance s'appliquent comme si la mutation se trouvait dans `ORIG`.

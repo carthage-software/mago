@@ -19,7 +19,7 @@ fn explicit_files_and_substitutions_are_twig_regardless_of_extension() {
         let result = issues(root, &["src/template.twig", "--only", "twig-no-dump", "--substitute", &mapping]);
         assert_eq!(result.as_array().unwrap().len(), 1);
         assert_eq!(result[0]["code"], "twig-no-dump");
-        assert_eq!(result[0]["annotations"][0]["span"]["file_id"]["name"], name);
+        assert_eq!(result[0]["annotations"][0]["span"]["file_id"]["name"], "src/template.twig");
         assert_eq!(std::fs::read(&original).unwrap(), before);
         let output = stdin(root, name, b"<?php broken( {{ dump(value) }}");
         assert!(output.status.success());

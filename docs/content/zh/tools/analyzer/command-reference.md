@@ -62,7 +62,7 @@ mago analyze --substitute /abs/path/to/src/Foo.php=/tmp/mutation-42.php
 - 该标志可以重复使用,以便一次替换多个文件。
 - 与 `--stdin-input` 和 `--staged` 互斥。
 
-在内部,`TEMP` 会被加入宿主路径,`ORIG` 会被加入本次运行的排除项,因此跨文件的类型推断仍然可以看到该变异。报告的问题和 baseline 条目引用的是 `TEMP` 而非 `ORIG`。
+在内部,`TEMP` 会被加入宿主路径,`ORIG` 会被加入本次运行的排除项,因此跨文件的类型推断仍然可以看到该变异。问题会以 `ORIG` 的路径报告,baseline 和忽略规则也按变异位于 `ORIG` 中的情况生效。
 
 ## 监视模式
 

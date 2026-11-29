@@ -15,9 +15,8 @@
 //!
 //! Substitution is implemented at the CLI layer as path manipulation: each `TEMP` is appended
 //! to the orchestrator's `paths` (so it becomes a host file) and each `ORIG` is appended to
-//! `excludes` (so it is skipped during scanning). No loader-level changes are required; the
-//! full project is still analyzed, just with the replacement file loaded in place of the
-//! original.
+//! `excludes` (so it is skipped during scanning). Once loaded, each replacement takes the logical
+//! name of the file it replaces, so issues, baselines and ignore rules see the original file.
 //!
 //! # Validation
 //!
@@ -25,9 +24,14 @@
 //! and absolute-path checks happen in [`SubstitutionArgs::resolve`] before the orchestrator is
 //! handed the mapping.
 
+use std::path::Path;
 use std::path::PathBuf;
 
 use clap::Parser;
+
+use mago_database::Database;
+use mago_database::DatabaseReader;
+use mago_database::file::File;
 
 use crate::error::Error;
 
@@ -69,6 +73,34 @@ impl SubstitutionArgs {
     /// typed pairs in the order they were given on the command line.
     pub fn resolve(&self) -> Result<Vec<Substitution>, Error> {
         self.substitutions.iter().map(|raw| parse_substitute_pair(raw)).collect()
+    }
+}
+
+/// Gives each loaded replacement file the logical name of the file it replaces, so baselines and
+/// ignore rules see the original file.
+pub fn rename_substituted_files(database: &mut Database<'_>, workspace: &Path, substitutions: &[Substitution]) {
+    for substitution in substitutions {
+        let replacement = database.get_by_path(&substitution.temporary).ok().or_else(|| {
+            let path = substitution.temporary.canonicalize().ok()?;
+            database.get_by_path(&path).ok()
+        });
+
+        let Some(replacement) = replacement else {
+            continue;
+        };
+
+        let original_path = substitution.original.canonicalize().unwrap_or_else(|_| substitution.original.clone());
+        let Ok(original) = File::read(workspace, &original_path, replacement.file_type) else {
+            continue;
+        };
+
+        database.delete(replacement.id);
+        database.add(File::new(
+            original.name,
+            replacement.file_type,
+            replacement.path.clone(),
+            replacement.contents.clone(),
+        ));
     }
 }
 

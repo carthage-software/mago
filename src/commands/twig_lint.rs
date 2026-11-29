@@ -35,6 +35,7 @@ use mago_twig_linter::version::TwigVersion;
 
 use crate::commands::args::baseline_reporting::BaselineReportingArgs;
 use crate::commands::args::substitution::SubstitutionArgs;
+use crate::commands::args::substitution::rename_substituted_files;
 use crate::commands::lint::print_rule_explanation;
 use crate::commands::lint::print_rule_not_found;
 use crate::commands::lint::print_rule_table;
@@ -247,6 +248,7 @@ impl TwigLintCommand {
         }
 
         let mut database = orchestrator.load_database(&configuration.source.workspace, false, None, stdin_override)?;
+        rename_substituted_files(&mut database, &configuration.source.workspace, &substitutions);
         let service = TwigLintService::new(database.read_only(), settings, orchestrator.config.use_progress_bars);
         let issues =
             service.lint(if self.semantics { LintMode::SemanticsOnly } else { LintMode::Full }, only, self.pedantic)?;

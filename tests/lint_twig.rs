@@ -179,7 +179,7 @@ fn substitutions_lint_the_twig_replacement_without_changing_the_original() {
     let result = issues(root, &["--only", "twig-no-dump", "--substitute", &mapping]);
     assert_eq!(result.as_array().unwrap().len(), 1);
     assert_eq!(result[0]["code"], "twig-no-dump");
-    assert_eq!(result[0]["annotations"][0]["span"]["file_id"]["name"], "replacement.twig");
+    assert_eq!(result[0]["annotations"][0]["span"]["file_id"]["name"], "src/template.twig");
     assert_eq!(std::fs::read(original).unwrap(), before);
 }
 

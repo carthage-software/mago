@@ -62,7 +62,7 @@ Rules:
 - The flag can be repeated to substitute several files at once.
 - Conflicts with `--stdin-input` and `--staged`.
 
-Under the hood, `TEMP` is added to host paths and `ORIG` is added to excludes for this run, so cross-file type inference continues to see the mutation. Reported issues and baseline entries reference `TEMP` rather than `ORIG`.
+Under the hood, `TEMP` is added to host paths and `ORIG` is added to excludes for this run, so cross-file type inference continues to see the mutation. Issues are reported under the path of `ORIG`, and the baseline and ignore rules apply to them as if the mutation were in `ORIG`.
 
 ## Watch mode
 
