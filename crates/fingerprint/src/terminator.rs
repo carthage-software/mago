@@ -55,6 +55,7 @@ mod tests {
         let closing_tag = Terminator::ClosingTag(ClosingTag { span: make_span(0, 2) });
         let tag_pair = Terminator::TagPair(
             ClosingTag { span: make_span(0, 2) },
+            None,
             OpeningTag::Short(ShortOpeningTag { span: make_span(2, 2) }),
         );
 
