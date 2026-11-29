@@ -3904,6 +3904,10 @@ test_case!(
     expected_issue_counts = [("unused-template-parameter", 2)]
 );
 test_case!(integer_literal_above_the_int_range_is_its_float_value);
+test_case!(
+    closure_with_a_float_return_type_converts_an_int,
+    expected_issue_counts = [("redundant-type-comparison", 1), ("redundant-condition", 1)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]
