@@ -1176,14 +1176,7 @@ impl Rem for TInteger {
             },
             (_, Unspecified) => Unspecified,
             (_, rhs) if rhs.can_be_zero() => Unspecified,
-            (Literal(l1), Literal(l2)) => {
-                if l1 == i64::MIN && l2 == -1 {
-                    Unspecified
-                } else {
-                    #[allow(clippy::modulo_arithmetic)]
-                    Literal(l1 % l2)
-                }
-            }
+            (Literal(l1), Literal(l2)) => Literal(l1.wrapping_rem(l2)),
             (_, Literal(1 | -1)) => Literal(0),
             (Literal(l), From(f)) => {
                 if f > 0 {
@@ -1642,7 +1635,7 @@ mod tests {
         assert_eq!(TInteger::Literal(10) % TInteger::Literal(0), TInteger::Unspecified);
         assert_eq!(TInteger::Literal(10) % TInteger::Range(-1, 1), TInteger::Unspecified);
         assert_eq!(TInteger::Literal(100) % TInteger::Range(2, 5), TInteger::Unspecified);
-        assert_eq!(TInteger::Literal(i64::MIN) % TInteger::Literal(-1), TInteger::Unspecified);
+        assert_eq!(TInteger::Literal(i64::MIN) % TInteger::Literal(-1), TInteger::Literal(0));
         assert_eq!(TInteger::Unspecified % TInteger::Literal(5), TInteger::Range(-4, 4));
         assert_eq!(TInteger::Unspecified % TInteger::Range(1, 10), TInteger::Range(-9, 9));
         assert_eq!(TInteger::Unspecified % TInteger::From(5), TInteger::Unspecified);
@@ -1886,7 +1879,7 @@ mod tests {
     fn test_modulo_overflow_protection() {
         let min = TInteger::Literal(i64::MIN);
 
-        assert_eq!(min % TInteger::Literal(-1), TInteger::Unspecified);
+        assert_eq!(min % TInteger::Literal(-1), TInteger::Literal(0));
 
         let _ = min % TInteger::Literal(2);
         let result = TInteger::Literal(i64::MIN) % TInteger::From(-10);

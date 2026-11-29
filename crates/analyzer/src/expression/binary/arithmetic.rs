@@ -930,13 +930,10 @@ fn calculate_int_arithmetic(op: &BinaryOperator<'_>, left: TInteger, right: TInt
         BinaryOperator::LeftShift(_) => left << right,
         BinaryOperator::RightShift(_) => left >> right,
         BinaryOperator::Division(_) => match (left, right) {
-            (Literal(l_val), Literal(r_val)) => {
-                if r_val != 0 && l_val % r_val == 0 {
-                    Literal(l_val / r_val)
-                } else {
-                    Unspecified
-                }
-            }
+            (Literal(l_val), Literal(r_val)) => match l_val.checked_rem(r_val) {
+                Some(0) => l_val.checked_div(r_val).map_or(Unspecified, Literal),
+                _ => Unspecified,
+            },
             _ => Unspecified,
         },
         BinaryOperator::Exponentiation(_) => match (left, right) {

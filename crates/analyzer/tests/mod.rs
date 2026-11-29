@@ -3849,6 +3849,7 @@ test_case!(
 );
 test_case!(foreach_target_is_reassigned_every_pass, expected_issue_counts = [("possibly-invalid-argument", 1)]);
 test_case!(reflection_lazy_ghost_and_attributes_are_typed);
+test_case!(php_int_min_divided_by_minus_one_is_a_float);
 
 #[test]
 #[cfg_attr(miri, ignore)]
