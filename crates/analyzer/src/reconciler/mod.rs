@@ -748,7 +748,7 @@ fn adjust_array_type(
                 changed_var_ids,
                 &wrap_atomic(base_atomic_type.clone()),
                 codebase,
-                false,
+                optional,
             );
         }
 
@@ -1464,8 +1464,9 @@ where
                                 return Some(new_base_type_candidate);
                             }
 
-                            if (has_isset || has_inverted_isset || has_inverted_key_exists)
-                                && new_assertions.contains_key(&new_base_key_atom)
+                            if has_inverted_isset
+                                || ((has_isset || has_inverted_key_exists)
+                                    && new_assertions.contains_key(&new_base_key_atom))
                             {
                                 if has_inverted_isset && new_base_key_atom == key {
                                     new_base_type_candidate = add_union_type(
@@ -1502,8 +1503,9 @@ where
                             new_base_type_candidate =
                                 get_iterable_value_parameter(existing_key_type_part, context.codebase)?;
 
-                            if (has_isset || has_inverted_isset || has_inverted_key_exists)
-                                && new_assertions.contains_key(&new_base_key_atom)
+                            if has_inverted_isset
+                                || ((has_isset || has_inverted_key_exists)
+                                    && new_assertions.contains_key(&new_base_key_atom))
                             {
                                 if has_inverted_isset && new_base_key_atom == key {
                                     new_base_type_candidate = add_union_type(

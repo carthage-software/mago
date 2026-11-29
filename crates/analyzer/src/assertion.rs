@@ -2478,7 +2478,7 @@ fn get_expression_integer_value(artifacts: &AnalysisArtifacts, expression: &Expr
     }
 }
 
-fn get_isset_expression_id<A>(
+pub(crate) fn get_isset_expression_id<A>(
     expression: &Expression,
     artifacts: &AnalysisArtifacts,
     assertion_context: AssertionContext<'_, '_, A>,

@@ -19,6 +19,7 @@ use mago_word::word;
 
 use crate::artifacts::AnalysisArtifacts;
 use crate::assertion::OtherValuePosition;
+use crate::assertion::get_isset_expression_id;
 use crate::assertion::has_null_variable;
 use crate::assertion::scrape_assertions;
 use crate::context::assertion::AssertionContext;
@@ -201,6 +202,35 @@ where
         }
 
         if binary.operator.is_null_coalesce() && is_always_falsy_expression(binary.rhs, artifacts) {
+            if let Expression::ArrayAccess(_) = unwrap_expression(binary.lhs)
+                && artifacts
+                    .get_expression_type(binary.lhs)
+                    .is_none_or(|lhs_type| lhs_type.possibly_undefined() || lhs_type.can_be_null())
+                && let Some(value_id) = get_isset_expression_id(binary.lhs, artifacts, assertion_context)
+            {
+                let mut formula = negate_formula(
+                    &get_formula_from_assertions(
+                        binary.lhs.span(),
+                        binary.lhs.span(),
+                        binary.lhs,
+                        vec![WordMap::from_iter([(value_id, vec![vec![Assertion::IsNotIsset, Assertion::Falsy]])])],
+                        formula_size_threshold,
+                    )?,
+                    algebra_thresholds,
+                )?;
+
+                add_access_base_clauses(
+                    binary.lhs,
+                    &mut formula,
+                    binary.lhs.span(),
+                    binary.lhs.span(),
+                    assertion_context,
+                    artifacts,
+                );
+
+                return Some(formula);
+            }
+
             return get_base_formula(
                 binary.lhs.span(),
                 binary.lhs.span(),
