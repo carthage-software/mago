@@ -80,6 +80,11 @@ impl LintRule for AmbiguousFunctionCallRule {
 
                 // OK: Explicitly namespaced
                 $value = namespace\my_function();
+
+                function shout(string $value): string { return $value; }
+
+                // OK: declared in this file, in this namespace
+                $shouted = shout("hello");
             "#},
             bad_example: indoc! {r#"
                 <?php
@@ -132,6 +137,11 @@ impl LintRule for AmbiguousFunctionCallRule {
         }
 
         if ctx.is_name_imported(identifier) {
+            return;
+        }
+
+        // Declared in this file and namespace: resolved at compile time, not ambiguous.
+        if ctx.declares_function(identifier) {
             return;
         }
 
@@ -212,6 +222,52 @@ mod tests {
             clone_object($value);
             exit_now();
             die_hard();
+        "#}
+    }
+
+    test_lint_success! {
+        name = function_declared_in_the_same_namespace_is_not_ambiguous,
+        rule = AmbiguousFunctionCallRule,
+        code = indoc! {r#"
+            <?php
+
+            namespace App;
+
+            function shout(string $value): string { return $value; }
+
+            echo shout('hi');
+        "#}
+    }
+
+    test_lint_failure! {
+        name = function_the_file_does_not_declare_remains_ambiguous,
+        rule = AmbiguousFunctionCallRule,
+        count = 1,
+        code = indoc! {r#"
+            <?php
+
+            namespace App;
+
+            function shout(string $value): string { return $value; }
+
+            echo whisper('hi');
+        "#}
+    }
+
+    test_lint_failure! {
+        name = declaration_in_another_namespace_does_not_silence_the_call,
+        rule = AmbiguousFunctionCallRule,
+        count = 1,
+        code = indoc! {r#"
+            <?php
+
+            namespace A {
+                function shout(string $value): string { return $value; }
+            }
+
+            namespace B {
+                echo shout('hi');
+            }
         "#}
     }
 }
