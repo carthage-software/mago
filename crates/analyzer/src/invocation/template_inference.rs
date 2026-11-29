@@ -39,6 +39,7 @@ use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_array_value_parameter;
 use mago_codex::ttype::get_iterable_parameters;
 use mago_codex::ttype::get_specialized_template_type;
+use mago_codex::ttype::template::GenericTemplate;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::definition_type_replacer::DefinitionReplacementOptions;
 use mago_codex::ttype::template::definition_type_replacer::insert_bound_type;
@@ -849,6 +850,11 @@ fn infer_templates_from_input_and_container_types<A>(
                                     template_result,
                                     generic_parameter.parameter_name,
                                     &generic_parameter.defining_entity,
+                                ) || is_calling_scope_template(
+                                    context,
+                                    template_result,
+                                    generic_parameter.parameter_name,
+                                    &generic_parameter.defining_entity,
                                 ) {
                                     continue;
                                 }
@@ -1045,6 +1051,12 @@ fn infer_templates_from_input_and_container_types<A>(
 
         let should_add_bound =
             !is_bound_by_receiver(template_result, *template_parameter_name, &container_generic.defining_entity)
+                && !is_calling_scope_template(
+                    context,
+                    template_result,
+                    *template_parameter_name,
+                    &container_generic.defining_entity,
+                )
                 && (!options.infer_only_if_new
                     || template_result
                         .lower_bounds
@@ -1451,6 +1463,24 @@ fn resolve_atomic_unbound_templates(atomic: &TAtomic) -> TAtomic {
         }
         _ => atomic.clone(),
     }
+}
+
+fn is_calling_scope_template<A>(
+    context: &Context<'_, '_, A>,
+    template_result: &TemplateResult,
+    name: Word,
+    defining_entity: &GenericParent,
+) -> bool
+where
+    A: Arena,
+{
+    let defines = |templates: Option<&Vec<GenericTemplate>>| {
+        templates.is_some_and(|templates| templates.iter().any(|template| template.defining_entity == *defining_entity))
+    };
+
+    matches!(defining_entity, GenericParent::ClassLike(_))
+        && defines(context.type_resolution_context.get_template_definition(name))
+        && !defines(template_result.template_types.get(&name))
 }
 
 fn is_bound_by_receiver(template_result: &TemplateResult, name: Word, defining_entity: &GenericParent) -> bool {

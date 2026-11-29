@@ -3894,6 +3894,7 @@ test_case!(
     expected_issue_counts = [("possible-method-access-on-null", 1)]
 );
 test_case!(property_annotation_narrows_a_templated_parent_property);
+test_case!(call_does_not_bind_a_template_of_the_calling_class);
 
 #[test]
 #[cfg_attr(miri, ignore)]
