@@ -705,17 +705,18 @@ fn is_key_type_reachable_by_index<A>(context: &Context<'_, '_, A>, key_type: &TU
 where
     A: Arena,
 {
-    key_type.types.iter().any(|key_atomic| {
-        is_contained_by(
-            context.codebase,
-            &wrap_atomic(key_atomic.clone()),
-            index_type,
-            true,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        )
-    })
+    index_type.types.iter().any(TAtomic::is_mixed)
+        || key_type.types.iter().any(|key_atomic| {
+            is_contained_by(
+                context.codebase,
+                &wrap_atomic(key_atomic.clone()),
+                index_type,
+                true,
+                false,
+                false,
+                &mut ComparisonResult::new(),
+            )
+        })
 }
 
 pub(crate) fn handle_array_access_on_list<'ctx, A>(

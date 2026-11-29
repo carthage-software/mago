@@ -147,6 +147,13 @@ pub fn is_contained_by(
         }
     }
 
+    if let TAtomic::Mixed(mixed) = container_type_part
+        && !matches!(input_type_part, TAtomic::Mixed(_) | TAtomic::Never | TAtomic::GenericParameter(_))
+        && ((mixed.is_truthy() && !input_type_part.is_truthy()) || (mixed.is_falsy() && !input_type_part.is_falsy()))
+    {
+        return false;
+    }
+
     if container_type_part.is_vanilla_mixed() || container_type_part.is_templated_as_vanilla_mixed() {
         return true;
     }
