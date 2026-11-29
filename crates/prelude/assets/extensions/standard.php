@@ -1139,7 +1139,7 @@ function iptcembed(string $iptc_data, string $filename, int $spool = 0): string|
 /**
  * @param-out ?array $image_info
  *
- * @return false|array{0: int, 1: int, 2: int, 3: string, bits: int, channels: int, mime: string}
+ * @return false|array{0: int, 1: int, 2: int, 3: string, bits?: int, channels?: int, mime: string}
  */
 function getimagesize(string $filename, ?array &$image_info = null): array|false {}
 
@@ -4680,8 +4680,8 @@ function header_register_callback(callable $callback): bool {}
  *  1: int,
  *  2: int,
  *  3: string,
- *  bits: int,
- *  channels: int,
+ *  bits?: int,
+ *  channels?: int,
  *  mime: string
  * }
  */
