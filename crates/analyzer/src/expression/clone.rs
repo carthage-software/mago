@@ -4,9 +4,8 @@ use std::rc::Rc;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
-use mago_codex::ttype::combine_union_types;
-use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_never;
+use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -135,32 +134,30 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Clone<'arena> {
             }
         }
 
-        let resulting_type = if invalid_clone_atomics.is_empty() {
-            if object_type
-                .types
-                .iter()
-                .any(|atomic| matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.is_this))
-            {
-                let mut cloned_type = (*object_type).clone();
-                for atomic in cloned_type.types.to_mut() {
-                    if let TAtomic::Object(TObject::Named(named)) = atomic {
-                        named.is_this = false;
-                    }
-                }
-
-                Rc::new(cloned_type)
-            } else {
-                object_type
-            }
-        } else {
-            Rc::new(if has_mixed_type {
-                get_mixed()
-            } else if has_cloneable_object {
-                combine_union_types(&object_type, &get_never(), context.codebase, context.settings.combiner_options())
-            } else {
-                get_never()
+        // `clone` gives back an object or throws, so only the operand's object parts reach the result; a clone of
+        // `$this` is a new object of the same class.
+        let mut cloned_atomics: Vec<TAtomic> = object_type
+            .types
+            .iter()
+            .filter(|atomic| {
+                matches!(atomic, TAtomic::Object(_) | TAtomic::GenericParameter(_) | TAtomic::Callable(_))
+                    && !invalid_clone_atomics.contains(atomic)
             })
-        };
+            .cloned()
+            .collect();
+
+        for atomic in &mut cloned_atomics {
+            if let TAtomic::Object(TObject::Named(named)) = atomic {
+                named.is_this = false;
+            }
+        }
+
+        if has_mixed_type {
+            cloned_atomics.push(TAtomic::Object(TObject::Any));
+        }
+
+        let resulting_type =
+            Rc::new(if cloned_atomics.is_empty() { get_never() } else { TUnion::from_vec(cloned_atomics) });
 
         artifacts.set_rc_expression_type(self, resulting_type);
 
@@ -201,7 +198,6 @@ mod tests {
         "},
         issues = [
             IssueCode::PossiblyInvalidClone,
-            IssueCode::InvalidReturnStatement,
         ]
     }
 
