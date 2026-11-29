@@ -3879,6 +3879,10 @@ test_case!(
     expected_issue_counts = [("redundant-null-coalesce", 2), ("impossible-condition", 1), ("redundant-condition", 1)]
 );
 test_case!(coalesce_false_on_an_offset_keeps_the_key_optional);
+test_case!(
+    offset_write_drops_scalars_that_throw,
+    expected_issue_counts = [("possibly-invalid-array-access", 1), ("possibly-false-array-access", 1)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]

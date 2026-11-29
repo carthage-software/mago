@@ -119,7 +119,27 @@ where
     let key_values = index_type.as_deref().map(get_index_literal_types).unwrap_or_default();
     let definite = writes_every_key(block_context, &key_values, current_index);
 
-    let root_array_type = Rc::unwrap_or_clone(root_array_type);
+    let mut root_array_type = Rc::unwrap_or_clone(root_array_type);
+    if root_array_type
+        .types
+        .iter()
+        .any(|atomic| !matches!(atomic, TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_) | TScalar::Bool(_))))
+    {
+        let types = root_array_type
+            .types
+            .iter()
+            .filter_map(|atomic| match atomic {
+                TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_)) => None,
+                TAtomic::Scalar(TScalar::Bool(boolean)) if !root_is_string => {
+                    (!boolean.is_true()).then_some(TAtomic::Null)
+                }
+                atomic => Some(atomic.clone()),
+            })
+            .collect();
+
+        *root_array_type.types.to_mut() = types;
+    }
+
     let root_array_type = if !key_values.is_empty() {
         update_type_with_key_values(context, root_array_type, &current_type, &key_values, index_type.as_ref(), definite)
     } else if !root_is_string {
