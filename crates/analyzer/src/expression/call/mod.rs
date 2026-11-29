@@ -6,6 +6,7 @@ use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::add_optional_union_type;
+use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_null;
@@ -166,7 +167,15 @@ where
 
     let mut resulting_type = None;
     let mut all_targets_non_nullable_return = !invocation_targets.is_empty();
+    let pre_invocation_locals = (invocation_targets.len() > 1).then(|| block_context.locals.clone());
+    let mut merged_locals: Option<WordMap<std::rc::Rc<TUnion>>> = None;
     for target in invocation_targets {
+        if let Some(pre_invocation_locals) = &pre_invocation_locals
+            && merged_locals.is_some()
+        {
+            block_context.locals.clone_from(pre_invocation_locals);
+        }
+
         if let InvocationTarget::FunctionLike { metadata, .. } = &target {
             let name = metadata.name;
             match true {
@@ -244,6 +253,34 @@ where
             &argument_types,
             true,
         )?;
+
+        if pre_invocation_locals.is_some() {
+            match &mut merged_locals {
+                None => merged_locals = Some(block_context.locals.clone()),
+                Some(merged_locals) => {
+                    for (variable_id, variable_type) in &block_context.locals {
+                        match merged_locals.get_mut(variable_id) {
+                            Some(merged_type) if merged_type != variable_type => {
+                                *merged_type = std::rc::Rc::new(combine_union_types(
+                                    merged_type,
+                                    variable_type,
+                                    context.codebase,
+                                    context.settings.combiner_options(),
+                                ));
+                            }
+                            Some(_) => {}
+                            None => {
+                                merged_locals.insert(*variable_id, std::rc::Rc::clone(variable_type));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if let Some(merged_locals) = merged_locals {
+        block_context.locals = merged_locals;
     }
 
     let resulting_type = if let Some(resulting_type) = resulting_type {
