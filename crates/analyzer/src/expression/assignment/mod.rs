@@ -964,6 +964,13 @@ fn get_array_union_value_type(array_type: &TUnion, codebase: &CodebaseMetadata) 
     value_type.filter(|value_type| !value_type.is_never())
 }
 
+fn destructuring_target<'ast, 'arena>(target: &'ast Expression<'arena>) -> &'ast Expression<'arena> {
+    match target {
+        Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Reference(_), operand }) => operand,
+        target => target,
+    }
+}
+
 fn analyze_destructuring<'ctx, 'ast, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,
@@ -1196,7 +1203,7 @@ where
                     block_context,
                     artifacts,
                     None,
-                    key_value_element.value,
+                    destructuring_target(key_value_element.value),
                     None,
                     Some(key_value_element.key),
                     Some(access_type),
@@ -1236,7 +1243,7 @@ where
                     block_context,
                     artifacts,
                     None,
-                    value_element.value,
+                    destructuring_target(value_element.value),
                     None,
                     None,
                     Some(access_type),

@@ -3925,6 +3925,7 @@ test_case!(
 );
 test_case!(conditional_offset_write_keeps_the_previous_value);
 test_case!(union_receiver_call_evaluates_its_arguments_once);
+test_case!(reference_destructuring_is_a_valid_target);
 
 #[test]
 #[cfg_attr(miri, ignore)]
