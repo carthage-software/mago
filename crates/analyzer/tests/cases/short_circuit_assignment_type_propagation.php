@@ -322,7 +322,7 @@ function test_overwritten_property_assertion(NullableStringBox $box): string
 function test_skipped_new_variable(bool $outer, bool $inner): void
 {
     if ($outer && ($inner || ($value = maybe_string()))) {
-        // @mago-expect analysis:undefined-variable,mixed-argument
+        // @mago-expect analysis:possibly-undefined-variable,possibly-null-argument
         takes_string($value);
     }
 }

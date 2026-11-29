@@ -148,11 +148,16 @@ where
         }
 
         for variable_id in if_conditional_context.assigned_variable_ids.keys() {
-            if post_if_context.locals.contains_key(variable_id)
-                && let Some(variable_type) = if_conditional_context.locals.get(variable_id)
-            {
+            let Some(variable_type) = if_conditional_context.locals.get(variable_id) else {
+                continue;
+            };
+
+            if post_if_context.locals.contains_key(variable_id) {
                 post_if_context.locals.insert(*variable_id, Rc::clone(variable_type));
                 externally_applied_context.locals.insert(*variable_id, Rc::clone(variable_type));
+            } else if if_conditional_context.possibly_undefined_variable_ids.contains(variable_id) {
+                post_if_context.locals.insert(*variable_id, Rc::clone(variable_type));
+                post_if_context.possibly_undefined_variable_ids.insert(*variable_id);
             }
         }
 

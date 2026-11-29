@@ -437,8 +437,13 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
 
         if let Some(new_variables) = if_scope.new_variables {
             for (variable_id, variable_type) in new_variables {
+                if variable_type.possibly_undefined() {
+                    block_context.possibly_undefined_variable_ids.insert(variable_id);
+                } else {
+                    block_context.possibly_undefined_variable_ids.remove(&variable_id);
+                }
+
                 block_context.locals.insert(variable_id, variable_type);
-                block_context.possibly_undefined_variable_ids.remove(&variable_id);
             }
         }
 

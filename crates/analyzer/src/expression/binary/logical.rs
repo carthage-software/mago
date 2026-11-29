@@ -520,6 +520,19 @@ where
         .locals
         .extend(left_block_context.locals.iter().map(|(var_id, var_type)| (*var_id, Rc::clone(var_type))));
 
+    for var_id in right_assigned_var_ids.keys() {
+        if block_context.locals.contains_key(var_id) {
+            continue;
+        }
+
+        if let Some(right_type) = right_block_context.locals.get(var_id) {
+            let mut possibly_undefined_type = (**right_type).clone();
+            possibly_undefined_type.set_possibly_undefined(true, None);
+            block_context.locals.insert(*var_id, Rc::new(possibly_undefined_type));
+            block_context.possibly_undefined_variable_ids.insert(*var_id);
+        }
+    }
+
     forget_members_cleared_by_right_operand(block_context, &left_block_context.locals, &right_block_context.locals);
 
     let has_right_assignments =
@@ -930,6 +943,11 @@ where
                         context.settings.combiner_options(),
                     ),
                 );
+            } else if right_assigned_var_ids.contains_key(var_id) {
+                let mut possibly_undefined_type = (**right_type).clone();
+                possibly_undefined_type.set_possibly_undefined(true, None);
+                if_body_context_inner.locals.insert(*var_id, Rc::new(possibly_undefined_type));
+                if_body_context_inner.possibly_undefined_variable_ids.insert(*var_id);
             }
         }
 

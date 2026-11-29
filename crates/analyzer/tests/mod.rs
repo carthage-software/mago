@@ -3912,6 +3912,10 @@ test_case!(catch_sees_variables_assigned_before_a_throw, expected_issue_counts =
 test_case!(isset_offset_on_mixed_keeps_array_access_objects);
 test_case!(static_return_keeps_method_templates_resolved_to_their_bounds);
 test_case!(trait_required_by_its_user_class_is_populated_first);
+test_case!(
+    output_argument_on_the_right_of_a_logical_operator_is_possibly_defined,
+    expected_issue_counts = [("reference-to-undefined-variable", 3), ("possibly-undefined-variable", 3)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]
