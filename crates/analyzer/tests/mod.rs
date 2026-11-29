@@ -3851,6 +3851,7 @@ test_case!(foreach_target_is_reassigned_every_pass, expected_issue_counts = [("p
 test_case!(reflection_lazy_ghost_and_attributes_are_typed);
 test_case!(php_int_min_divided_by_minus_one_is_a_float);
 test_case!(constant_arithmetic_on_ints_is_an_int);
+test_case!(cyclic_class_hierarchy_does_not_hang, expected_issue_counts = [("invalid-extend", 2)]);
 
 #[test]
 #[cfg_attr(miri, ignore)]

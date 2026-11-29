@@ -401,8 +401,14 @@ fn collect_inheritance_work(
 
         let mut candidates: Vec<Word> = Vec::new();
 
+        let mut visited = vec![class_metadata.name];
         let mut current_class = class_metadata.direct_parent_class;
         while let Some(parent_name) = current_class {
+            if visited.contains(&parent_name) {
+                break;
+            }
+
+            visited.push(parent_name);
             if method_ids.contains_key(&parent_name) {
                 candidates.push(parent_name);
             }
@@ -1088,8 +1094,14 @@ fn collect_property_inheritance_work(
     let depth = class_metadata.all_parent_classes.len() + class_metadata.all_parent_interfaces.len();
     for (property_name, parent_ids) in &class_metadata.overridden_property_ids {
         let mut parent_class = None;
+        let mut visited = vec![class_metadata.name];
         let mut current = class_metadata.direct_parent_class;
         while let Some(name) = current {
+            if visited.contains(&name) {
+                break;
+            }
+
+            visited.push(name);
             if parent_ids.contains(&name) {
                 parent_class = Some(name);
                 break;
