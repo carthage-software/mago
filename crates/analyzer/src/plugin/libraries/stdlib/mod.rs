@@ -59,6 +59,7 @@ impl Plugin for StdlibPlugin {
         registry.register_function_provider(array::ArrayReplaceProvider);
         registry.register_function_provider(array::ArrayPadProvider);
         registry.register_function_provider(array::CompactProvider);
+        registry.register_function_provider(array::CountProvider);
         registry.register_function_provider(object::GetCalledClassProvider);
         registry.register_function_provider(object::GetObjectVarsProvider);
         registry.register_function_provider(url::ParseUrlProvider);

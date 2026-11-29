@@ -3787,7 +3787,11 @@ test_case!(
     expected_issue_counts =
         [("impossible-type-comparison", 1), ("impossible-condition", 1), ("redundant-type-comparison", 1)]
 );
-test_case!(count_narrows_sealed_list, expected_issue_counts = [("never-return", 1)]);
+test_case!(
+    count_narrows_sealed_list,
+    expected_issue_counts =
+        [("never-return", 1), ("redundant-comparison", 2), ("redundant-condition", 1), ("impossible-condition", 1)]
+);
 test_case!(isset_offset_of_ignore_nullable_array_may_be_null);
 test_case!(server_paths_may_be_empty_in_cli);
 test_case!(php_debug_and_zts_are_bool_since_php84, expected_issue_counts = [("redundant-comparison", 1)]);
@@ -3815,7 +3819,10 @@ test_case!(
 );
 test_case!(str_replace_keeps_subject_keys);
 test_case!(do_while_condition_on_unchanged_variable);
-test_case!(loose_comparison_with_empty_array);
+test_case!(
+    loose_comparison_with_empty_array,
+    expected_issue_counts = [("redundant-comparison", 1), ("redundant-condition", 1)]
+);
 test_case!(static_in_an_intersection_resolves_to_the_receiver);
 test_case!(list_assertion_on_non_empty_int_keyed_array);
 test_case!(isset_offset_of_scalar_is_false);
@@ -3926,6 +3933,10 @@ test_case!(
 test_case!(conditional_offset_write_keeps_the_previous_value);
 test_case!(union_receiver_call_evaluates_its_arguments_once);
 test_case!(reference_destructuring_is_a_valid_target);
+test_case!(
+    issue_2838,
+    expected_issue_counts = [("redundant-docblock-type", 3), ("redundant-comparison", 1), ("impossible-condition", 1)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]

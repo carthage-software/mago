@@ -12,6 +12,7 @@ mod array_merge_recursive;
 mod array_pad;
 mod array_replace;
 mod compact;
+mod count;
 mod range;
 
 pub use array_all::ArrayAllAssertionProvider;
@@ -26,4 +27,5 @@ pub use array_merge_recursive::ArrayMergeRecursiveProvider;
 pub use array_pad::ArrayPadProvider;
 pub use array_replace::ArrayReplaceProvider;
 pub use compact::CompactProvider;
+pub use count::CountProvider;
 pub use range::RangeProvider;
