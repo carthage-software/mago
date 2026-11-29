@@ -217,6 +217,8 @@ where
     let mut array_atomic_types = array_like_type.types.iter().collect::<Vec<_>>();
 
     let mut value_type = None;
+    let short_circuit_null =
+        is_array_like_nullsafe && array_like_type.has_nullsafe_null() && !array_like_type.is_null();
     let preserve_array_shapes = block_context.flags.inside_reference()
         || block_context.flags.inside_variable_reference()
         || (block_context.flags.inside_loop()
@@ -311,7 +313,8 @@ where
                 has_valid_expected_index = true;
             }
             TAtomic::Null | TAtomic::Void => {
-                if (!array_like_type.ignore_nullable_issues() || block_context.flags.inside_isset())
+                if !short_circuit_null
+                    && (!array_like_type.ignore_nullable_issues() || block_context.flags.inside_isset())
                     && (!in_assignment || block_context.flags.inside_reference())
                 {
                     value_type = Some(add_optional_union_type(get_null(), value_type.as_ref(), context.codebase));
@@ -601,7 +604,11 @@ where
             }
 
             if is_array_like_nullsafe {
+                let value_can_be_null = value_type.can_be_null();
                 value_type = value_type.as_nullable();
+                if short_circuit_null && !value_can_be_null {
+                    value_type.set_nullsafe_null(true);
+                }
             }
 
             // Report warning for possibly undefined array keys when accessing union types

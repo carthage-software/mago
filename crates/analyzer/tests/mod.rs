@@ -3889,6 +3889,10 @@ test_case!(
     expected_issue_counts = [("redundant-comparison", 1)]
 );
 test_case!(empty_of_a_nullsafe_property_narrows_its_root);
+test_case!(
+    nullsafe_chain_offset_keeps_the_short_circuit_null,
+    expected_issue_counts = [("possible-method-access-on-null", 1)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]
