@@ -3937,6 +3937,7 @@ test_case!(
     issue_2838,
     expected_issue_counts = [("redundant-docblock-type", 3), ("redundant-comparison", 1), ("impossible-condition", 1)]
 );
+test_case!(issue_2803);
 
 #[test]
 #[cfg_attr(miri, ignore)]
