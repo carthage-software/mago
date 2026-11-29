@@ -711,7 +711,6 @@ impl CodebaseMetadata {
             constant_meta
                 .inferred_type
                 .clone()
-                .map(TUnion::from_atomic)
                 .or_else(|| constant_meta.type_metadata.as_ref().map(|type_metadata| type_metadata.type_union.clone()))
                 .unwrap_or_else(get_mixed)
         };

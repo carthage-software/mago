@@ -10,6 +10,7 @@ use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::expander::expand_union;
+use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -253,7 +254,7 @@ pub(super) fn check_self_referencing_constants<'ctx, 'arena, A>(
             .constants
             .get(name)
             .and_then(|constant| constant.inferred_type.as_ref())
-            .is_some_and(TAtomic::is_never)
+            .is_some_and(TUnion::is_never)
         {
             continue;
         }
@@ -293,15 +294,18 @@ pub(super) fn check_self_referencing_constants<'ctx, 'arena, A>(
                 continue;
             }
 
-            let atom = class
-                .constants
-                .get(&member)
-                .and_then(|constant| constant.inferred_type.as_ref())
-                .or_else(|| class.enum_cases.get(&member).and_then(|case| case.value_type.as_ref()));
+            let atoms: &[TAtomic] =
+                match class.constants.get(&member).and_then(|constant| constant.inferred_type.as_ref()) {
+                    Some(inferred_type) => inferred_type.types.as_ref(),
+                    None => class
+                        .enum_cases
+                        .get(&member)
+                        .and_then(|case| case.value_type.as_ref())
+                        .map_or(&[], std::slice::from_ref),
+                };
 
-            for node in atom
-                .into_iter()
-                .flat_map(|atom| std::iter::once(TypeRef::Atomic(atom)).chain(atom.get_all_child_nodes()))
+            for node in
+                atoms.iter().flat_map(|atom| std::iter::once(TypeRef::Atomic(atom)).chain(atom.get_all_child_nodes()))
             {
                 if let TypeRef::Atomic(TAtomic::Reference(TReference::Member {
                     class_like_name,

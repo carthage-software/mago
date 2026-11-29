@@ -982,7 +982,7 @@ fn write_class_constant(
     write_visibility(writer, metadata.visibility);
     write_optional_type_metadata(writer, metadata.type_declaration.as_ref(), session)?;
     write_optional_type_metadata(writer, metadata.type_metadata.as_ref(), session)?;
-    write_optional_atomic(writer, metadata.inferred_type.as_ref())?;
+    write_optional_union(writer, metadata.inferred_type.as_ref())?;
     write_attributes(writer, &metadata.attributes, session)?;
     writer.write_u64(metadata.flags.bits());
     write_version_constraint(writer, &metadata.version_constraint);

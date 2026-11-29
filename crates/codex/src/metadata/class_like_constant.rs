@@ -9,7 +9,7 @@ use crate::metadata::attribute::AttributeMetadata;
 use crate::metadata::flags::MetadataFlags;
 use crate::metadata::ttype::TypeMetadata;
 use crate::metadata::version_constraint::VersionConstraint;
-use crate::ttype::atomic::TAtomic;
+use crate::ttype::union::TUnion;
 use crate::visibility::Visibility;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -22,7 +22,7 @@ pub struct ClassLikeConstantMetadata {
     pub visibility: Visibility,
     pub type_declaration: Option<TypeMetadata>,
     pub type_metadata: Option<TypeMetadata>,
-    pub inferred_type: Option<TAtomic>,
+    pub inferred_type: Option<TUnion>,
     pub flags: MetadataFlags,
     #[cfg_attr(feature = "serde", serde(default))]
     pub(crate) explicit_docblock_flags: MetadataFlags,

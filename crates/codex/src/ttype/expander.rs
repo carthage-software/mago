@@ -543,9 +543,9 @@ fn resolve_array_key(key: ArrayKey, codebase: &CodebaseMetadata, options: &TypeE
 
     // Try class constants first
     if let Some(constant) = class_like.constants.get(&constant_name)
-        && let Some(inferred) = &constant.inferred_type
+        && let Some(inferred) = constant.inferred_type.as_ref().filter(|inferred| inferred.is_single())
     {
-        match inferred {
+        match inferred.get_single() {
             TAtomic::Scalar(TScalar::Integer(TInteger::Literal(i))) => {
                 return ArrayKey::Integer(*i);
             }
@@ -623,12 +623,14 @@ fn expand_member_reference(
                 continue;
             };
 
-            let mut inferred_type = inferred_type.clone();
-            let mut skip_inferred_type = false;
-            expand_atomic(&mut inferred_type, codebase, options, &mut skip_inferred_type, new_return_type_parts);
+            for inferred_atomic in inferred_type.types.iter() {
+                let mut inferred_atomic = inferred_atomic.clone();
+                let mut skip_inferred_type = false;
+                expand_atomic(&mut inferred_atomic, codebase, options, &mut skip_inferred_type, new_return_type_parts);
 
-            if !skip_inferred_type {
-                new_return_type_parts.push(inferred_type);
+                if !skip_inferred_type {
+                    new_return_type_parts.push(inferred_atomic);
+                }
             }
         } else if let Some(type_metadata) = constant.type_metadata.as_ref() {
             let mut constant_type = type_metadata.type_union.clone();

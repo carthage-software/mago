@@ -18,7 +18,6 @@ use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::get_class_string;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::union::TUnion;
-use mago_codex::ttype::wrap_atomic;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -325,7 +324,6 @@ fn class_constant_type(constant_metadata: &ClassLikeConstantMetadata) -> TUnion 
     constant_metadata
         .inferred_type
         .clone()
-        .map(wrap_atomic)
         .or_else(|| constant_metadata.type_metadata.clone().map(|type_metadata| type_metadata.type_union))
         .unwrap_or_else(get_mixed)
 }
@@ -490,7 +488,6 @@ where
                 constant_metadata
                     .inferred_type
                     .clone()
-                    .map(wrap_atomic)
                     .or_else(|| constant_metadata.type_metadata.clone().map(|s| s.type_union))
                     .unwrap_or_else(get_mixed)
             };

@@ -13,7 +13,6 @@ use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::expander::expand_union;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::union::TUnion;
-use mago_codex::ttype::wrap_atomic;
 use mago_span::HasSpan;
 use mago_syntax::cst::ClassConstantAccess;
 use mago_syntax::cst::ClassLikeConstantSelector;
@@ -68,7 +67,6 @@ where
             constant
                 .inferred_type
                 .clone()
-                .map(wrap_atomic)
                 .or_else(|| constant.type_metadata.as_ref().map(|metadata| metadata.type_union.clone()))
                 .unwrap_or_else(get_mixed)
         }

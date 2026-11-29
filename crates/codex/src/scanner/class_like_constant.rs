@@ -31,7 +31,7 @@ use crate::ttype::builder::reject_unresolvable_tag_variable;
 use crate::ttype::resolution::TypeResolutionContext;
 use crate::visibility::Visibility;
 
-use super::super::ttype::union::TUnion;
+use crate::ttype::get_never;
 
 #[inline]
 pub fn scan_class_like_constants<'arena, A>(
@@ -85,16 +85,20 @@ where
             }
 
             meta.attributes.clone_from(&attributes);
-            meta.inferred_type = infer(context, scope, item.value, classname).map(TUnion::get_single_owned);
+            meta.inferred_type = infer(context, scope, item.value, classname);
 
-            if let Some(TAtomic::Reference(TReference::Member {
-                class_like_name,
-                member_selector: TReferenceMemberSelector::Identifier(member_name),
-            })) = meta.inferred_type.as_ref()
+            if let Some(
+                [
+                    TAtomic::Reference(TReference::Member {
+                        class_like_name,
+                        member_selector: TReferenceMemberSelector::Identifier(member_name),
+                    }),
+                ],
+            ) = meta.inferred_type.as_ref().map(|inferred_type| inferred_type.types.as_ref())
                 && classname.is_some_and(|c| c.as_bytes().eq_ignore_ascii_case(class_like_name.as_bytes()))
                 && member_name.as_bytes() == item.name.value
             {
-                meta.inferred_type = Some(TAtomic::Never);
+                meta.inferred_type = Some(get_never());
             }
 
             if let Some(document) = document.as_ref() {

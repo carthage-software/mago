@@ -711,7 +711,7 @@ where
                 && let Some(constant) = class_constants.get(&word(identifier.value))
                 && let Some(inferred_type) = &constant.inferred_type
             {
-                return Some(wrap_atomic(inferred_type.clone()));
+                return Some(inferred_type.clone());
             }
 
             Some(wrap_atomic(if identifier.value.eq_ignore_ascii_case(b"class") {
