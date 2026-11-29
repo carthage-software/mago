@@ -1354,7 +1354,7 @@ where
     new_existing_var_type
 }
 
-fn reconcile_falsy_or_empty<A>(
+pub(crate) fn reconcile_falsy_or_empty<A>(
     context: &mut Context<'_, '_, A>,
     assertion: &Assertion,
     existing_var_type: &TUnion,

@@ -64,6 +64,7 @@ use crate::reconciler::Context;
 use crate::reconciler::map_concrete_generic_constraint;
 use crate::reconciler::map_generic_constraint_or_else;
 use crate::reconciler::refine_array_key;
+use crate::reconciler::simple_negated_assertion_reconciler::reconcile_falsy_or_empty;
 use crate::reconciler::simple_negated_assertion_reconciler::subtract_null;
 use crate::reconciler::trigger_issue_for_impossible;
 
@@ -85,17 +86,29 @@ where
         if existing_var_type.is_mixed() && (!assertion_type.is_null() || existing_var_type.can_be_null()) {
             let asserted_type = wrap_atomic(assertion_type.clone());
             if let [TAtomic::Mixed(mixed)] = existing_var_type.types.as_ref()
-                && mixed.is_truthy()
                 && !assertion.has_equality()
             {
-                return Some(reconcile_truthy_or_non_empty(
-                    context,
-                    &Assertion::Truthy,
-                    &asserted_type,
-                    None,
-                    false,
-                    None,
-                ));
+                if mixed.is_truthy() {
+                    return Some(reconcile_truthy_or_non_empty(
+                        context,
+                        &Assertion::Truthy,
+                        &asserted_type,
+                        None,
+                        false,
+                        None,
+                    ));
+                }
+
+                if mixed.is_falsy() {
+                    return Some(reconcile_falsy_or_empty(
+                        context,
+                        &Assertion::Falsy,
+                        &asserted_type,
+                        None,
+                        false,
+                        None,
+                    ));
+                }
             }
 
             return Some(asserted_type);
