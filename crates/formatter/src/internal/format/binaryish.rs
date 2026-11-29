@@ -813,6 +813,10 @@ fn has_own_line_comment_in_left_chain<A>(f: &FormatterState<'_, '_, A>, expr: &E
 where
     A: Arena,
 {
+    if !f.placed_comments.has_placed_comments() {
+        return false;
+    }
+
     let expr = unwrap_parenthesized(expr);
     match expr {
         Expression::Binary(binary) => {

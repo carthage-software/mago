@@ -369,6 +369,7 @@ test_case!(null_type_hint_question_reorders_null_last);
 test_case!(comment_placement_binary);
 test_case!(comment_placement_conditional);
 test_case!(comment_placement_conditional_preserve);
+test_case!(comment_placement_elvis_chain);
 test_case!(unary_prefix_block_comment);
 test_case!(comment_placement_grouping_parens, PHPVersion::PHP85);
 test_case!(fits_line_suffix);
