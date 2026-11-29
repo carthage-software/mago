@@ -531,7 +531,7 @@ const OPENSSL_SSLV23_PADDING = 2;
 
 const OPENSSL_NO_PADDING = 3;
 
-#[Mago\AvailableSince(80400)]
+#[Mago\AvailableSince(80000)]
 const OPENSSL_PKCS1_OAEP_PADDING = 4;
 
 const OPENSSL_CIPHER_RC2_40 = 0;
@@ -548,7 +548,7 @@ const OPENSSL_KEYTYPE_RSA = 0;
 
 const OPENSSL_KEYTYPE_DSA = 1;
 
-#[Mago\AvailableSince(80400)]
+#[Mago\AvailableSince(80000)]
 const OPENSSL_KEYTYPE_DH = 2;
 
 const OPENSSL_KEYTYPE_EC = 3;

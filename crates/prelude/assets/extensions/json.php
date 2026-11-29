@@ -89,5 +89,5 @@ const JSON_ERROR_UTF16 = 10;
 #[Mago\AvailableSince(80000)]
 const JSON_THROW_ON_ERROR = 4194304;
 
-#[Mago\AvailableSince(80300)]
+#[Mago\AvailableSince(80100)]
 const JSON_ERROR_NON_BACKED_ENUM = 11;
