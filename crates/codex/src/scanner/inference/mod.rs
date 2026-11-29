@@ -617,21 +617,61 @@ where
                 _ => get_int_range(Some(-1), Some(1)),
             })
         }
-        Expression::Binary(Binary { operator: BinaryOperator::NullCoalesce(_), lhs, rhs }) if is_null_literal(lhs) => {
-            infer_with_constant_sources(context, scope, rhs, enclosing_class, constants, class_constants)
+        Expression::Binary(Binary { operator: BinaryOperator::NullCoalesce(_), lhs, rhs }) => {
+            let lhs = infer_with_constant_sources(context, scope, lhs, enclosing_class, constants, class_constants);
+            let mut types: Vec<TAtomic> = match lhs {
+                Some(lhs) if lhs.is_null() => vec![],
+                Some(lhs)
+                    if lhs.types.iter().all(|atomic| {
+                        matches!(atomic, TAtomic::Null | TAtomic::Scalar(_) | TAtomic::Array(_) | TAtomic::Object(_))
+                    }) =>
+                {
+                    if !lhs.types.contains(&TAtomic::Null) {
+                        return Some(lhs);
+                    }
+
+                    lhs.types.iter().filter(|atomic| !atomic.is_null()).cloned().collect()
+                }
+                _ => return None,
+            };
+
+            let rhs = infer_with_constant_sources(context, scope, rhs, enclosing_class, constants, class_constants)?;
+            for atomic in rhs.types.iter() {
+                if !types.contains(atomic) {
+                    types.push(atomic.clone());
+                }
+            }
+
+            Some(TUnion::from_vec(types))
         }
         Expression::Binary(Binary { operator, .. }) if operator.is_comparison() || operator.is_logical() => {
             Some(get_bool())
         }
         Expression::Conditional(Conditional { condition, then, r#else, .. }) => {
-            let then_type = infer_with_constant_sources(
-                context,
-                scope,
-                then.unwrap_or(condition),
-                enclosing_class,
-                constants,
-                class_constants,
-            )?;
+            let condition_type =
+                infer_with_constant_sources(context, scope, condition, enclosing_class, constants, class_constants);
+            if condition_type.as_ref().is_some_and(TUnion::is_always_falsy) {
+                return infer_with_constant_sources(
+                    context,
+                    scope,
+                    r#else,
+                    enclosing_class,
+                    constants,
+                    class_constants,
+                );
+            }
+
+            let then_type = match then {
+                Some(then) => {
+                    infer_with_constant_sources(context, scope, then, enclosing_class, constants, class_constants)?
+                }
+                None => TUnion::from_vec(condition_type.as_ref()?.get_truthy_types()),
+            };
+
+            if condition_type.as_ref().is_some_and(TUnion::is_always_truthy) {
+                return Some(then_type);
+            }
+
             let else_type =
                 infer_with_constant_sources(context, scope, r#else, enclosing_class, constants, class_constants)?;
 

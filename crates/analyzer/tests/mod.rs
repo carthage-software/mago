@@ -3874,6 +3874,10 @@ test_case!(
     conditional_return_of_a_non_null_mixed_against_null,
     expected_issue_counts = [("possible-method-access-on-null", 1)]
 );
+test_case!(
+    constant_initializer_settles_coalesce_and_elvis,
+    expected_issue_counts = [("redundant-null-coalesce", 2), ("impossible-condition", 1), ("redundant-condition", 1)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]
