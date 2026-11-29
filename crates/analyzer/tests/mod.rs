@@ -3923,6 +3923,7 @@ test_case!(
     isset_of_a_non_numeric_string_offset_on_a_string_is_false,
     expected_issue_counts = [("invalid-array-index", 1), ("redundant-null-coalesce", 1)]
 );
+test_case!(conditional_offset_write_keeps_the_previous_value);
 
 #[test]
 #[cfg_attr(miri, ignore)]

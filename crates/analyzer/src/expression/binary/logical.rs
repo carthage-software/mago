@@ -62,7 +62,9 @@ fn merge_short_circuited_assignments<'ctx, A>(
         };
 
         let Some(left_type) = left_locals.get(var_id) else {
-            if block_context.if_body_context.is_none() {
+            if var_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':')) {
+                block_context.locals.remove(var_id);
+            } else if block_context.if_body_context.is_none() {
                 if block_context.flags.inside_conditional() || block_context.flags.inside_loop_expressions() {
                     block_context.locals.insert(*var_id, Rc::clone(right_type));
                 } else {
@@ -521,7 +523,9 @@ where
         .extend(left_block_context.locals.iter().map(|(var_id, var_type)| (*var_id, Rc::clone(var_type))));
 
     for var_id in right_assigned_var_ids.keys() {
-        if block_context.locals.contains_key(var_id) {
+        if block_context.locals.contains_key(var_id)
+            || var_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
+        {
             continue;
         }
 

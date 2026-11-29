@@ -640,6 +640,7 @@ pub(crate) fn merge_conditional_locals<A>(
 ) where
     A: mago_allocator::Arena,
 {
+    let mut conditional_paths = vec![];
     for (variable_id, current_type) in &mut block_context.locals {
         match previous_locals.get(variable_id) {
             Some(previous_type) if previous_type != current_type => {
@@ -650,13 +651,20 @@ pub(crate) fn merge_conditional_locals<A>(
                     context.settings.combiner_options(),
                 ));
             }
-            None if !variable_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':')) => {
+            Some(_) => {}
+            None if variable_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':')) => {
+                conditional_paths.push(*variable_id);
+            }
+            None => {
                 let mut possibly_undefined = (**current_type).clone();
                 possibly_undefined.set_possibly_undefined(true, None);
                 *current_type = std::rc::Rc::new(possibly_undefined);
                 block_context.possibly_undefined_variable_ids.insert(*variable_id);
             }
-            _ => {}
         }
+    }
+
+    for variable_id in conditional_paths {
+        block_context.locals.remove(&variable_id);
     }
 }
