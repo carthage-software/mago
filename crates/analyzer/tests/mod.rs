@@ -3893,6 +3893,7 @@ test_case!(
     nullsafe_chain_offset_keeps_the_short_circuit_null,
     expected_issue_counts = [("possible-method-access-on-null", 1)]
 );
+test_case!(property_annotation_narrows_a_templated_parent_property);
 
 #[test]
 #[cfg_attr(miri, ignore)]

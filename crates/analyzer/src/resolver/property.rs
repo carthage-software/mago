@@ -632,7 +632,7 @@ fn is_backing_store_access(object_expr: &Expression, prop_name: Word, block_cont
 pub(crate) enum DeclaredPropertyKind<'ctx> {
     /// A real declaration governs the access.  The annotation of the same name on the accessed
     /// class, when one exists, may refine the declared type (see [`DeclaredProperty::declared_type`]).
-    Real { annotation: Option<&'ctx PropertyMetadata> },
+    Real { annotation: Option<(&'ctx ClassLikeMetadata, &'ctx PropertyMetadata)> },
     /// A magic annotation governs the access, which goes through `__get`/`__set`.
     Magic,
 }
@@ -681,12 +681,34 @@ impl DeclaredProperty<'_> {
             if for_write { annotation.get_write_type_metadata() } else { annotation.type_metadata.as_ref() }
         }
 
-        if let DeclaredPropertyKind::Real { annotation: Some(annotation) } = self.kind
+        if let DeclaredPropertyKind::Real { annotation: Some((tag_class, annotation)) } = self.kind
             && let Some(annotation_type) = annotation_type_metadata(annotation, for_write).map(|tm| &tm.type_union)
         {
             let narrows = match self.property.type_metadata.as_ref().map(|tm| &tm.type_union) {
                 None => true,
                 Some(real_type) => {
+                    let localized_type;
+                    let real_type = if real_type.has_template_types()
+                        && let Some(extended_parameters) =
+                            tag_class.template_extended_parameters.get(&self.declaring_class.name)
+                    {
+                        let parent = GenericParent::ClassLike(self.declaring_class.name);
+                        let lower_bounds = extended_parameters
+                            .iter()
+                            .map(|(name, parameter)| (*name, HashMap::from_iter([(parent, parameter.clone())])))
+                            .collect();
+
+                        localized_type = inferred_type_replacer::replace(
+                            real_type,
+                            &TemplateResult::new(IndexMap::default(), lower_bounds),
+                            codebase,
+                        );
+
+                        &localized_type
+                    } else {
+                        real_type
+                    };
+
                     real_type.is_mixed()
                         || union_comparator::is_contained_by(
                             codebase,
@@ -811,7 +833,7 @@ pub(crate) fn resolve_declared_property<'ctx>(
     Some(DeclaredProperty {
         declaring_class: declaring_metadata,
         property: real_property,
-        kind: DeclaredPropertyKind::Real { annotation: annotation.map(|(_, annotation)| annotation) },
+        kind: DeclaredPropertyKind::Real { annotation },
     })
 }
 
