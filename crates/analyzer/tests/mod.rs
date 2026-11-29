@@ -3916,6 +3916,7 @@ test_case!(
     output_argument_on_the_right_of_a_logical_operator_is_possibly_defined,
     expected_issue_counts = [("reference-to-undefined-variable", 3), ("possibly-undefined-variable", 3)]
 );
+test_case!(cached_property_read_still_evaluates_its_receiver);
 
 #[test]
 #[cfg_attr(miri, ignore)]

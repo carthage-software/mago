@@ -101,6 +101,9 @@ pub(crate) const fn expression_has_observable_side_effect(expression: &Expressio
         Expression::Binary(b) => {
             expression_has_observable_side_effect(b.lhs) || expression_has_observable_side_effect(b.rhs)
         }
+        Expression::ArrayAccess(a) => {
+            expression_has_observable_side_effect(a.array) || expression_has_observable_side_effect(a.index)
+        }
         Expression::Conditional(c) => {
             matches!(c.then, Some(then_expr) if expression_has_observable_side_effect(then_expr))
                 || expression_has_observable_side_effect(c.r#else)

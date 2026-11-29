@@ -36,6 +36,7 @@ use crate::error::AnalysisError;
 use crate::resolver::property::report_deprecated_property;
 use crate::resolver::property::resolve_declared_property;
 use crate::resolver::property::resolve_instance_properties;
+use crate::utils::expression::expression_has_observable_side_effect;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_property_access_expression_id;
 use crate::utils::expression::get_variable_id;
@@ -112,6 +113,7 @@ where
     if context.settings.memoize_properties
         && let Some(property_access_id) = &property_access_id
         && let Some(existing_type) = block_context.locals.get(property_access_id).cloned()
+        && !expression_has_observable_side_effect(object)
     {
         // Once the receiver is known not to be null, the nullsafe fetch reads what `->` would.
         let existing_type = if is_null_safe
