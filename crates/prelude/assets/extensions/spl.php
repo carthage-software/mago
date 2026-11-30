@@ -1920,11 +1920,10 @@ class SplPriorityQueue implements Iterator, Countable
 /**
  * @template V
  *
- * @template-implements Iterator<int, V>
  * @template-implements ArrayAccess<int, V>
  * @template-implements IteratorAggregate<int, V>
  */
-class SplFixedArray implements Iterator, ArrayAccess, Countable, IteratorAggregate, JsonSerializable
+class SplFixedArray implements ArrayAccess, Countable, IteratorAggregate, JsonSerializable
 {
     public function __construct(int $size = 0) {}
 
@@ -1976,26 +1975,31 @@ class SplFixedArray implements Iterator, ArrayAccess, Countable, IteratorAggrega
     /**
      * @return void
      */
+    #[Mago\AvailableUntil(70499)]
     public function rewind() {}
 
     /**
      * @return v
      */
+    #[Mago\AvailableUntil(70499)]
     public function current() {}
 
     /**
      * @return int
      */
+    #[Mago\AvailableUntil(70499)]
     public function key() {}
 
     /**
      * @return void
      */
+    #[Mago\AvailableUntil(70499)]
     public function next() {}
 
     /**
      * @return bool
      */
+    #[Mago\AvailableUntil(70499)]
     public function valid(): bool {}
 
     #[Deprecated('The function is deprecated', since: '8.4')]

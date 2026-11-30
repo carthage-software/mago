@@ -332,11 +332,6 @@ class ReflectionClassConstant implements Reflector
      */
     public string $class;
 
-    /**
-     * @readonly
-     */
-    public bool $isFinal;
-
     public const IS_PUBLIC = 1;
 
     public const IS_PROTECTED = 2;
