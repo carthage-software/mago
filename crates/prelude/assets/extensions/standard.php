@@ -763,42 +763,61 @@ const LOG_NOWAIT = 16;
 
 const LOG_PERROR = 32;
 
+#[Mago\AvailableSince(80200)]
 const DECIMAL_POINT = 65536;
 
+#[Mago\AvailableSince(80200)]
 const THOUSANDS_SEP = 65537;
 
+#[Mago\AvailableSince(80200)]
 const GROUPING = 65538;
 
+#[Mago\AvailableSince(80200)]
 const ERA_YEAR = 131117;
 
+#[Mago\AvailableSince(80200)]
 const INT_CURR_SYMBOL = 262144;
 
+#[Mago\AvailableSince(80200)]
 const CURRENCY_SYMBOL = 262145;
 
+#[Mago\AvailableSince(80200)]
 const MON_DECIMAL_POINT = 262146;
 
+#[Mago\AvailableSince(80200)]
 const MON_THOUSANDS_SEP = 262147;
 
+#[Mago\AvailableSince(80200)]
 const MON_GROUPING = 262148;
 
+#[Mago\AvailableSince(80200)]
 const POSITIVE_SIGN = 262149;
 
+#[Mago\AvailableSince(80200)]
 const NEGATIVE_SIGN = 262150;
 
+#[Mago\AvailableSince(80200)]
 const INT_FRAC_DIGITS = 262151;
 
+#[Mago\AvailableSince(80200)]
 const FRAC_DIGITS = 262152;
 
+#[Mago\AvailableSince(80200)]
 const P_CS_PRECEDES = 262153;
 
+#[Mago\AvailableSince(80200)]
 const P_SEP_BY_SPACE = 262154;
 
+#[Mago\AvailableSince(80200)]
 const N_CS_PRECEDES = 262155;
 
+#[Mago\AvailableSince(80200)]
 const N_SEP_BY_SPACE = 262156;
 
+#[Mago\AvailableSince(80200)]
 const P_SIGN_POSN = 262157;
 
+#[Mago\AvailableSince(80200)]
 const N_SIGN_POSN = 262158;
 
 const PASSWORD_DEFAULT = '2y';
