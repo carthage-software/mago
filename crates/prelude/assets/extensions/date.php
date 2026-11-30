@@ -18,6 +18,7 @@ const DATE_ISO8601 = "Y-m-d\\TH:i:sO";
 /**
  * @var non-empty-string
  */
+#[Mago\AvailableSince(80200)]
 const DATE_ISO8601_EXPANDED = "X-m-d\\TH:i:sP";
 
 /**
@@ -305,6 +306,7 @@ interface DateTimeInterface
     public const string ISO8601 = DATE_ISO8601;
 
     /** @var non-empty-string */
+    #[Mago\AvailableSince(80200)]
     public const string ISO8601_EXPANDED = DATE_ISO8601_EXPANDED;
 
     /** @var non-empty-string */
@@ -356,14 +358,17 @@ interface DateTimeInterface
 
     public function getTimestamp(): int;
 
+    #[Mago\AvailableSince(80400)]
     public function getMicrosecond(): int;
 
     public function diff(DateTimeInterface $targetObject, bool $absolute = false): DateInterval;
 
     public function __wakeup(): void;
 
+    #[Mago\AvailableSince(80200)]
     public function __serialize(): array;
 
+    #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void;
 }
 
@@ -371,8 +376,10 @@ class DateTime implements DateTimeInterface
 {
     public function __construct(string $datetime = 'now', ?DateTimeZone $timezone = null) {}
 
+    #[Mago\AvailableSince(80200)]
     public function __serialize(): array {}
 
+    #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void {}
 
     public function __wakeup(): void {}
@@ -454,8 +461,10 @@ class DateTimeImmutable implements DateTimeInterface
 {
     public function __construct(string $datetime = 'now', ?DateTimeZone $timezone = null) {}
 
+    #[Mago\AvailableSince(80200)]
     public function __serialize(): array {}
 
+    #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void {}
 
     public function __wakeup(): void {}
@@ -685,8 +694,10 @@ class DateTimeZone
         ?string $countryCode = null,
     ): array {}
 
+    #[Mago\AvailableSince(80200)]
     public function __serialize(): array {}
 
+    #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void {}
 
     public function __wakeup(): void {}
@@ -715,8 +726,10 @@ class DateInterval
 
     public function format(string $format): string {}
 
+    #[Mago\AvailableSince(80200)]
     public function __serialize(): array {}
 
+    #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void {}
 
     public function __wakeup(): void {}
@@ -730,6 +743,7 @@ class DateInterval
 class DatePeriod implements IteratorAggregate
 {
     public const int EXCLUDE_START_DATE = UNKNOWN;
+    #[Mago\AvailableSince(80200)]
     public const int INCLUDE_END_DATE = UNKNOWN;
 
     /**
@@ -765,8 +779,10 @@ class DatePeriod implements IteratorAggregate
     /**
      * @readonly
      */
+    #[Mago\AvailableSince(80200)]
     public bool $include_end_date;
 
+    #[Mago\AvailableSince(80300)]
     public static function createFromISO8601String(string $specification, int $options = 0): static {}
 
     /**
@@ -785,8 +801,10 @@ class DatePeriod implements IteratorAggregate
 
     public function getRecurrences(): ?int {}
 
+    #[Mago\AvailableSince(80200)]
     public function __serialize(): array {}
 
+    #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void {}
 
     public function __wakeup(): void {}
@@ -799,12 +817,16 @@ class DatePeriod implements IteratorAggregate
 #[Mago\AvailableSince(80300)]
 class DateError extends Error {}
 
+#[Mago\AvailableSince(80300)]
 class DateObjectError extends DateError {}
 
+#[Mago\AvailableSince(80300)]
 class DateRangeError extends DateError {}
 
+#[Mago\AvailableSince(80300)]
 class DateException extends Exception {}
 
+#[Mago\AvailableSince(80300)]
 class DateInvalidTimeZoneException extends DateException {}
 
 #[Mago\AvailableSince(80300)]
@@ -813,6 +835,8 @@ class DateInvalidOperationException extends DateException {}
 #[Mago\AvailableSince(80300)]
 class DateMalformedStringException extends DateException {}
 
+#[Mago\AvailableSince(80300)]
 class DateMalformedIntervalStringException extends DateException {}
 
+#[Mago\AvailableSince(80300)]
 class DateMalformedPeriodStringException extends DateException {}
