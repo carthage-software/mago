@@ -297,6 +297,24 @@ class ReflectionAttribute implements Reflector
     /**
      * @pure
      */
+    #[Mago\AvailableSince(80600)]
+    public function inNamespace(): bool {}
+
+    /**
+     * @pure
+     */
+    #[Mago\AvailableSince(80600)]
+    public function getNamespaceName(): string {}
+
+    /**
+     * @pure
+     */
+    #[Mago\AvailableSince(80600)]
+    public function getShortName(): string {}
+
+    /**
+     * @pure
+     */
     public function getTarget(): int {}
 
     /**
@@ -746,6 +764,12 @@ class ReflectionParameter implements Reflector
     public function __construct(string|array|object $function, string|int $param) {}
 
     public function __toString(): string {}
+
+    /**
+     * @pure
+     */
+    #[Mago\AvailableSince(80600)]
+    public function getDocComment(): string|false {}
 
     /**
      * @pure
