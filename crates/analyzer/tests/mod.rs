@@ -3950,6 +3950,7 @@ test_case!(issue_2719);
 test_case!(issue_2799);
 test_case!(issue_2767, expected_issue_counts = [("invalid-return-statement", 2), ("unhandled-thrown-type", 3)]);
 test_case!(issue_2802, expected_issue_counts = [("invalid-argument", 1), ("less-specific-nested-return-statement", 1)]);
+test_case!(issue_2856, expected_issue_counts = [("invalid-return-statement", 1)]);
 test_case!(
     issue_2798,
     {

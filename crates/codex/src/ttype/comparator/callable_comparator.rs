@@ -271,6 +271,44 @@ fn bind_own_templates_in(
                 }
             }
         }
+        TAtomic::Iterable(iterable) => {
+            for container_atomic in container_type.types.iter() {
+                match container_atomic {
+                    TAtomic::Array(container_array) => {
+                        if let Some(container_key) = container_array.get_key_type() {
+                            bind_own_templates_in(codebase, templates, iterable.get_key_type(), &container_key, bounds);
+                        }
+
+                        if let Some(container_value) = container_array.get_value_type() {
+                            bind_own_templates_in(
+                                codebase,
+                                templates,
+                                iterable.get_value_type(),
+                                &container_value,
+                                bounds,
+                            );
+                        }
+                    }
+                    TAtomic::Iterable(container_iterable) => {
+                        bind_own_templates_in(
+                            codebase,
+                            templates,
+                            iterable.get_key_type(),
+                            container_iterable.get_key_type(),
+                            bounds,
+                        );
+                        bind_own_templates_in(
+                            codebase,
+                            templates,
+                            iterable.get_value_type(),
+                            container_iterable.get_value_type(),
+                            bounds,
+                        );
+                    }
+                    _ => {}
+                }
+            }
+        }
         TAtomic::Object(TObject::Named(named)) => {
             let Some(parameters) = named.get_type_parameters() else {
                 return;
