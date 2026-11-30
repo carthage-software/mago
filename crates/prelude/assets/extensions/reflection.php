@@ -94,6 +94,7 @@ final class ReflectionGenerator
     /**
      * @pure
      */
+    #[Mago\AvailableSince(80400)]
     public function isClosed(): bool {}
 }
 
@@ -276,12 +277,14 @@ class ReflectionAttribute implements Reflector
      *
      * @readonly
      */
+    #[Mago\AvailableSince(80400)]
     public string $name;
 
     public const IS_INSTANCEOF = 2;
 
     private function __construct() {}
 
+    #[Mago\AvailableSince(80100)]
     public function __toString(): string {}
 
     /**
@@ -338,6 +341,7 @@ class ReflectionClassConstant implements Reflector
 
     public const IS_PRIVATE = 4;
 
+    #[Mago\AvailableSince(80100)]
     public const IS_FINAL = 5;
 
     /**
@@ -446,11 +450,13 @@ enum PropertyHookType: string
  */
 class ReflectionProperty implements Reflector
 {
-    #[Mago\AvailableSince(80400)]
+    #[Mago\AvailableSince(80500)]
     public function getMangledName(): string {}
 
+    #[Mago\AvailableSince(80400)]
     public const IS_ABSTRACT = 64;
 
+    #[Mago\AvailableSince(80400)]
     public const IS_VIRTUAL = 512;
 
     public const IS_STATIC = 16;
@@ -461,12 +467,16 @@ class ReflectionProperty implements Reflector
 
     public const IS_PRIVATE = 4;
 
+    #[Mago\AvailableSince(80100)]
     public const IS_READONLY = 128;
 
+    #[Mago\AvailableSince(80400)]
     public const IS_PROTECTED_SET = 2048;
 
+    #[Mago\AvailableSince(80400)]
     public const IS_PRIVATE_SET = 4096;
 
+    #[Mago\AvailableSince(80400)]
     public const IS_FINAL = 32;
 
     /**
@@ -641,13 +651,16 @@ class ReflectionProperty implements Reflector
     #[Mago\AvailableSince(80400)]
     public function skipLazyInitialization(object $object): void {}
 
+    #[Mago\AvailableSince(80400)]
     public function isDynamic(): bool {}
 
+    #[Mago\AvailableSince(80400)]
     public function isFinal(): bool {}
 
     /**
      * @param T $object
      */
+    #[Mago\AvailableSince(80400)]
     public function isLazy(object $object): bool {}
 
     /**
@@ -1031,6 +1044,7 @@ abstract class ReflectionFunctionAbstract implements Reflector
     /**
      * @pure
      */
+    #[Mago\AvailableSince(80100)]
     public function isStatic(): bool {}
 
     public function __toString(): string {}
@@ -1072,6 +1086,7 @@ class ReflectionFunction extends ReflectionFunctionAbstract
     /**
      * @pure
      */
+    #[Mago\AvailableSince(80200)]
     public function isAnonymous(): bool {}
 }
 
@@ -1201,7 +1216,7 @@ class ReflectionMethod extends ReflectionFunctionAbstract
     /**
      * @pure
      */
-    #[Mago\AvailableSince(80100)]
+    #[Mago\AvailableSince(80200)]
     public function hasPrototype(): bool {}
 
     #[Mago\AvailableSince(80300)]
@@ -1224,10 +1239,13 @@ class ReflectionClass implements Reflector
 
     public const IS_FINAL = 32;
 
+    #[Mago\AvailableSince(80200)]
     public const IS_READONLY = 65536;
 
+    #[Mago\AvailableSince(80400)]
     public const int SKIP_INITIALIZATION_ON_SERIALIZE = 0;
 
+    #[Mago\AvailableSince(80400)]
     public const int SKIP_DESTRUCTOR = 0;
 
     /**
