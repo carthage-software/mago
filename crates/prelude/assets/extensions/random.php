@@ -146,9 +146,6 @@ namespace Random {
 
         #[Mago\AvailableSince(80300)]
         public function getBytesFromString(string $string, int $length): string {}
-
-        #[Mago\AvailableSince(80400)]
-        public function getBytesFromAlphabet(string $alphabet, int $length): string {}
     }
 
     #[Mago\AvailableSince(80200)]

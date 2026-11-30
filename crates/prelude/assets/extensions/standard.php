@@ -2340,6 +2340,7 @@ function get_cfg_var(string $option): array|string|false {}
 /**
  * @deprecated
  */
+#[Mago\AvailableUntil(70499)]
 function get_magic_quotes_runtime(): int {}
 
 function error_log(
@@ -2467,6 +2468,7 @@ function is_double(mixed $value): bool {}
  * @pure
  * @deprecated
  */
+#[Mago\AvailableUntil(70499)]
 function is_real(mixed $var): bool {}
 
 /**

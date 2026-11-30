@@ -442,6 +442,7 @@ function mb_scrub(string $string, ?string $encoding = null): string {}
  * @pure
  * @deprecated
  */
+#[Mago\AvailableUntil(70499)]
 function mbereg_search_setpos($position) {}
 
 /**
