@@ -2587,7 +2587,10 @@ where
                     acceptable_types.push(TAtomic::Scalar(TScalar::non_empty_string()));
                 }
             }
-            TAtomic::Object(TObject::Named(_) | TObject::Any) => {
+            TAtomic::Object(TObject::Any) => {
+                acceptable_types.push(TAtomic::Object(TObject::Named(TNamedObject::new(word("ArrayAccess")))));
+            }
+            TAtomic::Object(TObject::Named(_)) => {
                 acceptable_types.push(atomic);
             }
             TAtomic::Scalar(TScalar::String(s)) => {
