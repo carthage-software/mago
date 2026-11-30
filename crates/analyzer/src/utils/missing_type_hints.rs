@@ -1,8 +1,11 @@
 use mago_allocator::Arena;
+use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::function_like::FunctionLikeKind;
 use mago_codex::metadata::function_like::FunctionLikeMetadata;
 use mago_codex::metadata::property::PropertyMetadata;
+use mago_codex::metadata::ttype::TypeMetadata;
+use mago_codex::ttype::atomic::TAtomic;
 use mago_php_version::PHPVersion;
 use mago_php_version::feature::Feature;
 use mago_reporting::Annotation;
@@ -85,6 +88,14 @@ pub fn check_property_type_hint<'arena, A>(
             continue;
         }
 
+        if class_like_metadata
+            .properties
+            .get(&mago_word::word(variable.name))
+            .is_some_and(|property| has_no_native_equivalent(context.codebase, property.type_metadata.as_ref(), true))
+        {
+            continue;
+        }
+
         // Check if it's safe to add a type hint by verifying no parent class/trait has
         // the same property without a type hint
         if is_safe_to_add_property_type_hint(context, class_like_metadata, variable.name) {
@@ -139,6 +150,15 @@ pub fn check_parameter_type_hint<'arena, A>(
 
     if matches!(function_like_metadata.kind, FunctionLikeKind::ArrowFunction)
         && !context.settings.check_arrow_function_missing_type_hints
+    {
+        return;
+    }
+
+    if function_like_metadata
+        .parameters
+        .iter()
+        .find(|metadata| metadata.name.0.as_bytes() == parameter.variable.name)
+        .is_some_and(|metadata| has_no_native_equivalent(context.codebase, metadata.type_metadata.as_ref(), false))
     {
         return;
     }
@@ -204,6 +224,10 @@ pub fn check_return_type_hint<'arena, A>(
 
     // Skip constructors and destructors
     if function_name == b"__construct" || function_name == b"__destruct" {
+        return;
+    }
+
+    if has_no_native_equivalent(context.codebase, function_like_metadata.return_type_metadata.as_ref(), false) {
         return;
     }
 
@@ -345,6 +369,26 @@ pub fn check_imprecise_property_type_hint<'arena, A>(
             report_imprecise_type(context, type_name, span, &format!("property `{variable_name}`"));
         }
     }
+}
+
+/// Whether a docblock type has no native hint other than `mixed`: resources, and callables on properties.
+fn has_no_native_equivalent(
+    codebase: &CodebaseMetadata,
+    type_metadata: Option<&TypeMetadata>,
+    is_property: bool,
+) -> bool {
+    let unhintable =
+        |atomic: &TAtomic| atomic.is_resource() || (is_property && atomic.is_callable() && !atomic.is_object_type());
+
+    type_metadata.is_some_and(|metadata| {
+        metadata.from_docblock
+            && metadata.type_union.types.iter().any(|atomic| match atomic {
+                TAtomic::Alias(alias) => {
+                    alias.resolve(codebase).is_some_and(|union| union.types.iter().any(unhintable))
+                }
+                _ => unhintable(atomic),
+            })
+    })
 }
 
 /// Collect all bare `array` or `iterable` hints from a type hint, recursing into
