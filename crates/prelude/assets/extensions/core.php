@@ -1204,6 +1204,7 @@ const PHP_WINDOWS_EVENT_CTRL_C = 0;
 
 const PHP_WINDOWS_EVENT_CTRL_BREAK = 1;
 
+#[Mago\AvailableSince(80500)]
 const PHP_BUILD_DATE = PHP_BUILD_DATE;
 
 const PHP_VERSION = PHP_VERSION;
@@ -1335,6 +1336,8 @@ const PHP_OUTPUT_HANDLER_DISABLED = 8192;
 
 const PHP_MANDIR = '/usr/local/php/php/man';
 
+#[Mago\AvailableSince(80400)]
 const PHP_SBINDIR = '/usr/local/sbin';
 
+#[Mago\AvailableSince(80400)]
 const PHP_OUTPUT_HANDLER_PROCESSED = 16384;

@@ -90,6 +90,7 @@ const LIBXML_ERR_ERROR = 2;
 
 const LIBXML_ERR_FATAL = 3;
 
+#[Mago\AvailableSince(80400)]
 const LIBXML_RECOVER = 1;
 
 const LIBXML_NO_XXE = 8388608;
