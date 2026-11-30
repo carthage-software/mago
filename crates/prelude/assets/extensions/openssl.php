@@ -64,10 +64,10 @@ function openssl_spki_export_challenge(string $spki): string|false {}
 
 function openssl_spki_export(string $spki): string|false {}
 
-function openssl_x509_read(OpenSSLCertificate|false $certificate): OpenSSLCertificate|false {}
+function openssl_x509_read(OpenSSLCertificate|string $certificate): OpenSSLCertificate|false {}
 
 function openssl_x509_fingerprint(
-    OpenSSLCertificate|false $certificate,
+    OpenSSLCertificate|string $certificate,
     string $digest_algo = 'sha1',
     bool $binary = false,
 ): string|false {}
@@ -153,11 +153,13 @@ function openssl_pkcs12_export_to_file(
 function openssl_pkcs12_read(string $pkcs12, &$certificates, string $passphrase): bool {}
 
 /**
+ * @param-out OpenSSLAsymmetricKey $private_key
+ *
  * @return OpenSSLCertificateSigningRequest|resource|false the CSR.
  */
 function openssl_csr_new(
     array $distinguished_names,
-    OpenSSLAsymmetricKey $private_key,
+    &$private_key,
     ?array $options = null,
     ?array $extra_attributes = null,
 ): OpenSSLCertificateSigningRequest|bool {}
@@ -299,7 +301,7 @@ function openssl_pkcs7_decrypt(
 function openssl_pkcs7_sign(
     string $input_filename,
     string $output_filename,
-    OpenSSLCertificate|false $certificate,
+    OpenSSLCertificate|string $certificate,
     OpenSSLAsymmetricKey|OpenSSLCertificate|array|string $private_key,
     ?array $headers,
     int $flags = PKCS7_DETACHED,
