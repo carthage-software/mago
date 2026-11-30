@@ -18,7 +18,9 @@ class Phar extends RecursiveDirectoryIterator implements RecursiveIterator, Seek
     public const SHA1 = 2;
     public const SHA256 = 3;
     public const SHA512 = 4;
+    #[Mago\AvailableSince(80100)]
     public const OPENSSL_SHA256 = 5;
+    #[Mago\AvailableSince(80100)]
     public const OPENSSL_SHA512 = 6;
 
     /**

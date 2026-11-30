@@ -604,6 +604,7 @@ namespace {
         /**
          * @throws PDOException
          */
+        #[Mago\AvailableSince(80400)]
         public static function connect(
             string $dsn,
             ?string $username = null,

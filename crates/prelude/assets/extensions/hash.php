@@ -8,6 +8,7 @@ final class HashContext
 
     public function __unserialize(array $data): void {}
 
+    #[Mago\AvailableSince(80400)]
     public function __debugInfo(): array {}
 }
 
