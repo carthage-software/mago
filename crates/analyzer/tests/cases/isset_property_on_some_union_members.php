@@ -36,12 +36,11 @@ function isset_on_union(B|A $obj): bool
 
 function isset_on_magic_get(C $x): string
 {
-    // @mago-expect analysis:non-documented-property
     return isset($x->a) ? 'set' : 'unset';
 }
 
 function coalesce_on_magic_get(C $x): string
 {
-    // @mago-expect analysis:non-documented-property,redundant-null-coalesce
+    // @mago-expect analysis:redundant-null-coalesce
     return $x->a ?? 'none';
 }

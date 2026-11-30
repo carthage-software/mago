@@ -19,7 +19,6 @@ final class InaccessiblePropertyTheme
 
 function inaccessible_property_goes_through_magic_methods(InaccessiblePropertyTheme $theme): string
 {
-    /** @mago-expect analysis:non-documented-property */
     $theme->stylesheet = 'y';
 
     return $theme->stylesheet;

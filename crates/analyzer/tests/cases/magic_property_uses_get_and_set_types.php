@@ -26,13 +26,12 @@ final class Magic
 
 function read(Magic $magic): int
 {
-    // @mago-expect analysis:non-documented-property
     return $magic->size;
 }
 
 function write(Magic $magic): void
 {
-    // @mago-expect analysis:non-documented-property,invalid-property-assignment-value
+    // @mago-expect analysis:invalid-property-assignment-value
     $magic->size = 'large';
 }
 
@@ -40,4 +39,18 @@ function call(Magic $magic): int
 {
     // @mago-expect analysis:non-documented-method
     return $magic->size();
+}
+
+final class Untyped
+{
+    public function __get(string $name): mixed
+    {
+        return $name;
+    }
+}
+
+function read_untyped(Untyped $untyped): mixed
+{
+    // @mago-expect analysis:non-documented-property
+    return $untyped->size;
 }

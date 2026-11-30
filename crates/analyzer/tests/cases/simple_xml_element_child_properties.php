@@ -72,6 +72,5 @@ final class SimpleXmlMagicIsset
 
 function magic_isset_coalesce(SimpleXmlMagicIsset $object): string
 {
-    /** @mago-expect analysis:non-documented-property */
     return $object->name ?? 'none';
 }

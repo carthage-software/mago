@@ -1062,15 +1062,6 @@ where
         }
 
         if has_magic_method {
-            report_non_documented_property(
-                context,
-                object_expr.span(),
-                selector.span(),
-                class_id,
-                prop_name,
-                for_assignment,
-            );
-
             let magic_method = |name: &[u8]| {
                 let method_id = context
                     .codebase
@@ -1099,6 +1090,17 @@ where
                     ..Default::default()
                 },
             );
+
+            if magic_type.is_mixed() {
+                report_non_documented_property(
+                    context,
+                    object_expr.span(),
+                    selector.span(),
+                    class_id,
+                    prop_name,
+                    for_assignment,
+                );
+            }
 
             if !for_assignment
                 && block_context.flags.inside_isset()
