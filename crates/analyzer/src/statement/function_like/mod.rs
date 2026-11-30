@@ -486,6 +486,7 @@ where
         let declared_parameter_type = if let Some(parameter_type) = parameter_metadata.get_type_metadata() {
             let effective_type =
                 expand_type_metadata(context, block_context, artifacts, function_like_metadata, parameter_type);
+            let mut narrows_native_type = parameter_type.from_docblock;
 
             if parameter_type.from_docblock
                 && !parameter_type.inferred
@@ -493,6 +494,8 @@ where
             {
                 let expanded_native =
                     expand_type_metadata(context, block_context, artifacts, function_like_metadata, native_type);
+
+                narrows_native_type = effective_type != expanded_native;
 
                 let is_compatible = union_comparator::is_contained_by_with_erased_template_arguments(
                     context.codebase,
@@ -582,7 +585,7 @@ where
                 }
             }
 
-            effective_type
+            effective_type.with_from_docblock(narrows_native_type)
         } else {
             get_mixed()
         };
@@ -694,7 +697,7 @@ where
 
         let final_parameter_type = if parameter_metadata.flags.is_variadic() {
             if function_like_metadata.flags.forbids_named_arguments() {
-                get_list(final_parameter_type)
+                get_list(final_parameter_type).with_from_docblock(true)
             } else {
                 get_keyed_array(get_arraykey(), final_parameter_type)
             }
@@ -902,7 +905,7 @@ where
             continue;
         }
 
-        let mut property_type = resolution.declared_type_borrowed(context.codebase);
+        let (mut property_type, from_docblock) = resolution.declared_type_borrowed(context.codebase);
 
         let property_name_bytes = property_name.as_bytes();
         let raw_property_name = property_name_bytes.trim_prefix(b"$");
@@ -942,7 +945,7 @@ where
             },
         );
 
-        let property_type = Rc::new(property_type);
+        let property_type = Rc::new(property_type.with_from_docblock(from_docblock));
         if !block_context.scope.is_static() || property_metadata.flags.is_static() {
             block_context.locals.entry(expression_id).or_insert_with(|| Rc::clone(&property_type));
         }

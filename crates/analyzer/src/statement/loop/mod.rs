@@ -98,6 +98,7 @@ use crate::formula::negate_or_synthesize;
 use crate::reconciler::reconcile_keyed_types;
 use crate::statement::r#loop::assignment_map_visitor::get_assignment_map;
 use crate::statement::r#loop::cleaner::clean_nodes;
+use crate::utils::docblock::docblock_variant;
 use crate::utils::exception::get_throw_type_atomics;
 use crate::utils::exception::get_throw_type_object_names;
 use crate::utils::exception::is_structural_throw_type;
@@ -224,12 +225,10 @@ where
 
     if loop_scope.condition_always_false {
         if let Some(condition) = conditions.last() {
-            let type_id = artifacts
-                .get_expression_type(*condition)
-                .map(|t| t.get_id())
-                .unwrap_or_else(|| mago_word::word("false"));
+            let condition_type = artifacts.get_expression_type(*condition);
+            let type_id = condition_type.map(|t| t.get_id()).unwrap_or_else(|| mago_word::word("false"));
 
-            context.collector.report_with_code(
+            let (code, issue) = docblock_variant(
                 IssueCode::ImpossibleCondition,
                 Issue::warning(format!("This loop condition (type `{type_id}`) will always evaluate to false."))
                     .with_annotation(
@@ -237,7 +236,9 @@ where
                             .with_message("This condition is always false, the loop body will never execute"),
                     )
                     .with_help("Check the logic of this loop condition. The loop body is unreachable."),
+                condition_type.is_some_and(|condition_type| condition_type.from_docblock()),
             );
+            context.collector.report_with_code(code, issue);
         }
     }
 
@@ -1733,6 +1734,8 @@ fn is_iteration_dependent_truthiness_issue(code: Option<&str>) -> bool {
             | IssueCode::UnreachableSwitchCase
             | IssueCode::UnreachableSwitchDefault
             | IssueCode::ImpossibleAssignment
+            | IssueCode::DocblockTypeContradiction
+            | IssueCode::RedundantConditionGivenDocblockType
             | IssueCode::NoValue)
     )
 }

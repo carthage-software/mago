@@ -35,6 +35,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::invocation::InvocationTarget;
+use crate::utils::docblock::docblock_variant;
 use crate::utils::get_type_diff;
 
 /// Checks if an argument can be passed by reference.
@@ -228,7 +229,7 @@ pub fn verify_argument_type<'arena, A>(
     if input_type.is_never() {
         let argument_subject = argument_subject();
         let target_name_str = invocation_target.guess_name(context);
-        context.collector.report_with_code(
+        let (code, issue) = docblock_variant(
             IssueCode::NoValue,
             Issue::error(format!(
                 "{argument_subject} passed to {target_kind_str} `{target_name_str}` has type `never`, meaning it cannot produce a value.",
@@ -246,7 +247,9 @@ pub fn verify_argument_type<'arena, A>(
             .with_help(
                 "Review preceding logic to ensure this argument can receive a value, or remove if unreachable."
             ),
+            input_type.from_docblock(),
         );
+        context.collector.report_with_code(code, issue);
 
         return;
     }

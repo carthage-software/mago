@@ -83,6 +83,7 @@ use crate::invocation::resolver::resolve_invocation_type;
 use crate::plugin::provider::assertion::InvocationAssertions;
 use crate::reconciler;
 use crate::reconciler::assertion_reconciler::intersect_union_with_union;
+use crate::utils::docblock::docblock_variant;
 use crate::utils::exception::get_throw_type_atomics;
 use crate::utils::exception::get_throw_type_object_names;
 use crate::utils::exception::is_structural_throw_type;
@@ -1720,9 +1721,9 @@ where
                                 let asserted_type_id = asserted_type.get_id();
                                 let expected_type_id = resolved_assertion_type.get_id();
 
-                                context.collector.report_with_code(
-                                        IssueCode::ImpossibleTypeComparison,
-                                        Issue::error(format!(
+                                let (code, issue) = docblock_variant(
+                                    IssueCode::ImpossibleTypeComparison,
+                                    Issue::error(format!(
                                             "Impossible type assertion: `{assertion_variable}` of type `{asserted_type_id}` can never be `{expected_type_id}`."
                                         ))
                                         .with_annotation(
@@ -1733,7 +1734,9 @@ where
                                             "The assertion expects `{assertion_variable}` to be `{expected_type_id}`, but no value of type `{asserted_type_id}` can satisfy this."
                                         ))
                                         .with_help("Check that the correct variable is being passed, or update the assertion type."),
-                                    );
+                                    asserted_type.from_docblock(),
+                                );
+                                context.collector.report_with_code(code, issue);
                             }
                             Assertion::IsIdentical(_) => {
                                 let intersection = if let Some(intersection) =
@@ -1744,7 +1747,7 @@ where
                                     let asserted_type_id = asserted_type.get_id();
                                     let expected_type_id = resolved_assertion_type.get_id();
 
-                                    context.collector.report_with_code(
+                                    let (code, issue) = docblock_variant(
                                         IssueCode::ImpossibleTypeComparison,
                                         Issue::error(format!(
                                             "Impossible type assertion: `{assertion_variable}` of type `{asserted_type_id}` can never be identical to `{expected_type_id}`."
@@ -1757,7 +1760,9 @@ where
                                             "The assertion expects `{assertion_variable}` to be identical to `{expected_type_id}`, but no value of type `{asserted_type_id}` can satisfy this."
                                         ))
                                         .with_help("Check that the correct variable is being passed, or update the assertion type."),
+                                        asserted_type.from_docblock(),
                                     );
+                                    context.collector.report_with_code(code, issue);
 
                                     get_never()
                                 };
@@ -1793,7 +1798,7 @@ where
 
                     if all_negated {
                         if !any_possible && !suppress_redundant {
-                            pending_redundant_issues.push(
+                            pending_redundant_issues.push((asserted_type.from_docblock(),
                                 Issue::warning(format!(
                                     "Redundant type assertion: `{assertion_variable}` of type `{asserted_type_id}` is always not `{expected_type_id}`."
                                 ))
@@ -1805,14 +1810,14 @@ where
                                     "The negated assertion against `{expected_type_id}` always holds because `{assertion_variable}` is `{asserted_type_id}`."
                                 ))
                                 .with_help("Consider removing this assertion as it has no effect."),
-                            );
+                            ));
                         }
                     } else if always_redundant {
                         if suppress_redundant {
                             // Side effects or a meaningful return value mean removing the call
                             // would lose behavior. Skip the redundant warning.
                         } else {
-                            pending_redundant_issues.push(
+                            pending_redundant_issues.push((asserted_type.from_docblock(),
                                 Issue::warning(format!(
                                     "Redundant type assertion: `{assertion_variable}` is already `{asserted_type_id}`."
                                 ))
@@ -1824,10 +1829,10 @@ where
                                     "The assertion against `{expected_type_id}` always holds because `{assertion_variable}` is `{asserted_type_id}`."
                                 ))
                                 .with_help("Consider removing this assertion or replacing it with `default` if used in a `match` arm."),
-                            );
+                            ));
                         }
                     } else {
-                        context.collector.report_with_code(
+                        let (code, issue) = docblock_variant(
                             IssueCode::ImpossibleTypeComparison,
                             Issue::error(format!(
                                 "Impossible type assertion: `{assertion_variable}` of type `{asserted_type_id}` can never be `{expected_type_id}`."
@@ -1840,7 +1845,9 @@ where
                                 "The assertion expects `{assertion_variable}` to be `{expected_type_id}`, but no value of type `{asserted_type_id}` can satisfy this."
                             ))
                             .with_help("Check that the correct variable is being passed, or update the assertion type."),
+                            asserted_type.from_docblock(),
                         );
+                        context.collector.report_with_code(code, issue);
                     }
                 }
 
@@ -2017,8 +2024,9 @@ where
     }
 
     if !has_non_redundant_assertion {
-        for issue in pending_redundant_issues {
-            context.collector.report_with_code(IssueCode::RedundantTypeComparison, issue);
+        for (from_docblock, issue) in pending_redundant_issues {
+            let (code, issue) = docblock_variant(IssueCode::RedundantTypeComparison, issue, from_docblock);
+            context.collector.report_with_code(code, issue);
         }
     }
 

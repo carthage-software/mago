@@ -196,7 +196,7 @@ function narrows_through_template_mapping(Reversed $values): void
  */
 function negated_on_non_empty_int_list(array $values, bool $flag): bool
 {
-    /** @mago-expect analysis:impossible-type-comparison */
+    /** @mago-expect analysis:docblock-type-contradiction */
     return $flag || !all_strings($values);
 }
 
@@ -205,7 +205,7 @@ function negated_on_non_empty_int_list(array $values, bool $flag): bool
  */
 function negated_on_int_array(array $values, bool $flag): bool
 {
-    /** @mago-expect analysis:impossible-type-comparison */
+    /** @mago-expect analysis:docblock-type-contradiction */
     return $flag || !all_strings($values);
 }
 
@@ -214,7 +214,7 @@ function negated_on_int_array(array $values, bool $flag): bool
  */
 function negated_on_int_traversable(Traversable $values, bool $flag): bool
 {
-    /** @mago-expect analysis:impossible-type-comparison */
+    /** @mago-expect analysis:docblock-type-contradiction */
     return $flag || !all_strings($values);
 }
 
@@ -223,7 +223,7 @@ function negated_on_int_traversable(Traversable $values, bool $flag): bool
  */
 function negated_on_int_array_object(ArrayObject $values, bool $flag): bool
 {
-    /** @mago-expect analysis:impossible-type-comparison */
+    /** @mago-expect analysis:docblock-type-contradiction */
     return $flag || !all_strings($values);
 }
 

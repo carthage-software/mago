@@ -55,7 +55,7 @@ class Untyped
 
 function test_untyped(Untyped $obj): void
 {
-    // @mago-expect analysis:redundant-null-coalesce
+    // @mago-expect analysis:redundant-condition-given-docblock-type
     $_ = $obj->name ?? 'fallback';
 }
 

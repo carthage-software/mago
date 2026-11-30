@@ -38,11 +38,11 @@ function keep_positive(int $value): int
  */
 function compare_outside_bound(int $value): void
 {
-    if ($value > 10) { // @mago-expect analysis:impossible-condition,redundant-comparison
+    if ($value > 10) { // @mago-expect analysis:docblock-type-contradiction,redundant-condition-given-docblock-type
         echo 'never';
     }
 
-    if ($value >= 0) { // @mago-expect analysis:redundant-condition,redundant-comparison
+    if ($value >= 0) { // @mago-expect analysis:redundant-condition-given-docblock-type,redundant-condition-given-docblock-type
         echo 'always';
     }
 }

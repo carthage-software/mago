@@ -657,10 +657,13 @@ impl DeclaredProperty<'_> {
     /// `@property` on a subclass), the annotation's type; otherwise the declared type, or
     /// `mixed` when untyped.  A conflicting (non-narrowing) annotation type is ignored.
     pub(crate) fn declared_type(&self, codebase: &CodebaseMetadata) -> TUnion {
-        self.declared_type_borrowed(codebase).into_owned()
+        let (declared_type, from_docblock) = self.declared_type_impl(codebase, false);
+
+        declared_type.into_owned().with_from_docblock(from_docblock)
     }
 
-    pub(crate) fn declared_type_borrowed(&self, codebase: &CodebaseMetadata) -> Cow<'_, TUnion> {
+    /// [`Self::declared_type`] without cloning, and whether a docblock declared it.
+    pub(crate) fn declared_type_borrowed(&self, codebase: &CodebaseMetadata) -> (Cow<'_, TUnion>, bool) {
         self.declared_type_impl(codebase, false)
     }
 
@@ -668,15 +671,15 @@ impl DeclaredProperty<'_> {
     /// `@property-write` type when the declaration splits read and write types, otherwise the
     /// same type [`Self::declared_type`] returns.
     pub(crate) fn declared_write_type(&self, codebase: &CodebaseMetadata) -> TUnion {
-        self.declared_type_impl(codebase, true).into_owned()
+        self.declared_type_impl(codebase, true).0.into_owned()
     }
 
     /// [`Self::declared_write_type`] when `for_assignment`, otherwise [`Self::declared_type`].
     pub(crate) fn declared_type_for(&self, codebase: &CodebaseMetadata, for_assignment: bool) -> TUnion {
-        self.declared_type_impl(codebase, for_assignment).into_owned()
+        self.declared_type_impl(codebase, for_assignment).0.into_owned()
     }
 
-    fn declared_type_impl(&self, codebase: &CodebaseMetadata, for_write: bool) -> Cow<'_, TUnion> {
+    fn declared_type_impl(&self, codebase: &CodebaseMetadata, for_write: bool) -> (Cow<'_, TUnion>, bool) {
         fn annotation_type_metadata(annotation: &PropertyMetadata, for_write: bool) -> Option<&TypeMetadata> {
             if for_write { annotation.get_write_type_metadata() } else { annotation.type_metadata.as_ref() }
         }
@@ -723,7 +726,7 @@ impl DeclaredProperty<'_> {
             };
 
             if narrows {
-                return Cow::Borrowed(annotation_type);
+                return (Cow::Borrowed(annotation_type), true);
             }
         }
 
@@ -752,7 +755,18 @@ impl DeclaredProperty<'_> {
             annotation_type_metadata(self.property, for_write).or(self.property.type_declaration_metadata.as_ref())
         };
 
-        effective_metadata.map(|tm| Cow::Borrowed(&tm.type_union)).unwrap_or_else(|| Cow::Owned(get_mixed()))
+        match effective_metadata {
+            Some(metadata) => (
+                Cow::Borrowed(&metadata.type_union),
+                metadata.from_docblock
+                    && self
+                        .property
+                        .type_declaration_metadata
+                        .as_ref()
+                        .is_none_or(|native| native.type_union != metadata.type_union),
+            ),
+            None => (Cow::Owned(get_mixed()), false),
+        }
     }
 }
 

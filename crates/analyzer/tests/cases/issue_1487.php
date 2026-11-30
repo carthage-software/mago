@@ -12,10 +12,10 @@ function sub(int $oid): array
  */
 function main(int|string|array $o): int // @mago-expect analysis:docblock-parameter-narrowing
 {
-    // @mago-expect analysis:redundant-type-comparison
-    // @mago-expect analysis:impossible-condition
+    // @mago-expect analysis:redundant-condition-given-docblock-type
+    // @mago-expect analysis:docblock-type-contradiction
     if (!is_array($o)) {
-        $o = sub($o); // @mago-expect analysis:no-value
+        $o = sub($o); // @mago-expect analysis:docblock-type-contradiction
     }
 
     return mt_rand();

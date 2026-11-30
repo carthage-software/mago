@@ -29,7 +29,7 @@ function is_float_filter(array $values): float
     $floats = array_filter($values, is_float(...));
     $first = $floats[0] ?? 0.0;
 
-    // @mago-expect analysis:impossible-condition
+    // @mago-expect analysis:docblock-type-contradiction
     if (is_int($first)) {
         return 1.0;
     }

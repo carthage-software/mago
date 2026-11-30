@@ -7,12 +7,12 @@ final class Fin {}
 /** @param iterable<int, string> $i */
 function check(Fin $x, iterable $i): void
 {
-    // @mago-expect analysis:impossible-condition
+    // @mago-expect analysis:docblock-type-contradiction
     if ($i instanceof Fin) {
         echo 'never';
     }
 
-    // @mago-expect analysis:impossible-condition,redundant-comparison
+    // @mago-expect analysis:docblock-type-contradiction,redundant-condition-given-docblock-type
     if ($x === $i) {
         echo 'never';
     }

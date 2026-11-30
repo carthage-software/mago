@@ -32,8 +32,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for EmptyConstruct<'arena> {
             self,
             match artifacts.get_expression_type(&self.value) {
                 Some(value_type) if value_type.possibly_undefined() => get_bool(),
-                Some(value_type) if value_type.is_always_truthy() => get_false(),
-                Some(value_type) if value_type.is_always_falsy() => get_true(),
+                Some(value_type) if value_type.is_always_truthy() => {
+                    get_false().with_from_docblock(value_type.from_docblock())
+                }
+                Some(value_type) if value_type.is_always_falsy() => {
+                    get_true().with_from_docblock(value_type.from_docblock())
+                }
                 _ => get_bool(),
             },
         );

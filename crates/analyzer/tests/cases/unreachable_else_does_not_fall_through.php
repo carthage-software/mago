@@ -25,7 +25,7 @@ final class UnreachableElseHolder
      */
     public function values(): array|false
     {
-        /** @mago-expect analysis:redundant-condition */
+        /** @mago-expect analysis:redundant-condition-given-docblock-type */
         if (isset($this->values)) {
             return $this->values;
         } else {

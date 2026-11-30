@@ -125,6 +125,8 @@ final class AnalyzerCodeModuleGenerator
         'redundant-comparison',
         'redundant-logical-operation',
         'redundant-docblock-type',
+        'docblock-type-contradiction',
+        'redundant-condition-given-docblock-type',
         'too-few-arguments',
         'too-many-arguments',
         'too-wide-throw-type',

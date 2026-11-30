@@ -27,6 +27,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for IssetConstruct<'arena> {
     {
         let mut all_definitely_set = true;
         let mut any_definitely_unset = false;
+        let mut from_docblock = false;
         for value in &self.values {
             if !is_valid_isset_expression(value) {
                 context.collector.report_with_code(
@@ -48,6 +49,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for IssetConstruct<'arena> {
             block_context.flags.set_inside_isset(was_inside_isset);
             block_context.flags.set_inside_coalesce(was_inside_coalesce);
             if let Some(value_type) = artifacts.get_expression_type(value) {
+                from_docblock |= value_type.from_docblock();
                 if value_type.is_never() || value_type.is_null() {
                     any_definitely_unset = true;
                     continue;
@@ -65,9 +67,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for IssetConstruct<'arena> {
         }
 
         let result_type = if any_definitely_unset {
-            get_false()
+            get_false().with_from_docblock(from_docblock)
         } else if all_definitely_set {
-            get_true()
+            get_true().with_from_docblock(from_docblock)
         } else {
             get_bool()
         };

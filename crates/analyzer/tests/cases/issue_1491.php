@@ -72,7 +72,7 @@ function five(int $n): void
  */
 function six(int $n): void
 {
-    for ($i = 0; $i < $n; $i++) { // @mago-expect analysis:impossible-condition
+    for ($i = 0; $i < $n; $i++) { // @mago-expect analysis:docblock-type-contradiction
         $n++;
     }
 

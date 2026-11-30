@@ -241,6 +241,28 @@ impl TUnion {
 
     #[inline]
     #[must_use]
+    pub const fn from_docblock(&self) -> bool {
+        self.flags.contains(UnionFlags::FROM_DOCBLOCK)
+    }
+
+    #[inline]
+    pub fn set_from_docblock(&mut self, value: bool) {
+        self.flags.set(UnionFlags::FROM_DOCBLOCK, value);
+    }
+
+    /// Marks the type as coming from a docblock when `value` is true.
+    #[inline]
+    #[must_use]
+    pub fn with_from_docblock(mut self, value: bool) -> Self {
+        if value {
+            self.set_from_docblock(true);
+        }
+
+        self
+    }
+
+    #[inline]
+    #[must_use]
     pub const fn populated(&self) -> bool {
         self.flags.contains(UnionFlags::POPULATED)
     }

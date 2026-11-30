@@ -29,7 +29,7 @@ where
     A: Arena,
 {
     if let Some(return_type) = fetch_invocation_provider_return_type(context, block_context, artifacts, invocation) {
-        return Ok(return_type);
+        return Ok(return_type.with_from_docblock(parameters.values().any(TUnion::from_docblock)));
     }
 
     Ok(fetch_declared_invocation_return_type(context, invocation, template_result, parameters))
@@ -119,9 +119,29 @@ where
                 && !docblock_return.type_union.has_iterable()
                 && !docblock_return.type_union.has_mixed()))
     {
-        Some(native_return.type_union.clone())
+        (Some(native_return.type_union.clone()), true)
     } else {
-        invocation.target.get_return_type().cloned()
+        (invocation.target.get_return_type().cloned(), false)
+    };
+    let (target_return_type, uses_native_return) = target_return_type;
+
+    let from_docblock = match invocation.target.get_function_like_metadata() {
+        Some(metadata) => match metadata.return_type_metadata.as_ref() {
+            Some(return_metadata) if return_metadata.type_union.types.iter().any(TAtomic::is_conditional) => {
+                parameters.values().any(TUnion::from_docblock)
+            }
+            Some(return_metadata) => {
+                return_metadata.from_docblock
+                    && metadata.flags.is_user_defined()
+                    && !uses_native_return
+                    && metadata
+                        .return_type_declaration_metadata
+                        .as_ref()
+                        .is_none_or(|native| native.type_union != return_metadata.type_union)
+            }
+            None => false,
+        },
+        None => false,
     };
 
     let mut resulting_type = if let Some(return_type) = target_return_type {
@@ -138,5 +158,5 @@ where
         resulting_type.set_by_reference(true);
     }
 
-    resulting_type
+    resulting_type.with_from_docblock(from_docblock)
 }

@@ -197,8 +197,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
             }
             UnaryPrefixOperator::Not(_) => {
                 let resulting_type = match operand_type {
-                    Some(t) if t.is_always_truthy() => get_false(),
-                    Some(t) if t.is_always_falsy() => get_true(),
+                    Some(t) if t.is_always_truthy() => get_false().with_from_docblock(t.from_docblock()),
+                    Some(t) if t.is_always_falsy() => get_true().with_from_docblock(t.from_docblock()),
                     _ => get_bool(),
                 };
 

@@ -22,7 +22,7 @@ class ConfigurationManager
      */
     private function validatePort(int $port): bool
     {
-        /** @mago-expect analysis:redundant-comparison */
+        /** @mago-expect analysis:redundant-condition-given-docblock-type */
         return $port > 0;
     }
 

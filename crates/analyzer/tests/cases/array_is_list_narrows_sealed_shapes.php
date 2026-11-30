@@ -59,7 +59,7 @@ function gap_drops_later_keys(array $d): array
  */
 function never_a_list(array $e): void
 {
-    /** @mago-expect analysis:impossible-type-comparison,impossible-condition */
+    /** @mago-expect analysis:docblock-type-contradiction,docblock-type-contradiction */
     if (array_is_list($e)) {
         echo 'never';
     }

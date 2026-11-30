@@ -631,7 +631,11 @@ fn generic_bound(union: &TUnion) -> Option<TUnion> {
 
 #[inline]
 pub fn assign_arithmetic_type(artifacts: &mut AnalysisArtifacts, cond_type: TUnion, binary: &Binary<'_>) {
-    artifacts.set_expression_type(binary, cond_type);
+    let from_docblock = [binary.lhs, binary.rhs]
+        .iter()
+        .any(|operand| artifacts.get_expression_type(operand).is_some_and(TUnion::from_docblock));
+
+    artifacts.set_expression_type(binary, cond_type.with_from_docblock(from_docblock));
 }
 
 /// Infer the sign of `left - right` from an exact, active variable relation.

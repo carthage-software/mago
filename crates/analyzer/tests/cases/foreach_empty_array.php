@@ -80,7 +80,7 @@ function afterEmptyGuard(array $items): void
         acceptInt($value);
     }
 
-    // @mago-expect analysis:impossible-condition
+    // @mago-expect analysis:docblock-type-contradiction
     if ($items) {
     }
 }
@@ -95,7 +95,7 @@ function insideFalsyGuard(array $items): void
             acceptString($value);
         }
 
-        // @mago-expect analysis:impossible-condition
+        // @mago-expect analysis:docblock-type-contradiction
         if ($items) {
         }
     }

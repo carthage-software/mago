@@ -959,7 +959,11 @@ pub fn combine_union_types_rc(
     options: combiner::CombinerOptions,
 ) -> Rc<TUnion> {
     if type_1 == type_2 {
-        return Rc::clone(type_1);
+        return if type_2.from_docblock() && !type_1.from_docblock() {
+            Rc::new((**type_1).clone().with_from_docblock(true))
+        } else {
+            Rc::clone(type_1)
+        };
     }
 
     Rc::new(combine_unequal_union_types_inner(type_1, type_2, codebase, options, false))
@@ -975,6 +979,10 @@ pub fn combine_owned_union_types_rc(
     options: combiner::CombinerOptions,
 ) -> Rc<TUnion> {
     if type_1 == *type_2 {
+        if type_2.from_docblock() && !type_1.from_docblock() {
+            return Rc::new(Rc::unwrap_or_clone(type_1).with_from_docblock(true));
+        }
+
         return type_1;
     }
 
@@ -1016,7 +1024,7 @@ fn combine_union_types_inner(
     preserve_array_shapes: bool,
 ) -> TUnion {
     if type_1 == type_2 {
-        return type_1.clone();
+        return type_1.clone().with_from_docblock(type_2.from_docblock());
     }
 
     combine_unequal_union_types_inner(type_1, type_2, codebase, options, preserve_array_shapes)
@@ -1085,6 +1093,10 @@ fn combine_unequal_union_types_cow(
         combined_type.set_ignore_falsable_issues(true);
     }
 
+    if flags_1.contains(UnionFlags::FROM_DOCBLOCK) || type_2.from_docblock() {
+        combined_type.set_from_docblock(true);
+    }
+
     combined_type
 }
 
@@ -1118,7 +1130,7 @@ fn add_union_type_inner(
     preserve_array_shapes: bool,
 ) -> TUnion {
     if &base_type == other_type {
-        return base_type;
+        return base_type.with_from_docblock(other_type.from_docblock());
     }
 
     add_unequal_union_type_inner(base_type, other_type, codebase, options, preserve_array_shapes)
@@ -1158,6 +1170,9 @@ fn add_unequal_union_type_inner(
     }
     if other_type.ignore_nullable_issues() {
         base_type.set_ignore_nullable_issues(true);
+    }
+    if other_type.from_docblock() {
+        base_type.set_from_docblock(true);
     }
 
     base_type

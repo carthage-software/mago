@@ -814,6 +814,7 @@ test_case!(missing_constructor);
 test_case!(missing_property_type, crate::framework::check_missing_type_hints_settings());
 test_case!(missing_type_hint_without_native_equivalent, crate::framework::check_missing_type_hints_settings());
 test_case!(isset_offset_on_object_narrows_to_array_access);
+test_case!(docblock_type_contradiction);
 test_case!(property_initialization);
 test_case!(docblock_declared_members_undefined_types);
 test_case!(parent_constructor_init);
@@ -3792,13 +3793,12 @@ test_case!(class_string_of_closure, expected_issue_counts = [("invalid-argument"
 test_case!(yield_from_without_send_type_sends_null, expected_issue_counts = [("yield-from-invalid-send-type", 2)]);
 test_case!(
     array_is_list_of_string_keyed_array_can_be_empty,
-    expected_issue_counts =
-        [("impossible-type-comparison", 1), ("impossible-condition", 1), ("redundant-type-comparison", 1)]
+    expected_issue_counts = [("docblock-type-contradiction", 2), ("redundant-condition-given-docblock-type", 1)]
 );
 test_case!(
     count_narrows_sealed_list,
     expected_issue_counts =
-        [("never-return", 1), ("redundant-comparison", 2), ("redundant-condition", 1), ("impossible-condition", 1)]
+        [("never-return", 1), ("redundant-condition-given-docblock-type", 3), ("docblock-type-contradiction", 1)]
 );
 test_case!(isset_offset_of_ignore_nullable_array_may_be_null);
 test_case!(server_paths_may_be_empty_in_cli);
@@ -3827,10 +3827,7 @@ test_case!(
 );
 test_case!(str_replace_keeps_subject_keys);
 test_case!(do_while_condition_on_unchanged_variable);
-test_case!(
-    loose_comparison_with_empty_array,
-    expected_issue_counts = [("redundant-comparison", 1), ("redundant-condition", 1)]
-);
+test_case!(loose_comparison_with_empty_array, expected_issue_counts = [("redundant-condition-given-docblock-type", 2)]);
 test_case!(static_in_an_intersection_resolves_to_the_receiver);
 test_case!(list_assertion_on_non_empty_int_keyed_array);
 test_case!(isset_offset_of_scalar_is_false);
@@ -3860,7 +3857,7 @@ test_case!(
 test_case!(clone_of_this_is_static_not_this, expected_issue_counts = [("less-specific-return-statement", 1)]);
 test_case!(
     always_true_offset_condition_drops_the_other_path,
-    expected_issue_counts = [("redundant-comparison", 1), ("redundant-condition", 1)]
+    expected_issue_counts = [("redundant-condition-given-docblock-type", 2)]
 );
 test_case!(foreach_target_is_reassigned_every_pass, expected_issue_counts = [("possibly-invalid-argument", 1)]);
 test_case!(reflection_lazy_ghost_and_attributes_are_typed);

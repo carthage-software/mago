@@ -7,7 +7,7 @@ declare(strict_types=1);
  */
 function non_empty_list_compared_with_empty_array(array $a): int
 {
-    // @mago-expect analysis:redundant-comparison,impossible-condition
+    // @mago-expect analysis:redundant-condition-given-docblock-type,docblock-type-contradiction
     if ($a === []) {
         return 0;
     }
@@ -20,7 +20,7 @@ function non_empty_list_compared_with_empty_array(array $a): int
  */
 function non_empty_list_not_identical_to_empty_array(array $a): int
 {
-    // @mago-expect analysis:redundant-comparison,redundant-condition
+    // @mago-expect analysis:redundant-condition-given-docblock-type,redundant-condition-given-docblock-type
     if ($a !== []) {
         return 1;
     }

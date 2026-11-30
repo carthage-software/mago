@@ -349,7 +349,7 @@ final class Worker
                 $registeredIssueFilterHooks = [];
                 foreach ($registry->getIssueFilterHooks() as $hook) {
                     $codes = $hook->getCodes();
-                    // @mago-expect analysis:redundant-comparison,impossible-condition
+                    // @mago-expect analysis:redundant-condition-given-docblock-type,docblock-type-contradiction
                     if ($codes === []) {
                         throw new InvalidArgumentException(
                             "An issue-filter hook in `{$definition->identifier}` has no target codes.",
@@ -512,7 +512,7 @@ final class Worker
         $registered = [];
         foreach ($callbacks as $callback) {
             $targets = $callback->getTargets();
-            // @mago-expect analysis:redundant-comparison,impossible-condition
+            // @mago-expect analysis:redundant-condition-given-docblock-type,docblock-type-contradiction
             if ($targets === []) {
                 throw new InvalidArgumentException("A {$kind} in `{$plugin}` has no targets.");
             }

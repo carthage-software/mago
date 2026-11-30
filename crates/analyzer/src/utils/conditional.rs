@@ -27,6 +27,7 @@ use crate::context::scope::if_scope::IfScope;
 use crate::context::utils::inherit_too_wide_thrown_exceptions;
 use crate::error::AnalysisError;
 use crate::reconciler::reconcile_keyed_types;
+use crate::utils::docblock::docblock_variant;
 use crate::utils::expression::get_cleared_members;
 
 pub(crate) fn analyze<'ctx, 'arena, A>(
@@ -324,7 +325,7 @@ where
 {
     if expression_type.is_always_falsy() {
         let type_id = expression_type.get_id();
-        context.collector.report_with_code(
+        let (code, issue) = docblock_variant(
             IssueCode::ImpossibleCondition,
             Issue::warning(format!(
                 "This condition (type `{type_id}`) will always evaluate to false."
@@ -339,10 +340,12 @@ where
             .with_help(
                 "Check the logic of this expression. If the code block is intended to be unreachable, consider removing it. Otherwise, revise the condition.",
             ),
+            expression_type.from_docblock(),
         );
+        context.collector.report_with_code(code, issue);
     } else if expression_type.is_always_truthy() {
         let type_id = expression_type.get_id();
-        context.collector.report_with_code(
+        let (code, issue) = docblock_variant(
             IssueCode::RedundantCondition,
             Issue::warning(format!(
                 "This condition (type `{type_id}`) will always evaluate to true."
@@ -359,6 +362,8 @@ where
             .with_help(
                 "Consider simplifying or removing the conditional check if the guarded code should always execute, or verify the expression's logic if a conditional check is truly needed.",
             ),
+            expression_type.from_docblock(),
         );
+        context.collector.report_with_code(code, issue);
     }
 }

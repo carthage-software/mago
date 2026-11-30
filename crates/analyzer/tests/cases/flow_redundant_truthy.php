@@ -7,7 +7,7 @@ declare(strict_types=1);
  */
 function flow_redundant_truthy(string $s): string
 {
-    /** @mago-expect analysis:redundant-condition */
+    /** @mago-expect analysis:redundant-condition-given-docblock-type */
     if ($s) {
         return $s;
     }

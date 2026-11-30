@@ -1856,9 +1856,9 @@ mod tests {
             }
         "},
         issues = [
-            IssueCode::RedundantComparison,
-            IssueCode::ImpossibleCondition,
-            IssueCode::NoValue,
+            IssueCode::RedundantConditionGivenDocblockType,
+            IssueCode::DocblockTypeContradiction,
+            IssueCode::DocblockTypeContradiction,
         ],
     }
 
@@ -2274,7 +2274,7 @@ mod tests {
             function takes_string_unreachable(string $_s): void {}
 
             /** @param string|null $input */
-            function test_redundant_else_check_is_null($input): void {
+            function test_redundant_else_check_is_null(?string $input): void {
                 if ($input === null) {
                     // $input is null
                 } else {

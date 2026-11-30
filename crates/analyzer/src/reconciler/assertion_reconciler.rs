@@ -74,6 +74,36 @@ pub fn reconcile<A>(
 where
     A: Arena,
 {
+    let from_docblock = existing_var_type.is_some_and(TUnion::from_docblock);
+    let previous = std::mem::replace(&mut context.reconciling_docblock_type, from_docblock);
+    let mut result =
+        reconcile_existing(context, assertion, existing_var_type, key, inside_loop, span, can_report_issues, negated);
+    context.reconciling_docblock_type = previous;
+
+    let determined_by_assertion =
+        matches!(assertion, Assertion::IsType(_) | Assertion::IsIdentical(_) | Assertion::IsEqual(_))
+            && assertion
+                .get_type()
+                .is_some_and(|asserted| matches!(result.types.as_ref(), [atomic] if atomic == asserted));
+
+    result.set_from_docblock(from_docblock && !determined_by_assertion);
+
+    result
+}
+
+fn reconcile_existing<A>(
+    context: &mut Context<'_, '_, A>,
+    assertion: &Assertion,
+    existing_var_type: Option<&TUnion>,
+    key: Option<&[u8]>,
+    inside_loop: bool,
+    span: Option<&Span>,
+    can_report_issues: bool,
+    negated: bool,
+) -> TUnion
+where
+    A: Arena,
+{
     let codebase = context.codebase;
     let is_negation = assertion.is_negation();
 

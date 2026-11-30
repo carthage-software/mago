@@ -106,7 +106,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Binary<'arena> {
                     }
                 }
 
-                artifacts.set_expression_type(self, compute_instanceof_type(self, context, block_context, artifacts));
+                let from_docblock =
+                    artifacts.get_expression_type(self.lhs).is_some_and(|lhs_type| lhs_type.from_docblock());
+                artifacts.set_expression_type(
+                    self,
+                    compute_instanceof_type(self, context, block_context, artifacts).with_from_docblock(from_docblock),
+                );
 
                 Ok(())
             }

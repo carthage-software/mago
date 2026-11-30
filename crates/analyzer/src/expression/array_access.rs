@@ -94,19 +94,22 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
         let container_type = artifacts.get_rc_expression_type(&self.array).cloned();
 
         if let Some(container_type) = container_type {
-            let access_type = Rc::new(get_array_target_type_given_index(
-                context,
-                block_context,
-                self.span(),
-                self.array.span(),
-                Some(self.index.span()),
-                &container_type,
-                &index_type,
-                block_context.flags.inside_reference(),
-                extended_var_id,
-                None,
-                container_type.can_be_null() && expression_is_nullsafe(self.array),
-            ));
+            let access_type = Rc::new(
+                get_array_target_type_given_index(
+                    context,
+                    block_context,
+                    self.span(),
+                    self.array.span(),
+                    Some(self.index.span()),
+                    &container_type,
+                    &index_type,
+                    block_context.flags.inside_reference(),
+                    extended_var_id,
+                    None,
+                    container_type.can_be_null() && expression_is_nullsafe(self.array),
+                )
+                .with_from_docblock(container_type.from_docblock() || index_type.from_docblock()),
+            );
 
             if let Some(keyed_array_var_id) = &keyed_array_var_id {
                 let can_store_result = block_context.flags.inside_assignment() || !container_type.is_mixed();

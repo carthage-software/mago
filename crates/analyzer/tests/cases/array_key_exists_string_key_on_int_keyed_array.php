@@ -8,17 +8,17 @@ declare(strict_types=1);
  */
 function array_key_exists_string_key_on_int_keys(array $list, array $ints): void
 {
-    /** @mago-expect analysis:impossible-condition */
+    /** @mago-expect analysis:docblock-type-contradiction */
     if (array_key_exists('a', $list)) {
         echo 1;
     }
 
-    /** @mago-expect analysis:impossible-condition */
+    /** @mago-expect analysis:docblock-type-contradiction */
     if (key_exists('a', $list)) {
         echo 2;
     }
 
-    /** @mago-expect analysis:impossible-condition */
+    /** @mago-expect analysis:docblock-type-contradiction */
     if (array_key_exists('x', $ints)) {
         echo 3;
     }

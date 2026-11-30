@@ -845,6 +845,8 @@ pub fn analyze_assignment_to_variable<'ctx, 'arena, A>(
             source_expression,
         );
 
+        let mut variable_type = variable_type;
+        variable_type.set_from_docblock(true);
         assigned_type = Rc::new(variable_type);
         from_docblock = true;
     }

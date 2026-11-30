@@ -27,7 +27,7 @@ function checks(Circle $circle, string $name): void
         echo 'never';
     }
 
-    /** @mago-expect analysis:impossible-condition,redundant-comparison */
+    /** @mago-expect analysis:docblock-type-contradiction,redundant-condition-given-docblock-type */
     if ($name === 'Unrelated') {
         echo 'never';
     }

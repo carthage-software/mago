@@ -54,6 +54,7 @@ use crate::context::block::BlockContext;
 use crate::context::scope::var_has_root;
 use crate::resolver::class_name::get_class_name_from_atomic;
 use crate::resolver::property::resolve_declared_property;
+use crate::utils::docblock::docblock_variant;
 use crate::utils::expression::array::get_primary_array_access_parameters;
 
 pub mod assertion_reconciler;
@@ -1543,16 +1544,19 @@ where
                         continue;
                     }
 
-                    let resulting_type = Rc::new(if let Some(new_base_type) = &new_base_type {
-                        add_union_type(
-                            new_base_type_candidate,
-                            new_base_type,
-                            context.codebase,
-                            CombinerOptions::default(),
-                        )
-                    } else {
-                        new_base_type_candidate
-                    });
+                    let resulting_type = Rc::new(
+                        if let Some(new_base_type) = &new_base_type {
+                            add_union_type(
+                                new_base_type_candidate,
+                                new_base_type,
+                                context.codebase,
+                                CombinerOptions::default(),
+                            )
+                        } else {
+                            new_base_type_candidate
+                        }
+                        .with_from_docblock(base_key_type.from_docblock()),
+                    );
 
                     new_base_type = Some(Rc::clone(&resulting_type));
                     block_context.locals.insert(new_base_key_atom, resulting_type);
@@ -1797,9 +1801,15 @@ fn report_impossible_issue<A>(
         ),
     };
 
+    let (issue_kind, issue) = docblock_variant(
+        issue_kind,
+        Issue::warning(format!("Impossible condition: variable {subject_desc} {main_message_verb}.")),
+        context.reconciling_docblock_type,
+    );
+
     context.collector.report_with_code(
         issue_kind,
-        Issue::warning(format!("Impossible condition: variable {subject_desc} {main_message_verb}."))
+        issue
             .with_annotation(Annotation::primary(*span).with_message("This condition always evaluates to false"))
             .with_note(specific_note)
             .with_help(specific_help),
@@ -1880,9 +1890,15 @@ fn report_redundant_issue<A>(
         ),
     };
 
+    let (issue_kind, issue) = docblock_variant(
+        issue_kind,
+        Issue::help(format!("Redundant condition: variable {subject_desc} {main_message_verb}.")),
+        context.reconciling_docblock_type,
+    );
+
     context.collector.report_with_code(
         issue_kind,
-        Issue::help(format!("Redundant condition: variable {subject_desc} {main_message_verb}."))
+        issue
             .with_annotation(Annotation::primary(*span).with_message("This condition always evaluates to true"))
             .with_note(specific_note)
             .with_help(specific_help),

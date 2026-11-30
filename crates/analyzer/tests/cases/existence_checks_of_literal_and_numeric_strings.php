@@ -72,7 +72,7 @@ function existence_function_of_literal(string $name): string
 function existence_function_of_numeric(string $name): string
 {
     if (function_exists($name)) {
-        // @mago-expect analysis:no-value
+        // @mago-expect analysis:docblock-type-contradiction
         return existence_takes_callable_string($name);
     }
 
