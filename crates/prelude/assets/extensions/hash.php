@@ -202,16 +202,23 @@ const MHASH_FNV1A64 = 32;
 
 const MHASH_JOAAT = 33;
 
+#[Mago\AvailableSince(80100)]
 const MHASH_MURMUR3A = 35;
 
+#[Mago\AvailableSince(80100)]
 const MHASH_MURMUR3C = 36;
 
+#[Mago\AvailableSince(80100)]
 const MHASH_MURMUR3F = 37;
 
+#[Mago\AvailableSince(80100)]
 const MHASH_XXH32 = 38;
 
+#[Mago\AvailableSince(80100)]
 const MHASH_XXH64 = 39;
 
+#[Mago\AvailableSince(80100)]
 const MHASH_XXH3 = 40;
 
+#[Mago\AvailableSince(80100)]
 const MHASH_XXH128 = 41;

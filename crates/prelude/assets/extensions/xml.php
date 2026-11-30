@@ -137,6 +137,7 @@ const XML_OPTION_SKIP_TAGSTART = 3;
 
 const XML_OPTION_SKIP_WHITE = 4;
 
+#[Mago\AvailableSince(80400)]
 const XML_OPTION_PARSE_HUGE = 5;
 
 const XML_SAX_IMPL = 'libxml';

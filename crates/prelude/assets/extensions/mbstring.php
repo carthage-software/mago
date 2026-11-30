@@ -464,11 +464,14 @@ function mb_str_pad(
 #[Mago\AvailableSince(80400)]
 function mb_ucfirst(string $string, ?string $encoding = null): string {}
 
+#[Mago\AvailableSince(80400)]
 function mb_lcfirst(string $string, ?string $encoding = null): string {}
 
+#[Mago\AvailableSince(80400)]
 function mb_trim(string $string, ?string $characters = null, ?string $encoding = null): string {}
 
 #[Mago\AvailableSince(80400)]
 function mb_ltrim(string $string, ?string $characters = null, ?string $encoding = null): string {}
 
+#[Mago\AvailableSince(80400)]
 function mb_rtrim(string $string, ?string $characters = null, ?string $encoding = null): string {}

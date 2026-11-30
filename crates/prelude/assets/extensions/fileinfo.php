@@ -65,4 +65,5 @@ const FILEINFO_RAW = 256;
 
 const FILEINFO_EXTENSION = 2097152;
 
+#[Mago\AvailableSince(80200)]
 const FILEINFO_APPLE = 2048;

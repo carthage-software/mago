@@ -262,6 +262,7 @@ const T_TRAIT = 370;
 
 const T_INTERFACE = 371;
 
+#[Mago\AvailableSince(80100)]
 const T_ENUM = 372;
 
 const T_EXTENDS = 373;
@@ -292,6 +293,7 @@ const T_FUNC_C = 385;
 
 const T_NS_C = 386;
 
+#[Mago\AvailableSince(80400)]
 const T_PROPERTY_C = 350;
 
 const T_ATTRIBUTE = 387;
@@ -338,16 +340,22 @@ const T_NAME_QUALIFIED = 316;
 
 const T_NULLSAFE_OBJECT_OPERATOR = 391;
 
+#[Mago\AvailableSince(80100)]
 const T_AMPERSAND_FOLLOWED_BY_VAR_OR_VARARG = 288;
 
+#[Mago\AvailableSince(80100)]
 const T_AMPERSAND_NOT_FOLLOWED_BY_VAR_OR_VARARG = 287;
 
+#[Mago\AvailableSince(80100)]
 const T_READONLY = 363;
 
+#[Mago\AvailableSince(80400)]
 const T_PRIVATE_SET = 327;
 
+#[Mago\AvailableSince(80400)]
 const T_PROTECTED_SET = 328;
 
+#[Mago\AvailableSince(80400)]
 const T_PUBLIC_SET = 329;
 
 #[Mago\AvailableSince(80500)]

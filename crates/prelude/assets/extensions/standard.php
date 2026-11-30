@@ -562,10 +562,13 @@ const IMAGETYPE_UNKNOWN = 0;
 
 const IMAGETYPE_COUNT = 20;
 
+#[Mago\AvailableSince(80100)]
 const IMAGETYPE_AVIF = 19;
 
+#[Mago\AvailableSince(80500)]
 const IMAGETYPE_HEIF = 20;
 
+#[Mago\AvailableSince(80500)]
 const IMAGETYPE_SVG = 21;
 
 const DNS_A = 1;
@@ -1680,6 +1683,7 @@ function array_all(array $array, callable $callback): bool {}
  *
  * @since 8.4
  */
+#[Mago\AvailableSince(80400)]
 function http_get_last_response_headers(): ?array {}
 
 /**
@@ -1693,8 +1697,10 @@ function http_clear_last_response_headers(): void {}
  * @param array|null $options
  * @return array<int, array>
  */
+#[Mago\AvailableSince(80400)]
 function request_parse_body(?array $options = null): array {}
 
+#[Mago\AvailableSince(80400)]
 function fpow(float $num, float $exponent): float {}
 
 #[Mago\AvailableSince(80400)]
@@ -2689,6 +2695,7 @@ function fsync($stream): bool {}
 /**
  * @param resource $stream
  */
+#[Mago\AvailableSince(80100)]
 function fdatasync($stream): bool {}
 
 /**

@@ -127,11 +127,13 @@ function posix_initgroups(string $username, int $group_id): bool {}
 #[Mago\AvailableSince(80300)]
 function posix_sysconf(int $conf_id): int {}
 
+#[Mago\AvailableSince(80300)]
 function posix_eaccess(string $filename, int $flags = 0): bool {}
 
 /**
  * @param resource|int $file_descriptor
  */
+#[Mago\AvailableSince(80300)]
 function posix_fpathconf($file_descriptor, int $name): int|false {}
 
 #[Mago\AvailableSince(80300)]
@@ -189,6 +191,7 @@ const POSIX_RLIMIT_STACK = 3;
 
 const POSIX_RLIMIT_INFINITY = 9223372036854775807;
 
+#[Mago\AvailableSince(80500)]
 const POSIX_SC_OPEN_MAX = 5;
 
 #[Mago\AvailableSince(80300)]
@@ -236,4 +239,5 @@ const POSIX_PC_SYMLINK_MAX = 19;
 #[Mago\AvailableSince(80300)]
 const POSIX_SC_CHILD_MAX = 1;
 
+#[Mago\AvailableSince(80400)]
 const POSIX_SC_CLK_TCK = 2;
