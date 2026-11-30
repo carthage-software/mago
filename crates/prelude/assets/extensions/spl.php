@@ -1704,8 +1704,10 @@ class SplStack extends SplDoublyLinkedList
  */
 abstract class SplHeap implements Iterator, Countable
 {
+    #[Mago\AvailableSince(80500)]
     public function __serialize(): array {}
 
+    #[Mago\AvailableSince(80500)]
     public function __unserialize(array $data): void {}
 
     /**
@@ -1850,8 +1852,10 @@ class SplMaxHeap extends SplHeap
  */
 class SplPriorityQueue implements Iterator, Countable
 {
+    #[Mago\AvailableSince(80500)]
     public function __serialize(): array {}
 
+    #[Mago\AvailableSince(80500)]
     public function __unserialize(array $data): void {}
 
     public const EXTR_BOTH = 3;
@@ -2005,8 +2009,10 @@ class SplFixedArray implements ArrayAccess, Countable, IteratorAggregate, JsonSe
     #[Deprecated('The function is deprecated', since: '8.4')]
     public function __wakeup(): void {}
 
+    #[Mago\AvailableSince(80200)]
     public function __serialize(): array {}
 
+    #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void {}
 
     /**
@@ -2014,6 +2020,7 @@ class SplFixedArray implements ArrayAccess, Countable, IteratorAggregate, JsonSe
      */
     public function getIterator(): Iterator {}
 
+    #[Mago\AvailableSince(80100)]
     public function jsonSerialize(): array {}
 }
 
@@ -2155,6 +2162,7 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
 
     public function __debugInfo(): array {}
 
+    #[Mago\AvailableSince(80400)]
     public function seek(int $offset): void {}
 }
 

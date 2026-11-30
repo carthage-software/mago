@@ -230,6 +230,7 @@ class SQLite3Result
 
     public function fetchArray(int $mode = SQLITE3_BOTH): array|false {}
 
+    #[Mago\AvailableSince(80500)]
     public function fetchAll(int $mode = SQLITE3_BOTH): array|false {}
 
     public function reset(): bool {}
