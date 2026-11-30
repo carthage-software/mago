@@ -101,7 +101,13 @@ where
             }
             T!["interface"] => Statement::Interface(self.parse_interface_with_attributes(Sequence::empty())?),
             T!["trait"] => Statement::Trait(self.parse_trait_with_attributes(Sequence::empty())?),
-            T!["enum"] => Statement::Enum(self.parse_enum_with_attributes(Sequence::empty())?),
+            T!["enum"]
+                if self.stream.peek_kind(1)?.is_some_and(|kind| {
+                    kind.is_identifier_maybe_reserved() && !matches!(kind, T!["extends" | "implements"])
+                }) =>
+            {
+                Statement::Enum(self.parse_enum_with_attributes(Sequence::empty())?)
+            }
             T!["class"] => Statement::Class(self.parse_class_with_attributes(Sequence::empty())?),
             T!["function"] => self.parse_closure_or_function(Sequence::empty())?,
             T!["global"] => Statement::Global(self.parse_global()?),
