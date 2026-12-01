@@ -24,6 +24,9 @@ use crate::internal::checker::hint_type_mask;
 use crate::internal::checker::returns_generator;
 use crate::internal::context::Context;
 
+const NO_DISCARD_UNSUPPORTED_METHODS: [&[u8]; 7] =
+    [b"__construct", b"__destruct", b"__clone", b"__set", b"__unset", b"__unserialize", b"__wakeup"];
+
 #[inline]
 pub fn check_method<'ast, 'arena>(
     method: &'ast Method<'arena>,
@@ -46,6 +49,30 @@ pub fn check_method<'ast, 'arena>(
     let method_name = BytesDisplay(method_name);
     let class_like_name = BytesDisplay(class_like_name);
     let class_like_fqcn = BytesDisplay(class_like_fqcn);
+
+    if context.version.is_supported(Feature::NoDiscardAttribute)
+        && NO_DISCARD_UNSUPPORTED_METHODS.iter().any(|name| method_name_bytes.eq_ignore_ascii_case(name))
+        && !matches!(method.return_type_hint.as_ref().map(|hint| &hint.hint), Some(Hint::Void(_) | Hint::Never(_)))
+    {
+        for attribute in method.attribute_lists.iter().flat_map(|attribute_list| attribute_list.attributes.iter()) {
+            if !context.get_name(attribute.name.span().start).eq_ignore_ascii_case(b"NoDiscard") {
+                continue;
+            }
+
+            context.report(
+                Issue::error(format!("Method `{class_like_name}::{method_name}` cannot be marked `#[\\NoDiscard]`."))
+                    .with_annotation(
+                        Annotation::primary(attribute.span()).with_message("`#[\\NoDiscard]` applied here."),
+                    )
+                    .with_annotation(
+                        Annotation::secondary(method.name.span())
+                            .with_message(format!("Method `{method_name}` declared here.")),
+                    )
+                    .with_help("Remove the `#[\\NoDiscard]` attribute."),
+            );
+        }
+    }
+
     let mut last_static: Option<Span> = None;
     let mut last_final: Option<Span> = None;
     let mut last_abstract: Option<Span> = None;

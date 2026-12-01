@@ -804,6 +804,42 @@ pub fn check_property(
                 let name = BytesDisplay(hook.name.value);
                 let lowered_name = hook.name.value.to_ascii_lowercase();
 
+                if context.version.is_supported(Feature::NoDiscardAttribute)
+                    && !hook.attribute_lists.iter().flat_map(|attribute_list| attribute_list.attributes.iter()).any(
+                        |attribute| {
+                            context
+                                .get_name(attribute.name.span().start)
+                                .eq_ignore_ascii_case(b"DelayedTargetValidation")
+                        },
+                    )
+                {
+                    for attribute in
+                        hook.attribute_lists.iter().flat_map(|attribute_list| attribute_list.attributes.iter())
+                    {
+                        if !context.get_name(attribute.name.span().start).eq_ignore_ascii_case(b"NoDiscard") {
+                            continue;
+                        }
+
+                        context.report(
+                            Issue::error(format!(
+                                "Hook `{name}` for property `{class_like_name}::{item_name}` cannot be marked `#[\\NoDiscard]`."
+                            ))
+                            .with_annotation(
+                                Annotation::primary(attribute.span()).with_message("`#[\\NoDiscard]` applied here."),
+                            )
+                            .with_annotation(
+                                Annotation::secondary(hooked_property.item.variable().span())
+                                    .with_message(format!("Property `{item_name}` is declared here.")),
+                            )
+                            .with_annotation(
+                                Annotation::secondary(class_like_span)
+                                    .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+                            )
+                            .with_help("Remove the `#[\\NoDiscard]` attribute."),
+                        );
+                    }
+                }
+
                 let invalid_modifiers: Vec<_> =
                     hook.modifiers.iter().filter(|m| !matches!(m, Modifier::Final(_))).collect();
 
