@@ -1,5 +1,6 @@
 <?php
 
+#[Mago\AvailableSince(80100)]
 class CURLStringFile
 {
     public string $data;
@@ -515,10 +516,10 @@ const CURLINFO_HEADER_OUT = 2;
 
 const CURLINFO_PRIVATE = 1048597;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80300)]
 const CURLINFO_CAPATH = 1048638;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80300)]
 const CURLINFO_CAINFO = 1048637;
 
 const CURL_VERSION_IPV6 = 1;
@@ -533,16 +534,22 @@ const CURLVERSION_NOW = 10;
 
 const CURLE_OK = 0;
 
+#[Mago\AvailableSince(80300)]
 const CURLKHMATCH_OK = 0;
 
+#[Mago\AvailableSince(80300)]
 const CURLKHMATCH_MISMATCH = 1;
 
+#[Mago\AvailableSince(80300)]
 const CURLKHMATCH_MISSING = 2;
 
+#[Mago\AvailableSince(80300)]
 const CURLKHMATCH_LAST = 3;
 
+#[Mago\AvailableSince(80300)]
 const CURLOPT_MIME_OPTIONS = 315;
 
+#[Mago\AvailableSince(80300)]
 const CURLMIMEOPT_FORMESCAPE = 1;
 
 const CURLE_UNSUPPORTED_PROTOCOL = 1;
@@ -826,18 +833,25 @@ const CURLOPT_PROXY_SERVICE_NAME = 10235;
 
 const CURLOPT_SERVICE_NAME = 10236;
 
+#[Mago\AvailableSince(80300)]
 const CURLOPT_SSH_HOSTKEYFUNCTION = 20316;
 
+#[Mago\AvailableSince(80300)]
 const CURLOPT_PROTOCOLS_STR = 10318;
 
+#[Mago\AvailableSince(80300)]
 const CURLOPT_REDIR_PROTOCOLS_STR = 10319;
 
+#[Mago\AvailableSince(80300)]
 const CURLOPT_WS_OPTIONS = 320;
 
+#[Mago\AvailableSince(80300)]
 const CURLWS_RAW_MODE = 1;
 
+#[Mago\AvailableSince(80300)]
 const CURLOPT_CA_CACHE_TIMEOUT = 321;
 
+#[Mago\AvailableSince(80300)]
 const CURLOPT_QUICK_EXIT = 322;
 
 const CURLSSH_AUTH_AGENT = 16;
@@ -1355,6 +1369,7 @@ const CURLOPT_DOH_URL = 10279;
 #[Mago\AvailableSince(80100)]
 const CURLOPT_ISSUERCERT_BLOB = 40295;
 
+#[Mago\AvailableSince(80100)]
 const CURLOPT_PROXY_ISSUERCERT = 10296;
 
 #[Mago\AvailableSince(80100)]
@@ -1372,78 +1387,106 @@ const CURLOPT_SSLCERT_BLOB = 40291;
 #[Mago\AvailableSince(80100)]
 const CURLOPT_SSLKEY_BLOB = 40292;
 
+#[Mago\AvailableSince(80200)]
 const CURLOPT_XFERINFOFUNCTION = 20219;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80200)]
 const CURLINFO_EFFECTIVE_METHOD = 1048634;
 
+#[Mago\AvailableSince(80200)]
 const CURLOPT_MAXFILESIZE_LARGE = 30117;
 
+#[Mago\AvailableSince(80200)]
 const CURLFTPMETHOD_DEFAULT = 0;
 
+#[Mago\AvailableSince(80200)]
 const CURLOPT_UPKEEP_INTERVAL_MS = 281;
 
+#[Mago\AvailableSince(80200)]
 const CURLOPT_UPLOAD_BUFFERSIZE = 280;
 
+#[Mago\AvailableSince(80200)]
 const CURLALTSVC_H1 = 8;
 
+#[Mago\AvailableSince(80200)]
 const CURLALTSVC_H2 = 16;
 
+#[Mago\AvailableSince(80200)]
 const CURLALTSVC_H3 = 32;
 
+#[Mago\AvailableSince(80200)]
 const CURLALTSVC_READONLYFILE = 4;
 
-#[Mago\AvailableSince(80000)]
+#[Mago\AvailableSince(80200)]
 const CURLOPT_ALTSVC = 10287;
 
-#[Mago\AvailableSince(80000)]
+#[Mago\AvailableSince(80200)]
 const CURLOPT_ALTSVC_CTRL = 286;
 
 #[Mago\AvailableSince(80200)]
 const CURLOPT_MAXAGE_CONN = 288;
 
+#[Mago\AvailableSince(80200)]
 const CURLOPT_SASL_AUTHZID = 10289;
 
+#[Mago\AvailableSince(80200)]
 const CURL_VERSION_HTTP3 = 33554432;
 
-#[Mago\AvailableSince(80000)]
+#[Mago\AvailableSince(80200)]
 const CURLINFO_RETRY_AFTER = 6291513;
 
+#[Mago\AvailableSince(80200)]
 const CURLMOPT_MAX_CONCURRENT_STREAMS = 16;
 
+#[Mago\AvailableSince(80200)]
 const CURLSSLOPT_NO_PARTIALCHAIN = 4;
 
+#[Mago\AvailableSince(80200)]
 const CURLOPT_MAIL_RCPT_ALLLOWFAILS = 290;
 
+#[Mago\AvailableSince(80200)]
 const CURLSSLOPT_REVOKE_BEST_EFFORT = 8;
 
+#[Mago\AvailableSince(80200)]
 const CURLPROTO_MQTT = 268435456;
 
+#[Mago\AvailableSince(80200)]
 const CURLSSLOPT_NATIVE_CA = 16;
 
+#[Mago\AvailableSince(80200)]
 const CURL_VERSION_UNICODE = 134217728;
 
+#[Mago\AvailableSince(80200)]
 const CURL_VERSION_ZSTD = 67108864;
 
+#[Mago\AvailableSince(80200)]
 const CURLE_PROXY = 97;
 
+#[Mago\AvailableSince(80200)]
 const CURLINFO_PROXY_ERROR = 2097211;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80200)]
 const CURLOPT_SSL_EC_CURVES = 10298;
 
+#[Mago\AvailableSince(80500)]
 const CURLOPT_SSL_SIGNATURE_ALGORITHMS = 10328;
 
+#[Mago\AvailableSince(80500)]
 const CURLOPT_INFILESIZE_LARGE = 30115;
 
+#[Mago\AvailableSince(80500)]
 const CURLINFO_HTTPAUTH_USED = 2097221;
 
+#[Mago\AvailableSince(80500)]
 const CURLINFO_PROXYAUTH_USED = 2097222;
 
+#[Mago\AvailableSince(80500)]
 const CURLINFO_QUEUE_TIME_T = 6291521;
 
+#[Mago\AvailableSince(80500)]
 const CURLINFO_USED_PROXY = 2097218;
 
+#[Mago\AvailableSince(80500)]
 const CURLINFO_CONN_ID = 6291520;
 
 #[Mago\AvailableSince(80500)]
@@ -1455,115 +1498,157 @@ const CURLFOLLOW_OBEYCODE = 2;
 #[Mago\AvailableSince(80500)]
 const CURLFOLLOW_FIRSTONLY = 3;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_BAD_ADDRESS_TYPE = 1;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_BAD_VERSION = 2;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_CLOSED = 3;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_GSSAPI = 4;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_GSSAPI_PERMSG = 5;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_GSSAPI_PROTECTION = 6;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_IDENTD = 7;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_IDENTD_DIFFER = 8;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_LONG_HOSTNAME = 9;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_LONG_PASSWD = 10;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_LONG_USER = 11;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_NO_AUTH = 12;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_OK = 0;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_RECV_ADDRESS = 13;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_RECV_AUTH = 14;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_RECV_CONNECT = 15;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_RECV_REQACK = 16;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_REPLY_ADDRESS_TYPE_NOT_SUPPORTED = 17;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_REPLY_COMMAND_NOT_SUPPORTED = 18;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_REPLY_CONNECTION_REFUSED = 19;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_REPLY_GENERAL_SERVER_FAILURE = 20;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_REPLY_HOST_UNREACHABLE = 21;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_REPLY_NETWORK_UNREACHABLE = 22;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_REPLY_NOT_ALLOWED = 23;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_REPLY_TTL_EXPIRED = 24;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_REPLY_UNASSIGNED = 25;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_REQUEST_FAILED = 26;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_RESOLVE_HOST = 27;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_SEND_CONNECT = 29;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_SEND_AUTH = 28;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_SEND_REQUEST = 30;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_UNKNOWN_FAIL = 31;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_UNKNOWN_MODE = 32;
 
+#[Mago\AvailableSince(80200)]
 const CURLPX_USER_REJECTED = 33;
 
+#[Mago\AvailableSince(80200)]
 const CURLHSTS_ENABLE = 1;
 
+#[Mago\AvailableSince(80200)]
 const CURLHSTS_READONLYFILE = 2;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80200)]
 const CURLOPT_HSTS = 10300;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80200)]
 const CURLOPT_HSTS_CTRL = 299;
 
+#[Mago\AvailableSince(80200)]
 const CURL_VERSION_HSTS = 268435456;
 
+#[Mago\AvailableSince(80200)]
 const CURLAUTH_AWS_SIGV4 = 128;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80200)]
 const CURLOPT_AWS_SIGV4 = 10305;
 
+#[Mago\AvailableSince(80200)]
 const CURLINFO_REFERER = 1048636;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80200)]
 const CURLOPT_DOH_SSL_VERIFYHOST = 307;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80200)]
 const CURLOPT_DOH_SSL_VERIFYPEER = 306;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80200)]
 const CURLOPT_DOH_SSL_VERIFYSTATUS = 308;
 
+#[Mago\AvailableSince(80200)]
 const CURL_VERSION_GSASL = 536870912;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80200)]
 const CURLOPT_CAINFO_BLOB = 40309;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80200)]
 const CURLOPT_PROXY_CAINFO_BLOB = 40310;
 
+#[Mago\AvailableSince(80200)]
 const CURLSSLOPT_AUTO_CLIENT_CERT = 32;
 
 #[Mago\AvailableSince(80200)]
 const CURLOPT_MAXLIFETIME_CONN = 314;
 
+#[Mago\AvailableSince(80200)]
 const CURLOPT_SSH_HOST_PUBLIC_KEY_SHA256 = 10311;
 
 #[Mago\AvailableSince(80400)]
@@ -1572,11 +1657,13 @@ const CURL_HTTP_VERSION_3 = 30;
 #[Mago\AvailableSince(80400)]
 const CURL_HTTP_VERSION_3ONLY = 31;
 
-#[Mago\AvailableSince(80200)]
+#[Mago\AvailableSince(80400)]
 const CURLOPT_PREREQFUNCTION = 20312;
 
+#[Mago\AvailableSince(80400)]
 const CURL_PREREQFUNC_OK = 0;
 
+#[Mago\AvailableSince(80400)]
 const CURL_PREREQFUNC_ABORT = 1;
 
 #[Mago\AvailableSince(80400)]
@@ -1585,19 +1672,26 @@ const CURLOPT_TCP_KEEPCNT = 326;
 #[Mago\AvailableSince(80400)]
 const CURLOPT_SERVER_RESPONSE_TIMEOUT = 112;
 
-#[Mago\AvailableSince(80200)]
+#[Mago\AvailableSince(80400)]
 const CURLOPT_DEBUGFUNCTION = 1;
 
+#[Mago\AvailableSince(80400)]
 const CURLINFO_TEXT = 0;
 
+#[Mago\AvailableSince(80400)]
 const CURLINFO_HEADER_IN = 1;
 
+#[Mago\AvailableSince(80400)]
 const CURLINFO_DATA_IN = 3;
 
+#[Mago\AvailableSince(80400)]
 const CURLINFO_DATA_OUT = 4;
 
+#[Mago\AvailableSince(80400)]
 const CURLINFO_SSL_DATA_OUT = 5;
 
+#[Mago\AvailableSince(80400)]
 const CURLINFO_SSL_DATA_IN = 6;
 
+#[Mago\AvailableSince(80400)]
 const CURLINFO_POSTTRANSFER_TIME_T = 6291523;
