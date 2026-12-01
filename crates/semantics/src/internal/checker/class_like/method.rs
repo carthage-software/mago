@@ -1,6 +1,7 @@
 #![allow(clippy::too_many_arguments)]
 
 use mago_bytes::BytesDisplay;
+use mago_php_version::feature::Feature;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -410,6 +411,42 @@ pub fn check_method<'ast, 'arena>(
                     ),
                 );
             }
+        }
+    }
+
+    if !class_like_is_interface
+        && last_abstract.is_none()
+        && matches!(method.body, MethodBody::Concrete(_))
+        && method_name_bytes.eq_ignore_ascii_case(b"__construct")
+        && context.version.is_supported(Feature::AsymmetricVisibility)
+    {
+        for parameter in &method.parameter_list.parameters {
+            if parameter.hint.is_some() || parameter.ellipsis.is_some() || parameter.modifiers.contains_readonly() {
+                continue;
+            }
+
+            let Some(write_visibility) = parameter.modifiers.get_first_write_visibility() else {
+                continue;
+            };
+
+            let parameter_name = BytesDisplay(parameter.variable.name);
+            context.report(
+                Issue::error(format!(
+                    "Property `{class_like_name}::{parameter_name}` with asymmetric visibility must have a type hint."
+                ))
+                .with_annotation(
+                    Annotation::primary(write_visibility.span()).with_message("Asymmetric visibility declared here."),
+                )
+                .with_annotation(
+                    Annotation::secondary(parameter.variable.span())
+                        .with_message(format!("Promoted property `{parameter_name}` declared here.")),
+                )
+                .with_annotation(
+                    Annotation::secondary(class_like_span)
+                        .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+                )
+                .with_help("Add a type hint to the property, or remove the set visibility."),
+            );
         }
     }
 
