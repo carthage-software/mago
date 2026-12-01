@@ -58,6 +58,8 @@ test_parsing!(scalar_float, 1);
 test_parsing!(scalar_int, 14);
 test_parsing!(scalar_invalid_octal, 1);
 test_parsing!(scalar_number_separators, 8);
+test_parsing!(stmt_class_property_hook_ampersand_before_modifier, 16);
+test_parsing!(stmt_class_property_hook_modifier_before_ampersand, 0);
 test_parsing!(stmt_class_short_echo_as_identifier, 8);
 test_parsing!(stmt_halt_compiler_invalid_syntax, 1);
 test_parsing!(stmt_halt_compiler_outermost_scope, 1);
