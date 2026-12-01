@@ -807,6 +807,37 @@ pub fn check_property(
                     );
                 }
 
+                let mut last_final: Option<Span> = None;
+                for modifier in hook.modifiers.iter() {
+                    if !matches!(modifier, Modifier::Final(_)) {
+                        continue;
+                    }
+
+                    if let Some(last_final) = last_final {
+                        context.report(
+                            Issue::error(format!(
+                                "Hook `{name}` for property `{class_like_name}::{item_name}` cannot have multiple `final` modifiers."
+                            ))
+                            .with_annotation(
+                                Annotation::primary(modifier.span()).with_message("Duplicate `final` modifier."),
+                            )
+                            .with_annotation(
+                                Annotation::secondary(last_final).with_message("Previous `final` modifier."),
+                            )
+                            .with_annotation(
+                                Annotation::secondary(hooked_property.item.variable().span())
+                                    .with_message(format!("Property `{item_name}` is declared here.")),
+                            )
+                            .with_annotation(
+                                Annotation::secondary(class_like_span)
+                                    .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+                            ),
+                        );
+                    }
+
+                    last_final = Some(modifier.span());
+                }
+
                 if class_like_is_interface
                     && let Some(final_modifier) = hook.modifiers.iter().find(|m| matches!(m, Modifier::Final(_)))
                 {
