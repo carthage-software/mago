@@ -1,6 +1,7 @@
 #![allow(clippy::too_many_arguments)]
 
 use mago_bytes::BytesDisplay;
+use mago_php_version::feature::Feature;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -33,6 +34,7 @@ pub fn check_method<'ast, 'arena>(
     class_like_kind: &str,
     class_like_is_interface: bool,
     class_like_is_trait: bool,
+    class_like_is_readonly: bool,
     context: &mut Context<'_, 'ast, 'arena>,
 ) {
     check_parameter_list_trailing_comma(&method.parameter_list, context);
@@ -242,6 +244,55 @@ pub fn check_method<'ast, 'arena>(
                 )
                 .with_help("Make the method `protected` or `public`, or remove the `abstract` modifier."),
         );
+    }
+
+    if !class_like_is_interface
+        && last_abstract.is_none()
+        && matches!(method.body, MethodBody::Concrete(_))
+        && method_name_bytes.eq_ignore_ascii_case(b"__construct")
+    {
+        for parameter in &method.parameter_list.parameters {
+            if !parameter.is_promoted_property()
+                || parameter.hint.is_some()
+                || parameter.hooks.is_some()
+                || parameter.ellipsis.is_some()
+            {
+                continue;
+            }
+
+            let parameter_name = BytesDisplay(parameter.variable.name);
+            let message = format!("Readonly property `{class_like_name}::{parameter_name}` must have a type hint.");
+
+            if let Some(readonly) = parameter.modifiers.get_readonly()
+                && context.version.is_supported(Feature::ReadonlyProperties)
+            {
+                context.report(
+                    Issue::error(message)
+                        .with_annotation(
+                            Annotation::primary(readonly.span()).with_message("Property is marked as readonly here."),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(parameter.variable.span())
+                                .with_message(format!("Promoted property `{parameter_name}` declared here.")),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(class_like_span)
+                                .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+                        ),
+                );
+            } else if class_like_is_readonly {
+                context.report(
+                    Issue::error(message)
+                        .with_annotation(
+                            Annotation::primary(parameter.variable.span())
+                                .with_message(format!("Promoted property `{parameter_name}` declared here.")),
+                        )
+                        .with_annotation(Annotation::secondary(class_like_span).with_message(format!(
+                            "{class_like_kind} `{class_like_fqcn}` is readonly, making all properties implicitly readonly."
+                        ))),
+                );
+            }
+        }
     }
 
     for (magic_method, parameter_count, must_be_public, must_be_static, can_have_return_type) in MAGIC_METHOD_SEMANTICS
