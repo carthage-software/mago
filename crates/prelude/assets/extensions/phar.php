@@ -19,9 +19,9 @@ class Phar extends RecursiveDirectoryIterator implements RecursiveIterator, Seek
     public const SHA256 = 3;
     public const SHA512 = 4;
     #[Mago\AvailableSince(80100)]
-    public const OPENSSL_SHA256 = 5;
+    public const OPENSSL_SHA256 = 17;
     #[Mago\AvailableSince(80100)]
-    public const OPENSSL_SHA512 = 6;
+    public const OPENSSL_SHA512 = 18;
 
     /**
      * @throws BadMethodCallException
@@ -65,7 +65,7 @@ class Phar extends RecursiveDirectoryIterator implements RecursiveIterator, Seek
         ?string $extension = null,
     ): ?PharData {}
 
-    public function copy(string $to, string $from): bool {}
+    public function copy(string $from, string $to): bool {}
 
     /**
      * @return int<0, max>
@@ -188,46 +188,6 @@ class Phar extends RecursiveDirectoryIterator implements RecursiveIterator, Seek
         array $mimeTypes = [],
         ?callable $rewrite = null,
     ): void {}
-
-    /**
-     * @param bool $allow_links
-     *
-     * @return bool
-     */
-    public function hasChildren($allow_links = false) {}
-
-    public function getChildren() {}
-
-    /**
-     * @return void
-     */
-    public function rewind() {}
-
-    /**
-     * @return void
-     */
-    public function next() {}
-
-    /**
-     * @return string
-     */
-    public function key() {}
-
-    public function current() {}
-
-    /**
-     * @return bool
-     */
-    public function valid() {}
-
-    /**
-     * @param int $position
-     *
-     * @return void
-     */
-    public function seek($position) {}
-
-    public function _bad_state_ex() {}
 }
 
 class PharData extends Phar
