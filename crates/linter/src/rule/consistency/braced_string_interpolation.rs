@@ -7,10 +7,12 @@ use mago_reporting::Issue;
 use mago_reporting::Level;
 use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::ArrayAccess;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
 use mago_syntax::cst::StringPart;
+use mago_syntax::cst::Variable;
 use mago_text_edit::TextEdit;
 
 use crate::category::Category;
@@ -101,10 +103,33 @@ impl LintRule for BracedStringInterpolationRule {
             return;
         };
 
-        let mut unbraced_expressions: Vec<(Span, Option<Span>)> = vec![];
+        let mut unbraced_expressions: Vec<(Span, Option<Span>, Option<Span>)> = vec![];
+        let mut unescaped_dollar_offsets: Vec<u32> = vec![];
+        let mut preceding_part = None;
         for part in composite_string.parts() {
+            let preceding_part = preceding_part.replace(part);
             let StringPart::Expression(expression) = part else {
                 continue;
+            };
+
+            if let Some(StringPart::Literal(literal)) = preceding_part
+                && let Some(prefix) = literal.raw.strip_suffix(b"$")
+                && prefix.iter().rev().take_while(|byte| **byte == b'\\').count() % 2 == 0
+            {
+                unescaped_dollar_offsets.push(literal.span.end_offset() - 1);
+            }
+
+            let dollar_left_brace_span = match expression {
+                Expression::Variable(Variable::Indirect(indirect))
+                    if matches!(
+                        indirect.expression,
+                        Expression::Identifier(_)
+                            | Expression::ArrayAccess(ArrayAccess { array: Expression::Identifier(_), .. })
+                    ) =>
+                {
+                    Some(indirect.dollar_left_brace)
+                }
+                _ => None,
             };
 
             let bareword_key_span = match expression {
@@ -118,7 +143,7 @@ impl LintRule for BracedStringInterpolationRule {
                 _ => None,
             };
 
-            unbraced_expressions.push((expression.span(), bareword_key_span));
+            unbraced_expressions.push((expression.span(), bareword_key_span, dollar_left_brace_span));
         }
 
         if unbraced_expressions.is_empty() {
@@ -132,7 +157,7 @@ impl LintRule for BracedStringInterpolationRule {
                     .with_message("String interpolation contains unbraced variables"),
             );
 
-        for (span, _) in &unbraced_expressions {
+        for (span, _, _) in &unbraced_expressions {
             issue = issue.with_annotation(
                 Annotation::secondary(*span).with_message("Variable should be enclosed in curly braces"),
             );
@@ -142,14 +167,23 @@ impl LintRule for BracedStringInterpolationRule {
             .with_help("Wrap the variable in curly braces, e.g., `{$variable}`.");
 
         ctx.collector.propose(issue, |edits| {
-            for (index, (span, bareword_key_span)) in unbraced_expressions.iter().enumerate() {
+            for (index, (span, bareword_key_span, dollar_left_brace_span)) in unbraced_expressions.iter().enumerate() {
                 let adjacent = unbraced_expressions
                     .get(index + 1)
-                    .is_some_and(|(next, _)| next.start_offset() == span.end_offset());
+                    .is_some_and(|(next, _, _)| next.start_offset() == span.end_offset());
                 let prev_adjacent = index > 0
                     && unbraced_expressions
                         .get(index - 1)
-                        .is_some_and(|(prev, _)| prev.end_offset() == span.start_offset());
+                        .is_some_and(|(prev, _, _)| prev.end_offset() == span.start_offset());
+
+                if let Some(dollar_left_brace_span) = dollar_left_brace_span {
+                    edits.push(TextEdit::replace(*dollar_left_brace_span, if prev_adjacent { "$" } else { "{$" }));
+                    if adjacent {
+                        edits.push(TextEdit::insert(span.end_offset(), "{"));
+                    }
+
+                    continue;
+                }
 
                 if !prev_adjacent {
                     edits.push(TextEdit::insert(span.start_offset(), "{"));
@@ -161,6 +195,10 @@ impl LintRule for BracedStringInterpolationRule {
                 }
 
                 edits.push(TextEdit::insert(span.end_offset(), if adjacent { "}{" } else { "}" }));
+            }
+
+            for offset in unescaped_dollar_offsets {
+                edits.push(TextEdit::insert(offset, "\\"));
             }
         });
     }
@@ -407,6 +445,122 @@ mod tests {
             $comma = ",";
             $y = 55;
             print "{$comma}{$y} by guests";
+        "#}
+    }
+
+    test_lint_fix! {
+        name = fix_dollar_brace_variable,
+        rule = BracedStringInterpolationRule,
+        code = indoc! {r#"
+            <?php
+
+            $name = 'world';
+            echo "Hello, ${name}!";
+        "#},
+        fixed = indoc! {r#"
+            <?php
+
+            $name = 'world';
+            echo "Hello, {$name}!";
+        "#}
+    }
+
+    test_lint_fix! {
+        name = fix_dollar_brace_array_access,
+        rule = BracedStringInterpolationRule,
+        code = indoc! {r#"
+            <?php
+
+            const KEY = 1;
+
+            $o = [10, 20, 30];
+            echo "first-${o[0]} second-${o[KEY]}";
+        "#},
+        fixed = indoc! {r#"
+            <?php
+
+            const KEY = 1;
+
+            $o = [10, 20, 30];
+            echo "first-{$o[0]} second-{$o[KEY]}";
+        "#}
+    }
+
+    test_lint_fix! {
+        name = fix_dollar_brace_expression_stays_a_variable_variable,
+        rule = BracedStringInterpolationRule,
+        code = indoc! {r#"
+            <?php
+
+            $world = 'world';
+            $name = 'world';
+            $o = ['world'];
+            echo "Hello, ${$name} and ${$o[0]}!";
+        "#},
+        fixed = indoc! {r#"
+            <?php
+
+            $world = 'world';
+            $name = 'world';
+            $o = ['world'];
+            echo "Hello, {${$name}} and {${$o[0]}}!";
+        "#}
+    }
+
+    test_lint_fix! {
+        name = fix_back_to_back_dollar_brace_variables,
+        rule = BracedStringInterpolationRule,
+        code = indoc! {r#"
+            <?php
+
+            $a = 'a';
+            $b = 'b';
+            $c = 'c';
+            print "$a${b}${c}$a";
+        "#},
+        fixed = indoc! {r#"
+            <?php
+
+            $a = 'a';
+            $b = 'b';
+            $c = 'c';
+            print "{$a}{$b}{$c}{$a}";
+        "#}
+    }
+
+    test_lint_fix! {
+        name = fix_escapes_a_literal_dollar_before_a_variable,
+        rule = BracedStringInterpolationRule,
+        code = indoc! {r#"
+            <?php
+
+            $price = 5;
+            echo "$$price $${price} \$$price \\$$price";
+        "#},
+        fixed = indoc! {r#"
+            <?php
+
+            $price = 5;
+            echo "\${$price} \${$price} \${$price} \\\${$price}";
+        "#}
+    }
+
+    test_lint_fix! {
+        name = fix_escapes_a_literal_dollar_between_variables,
+        rule = BracedStringInterpolationRule,
+        code = indoc! {r#"
+            <?php
+
+            $currency = 'USD';
+            $price = 5;
+            echo "$currency$$price";
+        "#},
+        fixed = indoc! {r#"
+            <?php
+
+            $currency = 'USD';
+            $price = 5;
+            echo "{$currency}\${$price}";
         "#}
     }
 }
