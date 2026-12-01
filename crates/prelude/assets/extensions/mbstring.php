@@ -77,7 +77,7 @@ function mb_substitute_character(string|int|null $substitute_character = null): 
  *
  * @pure
  */
-function mb_parse_str(string $string, array &$result): bool {}
+function mb_parse_str(string $string, &$result): bool {}
 
 /**
  * @pure
