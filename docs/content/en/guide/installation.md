@@ -151,7 +151,7 @@ With `app-eselect/eselect-repository` installed:
 
 ```sh
 eselect repository enable vitaly-zdanevich-overlay
-emaint sync -r vitaly-zdanevich-overlay
+emaint sync --repo vitaly-zdanevich-overlay
 emerge --ask dev-util/mago-bin
 ```
 
