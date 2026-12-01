@@ -143,6 +143,25 @@ nix run git+https://github.com/carthage-software/mago -- --version
 Note: the Mago main repository relies on `.gitattributes` for distribution, so you have to use `git+https`
 in order to get all the files necessary for Mago to compile.
 
+### Portage (Gentoo)
+
+For Gentoo and other Portage-based systems, the
+[vitaly-zdanevich-overlay](https://github.com/vitaly-zdanevich/gentoo-overlay) repository packages Mago.
+With `app-eselect/eselect-repository` installed:
+
+```sh
+eselect repository enable vitaly-zdanevich-overlay
+emaint sync -r vitaly-zdanevich-overlay
+emerge --ask dev-util/mago-bin
+```
+
+Without `eselect-repository`, add the repository to `/etc/portage/repos.conf` as its
+[README](https://github.com/vitaly-zdanevich/gentoo-overlay#add-the-overlay) shows.
+
+`dev-util/mago-bin` installs the pre-built binary from the GitHub release, `dev-util/mago` builds the release
+from source, and `=dev-util/mago-9999` builds the `main` branch. The overlay is updated by hand, so it can lag
+the GitHub release. Portage owns the installed binary: update it with `emerge --update`, not `mago self-update`.
+
 ### Cargo
 
 Crates.io publishing can lag a few hours behind a release. Same pattern as Homebrew, and WinGet.
