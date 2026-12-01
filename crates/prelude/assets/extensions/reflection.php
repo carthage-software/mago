@@ -360,7 +360,7 @@ class ReflectionClassConstant implements Reflector
     public const IS_PRIVATE = 4;
 
     #[Mago\AvailableSince(80100)]
-    public const IS_FINAL = 5;
+    public const IS_FINAL = 32;
 
     /**
      * @param class-string<T>|T $class
@@ -1267,10 +1267,10 @@ class ReflectionClass implements Reflector
     public const IS_READONLY = 65536;
 
     #[Mago\AvailableSince(80400)]
-    public const int SKIP_INITIALIZATION_ON_SERIALIZE = 0;
+    public const int SKIP_INITIALIZATION_ON_SERIALIZE = 8;
 
     #[Mago\AvailableSince(80400)]
-    public const int SKIP_DESTRUCTOR = 0;
+    public const int SKIP_DESTRUCTOR = 16;
 
     /**
      * @param class-string<T>|T $objectOrClass
