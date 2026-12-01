@@ -534,6 +534,27 @@ pub fn check_property(
                 "{class_like_kind} `{class_like_fqcn}` is readonly, making all properties implicitly readonly."
             ))),
         );
+    } else if let Some(write_visibility) = modifiers.get_first_write_visibility()
+        && context.version.is_supported(Feature::AsymmetricVisibility)
+        && (last_static.is_none() || context.version.is_supported(Feature::AsymmetricVisibilityForStaticProperties))
+    {
+        context.report(
+            Issue::error(format!(
+                "Property `{class_like_name}::{first_variable_name}` with asymmetric visibility must have a type hint."
+            ))
+            .with_annotation(
+                Annotation::primary(write_visibility.span()).with_message("Asymmetric visibility declared here."),
+            )
+            .with_annotation(
+                Annotation::secondary(first_variable.span())
+                    .with_message(format!("Property `{first_variable_name}` declared here.")),
+            )
+            .with_annotation(
+                Annotation::secondary(class_like_span)
+                    .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+            )
+            .with_help("Add a type hint to the property, or remove the set visibility."),
+        );
     }
 
     match &property {
