@@ -125,6 +125,11 @@ test_case!(reflection_constant_php86, {
     settings.version = mago_php_version::PHPVersion::PHP86;
     settings
 });
+test_case!(unavailable_constant_guard_falls_back_to_global, {
+    let mut settings = default_test_settings();
+    settings.version = mago_php_version::PHPVersion::PHP85;
+    settings
+});
 test_case!(unavailable_symbols, {
     let mut settings = default_test_settings();
     settings.version = mago_php_version::PHPVersion::PHP85;
