@@ -86,7 +86,7 @@ pub(crate) fn is_contained_by(
         } else if let Some(last_parameter) = container_params.last().filter(|p| p.is_variadic()) {
             container_parameter = last_parameter;
         } else {
-            if input_parameter.has_default() {
+            if input_parameter.has_default() || input_parameter.is_variadic() {
                 break;
             }
 
