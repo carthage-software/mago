@@ -91,6 +91,7 @@ pub fn check_class<'ast, 'arena>(class: &'ast Class<'arena>, context: &mut Conte
         || SOFT_RESERVED_KEYWORDS_MINUS_SYMBOL_ALLOWED
             .iter()
             .any(|keyword| keyword.eq_ignore_ascii_case(class_name_bytes))
+        || (class_name_bytes.eq_ignore_ascii_case(b"never") && context.version.is_supported(Feature::NeverTypeHint))
     {
         context.report(
             Issue::error(format!("Class `{class_name}` name cannot be a reserved keyword."))
@@ -373,6 +374,7 @@ pub fn check_interface<'ast, 'arena>(interface: &'ast Interface<'arena>, context
         || SOFT_RESERVED_KEYWORDS_MINUS_SYMBOL_ALLOWED
             .iter()
             .any(|keyword| keyword.eq_ignore_ascii_case(interface_name_bytes))
+        || (interface_name_bytes.eq_ignore_ascii_case(b"never") && context.version.is_supported(Feature::NeverTypeHint))
     {
         context.report(
             Issue::error(format!("Interface `{interface_name}` name cannot be a reserved keyword."))
@@ -748,6 +750,8 @@ pub fn check_trait<'ast, 'arena>(r#trait: &'ast Trait<'arena>, context: &mut Con
         || SOFT_RESERVED_KEYWORDS_MINUS_SYMBOL_ALLOWED
             .iter()
             .any(|keyword| keyword.eq_ignore_ascii_case(class_like_name_bytes))
+        || (class_like_name_bytes.eq_ignore_ascii_case(b"never")
+            && context.version.is_supported(Feature::NeverTypeHint))
     {
         context.report(
             Issue::error(format!("Trait `{class_like_name}` name cannot be a reserved keyword."))
@@ -859,6 +863,7 @@ pub fn check_enum<'ast, 'arena>(r#enum: &'ast Enum<'arena>, context: &mut Contex
         || SOFT_RESERVED_KEYWORDS_MINUS_SYMBOL_ALLOWED
             .iter()
             .any(|keyword| keyword.eq_ignore_ascii_case(enum_name_bytes))
+        || enum_name_bytes.eq_ignore_ascii_case(b"never")
     {
         context.report(
             Issue::error(format!("Enum `{enum_name}` name cannot be a reserved keyword."))
