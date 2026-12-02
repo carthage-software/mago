@@ -1387,7 +1387,9 @@ mod semantics {
     use mago_span::Position;
     use mago_span::Span;
     use mago_syntax::cst::*;
+    use mago_syntax::error::ParseError;
     use mago_syntax::parser::parse_file;
+    use mago_syntax::token::TokenKind;
 
     fn with_expression(code: &str, check: impl FnOnce(&Expression<'_>)) {
         let arena = LocalArena::new();
@@ -1610,6 +1612,54 @@ mod semantics {
     #[test]
     fn interpolated_arithmetic_offset_is_a_parse_error() {
         assert_parse_error(r#""$a[1+2]""#);
+    }
+
+    fn parse_errors(code: &str, check: impl FnOnce(&[ParseError])) {
+        let arena = LocalArena::new();
+        let source = format!("<?php {code};");
+        let file = File::ephemeral(Cow::Borrowed(b"semantics".as_slice()), Cow::Owned(source.into_bytes()));
+        let program = parse_file(&arena, &file);
+
+        check(program.errors);
+    }
+
+    #[test]
+    fn interpolated_offset_outside_the_grammar_is_one_parse_error() {
+        for (code, kind, offset) in [
+            (r#""$a['k']""#, TokenKind::LiteralString, 10),
+            (r#""$a["k"]""#, TokenKind::LiteralString, 10),
+            (r#""x $a['k'] y""#, TokenKind::LiteralString, 12),
+            ("`$a['k']`", TokenKind::LiteralString, 10),
+            ("<<<EOT\n$a['k']\nEOT", TokenKind::LiteralString, 16),
+            (r#""$a[]""#, TokenKind::RightBracket, 10),
+            (r#""$a[$b[0]]""#, TokenKind::LeftBracket, 12),
+            (r#""$a[$b()]""#, TokenKind::LeftParenthesis, 12),
+            (r#""$a[-$b]""#, TokenKind::Variable, 11),
+            (r#""$a[$$b]""#, TokenKind::Dollar, 10),
+            (r#""$a[-k]""#, TokenKind::OffsetString, 11),
+        ] {
+            parse_errors(code, |errors| {
+                assert!(
+                    matches!(errors, [ParseError::UnexpectedToken(_, found, span)] if *found == kind && span.start.offset == offset),
+                    "`{code}`: {errors:?}"
+                );
+            });
+        }
+    }
+
+    #[test]
+    fn interpolated_offset_inside_the_grammar_has_no_parse_error() {
+        for code in [
+            r#""$a[k] $a[0] $a[-1] $a[0x1] $a[$b]""#,
+            r#""$a[k]['l'] $a->b['k'] $a[k](1)""#,
+            r#""{$a['k']} ${a['k']} ${$a['k']}""#,
+            r#""$a[$b]$c""#,
+            r#""$a $b" . $c['k']"#,
+            "<<<EOT\n$a[$b] $a[k]\nEOT",
+            "`$a[$b] $a[k]`",
+        ] {
+            parse_errors(code, |errors| assert!(errors.is_empty(), "`{code}`: {errors:?}"));
+        }
     }
 
     #[test]

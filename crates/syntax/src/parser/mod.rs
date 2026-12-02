@@ -26,6 +26,7 @@ const MAX_RECURSION_DEPTH: u16 = 512;
 #[derive(Debug, Default)]
 pub struct State {
     pub within_string_interpolation: bool,
+    pub within_simple_interpolation: bool,
     pub recursion_depth: u16,
 }
 
