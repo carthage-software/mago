@@ -1906,3 +1906,58 @@ pub const KEYWORD_TYPES: [(&[u8], TokenKind); 84] = [
     (b"__namespace__", TokenKind::NamespaceConstant),
     (b"__halt_compiler", TokenKind::HaltCompiler),
 ];
+
+fn first_lexer_error(code: &[u8]) -> Option<SyntaxError> {
+    let mut lexer = Lexer::new(Input::new(FileId::zero(), code), LexerSettings::default());
+    while let Some(result) = lexer.advance() {
+        if let Err(error) = result {
+            return Some(error);
+        }
+    }
+
+    None
+}
+
+#[test]
+fn test_document_with_invalid_body_indentation_is_parse_error() {
+    let cases: [(&[u8], u8, u32); 10] = [
+        (b"<?php\n$x = <<<A\n  b\n    A;\n", b'b', 18),
+        (b"<?php\n$x = <<<'A'\n  b\n    A;\n", b'b', 20),
+        (b"<?php\n$x = <<<A\n \tb\n    A;\n", b'\t', 17),
+        (b"<?php\n$x = <<<A\n\t b\n\t\tA;\n", b' ', 17),
+        (b"<?php\n$x = <<<A\n\t A;\n", b' ', 17),
+        (b"<?php\n$x = <<<A\n  {$y}\n    A;\n", b'{', 18),
+        (b"<?php\n$x = <<<A\n$y\n  A;\n", b'$', 16),
+        (b"<?php\n$x = <<<A\n\t\ta\n \n\t\tA;\n", b' ', 20),
+        (b"<?php\r\n$x = <<<A\r\n  b\r\n    A;\r\n", b'b', 20),
+        (b"<?php\n$x = <<<'A'\n \tb\n    A;\n", b'\t', 19),
+    ];
+
+    for (code, expected_byte, expected_offset) in cases {
+        let Some(SyntaxError::UnexpectedToken(_, byte, position)) = first_lexer_error(code) else {
+            panic!("expected SyntaxError::UnexpectedToken for {:?}", String::from_utf8_lossy(code));
+        };
+
+        assert_eq!((byte, position.offset), (expected_byte, expected_offset), "{:?}", String::from_utf8_lossy(code));
+    }
+}
+
+#[test]
+fn test_document_with_valid_body_indentation_has_no_error() {
+    let cases: [&[u8]; 10] = [
+        b"<?php\n$x = <<<A\n    a\n\n  \n    b\n    A;\n",
+        b"<?php\n$x = <<<A\n      a\n    A;\n",
+        b"<?php\n$x = <<<A\n    a {$y} b\n    A;\n",
+        b"<?php\n$x = <<<A\n\t\ta\n\t\tA;\n",
+        b"<?php\n$x = <<<A\nb\nA;\n",
+        b"<?php\n$x = <<<A\n  \t b\n  A;\n",
+        b"<?php\r\n$x = <<<A\r\n    b\r\n    A;\r\n",
+        b"<?php\n$x = <<<A\n    {$y(<<<B\n  c\n  B)}\n    A;\n",
+        b"<?php\n$x = <<<'A'\n    a\n\n    A;\n",
+        b"<?php\n$x = <<<A\n    $y\n    A;\n",
+    ];
+
+    for code in cases {
+        assert!(first_lexer_error(code).is_none(), "{:?}", String::from_utf8_lossy(code));
+    }
+}
