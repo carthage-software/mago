@@ -77,6 +77,7 @@ jobs:
         working-directory: crates/${{ matrix.crate }}
         run: |
           mkdir -p "fuzz/corpus/${{ matrix.target }}"
+          cp ../../Cargo.lock fuzz/Cargo.lock
           cargo +nightly fuzz run "${{ matrix.target }}" \
             "fuzz/corpus/${{ matrix.target }}" \
             ${{ matrix.seeds }} \
