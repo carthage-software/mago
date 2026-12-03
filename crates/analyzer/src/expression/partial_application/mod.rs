@@ -8,9 +8,13 @@ use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::callable::TCallableConstraint;
 use mago_codex::ttype::atomic::callable::TCallableSignature;
 use mago_codex::ttype::atomic::callable::parameter::TCallableParameter;
+use mago_codex::ttype::get_mixed_closure;
+use mago_codex::ttype::get_never;
+use mago_codex::ttype::shared::MIXED_CLOSURE_ATOMIC;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
+use mago_span::Span;
 use mago_syntax::cst::PartialApplication;
 use mago_syntax::cst::PartialArgument;
 use mago_syntax::cst::PartialArgumentList;
@@ -23,13 +27,73 @@ use crate::artifacts::AnalysisArtifacts;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::call::method_call::prepare_unresolved_method_targets;
 use crate::invocation::Invocation;
+use crate::invocation::InvocationArgumentsSource;
 use crate::invocation::InvocationTargetParameter;
+use crate::invocation::MethodInvocationKind;
 use crate::invocation::resolve_invocation_type;
+use crate::resolver::method::MethodResolutionResult;
 
 pub mod function_partial_application;
 pub mod method_partial_application;
 pub mod static_method_partial_application;
+
+/// Gives external callable-signature providers an opportunity to establish the
+/// methods of a partial application that weren't found, and reports the rest
+/// as non-existent.
+///
+/// Returns true when a provider established at least one of them.
+fn establish_unresolved_methods<'arena, A>(
+    context: &mut Context<'_, 'arena, A>,
+    artifacts: &AnalysisArtifacts,
+    method_resolution: &mut MethodResolutionResult,
+    argument_list: &PartialArgumentList<'arena>,
+    span: Span,
+    invocation_kind: MethodInvocationKind,
+) -> Result<bool, AnalysisError>
+where
+    A: Arena,
+{
+    if method_resolution.unresolved_methods.is_empty() {
+        return Ok(false);
+    }
+
+    let mut targets = Vec::new();
+    method_resolution.has_invalid_target |= prepare_unresolved_method_targets(
+        context,
+        artifacts,
+        std::mem::take(&mut method_resolution.unresolved_methods),
+        InvocationArgumentsSource::PartialArgumentList(argument_list),
+        span,
+        invocation_kind,
+        &mut targets,
+    )?;
+
+    Ok(!targets.is_empty())
+}
+
+/// Combines the closures created for the resolved methods of a partial application.
+///
+/// A method established by an external provider adds a closure without a known
+/// signature. Without any closure, the result is `never` when a target was invalid.
+fn combine_partial_application_closures(
+    mut closure_types: Vec<TAtomic>,
+    has_external_target: bool,
+    has_invalid_target: bool,
+) -> TUnion {
+    if has_external_target {
+        closure_types.push(MIXED_CLOSURE_ATOMIC.clone());
+    }
+
+    if !closure_types.is_empty() {
+        TUnion::from_vec(closure_types)
+    } else if has_invalid_target {
+        get_never()
+    } else {
+        get_mixed_closure()
+    }
+}
 
 fn create_closure_from_first_class_callable<A>(
     context: &Context<'_, '_, A>,

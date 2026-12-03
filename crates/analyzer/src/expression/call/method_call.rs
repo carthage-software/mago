@@ -476,7 +476,7 @@ where
 
 /// Gives external callable-signature providers an opportunity to establish
 /// otherwise unresolved methods before Mago reports them as non-existent.
-pub(super) fn prepare_unresolved_method_targets<'ctx, 'arena, A>(
+pub(crate) fn prepare_unresolved_method_targets<'ctx, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
     artifacts: &AnalysisArtifacts,
     unresolved_methods: Vec<UnresolvedMethod>,

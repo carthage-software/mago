@@ -388,6 +388,40 @@ function test(DeclinedContract $contract): void
 }
 ";
 
+const FIRST_CLASS_CALLABLE_SOURCE: &str = r"<?php
+
+declare(strict_types=1);
+
+final class DeclinedService {}
+
+final class ExternalCallableService {}
+
+function declined_instance(DeclinedService $service): Closure
+{
+    return $service->missing(...);
+}
+
+function declined_static(): Closure
+{
+    return DeclinedService::missing(...);
+}
+
+function established_instance(ExternalCallableService $service): Closure
+{
+    return $service->resolve(...);
+}
+
+function established_static(): Closure
+{
+    return ExternalCallableService::resolve(...);
+}
+
+function declined_union(DeclinedService|ExternalCallableService $service): Closure
+{
+    return $service->resolve(...);
+}
+";
+
 const DECLINED_PROPERTY_INITIALIZATION_SOURCE: &str = r"<?php
 
 declare(strict_types=1);
@@ -577,6 +611,41 @@ fn declined_missing_methods_preserve_non_existent_method_diagnostics() -> Result
         )]
     );
     assert!(observation.invocations.is_empty(), "a declining provider must not establish the missing method");
+
+    Ok(())
+}
+
+#[test]
+fn first_class_callables_of_missing_methods_ask_providers_and_report_declined_methods()
+-> Result<(), Box<dyn std::error::Error>> {
+    if !php_sdk_is_available() {
+        return Ok(());
+    }
+
+    let observation = analyze_with_fixture(FIRST_CLASS_CALLABLE_SOURCE, false, false, false)?;
+    assert_eq!(
+        observation.issues,
+        [
+            (
+                Some("non-existent-method".to_owned()),
+                "Method `missing` does not exist on type `DeclinedService`.".to_owned(),
+            ),
+            (Some("never-return".to_owned()), "Cannot return value with type 'never' from this function.".to_owned()),
+            (
+                Some("non-existent-method".to_owned()),
+                "Method `missing` does not exist on type `DeclinedService`.".to_owned(),
+            ),
+            (Some("never-return".to_owned()), "Cannot return value with type 'never' from this function.".to_owned()),
+            (
+                Some("non-existent-method".to_owned()),
+                "Method `resolve` does not exist on type `DeclinedService`.".to_owned(),
+            ),
+        ]
+    );
+    assert_eq!(
+        observation.invocations,
+        ["first-class-instance-signature", "first-class-static-signature", "first-class-instance-signature"]
+    );
 
     Ok(())
 }
