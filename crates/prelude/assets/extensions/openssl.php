@@ -473,8 +473,10 @@ const X509_PURPOSE_CRL_SIGN = 6;
 
 const X509_PURPOSE_ANY = 7;
 
+#[Mago\AvailableSince(80400)]
 const X509_PURPOSE_OCSP_HELPER = 8;
 
+#[Mago\AvailableSince(80400)]
 const X509_PURPOSE_TIMESTAMP_SIGN = 9;
 
 const OPENSSL_ALGO_SHA1 = 1;
@@ -499,12 +501,16 @@ const OPENSSL_ALGO_RMD160 = 10;
 
 const PKCS7_DETACHED = 64;
 
+#[Mago\AvailableSince(80500)]
 const PKCS7_NOSMIMECAP = 512;
 
+#[Mago\AvailableSince(80500)]
 const PKCS7_CRLFEOL = 2048;
 
+#[Mago\AvailableSince(80500)]
 const PKCS7_NOCRL = 8192;
 
+#[Mago\AvailableSince(80500)]
 const PKCS7_NO_DUAL_CONTENT = 65536;
 
 const PKCS7_TEXT = 1;
@@ -521,12 +527,14 @@ const PKCS7_NOATTR = 256;
 
 const PKCS7_BINARY = 128;
 
+#[Mago\AvailableSince(80300)]
 const PKCS7_NOOLDMIMETYPE = 1024;
 
 const PKCS7_NOSIGS = 4;
 
 const OPENSSL_PKCS1_PADDING = 1;
 
+#[Mago\AvailableSince(80500)]
 const OPENSSL_PKCS1_PSS_PADDING = 6;
 
 const OPENSSL_SSLV23_PADDING = 2;
@@ -558,13 +566,13 @@ const OPENSSL_KEYTYPE_EC = 3;
 #[Mago\AvailableSince(80400)]
 const OPENSSL_KEYTYPE_X25519 = 4;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80400)]
 const OPENSSL_KEYTYPE_ED25519 = 5;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80400)]
 const OPENSSL_KEYTYPE_X448 = 6;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80400)]
 const OPENSSL_KEYTYPE_ED448 = 7;
 
 const OPENSSL_TLSEXT_SERVER_NAME = 1;
@@ -614,7 +622,7 @@ const OPENSSL_ENCODING_SMIME = 1;
 #[Mago\AvailableSince(80000)]
 const OPENSSL_ENCODING_PEM = 2;
 
-#[Mago\AvailableSince(80200)]
+#[Mago\AvailableSince(80300)]
 const OPENSSL_CMS_OLDMIMETYPE = 1024;
 
 const OPENSSL_DEFAULT_STREAM_CIPHERS =
