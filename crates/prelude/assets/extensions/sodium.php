@@ -235,13 +235,6 @@ function sodium_crypto_box_seal_open(string $ciphertext, string $key_pair): stri
  */
 function sodium_crypto_box_secretkey(string $key_pair): string {}
 
-function sodium_crypto_kx(
-    string $secret_key,
-    string $public_key,
-    string $client_publickey,
-    string $server_publickey,
-): string {}
-
 /**
  * @throws SodiumException
  */
@@ -392,12 +385,6 @@ function sodium_crypto_stream(int $length, string $nonce, string $key): string {
  */
 function sodium_crypto_stream_xor(string $message, string $nonce, string $key): string {}
 
-function sodium_randombytes_buf(int $length): string {}
-
-function sodium_randombytes_random16(): int {}
-
-function sodium_randombytes_uniform(int $upperBoundNonInclusive): int {}
-
 /**
  * @throws SodiumException
  */
@@ -423,10 +410,6 @@ function sodium_increment(string &$string): void {}
  */
 function sodium_add(string &$string1, string $string2): void {}
 
-function sodium_library_version_major(): int {}
-
-function sodium_library_version_minor(): int {}
-
 /**
  * @throws SodiumException
  */
@@ -436,8 +419,6 @@ function sodium_memcmp(string $string1, string $string2): int {}
  * @throws SodiumException
  */
 function sodium_memzero(string &$string): void {}
-
-function sodium_version_string(): string {}
 
 /**
  * @throws SodiumException
@@ -591,8 +572,6 @@ const SODIUM_CRYPTO_BOX_MACBYTES = 16;
 const SODIUM_CRYPTO_BOX_NONCEBYTES = 24;
 
 const SODIUM_CRYPTO_BOX_SEEDBYTES = 32;
-
-const SODIUM_CRYPTO_KX_BYTES = 32;
 
 const SODIUM_CRYPTO_KX_PUBLICKEYBYTES = 32;
 
