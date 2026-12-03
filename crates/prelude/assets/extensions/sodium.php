@@ -2,44 +2,61 @@
 
 class SodiumException extends Exception {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_add(string $p, string $q): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_from_hash(string $s): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_is_valid_point(string $s): bool {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_random(): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_scalar_add(string $x, string $y): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_scalar_complement(string $s): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_scalar_invert(string $s): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_scalar_mul(string $x, string $y): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_scalar_negate(string $s): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_scalar_reduce(string $s): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_scalar_sub(string $x, string $y): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_scalar_random(): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_sub(string $p, string $q): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_scalarmult_ristretto255(string $n, string $p): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_scalarmult_ristretto255_base(string $n): string {}
 
 #[Mago\AvailableSince(80100)]
 function sodium_crypto_stream_xchacha20(int $length, string $nonce, string $key): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_stream_xchacha20_xor(string $message, string $nonce, string $key): string {}
 
 #[Mago\AvailableSince(80200)]
 function sodium_crypto_stream_xchacha20_xor_ic(string $message, string $nonce, int $counter, string $key): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_stream_xchacha20_keygen(): string {}
 
 function sodium_crypto_aead_aes256gcm_is_available(): bool {}
@@ -679,14 +696,20 @@ const SODIUM_CRYPTO_STREAM_XCHACHA20_NONCEBYTES = 24;
 #[Mago\AvailableSince(80100)]
 const SODIUM_CRYPTO_STREAM_XCHACHA20_KEYBYTES = 32;
 
+#[Mago\AvailableSince(80100)]
 const SODIUM_CRYPTO_SCALARMULT_RISTRETTO255_BYTES = 32;
 
+#[Mago\AvailableSince(80100)]
 const SODIUM_CRYPTO_SCALARMULT_RISTRETTO255_SCALARBYTES = 32;
 
+#[Mago\AvailableSince(80100)]
 const SODIUM_CRYPTO_CORE_RISTRETTO255_BYTES = 32;
 
+#[Mago\AvailableSince(80100)]
 const SODIUM_CRYPTO_CORE_RISTRETTO255_HASHBYTES = 64;
 
+#[Mago\AvailableSince(80100)]
 const SODIUM_CRYPTO_CORE_RISTRETTO255_SCALARBYTES = 32;
 
+#[Mago\AvailableSince(80100)]
 const SODIUM_CRYPTO_CORE_RISTRETTO255_NONREDUCEDSCALARBYTES = 64;
