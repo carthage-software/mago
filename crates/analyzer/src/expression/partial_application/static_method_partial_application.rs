@@ -4,10 +4,7 @@ use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::expander::get_parameter_dependent_signature_of_function_like_identifier;
 use mago_codex::ttype::expander::get_signature_of_function_like_identifier;
-use mago_codex::ttype::get_mixed_closure;
-use mago_codex::ttype::get_never;
 use mago_codex::ttype::template::TemplateResult;
-use mago_codex::ttype::union::TUnion;
 use mago_span::HasSpan;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::StaticMethodPartialApplication;
@@ -19,7 +16,9 @@ use crate::artifacts::AnalysisArtifacts;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::partial_application::combine_partial_application_closures;
 use crate::expression::partial_application::create_closure_from_partial_application;
+use crate::expression::partial_application::establish_unresolved_methods;
 use crate::invocation::Invocation;
 use crate::invocation::InvocationArgumentsSource;
 use crate::invocation::InvocationTarget;
@@ -39,8 +38,18 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodPartialApplication<'
     where
         A: Arena,
     {
-        let method_resolution =
+        let mut method_resolution =
             resolve_static_method_targets(context, block_context, artifacts, self.class, &self.method, self.span())?;
+
+        let has_external_target = establish_unresolved_methods(
+            context,
+            artifacts,
+            &mut method_resolution,
+            &self.argument_list,
+            self.span(),
+            MethodInvocationKind::Static,
+        )?;
+        let has_invalid_target = method_resolution.has_invalid_target;
 
         let mut identifiers = vec![];
         for resolved_method in &method_resolution.resolved_methods {
@@ -64,24 +73,18 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodPartialApplication<'
         }
 
         let resulting_type = if self.argument_list.is_first_class_callable() {
-            if identifiers.is_empty() {
-                if method_resolution.has_invalid_target { get_never() } else { get_mixed_closure() }
-            } else {
-                TUnion::from_vec(
-                    identifiers
-                        .into_iter()
-                        .map(|identifier| {
-                            match get_signature_of_function_like_identifier(&identifier, context.codebase) {
-                                Some(mut sig) => {
-                                    sig.is_closure = true;
-                                    TAtomic::Callable(TCallable::Signature(sig))
-                                }
-                                None => TAtomic::Callable(TCallable::Alias(identifier)),
-                            }
-                        })
-                        .collect(),
-                )
-            }
+            let closure_types = identifiers
+                .into_iter()
+                .map(|identifier| match get_signature_of_function_like_identifier(&identifier, context.codebase) {
+                    Some(mut sig) => {
+                        sig.is_closure = true;
+                        TAtomic::Callable(TCallable::Signature(sig))
+                    }
+                    None => TAtomic::Callable(TCallable::Alias(identifier)),
+                })
+                .collect();
+
+            combine_partial_application_closures(closure_types, has_external_target, has_invalid_target)
         } else {
             let mut closure_types = Vec::new();
             for resolved_method in method_resolution.resolved_methods {
@@ -153,11 +156,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodPartialApplication<'
                 ));
             }
 
-            if closure_types.is_empty() {
-                if method_resolution.has_invalid_target { get_never() } else { get_mixed_closure() }
-            } else {
-                TUnion::from_vec(closure_types)
-            }
+            combine_partial_application_closures(closure_types, has_external_target, has_invalid_target)
         };
 
         artifacts.set_expression_type(self, resulting_type);
