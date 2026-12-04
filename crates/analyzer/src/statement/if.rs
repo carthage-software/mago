@@ -644,7 +644,11 @@ where
 
     analyze_statements(if_statement.body.statements(), context, &mut if_block_context, artifacts)?;
 
-    for variable_id in &if_block_context.parent_conflicting_clause_variables {
+    for variable_id in if_block_context
+        .parent_conflicting_clause_variables
+        .iter()
+        .chain(if_block_context.possibly_assigned_variable_ids.iter())
+    {
         outer_block_context.remove_variable_from_conflicting_clauses(context, *variable_id, None);
     }
 
@@ -1005,7 +1009,11 @@ where
 
     analyze_statements(else_if_clause.1, context, &mut else_if_block_context, artifacts)?;
 
-    for variable_id in &else_if_block_context.parent_conflicting_clause_variables {
+    for variable_id in else_if_block_context
+        .parent_conflicting_clause_variables
+        .iter()
+        .chain(else_if_block_context.possibly_assigned_variable_ids.iter())
+    {
         outer_block_context.remove_variable_from_conflicting_clauses(context, *variable_id, None);
     }
 
@@ -1253,7 +1261,11 @@ where
         analyze_statements(statements, context, else_block_context, artifacts)?;
     }
 
-    for variable_id in &else_block_context.parent_conflicting_clause_variables {
+    for variable_id in else_block_context
+        .parent_conflicting_clause_variables
+        .iter()
+        .chain(else_block_context.possibly_assigned_variable_ids.iter())
+    {
         outer_block_context.remove_variable_from_conflicting_clauses(context, *variable_id, None);
     }
 
