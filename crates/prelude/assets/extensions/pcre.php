@@ -37,7 +37,7 @@ const PCRE_VERSION_MAJOR = 10;
 
 const PCRE_VERSION_MINOR = 42;
 
-const PCRE_JIT_SUPPORT = 1;
+const PCRE_JIT_SUPPORT = true;
 
 /**
  * @param-out (

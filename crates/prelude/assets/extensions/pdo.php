@@ -783,13 +783,13 @@ namespace Pdo {
     #[Mago\AvailableSince(80400)]
     class Sqlite extends PDO
     {
-        public const int DETERMINISTIC = 0;
+        public const int DETERMINISTIC = 2048;
         public const int OPEN_READONLY = 1;
-        public const int OPEN_READWRITE = 0;
-        public const int OPEN_CREATE = 0;
-        public const int ATTR_OPEN_FLAGS = 0;
-        public const int ATTR_READONLY_STATEMENT = 0;
-        public const int ATTR_EXTENDED_RESULT_CODES = 0;
+        public const int OPEN_READWRITE = 2;
+        public const int OPEN_CREATE = 4;
+        public const int ATTR_OPEN_FLAGS = 1000;
+        public const int ATTR_READONLY_STATEMENT = 1001;
+        public const int ATTR_EXTENDED_RESULT_CODES = 1002;
         #[Mago\AvailableSince(80500)]
         public const int ATTR_BUSY_STATEMENT = 1003;
         #[Mago\AvailableSince(80500)]
