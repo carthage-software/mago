@@ -3319,6 +3319,7 @@ test_case!(falsy_value_widens_truthy_mixed);
 test_case!(elseif_defines_variable_when_if_exits);
 test_case!(empty_count_keeps_countable_objects);
 test_case!(branch_assignment_drops_outer_clauses);
+test_case!(identical_empty_array_narrows_to_empty_array);
 test_case!(echo_and_print_accept_stringable_values);
 test_case!(integer_string_and_overlapping_array_keys);
 test_case!(isset_offset_of_mixed_value_in_loop);
