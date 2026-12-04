@@ -895,7 +895,36 @@ pub fn check_property(
                     last_final = Some(modifier.span());
                 }
 
-                if class_like_is_interface
+                if let Some(private_modifier) = modifiers.get_private()
+                    && let Some(final_modifier) = hook.modifiers.get_final()
+                {
+                    context.report(
+                        Issue::error(format!(
+                            "Hook `{name}` for property `{class_like_name}::{item_name}` cannot be both final and private."
+                        ))
+                        .with_annotation(
+                            Annotation::primary(final_modifier.span()).with_message("`final` modifier used here."),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(private_modifier.span()).with_message("`private` modifier used here."),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(hooked_property.item.variable().span())
+                                .with_message(format!("Property `{item_name}` is declared here.")),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(class_like_span)
+                                .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+                        )
+                        .with_help("Hooks of a private property cannot be overridden, so `final` is meaningless."),
+                    );
+                }
+
+                let property_is_abstract = modifiers.contains_abstract();
+                let hook_is_abstract = class_like_is_interface
+                    || (property_is_abstract && matches!(hook.body, PropertyHookBody::Abstract(_)));
+
+                if hook_is_abstract
                     && let Some(final_modifier) = hook.modifiers.iter().find(|m| matches!(m, Modifier::Final(_)))
                 {
                     context.report(
@@ -917,11 +946,14 @@ pub fn check_property(
                                 Annotation::secondary(class_like_span)
                                     .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
                             )
-                            .with_note("Interface property hooks are implicitly abstract."),
+                            .with_note(if class_like_is_interface {
+                                "Interface property hooks are implicitly abstract."
+                            } else {
+                                "A hook without a body on an abstract property is abstract."
+                            }),
                         );
                 }
 
-                let property_is_abstract = modifiers.contains_abstract();
                 if !class_like_is_interface
                     && !property_is_abstract
                     && let PropertyHookBody::Abstract(property_hook_abstract_body) = &hook.body
