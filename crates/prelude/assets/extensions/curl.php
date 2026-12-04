@@ -1687,3 +1687,18 @@ const CURLINFO_SSL_DATA_IN = 5;
 
 #[Mago\AvailableSince(80400)]
 const CURLINFO_POSTTRANSFER_TIME_T = 6291523;
+
+#[Mago\AvailableSince(80600)]
+const CURLOPT_SEEKFUNCTION = 20167;
+
+#[Mago\AvailableSince(80600)]
+const CURL_READFUNC_ABORT = 268435456;
+
+#[Mago\AvailableSince(80600)]
+const CURL_SEEKFUNC_OK = 0;
+
+#[Mago\AvailableSince(80600)]
+const CURL_SEEKFUNC_FAIL = 1;
+
+#[Mago\AvailableSince(80600)]
+const CURL_SEEKFUNC_CANTSEEK = 2;
