@@ -498,6 +498,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
             block_context.locals.entry(variable_id).or_insert(variable_type);
         }
 
+        for variable_id in &if_scope.removed_variables {
+            block_context.locals.remove(variable_id);
+        }
+
         let unset_variables = if_scope.unset_variables.unwrap_or_default();
         for variable_id in if_scope.possibly_unset_variables {
             if unset_variables.contains(&variable_id) {
@@ -1429,8 +1433,12 @@ fn update_if_scope<'ctx, A>(
         None => if_scope.unset_variables = Some(unset_variables),
     }
 
+    let mut removed_variables = WordSet::default();
     let mut redefined_variables =
-        if_block_context.get_redefined_locals(&outer_block_context.locals, false, &mut WordSet::default());
+        if_block_context.get_redefined_locals(&outer_block_context.locals, false, &mut removed_variables);
+    if_scope
+        .removed_variables
+        .extend(removed_variables.into_iter().filter(|variable_id| !is_plain_variable_id(variable_id.as_bytes())));
 
     for (variable_id, variable_type) in &if_block_context.locals {
         if outer_block_context.locals.contains_key(variable_id) {

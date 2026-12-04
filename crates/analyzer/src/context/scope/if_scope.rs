@@ -40,6 +40,7 @@ pub struct IfScope<'ctx> {
     pub definitely_called_methods: Option<HashSet<Word>>,
     pub unset_variables: Option<WordSet>,
     pub possibly_unset_variables: WordSet,
+    pub removed_variables: WordSet,
 }
 
 impl IfScope<'_> {
@@ -65,6 +66,7 @@ impl IfScope<'_> {
             definitely_called_methods: None,
             unset_variables: None,
             possibly_unset_variables: WordSet::default(),
+            removed_variables: WordSet::default(),
         }
     }
 }
