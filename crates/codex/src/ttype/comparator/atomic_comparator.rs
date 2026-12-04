@@ -870,7 +870,14 @@ pub(crate) fn can_be_identical(
                         && !codebase.is_instance_of(class.name.as_bytes(), interface.name.as_bytes())
                 };
 
-                (c1.kind.is_interface() && !final_class_outside(c2, c1))
+                // In a trait, `$this` and `static` stand for the class that uses the trait, which can be any class.
+                let is_trait_self = |object: &TObject, class_like: &ClassLikeMetadata| {
+                    class_like.kind.is_trait() && matches!(object, TObject::Named(named) if named.is_static)
+                };
+
+                (is_trait_self(first_object, c1) && !c2.kind.is_trait())
+                    || (is_trait_self(second_object, c2) && !c1.kind.is_trait())
+                    || (c1.kind.is_interface() && !final_class_outside(c2, c1))
                     || (c2.kind.is_interface() && !final_class_outside(c1, c2))
             }
             _ => true,

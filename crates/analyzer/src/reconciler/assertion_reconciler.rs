@@ -418,6 +418,16 @@ where
         return false;
     }
 
+    // In a trait, `$this` and `static` stand for the class that uses the trait, which can be any class.
+    let is_trait_self =
+        |object: &TNamedObject| object.is_static && context.codebase.trait_exists(object.name.as_bytes());
+
+    if (is_trait_self(first) && !context.codebase.trait_exists(second_name.as_bytes()))
+        || (is_trait_self(second) && !context.codebase.trait_exists(first_name.as_bytes()))
+    {
+        return true;
+    }
+
     (context.codebase.interface_exists(first_name.as_bytes())
         && context.codebase.is_inheritable(second_name.as_bytes()))
         || (context.codebase.interface_exists(second_name.as_bytes())

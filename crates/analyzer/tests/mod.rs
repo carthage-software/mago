@@ -920,6 +920,7 @@ test_case!(strval_and_interpolation_cast_like);
 test_case!(string_refinement_kept_by_narrowing);
 test_case!(trait_parent_resolves_to_using_class);
 test_case!(trait_self_in_callables_and_subclass_calls);
+test_case!(trait_this_instanceof_narrows_to_using_class);
 test_case!(invalid_override_reported_by_default);
 test_case!(arithmetic_on_template_uses_bound);
 test_case!(implode_non_empty_pieces);
