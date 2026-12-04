@@ -652,6 +652,20 @@ class RegexIterator extends FilterIterator
 
     public function accept(): bool {}
 
+    public function getMode(): int {}
+
+    public function setMode(int $mode): void {}
+
+    public function getFlags(): int {}
+
+    public function setFlags(int $flags): void {}
+
+    public function getRegex(): string {}
+
+    public function getPregFlags(): int {}
+
+    public function setPregFlags(int $pregFlags): void {}
+
     /**
      * @return null|V
      * @ignore-nullable-return
