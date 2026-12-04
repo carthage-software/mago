@@ -974,6 +974,9 @@ final class Generator implements Iterator
      * @psalm-ignore-nullable-return
      */
     public function throw(Throwable $exception) {}
+
+    #[Mago\AvailableSince(80400)]
+    public function __debugInfo(): array {}
 }
 
 function hex2bin(string $string): string|false {}

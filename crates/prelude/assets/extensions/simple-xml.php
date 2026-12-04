@@ -55,6 +55,9 @@ class SimpleXMLElement implements Traversable, ArrayAccess, Countable, Iterator,
 
     public function __toString(): string {}
 
+    #[Mago\AvailableSince(80300)]
+    public function __debugInfo(): ?array {}
+
     /**
      * @return int<0, max>
      */
