@@ -819,6 +819,8 @@ class RecursiveTreeIterator extends RecursiveIteratorIterator implements OuterIt
  */
 class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Countable
 {
+    public function __debugInfo(): array {}
+
     public function __serialize(): array {}
 
     public function __unserialize(array $data): void {}
@@ -975,6 +977,8 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
  */
 class ArrayIterator implements SeekableIterator, ArrayAccess, Serializable, Countable
 {
+    public function __debugInfo(): array {}
+
     public function __serialize(): array {}
 
     public function __unserialize(array $data): void {}
