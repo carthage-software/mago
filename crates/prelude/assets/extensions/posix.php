@@ -236,7 +236,7 @@ const POSIX_PC_ALLOC_SIZE_MIN = 18;
 #[Mago\AvailableSince(80300)]
 const POSIX_PC_SYMLINK_MAX = 19;
 
-#[Mago\AvailableSince(80300)]
+#[Mago\AvailableSince(80400)]
 const POSIX_SC_CHILD_MAX = 1;
 
 #[Mago\AvailableSince(80400)]

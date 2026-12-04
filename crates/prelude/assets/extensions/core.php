@@ -651,6 +651,7 @@ final class FiberError extends Error
 }
 
 #[Attribute(Attribute::TARGET_METHOD)]
+#[Mago\AvailableSince(80100)]
 final class ReturnTypeWillChange
 {
     public function __construct() {}
@@ -664,6 +665,7 @@ final class AllowDynamicProperties
 }
 
 #[Attribute(Attribute::TARGET_PARAMETER)]
+#[Mago\AvailableSince(80200)]
 final class SensitiveParameter
 {
     public function __construct() {}
