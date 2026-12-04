@@ -343,6 +343,7 @@ pub fn check_class<'ast, 'arena>(class: &'ast Class<'arena>, context: &mut Conte
                     false,
                     class.modifiers.contains_abstract(),
                     last_readonly.is_some() && context.version.is_supported(Feature::ReadonlyClasses),
+                    class.extends.is_some(),
                     context,
                 );
             }
@@ -695,6 +696,7 @@ pub fn check_interface<'ast, 'arena>(interface: &'ast Interface<'arena>, context
                     true,
                     false,
                     false,
+                    false,
                     context,
                 );
             }
@@ -803,6 +805,7 @@ pub fn check_trait<'ast, 'arena>(r#trait: &'ast Trait<'arena>, context: &mut Con
                     "trait",
                     class_like_name_bytes,
                     class_like_fqcn_bytes,
+                    false,
                     false,
                     false,
                     false,
@@ -1052,6 +1055,7 @@ pub fn check_enum<'ast, 'arena>(r#enum: &'ast Enum<'arena>, context: &mut Contex
                     false,
                     false,
                     false,
+                    false,
                     context,
                 );
             }
@@ -1278,6 +1282,7 @@ pub fn check_anonymous_class<'ast, 'arena>(
                     false,
                     false,
                     last_readonly.is_some() && context.version.is_supported(Feature::ReadonlyAnonymousClasses),
+                    anonymous_class.extends.is_some(),
                     context,
                 );
             }

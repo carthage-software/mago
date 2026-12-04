@@ -4,13 +4,25 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::AnonymousClass;
+use mago_syntax::cst::ArrowFunction;
+use mago_syntax::cst::ClassLikeMemberSelector;
+use mago_syntax::cst::Closure;
+use mago_syntax::cst::Expression;
+use mago_syntax::cst::Function;
+use mago_syntax::cst::Literal;
 use mago_syntax::cst::Modifier;
 use mago_syntax::cst::ModifierSequenceExt;
+use mago_syntax::cst::NullSafePropertyAccess;
 use mago_syntax::cst::Property;
+use mago_syntax::cst::PropertyAccess;
+use mago_syntax::cst::PropertyHook;
 use mago_syntax::cst::PropertyHookBody;
 use mago_syntax::cst::PropertyHookConcreteBody;
 use mago_syntax::cst::PropertyItem;
 use mago_syntax::cst::Sequence;
+use mago_syntax::cst::Variable;
+use mago_syntax::walker::Walker;
 
 use crate::internal::checker::MAY_BE_CALLABLE;
 use crate::internal::checker::function_like::check_for_promoted_properties_outside_constructor;
@@ -62,6 +74,7 @@ pub fn check_property(
     class_like_is_interface: bool,
     class_like_is_abstract: bool,
     class_like_is_readonly: bool,
+    class_like_has_parent: bool,
     context: &mut Context<'_, '_, '_>,
 ) {
     let class_like_name = BytesDisplay(class_like_name);
@@ -799,6 +812,49 @@ pub fn check_property(
                 }
             }
 
+            if !class_like_is_interface
+                && !class_like_has_parent
+                && let Some(write_visibility) = modifiers.get_first_write_visibility()
+                && !matches!(
+                    (modifiers.get_first_read_visibility(), write_visibility),
+                    (None | Some(Modifier::Public(_)), Modifier::PublicSet(_))
+                        | (Some(Modifier::Protected(_)), Modifier::ProtectedSet(_))
+                        | (Some(Modifier::Private(_)), Modifier::PrivateSet(_))
+                )
+            {
+                let hooks = &hooked_property.hook_list.hooks;
+                let has_get = hooks.iter().any(|hook| hook.name.value.eq_ignore_ascii_case(b"get"));
+                let has_set = hooks.iter().any(|hook| hook.name.value.eq_ignore_ascii_case(b"set"));
+                let property_name = hooked_property.item.variable().name.trim_prefix(b"$");
+
+                if has_get != has_set && !hooks_use_backing_value(hooks, property_name) {
+                    let (kind, missing_hook) = if has_get { ("Get-only", "set") } else { ("Set-only", "get") };
+
+                    context.report(
+                        Issue::error(format!(
+                            "{kind} virtual property `{class_like_name}::{item_name}` must not specify asymmetric visibility."
+                        ))
+                        .with_annotation(
+                            Annotation::primary(write_visibility.span())
+                                .with_message("Asymmetric visibility declared here."),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(hooked_property.hook_list.span())
+                                .with_message(format!("No hook uses the backing value, and there is no `{missing_hook}` hook.")),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(hooked_property.item.variable().span())
+                                .with_message(format!("Property `{item_name}` is declared here.")),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(class_like_span)
+                                .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+                        )
+                        .with_help(format!("Remove the set visibility, or add a `{missing_hook}` hook.")),
+                    );
+                }
+            }
+
             let mut hook_names: Vec<(Vec<u8>, Span)> = vec![];
             for hook in &hooked_property.hook_list.hooks {
                 let name = BytesDisplay(hook.name.value);
@@ -1263,4 +1319,77 @@ pub fn check_property(
             }
         }
     }
+}
+
+fn hooks_use_backing_value(hooks: &Sequence<'_, PropertyHook<'_>>, property_name: &[u8]) -> bool {
+    struct BackingValueWalker<'name> {
+        property_name: &'name [u8],
+    }
+
+    impl BackingValueWalker<'_> {
+        fn is_backing_value(&self, object: &Expression<'_>, property: &ClassLikeMemberSelector<'_>) -> bool {
+            let is_this = match object {
+                Expression::Variable(Variable::Direct(variable)) => variable.name == b"$this",
+                Expression::Variable(Variable::Indirect(variable)) => matches!(
+                    variable.expression,
+                    Expression::Literal(Literal::String(string)) if string.value == Some(b"this".as_slice())
+                ),
+                _ => false,
+            };
+
+            if !is_this {
+                return false;
+            }
+
+            match property {
+                ClassLikeMemberSelector::Identifier(identifier) => identifier.value == self.property_name,
+                ClassLikeMemberSelector::Expression(selector) => matches!(
+                    selector.expression,
+                    Expression::Literal(Literal::String(string)) if string.value == Some(self.property_name)
+                ),
+                _ => false,
+            }
+        }
+    }
+
+    impl<'ast, 'arena> Walker<'ast, 'arena, bool> for BackingValueWalker<'_> {
+        fn walk_in_property_access(&self, property_access: &'ast PropertyAccess<'arena>, found: &mut bool) {
+            *found |= self.is_backing_value(property_access.object, &property_access.property);
+        }
+
+        fn walk_in_null_safe_property_access(
+            &self,
+            null_safe_property_access: &'ast NullSafePropertyAccess<'arena>,
+            found: &mut bool,
+        ) {
+            *found |= self.is_backing_value(null_safe_property_access.object, &null_safe_property_access.property);
+        }
+
+        fn walk_function(&self, _: &'ast Function<'arena>, _: &mut bool) {}
+
+        fn walk_closure(&self, _: &'ast Closure<'arena>, _: &mut bool) {}
+
+        fn walk_arrow_function(&self, _: &'ast ArrowFunction<'arena>, _: &mut bool) {}
+
+        fn walk_anonymous_class(&self, anonymous_class: &'ast AnonymousClass<'arena>, found: &mut bool) {
+            if let Some(argument_list) = &anonymous_class.argument_list {
+                self.walk_partial_argument_list(argument_list, found);
+            }
+        }
+    }
+
+    let walker = BackingValueWalker { property_name };
+
+    hooks.iter().any(|hook| {
+        if hook.name.value.eq_ignore_ascii_case(b"set")
+            && matches!(hook.body, PropertyHookBody::Concrete(PropertyHookConcreteBody::Expression(_)))
+        {
+            return true;
+        }
+
+        let mut found = false;
+        walker.walk_property_hook_body(&hook.body, &mut found);
+
+        found
+    })
 }
