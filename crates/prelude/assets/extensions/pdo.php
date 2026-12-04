@@ -478,10 +478,6 @@ namespace {
         #[TentativeType]
         public function quote(string $string, int $type = PDO::PARAM_STR): string|false {}
 
-        final public function __wakeup() {}
-
-        final public function __sleep() {}
-
         #[TentativeType]
         public static function getAvailableDrivers(): array {}
 
@@ -754,13 +750,7 @@ namespace {
 
         public function debugDumpParams(): ?bool {}
 
-        final public function __wakeup() {}
-
-        final public function __sleep() {}
-
         public function getIterator(): Iterator {}
-
-        public function connect() {}
     }
 
     final class PDORow

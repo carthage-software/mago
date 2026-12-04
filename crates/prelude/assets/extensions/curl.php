@@ -29,8 +29,6 @@ class CURLFile
     public function setMimeType(string $mime_type): void {}
 
     public function setPostFilename(string $posted_filename): void {}
-
-    public function __wakeup() {}
 }
 
 /**
@@ -237,10 +235,6 @@ const CURLOPT_POSTREDIR = 161;
 
 const CURLOPT_CERTINFO = 172;
 
-const CURLOPT_FTPASCII = -1;
-
-const CURLOPT_MUTE = -1;
-
 const CURLOPT_PROTOCOLS = 181;
 
 const CURLOPT_REDIR_PROTOCOLS = 182;
@@ -248,8 +242,6 @@ const CURLOPT_REDIR_PROTOCOLS = 182;
 const CURLOPT_MAX_RECV_SPEED_LARGE = 30146;
 
 const CURLOPT_MAX_SEND_SPEED_LARGE = 30145;
-
-const CURLOPT_PASSWDFUNCTION = -1;
 
 const CURLOPT_FOLLOWLOCATION = 52;
 

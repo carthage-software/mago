@@ -488,8 +488,6 @@ const STREAM_USE_PATH = 1;
 
 const STREAM_IGNORE_URL = 2;
 
-const STREAM_ENFORCE_SAFE_MODE = 4;
-
 const STREAM_REPORT_ERRORS = 8;
 
 const STREAM_MUST_SEEK = 16;
@@ -3491,11 +3489,6 @@ function readdir($dir_handle = null): string|false {}
  * @param null|resource $context
  */
 function dir(string $directory, $context = null): Directory|false {}
-
-/**
- * @param null|resource $context
- */
-function getdir(string $directory, $context = null): Directory|false {}
 
 /**
  * @param resource|null $context

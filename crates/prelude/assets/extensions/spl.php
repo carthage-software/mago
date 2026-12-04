@@ -1302,8 +1302,6 @@ class SplFileInfo implements Stringable
 
     final public function _bad_state_ex(): void {}
 
-    public function __wakeup() {}
-
     public function __debugInfo(): array {}
 }
 
