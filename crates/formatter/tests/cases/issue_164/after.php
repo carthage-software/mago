@@ -4,19 +4,22 @@ final class Issue164
 {
     private function test(): Response
     {
-        $this->assertStringEqualsStringIgnoringLineEndings(<<<HTML
-            ||||||||||||||||||||||||||||||||
-                                            
-            ||||||||||||||||||||||||        
-                                    
-            ||||||||||||||||        
-                            
-            ||||||||        
+        $this->assertStringEqualsStringIgnoringLineEndings(
+            <<<HTML
+                ||||||||||||||||||||||||||||||||
+                                                
+                ||||||||||||||||||||||||        
+                                        
+                ||||||||||||||||        
+                                
+                ||||||||        
+                        
+                ||||    
                     
-            ||||    
-                
-            ||  
-            HTML, $html);
+                ||  
+                HTML,
+            $html,
+        );
 
         $this->assertStringEqualsStringIgnoringLineEndings('
         ||||||||||||||||||||||||||||||||
@@ -63,14 +66,20 @@ final class Issue164
             $html,
         );
 
-        $message = Str\format(<<<MESSAGE
-            Shell command "%s" returned an exit code of "%d".
+        $message = Str\format(
+            <<<MESSAGE
+                Shell command "%s" returned an exit code of "%d".
 
-            STDOUT:
-                %s
+                STDOUT:
+                    %s
 
-            STDERR:
-                %s
-            MESSAGE, $command, $code, Str\replace($stdout_content, PHP_EOL, PHP_EOL . '    '), Str\replace($stderr_content, PHP_EOL, PHP_EOL . '    '));
+                STDERR:
+                    %s
+                MESSAGE,
+            $command,
+            $code,
+            Str\replace($stdout_content, PHP_EOL, PHP_EOL . '    '),
+            Str\replace($stderr_content, PHP_EOL, PHP_EOL . '    '),
+        );
     }
 }
