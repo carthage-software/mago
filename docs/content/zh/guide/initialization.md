@@ -16,6 +16,8 @@ mago init
 
 对于 Drupal 项目,请跳过 `mago init`:官方的 [`drupal/mago` 扩展](/recipes/drupal/)提供了一个为 Drupal 配置 Mago 的预设。
 
+对于 WordPress 项目,同样请跳过 `mago init`:社区维护的 [`rlorenzo/mago-wordpress` 扩展](/recipes/wordpress/)提供了为 WordPress 配置 Mago 的预设。
+
 ## 它会问什么
 
 在没有 `composer.json` 或你选择手动配置时,提示包括:

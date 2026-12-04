@@ -16,6 +16,8 @@ If a `composer.json` is present, Mago offers to read it and pre-fill the source 
 
 For a Drupal project, skip `mago init`: the official [`drupal/mago` extension](/recipes/drupal/) ships a preset that sets up Mago for Drupal.
 
+For a WordPress project, skip `mago init` too: the community [`rlorenzo/mago-wordpress` extension](/recipes/wordpress/) ships presets that set up Mago for WordPress.
+
 ## What it asks
 
 When there is no `composer.json` or you choose to configure things by hand, the prompts cover:

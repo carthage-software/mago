@@ -24,6 +24,10 @@ Some frameworks have an official extension. When one exists, use it rather than 
 
 - **Drupal**: [`drupal/mago`](https://www.drupal.org/project/mago). See the [Drupal recipe](/recipes/drupal/).
 
+Others are maintained by the community:
+
+- **WordPress**: [`rlorenzo/mago-wordpress`](https://github.com/rlorenzo/mago-wordpress). See the [WordPress recipe](/recipes/wordpress/).
+
 ## When to write an extension
 
 An extension is appropriate when knowledge belongs to a framework, library, or application rather than PHP itself. Typical examples include:

@@ -43,7 +43,7 @@ Mago fournit des ensembles de règles spécifiques aux frameworks PHP populaires
 
 - Drupal : utilisez plutôt l'[extension officielle `drupal/mago`](/recipes/drupal/).
 - Magento
-- WordPress
+- WordPress : utilisez plutôt l'[extension communautaire `rlorenzo/mago-wordpress`](/recipes/wordpress/).
 
 ### ORM
 

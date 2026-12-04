@@ -16,6 +16,8 @@ Si un `composer.json` est présent, Mago propose de le lire et de pré-remplir l
 
 Pour un projet Drupal, n'utilisez pas `mago init` : l'[extension officielle `drupal/mago`](/recipes/drupal/) fournit un préréglage qui configure Mago pour Drupal.
 
+Pour un projet WordPress, n'utilisez pas non plus `mago init` : l'[extension communautaire `rlorenzo/mago-wordpress`](/recipes/wordpress/) fournit des préréglages qui configurent Mago pour WordPress.
+
 ## Ce que la commande demande
 
 S'il n'y a pas de `composer.json` ou si vous choisissez de configurer manuellement, les questions couvrent :

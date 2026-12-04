@@ -43,7 +43,7 @@ Mago 内置了针对主流 PHP 框架、库和测试工具的规则集。当某�
 
 - Drupal:请改用官方的 [`drupal/mago` 扩展](/recipes/drupal/)。
 - Magento
-- WordPress
+- WordPress:请改用社区维护的 [`rlorenzo/mago-wordpress` 扩展](/recipes/wordpress/)。
 
 ### ORM
 
