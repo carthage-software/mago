@@ -775,41 +775,38 @@ pub fn check_property(
                 );
             }
 
-            if hooked_property.hint.is_none()
+            if !class_like_is_interface
+                && !class_like_has_parent
                 && let PropertyItem::Concrete(concrete_item) = &hooked_property.item
+                && !hooks_use_backing_value(
+                    &hooked_property.hook_list.hooks,
+                    concrete_item.variable.name.trim_prefix(b"$"),
+                )
             {
-                let has_concrete_get = hooked_property.hook_list.hooks.iter().any(|hook| {
-                    hook.name.value.eq_ignore_ascii_case(b"get") && !matches!(hook.body, PropertyHookBody::Abstract(_))
-                });
-                let has_concrete_set = hooked_property.hook_list.hooks.iter().any(|hook| {
-                    hook.name.value.eq_ignore_ascii_case(b"set") && !matches!(hook.body, PropertyHookBody::Abstract(_))
-                });
-
-                if has_concrete_get && has_concrete_set {
-                    context.report(
-                        Issue::error(format!(
-                            "Cannot specify default value for virtual hooked property `{class_like_name}::{item_name}`."
-                        ))
-                        .with_annotation(
-                            Annotation::primary(concrete_item.value.span())
-                                .with_message("Default value specified here."),
-                        )
-                        .with_annotation(
-                            Annotation::secondary(hooked_property.hook_list.span())
-                                .with_message("Property has both get and set hooks with concrete implementations."),
-                        )
-                        .with_annotation(
-                            Annotation::secondary(concrete_item.variable.span())
-                                .with_message(format!("Property `{item_name}` has no type hint, making it virtual.")),
-                        )
-                        .with_annotation(
-                            Annotation::secondary(class_like_span)
-                                .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
-                        )
-                        .with_note("A virtual property has no backing store, so a default value cannot be stored.")
-                        .with_help("Remove the default value, or add a type hint to make the property backed."),
-                    );
-                }
+                context.report(
+                    Issue::error(format!(
+                        "Cannot specify default value for virtual hooked property `{class_like_name}::{item_name}`."
+                    ))
+                    .with_annotation(
+                        Annotation::primary(concrete_item.value.span()).with_message("Default value specified here."),
+                    )
+                    .with_annotation(
+                        Annotation::secondary(hooked_property.hook_list.span())
+                            .with_message("No hook uses the backing value, making the property virtual."),
+                    )
+                    .with_annotation(
+                        Annotation::secondary(concrete_item.variable.span())
+                            .with_message(format!("Property `{item_name}` is declared here.")),
+                    )
+                    .with_annotation(
+                        Annotation::secondary(class_like_span)
+                            .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+                    )
+                    .with_note("A virtual property has no backing store, so a default value cannot be stored.")
+                    .with_help(
+                        "Remove the default value, or use the backing value in a hook to make the property backed.",
+                    ),
+                );
             }
 
             if !class_like_is_interface

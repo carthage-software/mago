@@ -273,6 +273,34 @@ pub fn check_method<'ast, 'arena>(
         );
     }
 
+    if method_name_bytes.eq_ignore_ascii_case(b"__construct") {
+        for parameter in &method.parameter_list.parameters {
+            if let Some(hooks) = &parameter.hooks
+                && let Some(readonly) = parameter.modifiers.get_readonly()
+            {
+                let parameter_name = BytesDisplay(parameter.variable.name);
+
+                context.report(
+                    Issue::error(format!("Hooked property `{class_like_name}::{parameter_name}` cannot be readonly."))
+                        .with_annotation(Annotation::primary(readonly.span()).with_message(format!(
+                            "Property `{class_like_name}::{parameter_name}` is marked as readonly here."
+                        )))
+                        .with_annotation(
+                            Annotation::secondary(hooks.span()).with_message("Property hooks are defined here."),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(parameter.variable.span())
+                                .with_message(format!("Promoted property `{parameter_name}` is declared here.")),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(class_like_span)
+                                .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+                        ),
+                );
+            }
+        }
+    }
+
     if !class_like_is_interface
         && last_abstract.is_none()
         && matches!(method.body, MethodBody::Concrete(_))

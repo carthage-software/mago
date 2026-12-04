@@ -294,7 +294,9 @@ pub fn check_class<'ast, 'arena>(class: &'ast Class<'arena>, context: &mut Conte
 
                 if last_readonly.is_some() && method_name_bytes.eq_ignore_ascii_case(b"__construct") {
                     for parameter in &method.parameter_list.parameters {
-                        if let Some(hooks) = &parameter.hooks {
+                        if let Some(hooks) = &parameter.hooks
+                            && parameter.modifiers.get_readonly().is_none()
+                        {
                             let param_name = BytesDisplay(parameter.variable.name);
                             context.report(
                                 Issue::error(format!(
