@@ -1632,7 +1632,10 @@ where
 
     if let Some(var_name) = var_name {
         if is_identity {
-            if_types.insert(var_name, vec![vec![Assertion::EmptyCountable]]);
+            if_types.insert(
+                var_name,
+                vec![vec![Assertion::IsIdentical(TAtomic::Array(TArray::Keyed(TKeyedArray::new())))]],
+            );
         } else {
             if_types.insert(
                 var_name,
