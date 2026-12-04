@@ -414,7 +414,9 @@ where
             unwrap_expression(value)
         {
             let variable_id = get_block_expression_id(operand, context, block_context);
-            if let Some(variable_id) = variable_id {
+            if let Some(variable_id) = variable_id
+                && variable_id.as_bytes() != b"$this"
+            {
                 if let Some(existing_type) = block_context.locals.remove(&variable_id) {
                     block_context.remove_descendants(context, variable_id, &existing_type, None);
                 }

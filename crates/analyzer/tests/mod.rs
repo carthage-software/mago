@@ -3963,6 +3963,7 @@ test_case!(
 test_case!(issue_2395, expected_issue_counts = [("possible-method-access-on-null", 1)]);
 test_case!(issue_2903);
 test_case!(issue_2924);
+test_case!(reference_to_this_in_array_keeps_this);
 
 #[test]
 #[cfg_attr(miri, ignore)]
