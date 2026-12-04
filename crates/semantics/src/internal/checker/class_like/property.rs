@@ -812,8 +812,7 @@ pub fn check_property(
                 }
             }
 
-            if !class_like_is_interface
-                && !class_like_has_parent
+            if !class_like_has_parent
                 && let Some(write_visibility) = modifiers.get_first_write_visibility()
                 && !matches!(
                     (modifiers.get_first_read_visibility(), write_visibility),

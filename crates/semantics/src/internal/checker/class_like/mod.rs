@@ -544,7 +544,6 @@ pub fn check_interface<'ast, 'arena>(interface: &'ast Interface<'arena>, context
 
                         let mut found_public = false;
                         let mut non_public_read_visibilities = vec![];
-                        let mut write_visibilities = vec![];
                         for modifier in &hooked_property.modifiers {
                             if matches!(modifier, Modifier::Public(_)) {
                                 found_public = true;
@@ -553,31 +552,6 @@ pub fn check_interface<'ast, 'arena>(interface: &'ast Interface<'arena>, context
                             if matches!(modifier, Modifier::Private(_) | Modifier::Protected(_)) {
                                 non_public_read_visibilities.push(modifier);
                             }
-
-                            if matches!(modifier, Modifier::PrivateSet(_)) {
-                                write_visibilities.push(modifier);
-                            }
-                        }
-
-                        for visibility in write_visibilities {
-                            let visibility_name = BytesDisplay(visibility.get_keyword().value);
-
-                            context.report(
-                                        Issue::error(format!(
-                                            "Interface virtual property `{interface_name}::{property_name}` must not specify asymmetric visibility.",
-                                        ))
-                                        .with_annotation(
-                                            Annotation::primary(visibility.span())
-                                                .with_message(format!("Asymmetric visibility modifier `{visibility_name}` applied here.")),
-                                        )
-                                        .with_annotation(
-                                            Annotation::secondary(interface.span())
-                                                .with_message(format!("Interface `{interface_fqcn}` defined here.")),
-                                        )
-                                        .with_help(format!(
-                                            "Remove the `{visibility_name}` modifier from the property to make it compatible with interface constraints."
-                                        )),
-                                    );
                         }
 
                         for visibility in non_public_read_visibilities {
