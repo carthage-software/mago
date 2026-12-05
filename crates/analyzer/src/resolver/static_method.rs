@@ -620,6 +620,8 @@ where
             TAtomic::Object(object) => StaticClassType::Object(object),
             _ => StaticClassType::Name(fq_class_id),
         }
+    } else if let ResolutionOrigin::Object { template: Some(parameter), .. } = &classname.origin {
+        StaticClassType::Generic((**parameter).clone())
     } else if defining_class_metadata.kind.is_enum() {
         StaticClassType::Object(TObject::Enum(TEnum { name: defining_class_metadata.original_name, case: None }))
     } else if !classname.intersections.is_empty() {

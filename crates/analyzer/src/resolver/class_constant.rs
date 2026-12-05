@@ -307,7 +307,7 @@ fn is_valid_trait_constant_access(origin: &ResolutionOrigin, inside_class_like_a
         // static::CONSTANT
         | ResolutionOrigin::Static { .. }
         // $this::CONSTANT
-        | ResolutionOrigin::Object { is_this: true }
+        | ResolutionOrigin::Object { is_this: true, .. }
     )
 }
 

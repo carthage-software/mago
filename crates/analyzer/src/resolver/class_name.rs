@@ -6,6 +6,7 @@ use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::r#enum::TEnum;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
@@ -45,7 +46,7 @@ pub enum ResolutionOrigin {
     /// Resolved from the `static` keyword. `can_extend` is true if the class is not final.
     Static { can_extend: bool },
     /// Resolved from an object instance (e.g., `$obj` in `$obj::foo()`). `is_this` is true for `$this`.
-    Object { is_this: bool },
+    Object { is_this: bool, template: Option<Box<TGenericParameter>> },
     /// Resolved from a literal string that is known to be a class name (e.g., `MyClass::class`).
     LiteralClassString,
     /// Resolved from a generic `class-string` type where the concrete class is unknown.
@@ -468,14 +469,22 @@ pub fn get_class_name_from_atomic(codebase: &CodebaseMetadata, atomic: &TAtomic)
         active_class_string: Option<&TClassLikeString>,
     ) -> Option<ResolvedClassname> {
         let mut class_name = match atomic {
-            TAtomic::GenericParameter(parameter) => parameter
-                .constraint
-                .types
-                .iter()
-                .find_map(|constraint_atomic| {
-                    get_class_name_from_atomic_impl(codebase, constraint_atomic, active_class_string)
-                })
-                .unwrap_or_else(ResolvedClassname::invalid),
+            TAtomic::GenericParameter(parameter) => {
+                let mut class_name = parameter
+                    .constraint
+                    .types
+                    .iter()
+                    .find_map(|constraint_atomic| {
+                        get_class_name_from_atomic_impl(codebase, constraint_atomic, active_class_string)
+                    })
+                    .unwrap_or_else(ResolvedClassname::invalid);
+
+                if let ResolutionOrigin::Object { template, .. } = &mut class_name.origin {
+                    *template = Some(Box::new(parameter.clone()));
+                }
+
+                class_name
+            }
             TAtomic::Object(object) => match object {
                 TObject::Any => {
                     let origin = if let Some(class_string) = active_class_string {
@@ -490,7 +499,7 @@ pub fn get_class_name_from_atomic(codebase: &CodebaseMetadata, atomic: &TAtomic)
                     let origin = if let Some(class_string) = active_class_string {
                         ResolutionOrigin::SpecificClassLikeString(class_string.clone())
                     } else {
-                        ResolutionOrigin::Object { is_this: atomic.is_this() }
+                        ResolutionOrigin::Object { is_this: atomic.is_this(), template: None }
                     };
 
                     ResolvedClassname::new(Some(enum_object.name), origin, true)
@@ -499,7 +508,7 @@ pub fn get_class_name_from_atomic(codebase: &CodebaseMetadata, atomic: &TAtomic)
                     let origin = if let Some(class_string) = active_class_string {
                         ResolutionOrigin::SpecificClassLikeString(class_string.clone())
                     } else {
-                        ResolutionOrigin::Object { is_this: atomic.is_this() }
+                        ResolutionOrigin::Object { is_this: atomic.is_this(), template: None }
                     };
 
                     ResolvedClassname::new(
@@ -554,9 +563,11 @@ pub fn get_class_name_from_atomic(codebase: &CodebaseMetadata, atomic: &TAtomic)
                     return None; // This type cannot be interpreted as a class name.
                 }
             }
-            TAtomic::Callable(callable) if callable.is_closure() => {
-                ResolvedClassname::new(Some(word("Closure")), ResolutionOrigin::Object { is_this: false }, true)
-            }
+            TAtomic::Callable(callable) if callable.is_closure() => ResolvedClassname::new(
+                Some(word("Closure")),
+                ResolutionOrigin::Object { is_this: false, template: None },
+                true,
+            ),
             TAtomic::Mixed(_) => ResolvedClassname::new(
                 None,
                 active_class_string.map_or(ResolutionOrigin::Mixed, |class_string| {

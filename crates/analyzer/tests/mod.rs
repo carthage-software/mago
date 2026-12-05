@@ -4015,6 +4015,7 @@ test_case!(loop_inside_try_defines_its_variables);
 test_case!(write_to_an_optional_object_shape_property);
 test_case!(instanceof_a_generic_subclass_with_a_bounded_template);
 test_case!(final_method_returning_self_over_native_static);
+test_case!(static_call_through_a_template_object);
 
 #[test]
 #[cfg_attr(miri, ignore)]
