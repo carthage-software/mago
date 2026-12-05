@@ -4007,6 +4007,7 @@ test_case!(unpacked_arguments_skip_return_type_providers);
 test_case!(shape_rest_with_one_argument_is_the_value_type, expected_issue_counts = [("possibly-invalid-argument", 1)]);
 test_case!(switch_case_entered_directly_and_by_fall_through);
 test_case!(is_scalar_keeps_callable_strings);
+test_case!(loose_inequality_with_a_numeric_string);
 
 #[test]
 #[cfg_attr(miri, ignore)]

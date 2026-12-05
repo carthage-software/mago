@@ -36,6 +36,7 @@ use crate::reconciler::assertion_reconciler::intersect_atomic_with_atomic;
 use crate::reconciler::map_generic_constraint;
 use crate::reconciler::simple_negated_assertion_reconciler;
 use crate::reconciler::trigger_issue_for_impossible;
+use crate::utils::php_emulation::strings_loosely_equal;
 
 pub(crate) fn reconcile<A>(
     context: &mut Context<'_, '_, A>,
@@ -453,7 +454,11 @@ where
                 }
 
                 match (existing_literal_string, assertion_literal_string) {
-                    (Some(existing_value), Some(assertion_value)) if existing_value == assertion_value => {
+                    (Some(existing_value), Some(assertion_value))
+                        if existing_value == assertion_value
+                            || (matches!(assertion, Assertion::IsNotEqual(_))
+                                && strings_loosely_equal(existing_value, assertion_value) == Some(true)) =>
+                    {
                         did_remove_type = true;
                     }
                     (None, Some(assertion_value)) => {
