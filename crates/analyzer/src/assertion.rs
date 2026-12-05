@@ -6,6 +6,7 @@ use mago_algebra::assertion_set::AssertionSet;
 use mago_algebra::assertion_set::negate_assertion_set;
 use mago_codex::assertion::Assertion;
 use mago_codex::metadata::CodebaseMetadata;
+use mago_codex::metadata::function_like::FunctionLikeMetadata;
 use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
@@ -39,6 +40,7 @@ use mago_codex::ttype::union::TUnion;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::Access;
+use mago_syntax::cst::Argument;
 use mago_syntax::cst::ArrayElement;
 use mago_syntax::cst::Assignment;
 use mago_syntax::cst::AssignmentOperator;
@@ -393,6 +395,24 @@ fn process_custom_assertions(expression_span: Span, artifacts: &AnalysisArtifact
     assertions
 }
 
+fn get_argument_for_parameter<'ast, 'arena>(
+    function_call: &'ast FunctionCall<'arena>,
+    function_metadata: Option<&FunctionLikeMetadata>,
+    position: usize,
+) -> Option<&'ast Expression<'arena>> {
+    let arguments = &function_call.argument_list.arguments;
+    if let Some(Argument::Positional(argument)) = arguments.get(position) {
+        return Some(argument.value);
+    }
+
+    let parameter_name = function_metadata?.parameters.get(position)?.get_name().0;
+    let parameter_name = parameter_name.as_bytes().strip_prefix(b"$").unwrap_or(parameter_name.as_bytes());
+    arguments.iter().find_map(|argument| match argument {
+        Argument::Named(named) if named.name.value == parameter_name => Some(named.value),
+        _ => None,
+    })
+}
+
 fn scrape_special_function_call_assertions<A>(
     assertion_context: AssertionContext<'_, '_, A>,
     artifacts: &AnalysisArtifacts,
@@ -412,6 +432,12 @@ where
     let should_check_against_unresolved = function_identifier.is_local()
         && !assertion_context.codebase.function_exists(resolved_function_name.as_bytes());
 
+    let function_metadata = assertion_context
+        .codebase
+        .get_function(resolved_function_name.as_bytes())
+        .or_else(|| assertion_context.codebase.get_function(function_name.as_bytes()));
+    let argument = |position: usize| get_argument_for_parameter(function_call, function_metadata, position);
+
     let is_subclass_of_call = (should_check_against_unresolved && function_name.as_bytes() == b"is_subclass_of")
         || resolved_function_name.as_bytes() == b"is_subclass_of";
 
@@ -419,8 +445,8 @@ where
     if (should_check_against_unresolved && is_array_key_exists(function_name.as_bytes()))
         || is_array_key_exists(resolved_function_name.as_bytes())
     {
-        let key_argument = function_call.argument_list.arguments.first().map(mago_syntax::cst::Argument::value);
-        let array_argument = function_call.argument_list.arguments.get(1).map(mago_syntax::cst::Argument::value);
+        let key_argument = argument(0);
+        let array_argument = argument(1);
 
         if let (Some(key_argument), Some(array_argument)) = (key_argument, array_argument)
             && get_expression_array_key(artifacts, key_argument).is_none()
@@ -458,12 +484,8 @@ where
     {
         match resolved_function_name.as_bytes() {
             b"psl\\iter\\contains_key" => {
-                if let Some(array_key) = function_call
-                    .argument_list
-                    .arguments
-                    .get(1)
-                    .map(mago_syntax::cst::Argument::value)
-                    .and_then(|array_key| get_expression_array_key(artifacts, array_key))
+                if let Some(array_key) =
+                    argument(1).and_then(|array_key| get_expression_array_key(artifacts, array_key))
                 {
                     (0, vec![Assertion::HasArrayKey(array_key)])
                 } else {
@@ -471,13 +493,7 @@ where
                 }
             }
             b"psl\\iter\\contains" => {
-                let Some(checked_iterable) = function_call
-                    .argument_list
-                    .arguments
-                    .get(0)
-                    .map(mago_syntax::cst::Argument::value)
-                    .and_then(|expr| artifacts.get_expression_type(expr))
-                else {
+                let Some(checked_iterable) = argument(0).and_then(|expr| artifacts.get_expression_type(expr)) else {
                     return if_types;
                 };
 
@@ -509,12 +525,7 @@ where
     } else {
         let ctype_assertion = |asserted: TString| {
             let asserted = TAtomic::Scalar(TScalar::String(asserted));
-            let argument_type = function_call
-                .argument_list
-                .arguments
-                .first()
-                .map(mago_syntax::cst::Argument::value)
-                .and_then(|argument| artifacts.get_expression_type(argument));
+            let argument_type = argument(0).and_then(|argument| artifacts.get_expression_type(argument));
 
             if argument_type.is_some_and(|argument_type| {
                 argument_type.types.iter().any(
@@ -536,11 +547,7 @@ where
         };
 
         let get_builtin_assertion = |name: &[u8]| match name {
-            b"array_key_exists" | b"key_exists" => function_call
-                .argument_list
-                .arguments
-                .first()
-                .map(mago_syntax::cst::Argument::value)
+            b"array_key_exists" | b"key_exists" => argument(0)
                 .and_then(|array_key| get_expression_array_key(artifacts, array_key))
                 .map(|key| (1, vec![Assertion::HasArrayKey(key)])),
             b"is_countable" => Some((0, vec![Assertion::Countable])),
@@ -558,50 +565,29 @@ where
                 Some((0, vec![Assertion::IsType(TAtomic::Scalar(TScalar::String(TString::callable())))]))
             }
             b"method_exists" if assertion_context.trust_existence_checks => {
-                let method_name = function_call
-                    .argument_list
-                    .arguments
-                    .get(1)
-                    .map(mago_syntax::cst::Argument::value)
+                let method_name = argument(1)
                     .and_then(|expr| artifacts.get_expression_type(expr))
                     .and_then(|ty| ty.get_single_literal_string_value())?;
 
                 Some((0, vec![Assertion::IsType(TAtomic::Object(TObject::new_has_method(word(method_name))))]))
             }
             b"property_exists" if assertion_context.trust_existence_checks => {
-                let property_name = function_call
-                    .argument_list
-                    .arguments
-                    .get(1)
-                    .map(mago_syntax::cst::Argument::value)
+                let property_name = argument(1)
                     .and_then(|expr| artifacts.get_expression_type(expr))
                     .and_then(|ty| ty.get_single_literal_string_value())?;
 
                 Some((0, vec![Assertion::IsType(TAtomic::Object(TObject::new_has_property(word(property_name))))]))
             }
             b"is_a" | b"is_subclass_of" => {
-                let class_name_type = function_call
-                    .argument_list
-                    .arguments
-                    .get(1)
-                    .map(mago_syntax::cst::Argument::value)
-                    .and_then(|expr| artifacts.get_expression_type(expr))?;
+                let class_name_type = argument(1).and_then(|expr| artifacts.get_expression_type(expr))?;
 
                 let is_subclass_of_call = name == b"is_subclass_of";
-                let allow_string = function_call
-                    .argument_list
-                    .arguments
-                    .get(2)
-                    .and_then(|argument| artifacts.get_expression_type(argument.value()))
+                let allow_string = argument(2)
+                    .and_then(|argument| artifacts.get_expression_type(argument))
                     .map_or(is_subclass_of_call, |t| !t.is_false());
 
-                let subject_is_string_only = function_call
-                    .argument_list
-                    .arguments
-                    .first()
-                    .map(mago_syntax::cst::Argument::value)
-                    .and_then(|expr| artifacts.get_expression_type(expr))
-                    .is_some_and(|subject| {
+                let subject_is_string_only =
+                    argument(0).and_then(|expr| artifacts.get_expression_type(expr)).is_some_and(|subject| {
                         !subject.types.is_empty()
                             && subject
                                 .types
@@ -635,23 +621,15 @@ where
                 Some((0, assertions))
             }
             b"in_array" => {
-                let should_strict_check = function_call
-                    .argument_list
-                    .arguments
-                    .get(2)
-                    .and_then(|argument| artifacts.get_expression_type(argument.value()))
+                let should_strict_check = argument(2)
+                    .and_then(|argument| artifacts.get_expression_type(argument))
                     .is_some_and(TUnion::is_true);
 
                 if !should_strict_check {
                     return None;
                 }
 
-                let checked_array = function_call
-                    .argument_list
-                    .arguments
-                    .get(1)
-                    .map(mago_syntax::cst::Argument::value)
-                    .and_then(|expr| artifacts.get_expression_type(expr))?;
+                let checked_array = argument(1).and_then(|expr| artifacts.get_expression_type(expr))?;
 
                 get_in_array_assertions(checked_array, assertion_context.codebase)
                     .map(|value_assertions| (0, value_assertions))
@@ -691,14 +669,15 @@ where
         None
     };
 
-    if let Some(argument) =
-        function_call.argument_list.arguments.get(argument_variable_id_position).map(mago_syntax::cst::Argument::value)
+    if let Some(argument) = argument(argument_variable_id_position)
         && let Some((variable_id, needs_isset)) = extract_expression_id(argument)
     {
         let mut assertions = vec![function_assertions];
         if is_subclass_of_call {
             // `is_subclass_of()` is strict: the target class is not a subclass of itself.
-            for excluded in get_is_subclass_of_self_exclusions(assertion_context, artifacts, function_call) {
+            for excluded in
+                get_is_subclass_of_self_exclusions(assertion_context, artifacts, function_call, function_metadata)
+            {
                 assertions.insert(0, vec![Assertion::IsNotIdentical(excluded)]);
             }
         }
@@ -725,13 +704,14 @@ pub(crate) fn get_in_array_fact_id<A>(
 where
     A: Arena,
 {
-    let arguments = &call.argument_list.arguments;
-    if arguments.iter().any(mago_syntax::cst::Argument::is_unpacked) {
+    if call.argument_list.arguments.iter().any(Argument::is_unpacked) {
         return None;
     }
 
-    let needle = arguments.first()?.value();
-    let haystack_id = assertion_context.get_expression_id(arguments.get(1)?.value())?;
+    let function_metadata = assertion_context.codebase.get_function(b"in_array");
+    let argument = |position: usize| get_argument_for_parameter(call, function_metadata, position);
+    let needle = argument(0)?;
+    let haystack_id = assertion_context.get_expression_id(argument(1)?)?;
     let needle_id = get_index_id(
         needle,
         assertion_context.this_class_name,
@@ -739,10 +719,7 @@ where
         Some(assertion_context.codebase),
     )?;
     let strict = strict.unwrap_or_else(|| {
-        arguments
-            .get(2)
-            .and_then(|argument| artifacts.get_expression_type(argument.value()))
-            .is_some_and(TUnion::is_true)
+        argument(2).and_then(|argument| artifacts.get_expression_type(argument)).is_some_and(TUnion::is_true)
     });
 
     Some(concat_word!(
@@ -839,22 +816,20 @@ fn get_is_subclass_of_self_exclusions<A>(
     assertion_context: AssertionContext<'_, '_, A>,
     artifacts: &AnalysisArtifacts,
     function_call: &FunctionCall,
+    function_metadata: Option<&FunctionLikeMetadata>,
 ) -> Vec<TAtomic>
 where
     A: Arena,
 {
-    let arguments = &function_call.argument_list.arguments;
-    let allow_string = arguments
-        .get(2)
-        .and_then(|argument| artifacts.get_expression_type(argument.value()))
-        .is_none_or(|t| !t.is_false());
+    let argument = |position: usize| get_argument_for_parameter(function_call, function_metadata, position);
+    let allow_string =
+        argument(2).and_then(|argument| artifacts.get_expression_type(argument)).is_none_or(|t| !t.is_false());
     if !allow_string {
         return vec![];
     }
 
-    let Some(target_name) = arguments
-        .get(1)
-        .and_then(|argument| artifacts.get_expression_type(argument.value()))
+    let Some(target_name) = argument(1)
+        .and_then(|argument| artifacts.get_expression_type(argument))
         .filter(|target| target.is_single())
         .and_then(|target| get_class_name_from_atomic(assertion_context.codebase, target.get_single()))
         .and_then(|resolved| resolved.fqcn)
@@ -862,7 +837,7 @@ where
         return vec![];
     };
 
-    let Some(subject) = arguments.first().and_then(|argument| artifacts.get_expression_type(argument.value())) else {
+    let Some(subject) = argument(0).and_then(|argument| artifacts.get_expression_type(argument)) else {
         return vec![];
     };
 
