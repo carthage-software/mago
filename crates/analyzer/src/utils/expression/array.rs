@@ -870,19 +870,19 @@ where
                         IssueCode::UndefinedIntArrayIndex,
                         Issue::error(format!(
                             "Undefined list index `{}` accessed on `{}`.",
-                            index,
+                            val,
                             list.get_id()
                         ))
                         .with_annotation(
                             Annotation::primary(span)
-                                .with_message(format!("Key `{index}` does not exist."))
+                                .with_message(format!("Key `{val}` does not exist."))
                         )
                         .with_note(
                             "The analysis determined that this integer index is outside the defined bounds or known keys of the list."
                         )
                         .with_help(
                             format!(
-                                "Ensure the index `{index}` exists before accessing it, or adjust the list access logic."
+                                "Ensure the index `{val}` exists before accessing it, or adjust the list access logic."
                             )
                         ),
                     );
