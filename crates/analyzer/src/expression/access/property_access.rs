@@ -114,6 +114,12 @@ where
         && let Some(property_access_id) = &property_access_id
         && let Some(existing_type) = block_context.locals.get(property_access_id).cloned()
         && !expression_has_observable_side_effect(object)
+        && (is_null_safe
+            || block_context.flags.inside_isset()
+            || !block_context.unchecked_property_ids.contains(property_access_id)
+            || !get_block_expression_id(object, context, block_context)
+                .and_then(|object_id| block_context.locals.get(&object_id))
+                .is_some_and(|object_type| object_type.has_null()))
     {
         // Once the receiver is known not to be null, the nullsafe fetch reads what `->` would.
         let existing_type = if is_null_safe
@@ -253,6 +259,12 @@ where
 
     let resulting_type = Rc::new(resulting_type);
     if let Some(property_access_id) = property_access_id {
+        if !is_null_safe && resolution_result.encountered_null && block_context.flags.inside_isset() {
+            block_context.unchecked_property_ids.insert(property_access_id);
+        } else {
+            block_context.unchecked_property_ids.remove(&property_access_id);
+        }
+
         block_context.locals.insert(property_access_id, Rc::clone(&resulting_type));
     }
 

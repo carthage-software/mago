@@ -278,6 +278,7 @@ where
             Rc::clone(&resulting_type)
         };
 
+        block_context.unchecked_property_ids.remove(&property_access_id);
         block_context.locals.insert(property_access_id, memoized_type);
     }
 

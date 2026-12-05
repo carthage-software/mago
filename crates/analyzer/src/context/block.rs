@@ -138,6 +138,9 @@ pub struct BlockContext<'ctx> {
     /// nullable properties are not treated as definitely uninitialized.
     pub definitely_uninitialized_property_ids: WordSet,
 
+    /// Property expression IDs stored by a read inside `isset()` or `empty()` whose object could be `null`.
+    pub unchecked_property_ids: WordSet,
+
     /// Methods called on $this that are DEFINITELY called in ALL code paths.
     /// Uses intersection semantics for tracking transitive initialization.
     pub definitely_called_methods: HashSet<Word>,
@@ -258,6 +261,7 @@ impl<'ctx> BlockContext<'ctx> {
             definitely_initialized_properties: self.definitely_initialized_properties,
             possibly_initialized_properties: self.possibly_initialized_properties,
             definitely_uninitialized_property_ids: self.definitely_uninitialized_property_ids,
+            unchecked_property_ids: self.unchecked_property_ids,
             definitely_called_methods: self.definitely_called_methods,
             called_methods: self.called_methods,
             calls_parent_initializer: self.calls_parent_initializer,
@@ -311,6 +315,7 @@ impl<'ctx> BlockContext<'ctx> {
             definitely_initialized_properties: WordSet::default(),
             possibly_initialized_properties: WordSet::default(),
             definitely_uninitialized_property_ids: WordSet::default(),
+            unchecked_property_ids: WordSet::default(),
             definitely_called_methods: HashSet::default(),
             called_methods: HashSet::default(),
             calls_parent_initializer: None,
