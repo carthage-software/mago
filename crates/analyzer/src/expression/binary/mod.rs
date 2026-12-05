@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use mago_allocator::Arena;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
@@ -186,7 +188,33 @@ where
         return get_true();
     }
 
-    if !union_comparator::can_expression_types_be_identical(context.codebase, lhs_type, &target_type, true, false) {
+    let target_is_generic = context
+        .codebase
+        .get_class_like(class_name.as_bytes())
+        .is_some_and(|metadata| !metadata.template_types.is_empty());
+    let lhs_type = if target_is_generic
+        && lhs_type
+            .types
+            .iter()
+            .any(|atomic| matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.type_parameters.is_some()))
+    {
+        Cow::Owned(TUnion::from_vec(
+            lhs_type
+                .types
+                .iter()
+                .map(|atomic| match atomic {
+                    TAtomic::Object(TObject::Named(named)) => {
+                        TAtomic::Object(TObject::Named(named.clone().with_type_parameters(None)))
+                    }
+                    other => other.clone(),
+                })
+                .collect(),
+        ))
+    } else {
+        Cow::Borrowed(lhs_type.as_ref())
+    };
+
+    if !union_comparator::can_expression_types_be_identical(context.codebase, &lhs_type, &target_type, true, false) {
         get_false()
     } else {
         get_bool()
