@@ -617,7 +617,9 @@ where
             *running_clauses = SaturatedClauses::from(running_else_context.clauses.clone());
         }
 
+        let running_else_clauses = std::mem::take(&mut running_else_context.clauses);
         let mut arm_body_context = running_else_context.clone();
+        running_else_context.clauses = running_else_clauses;
         let assertion_context = self.context.get_assertion_context_from_block(&arm_body_context);
 
         let arm_clauses = get_formula(
@@ -671,7 +673,7 @@ where
             );
         }
 
-        let combined_clauses = running_clauses.saturate_around(
+        let arm_body_clauses = running_clauses.saturate_around(
             &arm_clauses
                 .iter()
                 .chain(original_arm_clauses.iter())
@@ -686,14 +688,13 @@ where
         let applied_clause_hashes = running_clauses.hashes();
         let mut arm_referenced_ids = WordSet::default();
         let (reconcilable_types, active_types) = mago_algebra::find_satisfying_assignments_iter(
-            combined_clauses.iter().map(Rc::as_ref).filter(|clause| !applied_clause_hashes.contains(&clause.hash)),
+            arm_body_clauses.added().map(Rc::as_ref).filter(|clause| !applied_clause_hashes.contains(&clause.hash)),
             None,
             &mut arm_referenced_ids,
         );
 
-        arm_body_context.clauses = combined_clauses;
+        let mut changed_variable_ids = WordSet::default();
         if !reconcilable_types.is_empty() {
-            let mut changed_variable_ids = WordSet::default();
             reconcile_keyed_types(
                 self.context,
                 &reconcilable_types,
@@ -705,9 +706,9 @@ where
                 false,
                 false,
             );
-
-            BlockContext::retain_unreconciled_clauses(&mut arm_body_context.clauses, &changed_variable_ids);
         }
+
+        arm_body_context.clauses = arm_body_clauses.without_mentions_of(&changed_variable_ids);
 
         for condition in &expression_arm.conditions {
             extract_function_constant_existence(condition, self.artifacts, &mut arm_body_context, false);

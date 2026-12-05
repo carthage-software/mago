@@ -10,6 +10,7 @@ use mago_codex::assertion::Assertion;
 use mago_codex::ttype::TType;
 use mago_span::Span;
 use mago_word::Word;
+use mago_word::WordSet;
 use mago_word::concat_word;
 use mago_word::empty_word;
 use mago_word::word;
@@ -140,6 +141,19 @@ impl Clause {
                     })
                 })
         })
+    }
+
+    /// Whether the clause asserts something of one of these variables, or compares with one of them.
+    #[inline]
+    #[must_use]
+    pub fn mentions_any(&self, variables: &WordSet) -> bool {
+        !self.wedge
+            && self.possibilities.iter().any(|(variable, assertions)| {
+                variables.contains(variable)
+                    || assertions.values().any(|assertion| {
+                        assertion.referenced_variable().is_some_and(|referenced| variables.contains(&referenced))
+                    })
+            })
     }
 
     #[inline]

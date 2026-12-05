@@ -30,10 +30,20 @@ pub struct SaturatedClauses {
     index: Option<ClauseIndex>,
 }
 
+/// The result of saturating clauses around saturated ones, which refers to those instead of copying them when the
+/// saturation keeps every clause as it is.
+#[derive(Debug, Default)]
+pub struct ClausesAround<'clauses> {
+    before: Clauses,
+    saturated: Option<&'clauses SaturatedClauses>,
+    after: Clauses,
+}
+
 #[derive(Debug, Clone, Default)]
 struct ClauseIndex {
     hashes: HashSet<u32>,
     variables: WordSet,
+    all_name_variables: bool,
     literals: Option<LiteralIndex>,
 }
 
@@ -73,14 +83,18 @@ impl SaturatedClauses {
         before: &[Rc<Clause>],
         after: &[Rc<Clause>],
         thresholds: &AlgebraThresholds,
-    ) -> Vec<Rc<Clause>> {
+    ) -> ClausesAround<'_> {
         if let Some(index) = &self.index
             && let Some((before, after)) = index.admit(before, after, self.clauses.len(), thresholds)
         {
-            return before.into_iter().chain(self.clauses.iter().cloned()).chain(after).collect();
+            return ClausesAround { before, saturated: Some(self), after };
         }
 
-        saturate_shared_clauses(before.iter().chain(&self.clauses).chain(after).cloned(), thresholds)
+        ClausesAround {
+            before: saturate_shared_clauses(before.iter().chain(&self.clauses).chain(after).cloned(), thresholds),
+            saturated: None,
+            after: Vec::new(),
+        }
     }
 
     pub fn retain(&mut self, keep: impl FnMut(&Rc<Clause>) -> bool) {
@@ -156,6 +170,53 @@ impl SaturatedClauses {
     }
 }
 
+impl ClausesAround<'_> {
+    /// The clauses, except those of the saturated clauses that the saturation kept.
+    pub fn added(&self) -> impl Iterator<Item = &Rc<Clause>> {
+        self.before.iter().chain(&self.after)
+    }
+
+    pub fn retain(&mut self, keep: impl FnMut(&Rc<Clause>) -> bool) {
+        let mut clauses = std::mem::take(self).into_vec();
+        clauses.retain(keep);
+        self.before = clauses;
+    }
+
+    /// The clauses that assert nothing of these variables, nor compare with them.
+    #[must_use]
+    pub fn without_mentions_of(self, variables: &WordSet) -> Clauses {
+        if variables.is_empty() {
+            return self.into_vec();
+        }
+
+        let unmentioned = |clause: &Rc<Clause>| !clause.mentions_any(variables);
+        match self.saturated {
+            Some(saturated)
+                if saturated.index.as_ref().is_some_and(|index| {
+                    index.all_name_variables && index.variables.iter().all(|variable| variables.contains(variable))
+                }) =>
+            {
+                self.before.into_iter().chain(self.after).filter(unmentioned).collect()
+            }
+            _ => {
+                let mut clauses = self.into_vec();
+                clauses.retain(unmentioned);
+                clauses
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn into_vec(self) -> Clauses {
+        match self.saturated {
+            Some(saturated) => {
+                self.before.into_iter().chain(saturated.clauses.iter().cloned()).chain(self.after).collect()
+            }
+            None => self.before,
+        }
+    }
+}
+
 impl From<Vec<Rc<Clause>>> for SaturatedClauses {
     fn from(clauses: Vec<Rc<Clause>>) -> Self {
         let index = (clauses.len() >= INDEXED_LENGTH).then(|| ClauseIndex::new(&clauses));
@@ -177,6 +238,7 @@ impl ClauseIndex {
         let mut index = Self {
             hashes: HashSet::with_capacity(clauses.len()),
             variables: WordSet::default(),
+            all_name_variables: true,
             literals: clauses.iter().all(|clause| names_one_variable(clause)).then(LiteralIndex::default),
         };
 
@@ -195,6 +257,7 @@ impl ClauseIndex {
 
     fn insert(&mut self, position: usize, clause: &Clause) {
         self.variables.extend(clause.possibilities.keys().copied());
+        self.all_name_variables &= !clause.wedge && !clause.possibilities.is_empty();
         if !self.hashes.insert(clause.hash) {
             self.literals = None;
         }
@@ -312,6 +375,7 @@ mod tests {
 
     use mago_codex::assertion::Assertion;
     use mago_span::Span;
+    use mago_word::WordSet;
     use mago_word::word;
 
     use super::SaturatedClauses;
@@ -390,7 +454,20 @@ mod tests {
             }
 
             let expected = saturate_shared_clauses(before.iter().chain(&base).chain(&after).cloned(), &thresholds);
-            assert_same(&saturated.saturate_around(&before, &after, &thresholds), &expected);
+            assert_same(&saturated.saturate_around(&before, &after, &thresholds).into_vec(), &expected);
+
+            let variables = match next(&mut state, 4) {
+                0 => WordSet::default(),
+                1 => WordSet::from_iter([word("$x")]),
+                2 => WordSet::from_iter([word("$y")]),
+                _ => WordSet::from_iter([word("$x"), word("$y")]),
+            };
+            let mut unmentioned = expected;
+            unmentioned.retain(|clause| !clause.mentions_any(&variables));
+            assert_same(
+                &saturated.saturate_around(&before, &after, &thresholds).without_mentions_of(&variables),
+                &unmentioned,
+            );
 
             let mut extended = saturated;
             extended.saturate_with(after.iter().cloned(), &thresholds);

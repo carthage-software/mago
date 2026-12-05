@@ -471,13 +471,7 @@ impl<'ctx> BlockContext<'ctx> {
     }
 
     fn is_reconciled_clause(clause: &Clause, changed_var_ids: &WordSet) -> bool {
-        !clause.wedge
-            && clause.possibilities.iter().any(|(key, assertions)| {
-                changed_var_ids.contains(key)
-                    || assertions.values().any(|assertion| {
-                        assertion.referenced_variable().is_some_and(|variable| changed_var_ids.contains(&variable))
-                    })
-            })
+        clause.mentions_any(changed_var_ids)
     }
 
     pub(crate) fn filter_clauses<'arena, A>(

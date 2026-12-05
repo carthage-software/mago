@@ -886,7 +886,7 @@ where
     let context_clause_hashes =
         else_if_block_context.clauses.iter().map(|clause| clause.hash).collect::<HashSet<u32>>();
     let else_if_clauses = saturate_clauses(else_if_clauses.iter(), &context.settings.algebra_thresholds());
-    else_if_block_context.clauses = entry_clauses.saturate_around(
+    let mut else_if_context_clauses = entry_clauses.saturate_around(
         &else_if_clauses.iter().cloned().map(Rc::new).collect::<Vec<_>>(),
         &else_if_block_context.clauses,
         &context.settings.algebra_thresholds(),
@@ -899,7 +899,7 @@ where
             .map(|clause| clause.hash)
             .collect::<HashSet<u32>>();
 
-        else_if_block_context.clauses.retain(|clause| !reconciled_expression_clauses.contains(&clause.hash));
+        else_if_context_clauses.retain(|clause| !reconciled_expression_clauses.contains(&clause.hash));
     }
 
     let entry_variables = entry_clauses.variables();
@@ -917,7 +917,7 @@ where
     }
 
     let (reconcilable_else_if_types, active_else_if_types) = find_satisfying_assignments_iter(
-        else_if_block_context.clauses.iter().map(Rc::as_ref).filter(|clause| {
+        else_if_context_clauses.added().map(Rc::as_ref).filter(|clause| {
             !entry_clause_hashes.contains(&clause.hash) && !context_clause_hashes.contains(&clause.hash)
         }),
         Some(else_if_clause.0.span()),
@@ -940,15 +940,6 @@ where
     for assigned_variable_id in assigned_in_conditional_variable_ids.keys() {
         if_scope.negated_types.swap_remove(assigned_variable_id);
         if_scope.applied_negated_type_counts.remove(assigned_variable_id);
-    }
-
-    if !assigned_in_conditional_variable_ids.is_empty() {
-        if_scope.negated_clauses.retain(|clause| {
-            !clause
-                .possibilities
-                .keys()
-                .any(|variable_id| assigned_in_conditional_variable_ids.contains_key(variable_id))
-        });
     }
 
     let all_negated_variables =
@@ -984,11 +975,6 @@ where
         );
 
         if !newly_reconciled_variable_ids.is_empty() {
-            BlockContext::retain_unreconciled_clauses(
-                &mut else_if_block_context.clauses,
-                &newly_reconciled_variable_ids,
-            );
-
             let mut variables_to_remove = vec![];
             for (changed_variable_id, _) in &reconcilable_else_if_types {
                 for variable_id in else_if_block_context.locals.keys() {
@@ -1012,6 +998,17 @@ where
                 else_if_block_context.remove_possible_reference(variable_id.as_bytes());
             }
         }
+    }
+
+    else_if_block_context.clauses = else_if_context_clauses.without_mentions_of(&newly_reconciled_variable_ids);
+
+    if !assigned_in_conditional_variable_ids.is_empty() {
+        if_scope.negated_clauses.retain(|clause| {
+            !clause
+                .possibilities
+                .keys()
+                .any(|variable_id| assigned_in_conditional_variable_ids.contains_key(variable_id))
+        });
     }
 
     let old_else_if_locals = else_if_block_context.locals.clone();
