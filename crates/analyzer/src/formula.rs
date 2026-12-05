@@ -267,7 +267,9 @@ where
             );
         }
 
-        if let BinaryOperator::Identical(_) | BinaryOperator::NotIdentical(_) = binary.operator {
+        if let BinaryOperator::Identical(_) | BinaryOperator::NotIdentical(_) | BinaryOperator::Equal(_) =
+            binary.operator
+        {
             let check_boolean = |expr: &Expression| -> (bool, bool) {
                 if expr.is_true() {
                     return (true, false);
@@ -288,7 +290,7 @@ where
                 })
             };
 
-            let is_identical = matches!(binary.operator, BinaryOperator::Identical(_));
+            let is_identical = matches!(binary.operator, BinaryOperator::Identical(_) | BinaryOperator::Equal(_));
             let (left_is_true, left_is_false) = check_boolean(binary.lhs);
             let (right_is_true, right_is_false) = check_boolean(binary.rhs);
 
