@@ -478,6 +478,17 @@ fn inherit_loop_block_context<'ctx, A>(
         block_context.flags.set_has_returned(true);
     }
 
+    if always_enters_loop {
+        for (variable, variable_type) in &block_context.locals {
+            if !variable_type.possibly_undefined()
+                && !loop_scope.parent_context_variables.contains_key(variable)
+                && !variable.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
+            {
+                block_context.assigned_variable_ids.entry(*variable).or_insert(loop_scope.span.start.offset);
+            }
+        }
+    }
+
     if can_leave_loop {
         block_context.variables_possibly_in_scope.extend(loop_block_context.variables_possibly_in_scope);
         block_context.possibly_assigned_variable_ids.extend(loop_block_context.possibly_assigned_variable_ids);

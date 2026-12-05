@@ -4011,6 +4011,7 @@ test_case!(loose_inequality_with_a_numeric_string);
 test_case!(match_arm_repeating_an_earlier_string);
 test_case!(nullsafe_coalesce_compared_with_null);
 test_case!(isset_with_an_unnamed_key_sets_the_array);
+test_case!(loop_inside_try_defines_its_variables);
 
 #[test]
 #[cfg_attr(miri, ignore)]
