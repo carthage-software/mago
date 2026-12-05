@@ -88,9 +88,12 @@ where
         ClassLikeMemberSelector::Identifier(ident) => return Ok(vec![ResolvedSelector::Identifier(word(ident.value))]),
         ClassLikeMemberSelector::Expression(expr) => {
             let was_inside_general_use = block_context.flags.inside_general_use();
+            let was_inside_isset = block_context.flags.inside_isset();
             block_context.flags.set_inside_general_use(true);
+            block_context.flags.set_inside_isset(false);
             expr.expression.analyze(context, block_context, artifacts)?;
             block_context.flags.set_inside_general_use(was_inside_general_use);
+            block_context.flags.set_inside_isset(was_inside_isset);
 
             (
                 artifacts.get_rc_expression_type(&expr.expression).cloned(),
@@ -99,9 +102,12 @@ where
         }
         ClassLikeMemberSelector::Variable(var) => {
             let was_inside_general_use = block_context.flags.inside_general_use();
+            let was_inside_isset = block_context.flags.inside_isset();
             block_context.flags.set_inside_general_use(true);
+            block_context.flags.set_inside_isset(false);
             var.analyze(context, block_context, artifacts)?;
             block_context.flags.set_inside_general_use(was_inside_general_use);
+            block_context.flags.set_inside_isset(was_inside_isset);
 
             (artifacts.get_rc_expression_type(&var).cloned(), get_variable_id(var).map(word))
         }
@@ -150,9 +156,12 @@ where
         ClassLikeConstantSelector::Identifier(ident) => Ok(vec![ResolvedSelector::Identifier(word(ident.value))]),
         ClassLikeConstantSelector::Expression(expr) => {
             let was_inside_general_use = block_context.flags.inside_general_use();
+            let was_inside_isset = block_context.flags.inside_isset();
             block_context.flags.set_inside_general_use(true);
+            block_context.flags.set_inside_isset(false);
             expr.expression.analyze(context, block_context, artifacts)?;
             block_context.flags.set_inside_general_use(was_inside_general_use);
+            block_context.flags.set_inside_isset(was_inside_isset);
 
             let selector_type = artifacts.get_expression_type(&expr.expression);
 

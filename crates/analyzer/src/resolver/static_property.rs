@@ -64,9 +64,12 @@ where
             }
             Variable::Indirect(indirect_variable) => {
                 let was_inside_general_use = block_context.flags.inside_general_use();
+                let was_inside_isset = block_context.flags.inside_isset();
                 block_context.flags.set_inside_general_use(true);
+                block_context.flags.set_inside_isset(false);
                 indirect_variable.expression.analyze(context, block_context, artifacts)?;
                 block_context.flags.set_inside_general_use(was_inside_general_use);
+                block_context.flags.set_inside_isset(was_inside_isset);
 
                 (
                     artifacts.get_rc_expression_type(indirect_variable.expression).cloned(),
@@ -75,9 +78,12 @@ where
             }
             Variable::Nested(nested_variable) => {
                 let was_inside_general_use = block_context.flags.inside_general_use();
+                let was_inside_isset = block_context.flags.inside_isset();
                 block_context.flags.set_inside_general_use(true);
+                block_context.flags.set_inside_isset(false);
                 nested_variable.variable.analyze(context, block_context, artifacts)?;
                 block_context.flags.set_inside_general_use(was_inside_general_use);
+                block_context.flags.set_inside_isset(was_inside_isset);
 
                 (
                     artifacts.get_rc_expression_type(nested_variable.variable).cloned(),
