@@ -4036,6 +4036,7 @@ test_case!(var_docblock_before_foreach_on_an_outer_variable);
 test_case!(never_matching_label_inside_a_case_group);
 test_case!(isset_still_reads_receivers_and_member_names);
 test_case!(sealed_list_unpacked_into_a_variadic_callee);
+test_case!(templates_inferred_from_unpacked_sealed_list);
 
 #[test]
 #[cfg_attr(miri, ignore)]

@@ -560,6 +560,40 @@ where
                     parameter_types,
                 );
 
+                if let [TAtomic::Array(TArray::List(list))] = argument_value_type.types.as_ref()
+                    && list.element_type.is_never()
+                    && let Some(known_elements) = &list.known_elements
+                {
+                    for (index, (_, element_type)) in known_elements.iter() {
+                        let parameter_position = current_parameter_position + index;
+                        let Some(parameter_ref) = invocation.target.get_parameter(parameter_position) else {
+                            break;
+                        };
+
+                        let parameter_type = get_parameter_type(
+                            context,
+                            Some(parameter_ref),
+                            base_class_metadata,
+                            calling_class_like_metadata,
+                            calling_instance_type,
+                            method_class_type,
+                            false,
+                        );
+
+                        if parameter_type.has_template_types() {
+                            infer_parameter_templates_from_argument(
+                                context,
+                                &parameter_type,
+                                element_type,
+                                template_result,
+                                parameter_position,
+                                argument_expression.span(),
+                                false,
+                            );
+                        }
+                    }
+                }
+
                 current_parameter_position += argument_value_type
                     .types
                     .iter()
