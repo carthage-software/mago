@@ -199,7 +199,14 @@ fn infer_templates_from_input_and_container_types<A>(
             | TAtomic::Iterable(_)
             | TAtomic::Callable(_)
             | TAtomic::Scalar(TScalar::ClassLikeString(_)) => true,
-            TAtomic::Object(TObject::Named(named)) => named.type_parameters.as_ref().is_some_and(|p| !p.is_empty()),
+            TAtomic::Object(TObject::Named(named)) => std::iter::once(named)
+                .chain(named.intersection_types.iter().flat_map(|types| types.iter()).filter_map(|intersection| {
+                    match intersection {
+                        TAtomic::Object(TObject::Named(named)) => Some(named),
+                        _ => None,
+                    }
+                }))
+                .any(|named| named.type_parameters.as_ref().is_some_and(|p| !p.is_empty())),
             _ => false,
         });
 
@@ -787,129 +794,142 @@ fn infer_templates_from_input_and_container_types<A>(
                     );
                 }
             }
-            TAtomic::Object(TObject::Named(container_obj)) => {
-                let Some(container_params) = container_obj.get_type_parameters() else {
-                    continue;
-                };
+            TAtomic::Object(TObject::Named(container_root)) => {
+                let container_members = std::iter::once(container_root).chain(
+                    container_root.intersection_types.iter().flat_map(|types| types.iter()).filter_map(
+                        |intersection| match intersection {
+                            TAtomic::Object(TObject::Named(named)) => Some(named),
+                            _ => None,
+                        },
+                    ),
+                );
 
-                let Some(container_meta) = context.codebase.get_class_like(container_obj.name.as_bytes()) else {
-                    continue;
-                };
-
-                for input_atomic in residual_input_type.types.as_ref() {
-                    let TAtomic::Object(TObject::Named(input_obj)) = input_atomic else {
+                for container_obj in container_members {
+                    let Some(container_params) = container_obj.get_type_parameters() else {
                         continue;
                     };
 
-                    // In an intersection such as `I&Coll<object>`, the member that extends the container binds it.
-                    let Some(input_obj) = std::iter::once(input_obj)
-                        .chain(input_obj.intersection_types.iter().flat_map(|types| types.iter()).filter_map(
-                            |intersection| match intersection {
-                                TAtomic::Object(TObject::Named(named)) => Some(named),
-                                _ => None,
-                            },
-                        ))
-                        .find(|candidate| {
-                            context.codebase.is_instance_of(candidate.name.as_bytes(), container_obj.name.as_bytes())
-                        })
-                    else {
+                    let Some(container_meta) = context.codebase.get_class_like(container_obj.name.as_bytes()) else {
                         continue;
                     };
 
-                    let Some(input_meta) = context.codebase.get_class_like(input_obj.name.as_bytes()) else {
-                        continue;
-                    };
-
-                    for (index, parameter_template_union) in container_params.iter().enumerate() {
-                        let generic_parameters =
-                            parameter_template_union.types.iter().filter_map(|atomic| match atomic {
-                                TAtomic::GenericParameter(generic_parameter) => Some(generic_parameter),
-                                _ => None,
-                            });
-
-                        let mut has_direct_generic = false;
-                        for generic_parameter in generic_parameters {
-                            has_direct_generic = true;
-
-                            let Some((template_name, _)) = container_meta.template_types.get_index(index) else {
-                                continue;
-                            };
-
-                            if let Some(inferred_bound) = get_specialized_template_type(
-                                context.codebase,
-                                *template_name,
-                                container_meta.name,
-                                input_meta,
-                                input_obj.get_type_parameters(),
-                            ) {
-                                let constraint = expand_template_constraint(
-                                    context.codebase,
-                                    &generic_parameter.constraint,
-                                    resolve_self_class(&generic_parameter.defining_entity),
-                                );
-
-                                if !union_comparator::is_contained_by(
-                                    context.codebase,
-                                    &inferred_bound,
-                                    &constraint,
-                                    false,
-                                    false,
-                                    false,
-                                    &mut ComparisonResult::default(),
-                                ) {
-                                    violations.push(TemplateInferenceViolation {
-                                        template_name: *template_name,
-                                        inferred_bound: inferred_bound.clone(),
-                                        constraint: constraint.into_owned(),
-                                    });
-                                }
-
-                                if is_bound_by_receiver(
-                                    template_result,
-                                    generic_parameter.parameter_name,
-                                    &generic_parameter.defining_entity,
-                                ) || is_calling_scope_template(
-                                    context,
-                                    template_result,
-                                    generic_parameter.parameter_name,
-                                    &generic_parameter.defining_entity,
-                                ) {
-                                    continue;
-                                }
-
-                                let appearance_depth = usize::from(!top_level || generic_container_parts_len > 1);
-                                insert_bound_type(
-                                    template_result,
-                                    generic_parameter.parameter_name,
-                                    &generic_parameter.defining_entity,
-                                    inferred_bound,
-                                    DefinitionReplacementOptions { appearance_depth, ..Default::default() },
-                                    options.argument_offset,
-                                );
-                            }
-                        }
-
-                        if has_direct_generic {
-                            continue;
-                        }
-
-                        if !parameter_template_union.has_template_types() {
-                            continue;
-                        }
-
-                        let input_params = input_obj.get_type_parameters();
-                        let Some(input_param_at_index) = input_params.and_then(|params| params.get(index)) else {
+                    for input_atomic in residual_input_type.types.as_ref() {
+                        let TAtomic::Object(TObject::Named(input_obj)) = input_atomic else {
                             continue;
                         };
 
-                        infer_templates_from_input_and_container_types(
-                            context,
-                            parameter_template_union,
-                            input_param_at_index,
-                            template_result,
-                            options,
-                            violations,
-                        );
+                        // In an intersection such as `I&Coll<object>`, the member that extends the container binds it.
+                        let Some(input_obj) = std::iter::once(input_obj)
+                            .chain(input_obj.intersection_types.iter().flat_map(|types| types.iter()).filter_map(
+                                |intersection| match intersection {
+                                    TAtomic::Object(TObject::Named(named)) => Some(named),
+                                    _ => None,
+                                },
+                            ))
+                            .find(|candidate| {
+                                context
+                                    .codebase
+                                    .is_instance_of(candidate.name.as_bytes(), container_obj.name.as_bytes())
+                            })
+                        else {
+                            continue;
+                        };
+
+                        let Some(input_meta) = context.codebase.get_class_like(input_obj.name.as_bytes()) else {
+                            continue;
+                        };
+
+                        for (index, parameter_template_union) in container_params.iter().enumerate() {
+                            let generic_parameters =
+                                parameter_template_union.types.iter().filter_map(|atomic| match atomic {
+                                    TAtomic::GenericParameter(generic_parameter) => Some(generic_parameter),
+                                    _ => None,
+                                });
+
+                            let mut has_direct_generic = false;
+                            for generic_parameter in generic_parameters {
+                                has_direct_generic = true;
+
+                                let Some((template_name, _)) = container_meta.template_types.get_index(index) else {
+                                    continue;
+                                };
+
+                                if let Some(inferred_bound) = get_specialized_template_type(
+                                    context.codebase,
+                                    *template_name,
+                                    container_meta.name,
+                                    input_meta,
+                                    input_obj.get_type_parameters(),
+                                ) {
+                                    let constraint = expand_template_constraint(
+                                        context.codebase,
+                                        &generic_parameter.constraint,
+                                        resolve_self_class(&generic_parameter.defining_entity),
+                                    );
+
+                                    if !union_comparator::is_contained_by(
+                                        context.codebase,
+                                        &inferred_bound,
+                                        &constraint,
+                                        false,
+                                        false,
+                                        false,
+                                        &mut ComparisonResult::default(),
+                                    ) {
+                                        violations.push(TemplateInferenceViolation {
+                                            template_name: *template_name,
+                                            inferred_bound: inferred_bound.clone(),
+                                            constraint: constraint.into_owned(),
+                                        });
+                                    }
+
+                                    if is_bound_by_receiver(
+                                        template_result,
+                                        generic_parameter.parameter_name,
+                                        &generic_parameter.defining_entity,
+                                    ) || is_calling_scope_template(
+                                        context,
+                                        template_result,
+                                        generic_parameter.parameter_name,
+                                        &generic_parameter.defining_entity,
+                                    ) {
+                                        continue;
+                                    }
+
+                                    let appearance_depth = usize::from(!top_level || generic_container_parts_len > 1);
+                                    insert_bound_type(
+                                        template_result,
+                                        generic_parameter.parameter_name,
+                                        &generic_parameter.defining_entity,
+                                        inferred_bound,
+                                        DefinitionReplacementOptions { appearance_depth, ..Default::default() },
+                                        options.argument_offset,
+                                    );
+                                }
+                            }
+
+                            if has_direct_generic {
+                                continue;
+                            }
+
+                            if !parameter_template_union.has_template_types() {
+                                continue;
+                            }
+
+                            let input_params = input_obj.get_type_parameters();
+                            let Some(input_param_at_index) = input_params.and_then(|params| params.get(index)) else {
+                                continue;
+                            };
+
+                            infer_templates_from_input_and_container_types(
+                                context,
+                                parameter_template_union,
+                                input_param_at_index,
+                                template_result,
+                                options,
+                                violations,
+                            );
+                        }
                     }
                 }
             }
