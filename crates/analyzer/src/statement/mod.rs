@@ -96,8 +96,20 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Statement<'arena> {
                     block_context,
                     artifacts,
                     true, // override existing for non-target variables
-                    Some(target_var),
+                    &[target_var],
                 );
+            } else if let Statement::Expression(ExpressionStatement {
+                expression: Expression::Assignment(assignment),
+                ..
+            }) = self
+                && matches!(assignment.lhs, Expression::Array(_) | Expression::LegacyArray(_) | Expression::List(_))
+            {
+                let targets = Node::Expression(assignment.lhs).filter_map(|node| match node {
+                    Node::DirectVariable(variable) => Some(word(variable.name)),
+                    _ => None,
+                });
+
+                populate_docblock_variables_excluding(context, block_context, artifacts, true, &targets);
             } else if let Statement::Foreach(foreach) = self {
                 let loop_variables = Node::ForeachTarget(&foreach.target).filter_map(|node| match node {
                     Node::DirectVariable(variable) => Some(word(variable.name)),

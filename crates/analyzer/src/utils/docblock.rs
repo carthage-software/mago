@@ -53,7 +53,7 @@ pub fn populate_docblock_variables<'ctx, A>(
 ) where
     A: Arena,
 {
-    populate_docblock_variables_excluding(context, block_context, artifacts, override_existing, None);
+    populate_docblock_variables_excluding(context, block_context, artifacts, override_existing, &[]);
 }
 
 /// Same as `populate_docblock_variables`, but allows excluding a specific variable.
@@ -65,12 +65,12 @@ pub fn populate_docblock_variables_excluding<'ctx, A>(
     block_context: &mut BlockContext<'ctx>,
     artifacts: &mut AnalysisArtifacts,
     override_existing: bool,
-    exclude_variable: Option<Word>,
+    excluded: &[Word],
 ) where
     A: Arena,
 {
     populate_docblock_variables_with(context, block_context, artifacts, |variable_name| {
-        (exclude_variable != Some(variable_name)).then_some(override_existing)
+        (!excluded.contains(&variable_name)).then_some(override_existing)
     });
 }
 
