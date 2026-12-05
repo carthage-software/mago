@@ -492,6 +492,24 @@ where
                 if !self.check_for_duplicate_case_condition(previous_empty_case.expression, true) {
                     has_non_duplicate_empty_case = true;
                 }
+
+                if let Some(condition_type) = self.artifacts.get_rc_expression_type(previous_empty_case.expression)
+                    && !can_expression_types_be_identical(
+                        self.context.codebase,
+                        original_subject_type.as_ref(),
+                        condition_type.as_ref(),
+                        false,
+                        true,
+                    )
+                {
+                    report_never_matching_switch_case(
+                        self.context,
+                        previous_empty_case.expression.span(),
+                        condition_type,
+                        switch.expression.span(),
+                        &original_subject_type,
+                    );
+                }
             }
 
             if let Some(mut condition_context) = condition_context {
@@ -529,21 +547,12 @@ where
                 {
                     result = Some(false);
 
-                    self.context.collector.report_with_code(
-                        IssueCode::NeverMatchingSwitchCase,
-                        Issue::error("Switch case condition will never match")
-                            .with_annotation(Annotation::primary(case_condition.span()).with_message(format!(
-                                "This case with type `{}` will never match the subject type.",
-                                condition_type.get_id()
-                            )))
-                            .with_annotation(
-                                Annotation::secondary(switch.expression.span()).with_message(format!(
-                                    "Switch subject has type `{}`.",
-                                    original_subject_type.get_id()
-                                )),
-                            )
-                            .with_note("This case condition will never match the switch subject's type.")
-                            .with_help("Remove this case or ensure that the switch subject's type can still match it."),
+                    report_never_matching_switch_case(
+                        self.context,
+                        case_condition.span(),
+                        condition_type,
+                        switch.expression.span(),
+                        &original_subject_type,
                     );
                 } else if current_subject_type.is_never() && !has_alternate_entry {
                     result = Some(false);
@@ -1180,4 +1189,29 @@ fn copy_condition_assignments<'ctx>(
     }
 
     assigned_variables
+}
+
+fn report_never_matching_switch_case<A>(
+    context: &mut Context<'_, '_, A>,
+    condition_span: Span,
+    condition_type: &TUnion,
+    subject_span: Span,
+    subject_type: &TUnion,
+) where
+    A: Arena,
+{
+    context.collector.report_with_code(
+        IssueCode::NeverMatchingSwitchCase,
+        Issue::error("Switch case condition will never match")
+            .with_annotation(Annotation::primary(condition_span).with_message(format!(
+                "This case with type `{}` will never match the subject type.",
+                condition_type.get_id()
+            )))
+            .with_annotation(
+                Annotation::secondary(subject_span)
+                    .with_message(format!("Switch subject has type `{}`.", subject_type.get_id())),
+            )
+            .with_note("This case condition will never match the switch subject's type.")
+            .with_help("Remove this case or ensure that the switch subject's type can still match it."),
+    );
 }
