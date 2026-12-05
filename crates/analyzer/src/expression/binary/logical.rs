@@ -345,8 +345,19 @@ where
     }
 
     let mut changed_var_ids = WordSet::default();
-    let mut right_block_context =
-        left_true_context.and_then(|scope| scope.borrow_mut().take()).unwrap_or_else(|| left_block_context.clone());
+    let left_true_block_context = left_true_context.and_then(|scope| scope.borrow_mut().take());
+    if let Some(left_true_block_context) = &left_true_block_context {
+        left_assertions.retain(|variable_id, _| {
+            let bytes = variable_id.as_bytes();
+            bytes.ends_with(b"()")
+                || left_true_block_context.locals.contains_key(variable_id)
+                || (memchr::memmem::find(bytes, b"->").is_none()
+                    && memchr::memmem::find(bytes, b"::").is_none()
+                    && !bytes.contains(&b'['))
+        });
+    }
+
+    let mut right_block_context = left_true_block_context.unwrap_or_else(|| left_block_context.clone());
     right_block_context.if_body_context.clone_from(&left_block_context.if_body_context);
     right_block_context.known_functions.extend(left_block_context.known_functions.iter().copied());
     right_block_context.known_constants.extend(left_block_context.known_constants.iter().copied());

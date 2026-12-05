@@ -4026,6 +4026,7 @@ test_case!(assertions_of_a_call_with_several_targets);
 test_case!(special_function_assertions_with_named_arguments);
 test_case!(identity_narrows_both_operands);
 test_case!(void_call_compared_with_null);
+test_case!(and_chain_forgets_members_a_middle_call_writes);
 
 #[test]
 #[cfg_attr(miri, ignore)]
