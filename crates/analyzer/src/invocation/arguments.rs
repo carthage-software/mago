@@ -451,7 +451,11 @@ pub fn verify_argument_type<'arena, A>(
                                     TAtomic::Callable(TCallable::Signature(container_signature)) => {
                                         let parameters = container_signature.get_parameters();
                                         parameters.last().is_some_and(|parameter| parameter.is_variadic())
-                                            || required <= parameters.len()
+                                            || required
+                                                <= parameters
+                                                    .iter()
+                                                    .filter(|parameter| !parameter.has_default())
+                                                    .count()
                                     }
                                     _ => true,
                                 })
