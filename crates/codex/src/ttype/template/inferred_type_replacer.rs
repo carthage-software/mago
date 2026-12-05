@@ -136,6 +136,13 @@ pub fn replace_with_polarity(
                                     constraint: Arc::new(template_type_part.clone()),
                                 },
                             )));
+                        } else if let TAtomic::Object(TObject::Enum(enum_object)) = template_type_part {
+                            class_template_types.push(TAtomic::Scalar(TScalar::ClassLikeString(
+                                TClassLikeString::OfType {
+                                    kind: *kind,
+                                    constraint: Arc::new(TAtomic::Object(TObject::new_enum(enum_object.name))),
+                                },
+                            )));
                         } else if let TAtomic::GenericParameter(TGenericParameter {
                             constraint,
                             parameter_name,
