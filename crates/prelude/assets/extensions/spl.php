@@ -699,7 +699,7 @@ class RecursiveRegexIterator extends RegexIterator implements RecursiveIterator
     /**
      * @param TIterator $iterator
      * @param string $pattern
-     * @param RecursiveRegexIterator::MATH|RecursiveRegexIterator::GET_MATCH|RecursiveRegexIterator::ALL_MATCHES|RecursiveRegexIterator::SPLIT|RecursiveRegexIterator::REPLACE $mode
+     * @param RecursiveRegexIterator::MATCH|RecursiveRegexIterator::GET_MATCH|RecursiveRegexIterator::ALL_MATCHES|RecursiveRegexIterator::SPLIT|RecursiveRegexIterator::REPLACE $mode
      * @param RecursiveRegexIterator::USE_KEY|0 $flags
      * @param int $pregFlags
      */
