@@ -4718,6 +4718,135 @@ function getimagesizefromstring(string $string, ?array &$image_info = null): arr
  */
 function stream_set_chunk_size($stream, int $size): int {}
 
+#[Mago\AvailableSince(80600)]
+enum StreamErrorCode implements UnitEnum
+{
+    case None;
+    case Generic;
+    case ReadFailed;
+    case WriteFailed;
+    case SeekFailed;
+    case SeekNotSupported;
+    case FlushFailed;
+    case TruncateFailed;
+    case ConnectFailed;
+    case BindFailed;
+    case ListenFailed;
+    case AcceptFailed;
+    case NotWritable;
+    case NotReadable;
+    case Disabled;
+    case NotFound;
+    case PermissionDenied;
+    case AlreadyExists;
+    case InvalidPath;
+    case PathTooLong;
+    case OpenFailed;
+    case CreateFailed;
+    case DupFailed;
+    case UnlinkFailed;
+    case RenameFailed;
+    case MkdirFailed;
+    case RmdirFailed;
+    case StatFailed;
+    case MetaFailed;
+    case ChmodFailed;
+    case ChownFailed;
+    case CopyFailed;
+    case TouchFailed;
+    case InvalidMode;
+    case InvalidMeta;
+    case ModeNotSupported;
+    case Readonly;
+    case RecursionDetected;
+    case NotImplemented;
+    case NoOpener;
+    case PersistentNotSupported;
+    case WrapperNotFound;
+    case WrapperDisabled;
+    case ProtocolUnsupported;
+    case WrapperRegistrationFailed;
+    case WrapperUnregistrationFailed;
+    case WrapperRestorationFailed;
+    case FilterNotFound;
+    case FilterFailed;
+    case CastFailed;
+    case CastNotSupported;
+    case MakeSeekableFailed;
+    case BufferedDataLost;
+    case NetworkSendFailed;
+    case NetworkRecvFailed;
+    case SslNotSupported;
+    case ResumptionFailed;
+    case SocketPathTooLong;
+    case OobNotSupported;
+    case ProtocolError;
+    case InvalidUrl;
+    case InvalidResponse;
+    case InvalidHeader;
+    case InvalidParam;
+    case RedirectLimit;
+    case AuthFailed;
+    case TimeOut;
+    case ArchivingFailed;
+    case EncodingFailed;
+    case DecodingFailed;
+    case InvalidFormat;
+    case AllocationFailed;
+    case TemporaryFileFailed;
+    case LockFailed;
+    case LockNotSupported;
+    case UserspaceNotImplemented;
+    case UserspaceInvalidReturn;
+    case UserspaceCallFailed;
+}
+
+#[Mago\AvailableSince(80600)]
+enum StreamErrorMode implements UnitEnum
+{
+    case Error;
+    case Exception;
+    case Silent;
+}
+
+#[Mago\AvailableSince(80600)]
+enum StreamErrorStore implements UnitEnum
+{
+    case Auto;
+    case None;
+    case NonTerminating;
+    case Terminating;
+    case All;
+}
+
+#[Mago\AvailableSince(80600)]
+final readonly class StreamError
+{
+    public StreamErrorCode $code;
+    public string $message;
+    public string $wrapperName;
+    public int $severity;
+    public bool $terminating;
+}
+
+#[Mago\AvailableSince(80600)]
+class StreamException extends Exception
+{
+    /**
+     * @return array<int, StreamError>
+     */
+    public function getErrors(): array {}
+}
+
+/**
+ * @return array<int, StreamError>
+ */
+#[Mago\AvailableSince(80600)]
+function stream_last_errors(): array {}
+
+#[Mago\AvailableSince(80600)]
+function stream_clear_errors(): void {}
+
 /**
  * @pure
  */
