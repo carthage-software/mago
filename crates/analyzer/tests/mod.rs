@@ -3978,6 +3978,7 @@ test_case!(issue_2953, {
     settings
 });
 test_case!(inherited_one_way_assertion_resolves_templates);
+test_case!(class_constant_array_key);
 
 #[test]
 #[cfg_attr(miri, ignore)]

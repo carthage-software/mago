@@ -68,6 +68,7 @@ use crate::resolver::class_name::get_class_name_from_atomic;
 use crate::resolver::function::BuiltinNarrowingFunction;
 use crate::resolver::function::get_builtin_get_class_or_gettype_call;
 use crate::utils::expression::expression_has_observable_side_effect;
+use crate::utils::expression::get_array_key_id;
 use crate::utils::expression::get_expression_id;
 use crate::utils::expression::get_index_id;
 use crate::utils::expression::get_literal_array_key;
@@ -2541,24 +2542,7 @@ pub(crate) fn get_isset_expression_id<A>(
 
     let array_id = get_isset_expression_id(access.array, artifacts, assertion_context)?;
     let index_id = if let Some(key) = get_literal_array_key(access.index, artifacts) {
-        if let ArrayKey::String(value) = key
-            && memchr::memchr2(b'\'', b'\\', value.as_bytes()).is_some()
-        {
-            let mut escaped = Vec::with_capacity(value.len() + 2);
-            escaped.push(b'\'');
-            for &byte in value.as_bytes() {
-                if matches!(byte, b'\'' | b'\\') {
-                    escaped.push(b'\\');
-                }
-
-                escaped.push(byte);
-            }
-
-            escaped.push(b'\'');
-            word(&escaped)
-        } else {
-            key.id_word()
-        }
+        get_array_key_id(key)
     } else if expression_has_observable_side_effect(access.index) {
         return None;
     } else {

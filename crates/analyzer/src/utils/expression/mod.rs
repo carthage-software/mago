@@ -15,6 +15,7 @@ use mago_span::HasSpan;
 use mago_syntax::cst::Access;
 use mago_syntax::cst::ArrayAccess;
 use mago_syntax::cst::Call;
+use mago_syntax::cst::ClassConstantAccess;
 use mago_syntax::cst::ClassLikeConstantSelector;
 use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::Construct;
@@ -46,8 +47,10 @@ pub mod array;
 pub mod variable;
 
 pub(crate) fn get_literal_array_key(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> Option<ArrayKey> {
-    let key_type = artifacts.get_expression_type(expression)?;
+    get_array_key_from_type(artifacts.get_expression_type(expression)?)
+}
 
+fn get_array_key_from_type(key_type: &TUnion) -> Option<ArrayKey> {
     Some(if key_type.is_null() {
         ArrayKey::String(empty_word())
     } else if key_type.is_true() {
@@ -474,6 +477,18 @@ fn get_string_key_id(literal_string: &LiteralString<'_>) -> Word {
         return word(literal_string.raw);
     }
 
+    quote_key(value)
+}
+
+/// The id of a literal array key, spelled as `get_index_id` spells the same key written in code.
+pub(crate) fn get_array_key_id(key: ArrayKey) -> Word {
+    match key {
+        ArrayKey::String(value) => quote_key(value.as_bytes()),
+        key => key.id_word(),
+    }
+}
+
+fn quote_key(value: &[u8]) -> Word {
     let mut id = Vec::with_capacity(value.len() + 2);
     id.push(b'\'');
     for &byte in value {
@@ -538,8 +553,33 @@ pub fn get_index_id<'ast, 'arena>(
         Expression::UnaryPostfix(unary_postfix) => {
             return get_index_id(unary_postfix.operand, this_class_name, resolved_names, codebase);
         }
+        Expression::Access(Access::ClassConstant(access)) => {
+            match get_class_constant_key(access, this_class_name, resolved_names, codebase) {
+                Some(key) => get_array_key_id(key),
+                None => return get_expression_id(expression, this_class_name, resolved_names, codebase),
+            }
+        }
         _ => return get_expression_id(expression, this_class_name, resolved_names, codebase),
     })
+}
+
+fn get_class_constant_key(
+    access: &ClassConstantAccess<'_>,
+    this_class_name: Option<Word>,
+    resolved_names: &ResolvedNames<'_>,
+    codebase: Option<&CodebaseMetadata>,
+) -> Option<ArrayKey> {
+    let ClassLikeConstantSelector::Identifier(constant) = &access.constant else {
+        return None;
+    };
+
+    let class = match unwrap_expression(access.class) {
+        Expression::Self_(_) => this_class_name?,
+        Expression::Identifier(identifier) => word(resolved_names.get(&identifier)),
+        _ => return None,
+    };
+
+    get_array_key_from_type(codebase?.get_class_constant_type(class.as_bytes(), constant.value).as_deref()?)
 }
 
 pub fn get_function_like_id_from_call<'ast, 'arena>(
