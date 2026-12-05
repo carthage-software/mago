@@ -3999,6 +3999,7 @@ test_case!(
 );
 test_case!(append_to_a_list_that_may_be_empty);
 test_case!(is_resource_on_an_unbounded_template);
+test_case!(abs_of_php_int_min_may_be_a_float);
 
 #[test]
 #[cfg_attr(miri, ignore)]
