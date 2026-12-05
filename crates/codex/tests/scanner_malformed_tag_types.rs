@@ -116,3 +116,24 @@ fn iterable_with_too_many_type_arguments_in_param_is_reported_once() {
     assert_eq!(codes.get("invalid-param-tag"), Some(&1));
     assert_eq!(codes.len(), 1);
 }
+
+#[test]
+fn variable_as_parameter_var_tag_type_is_reported() {
+    let metadata = scan("<?php\nfunction f(/** @var $value */ int $value): void {}\n");
+
+    assert_eq!(issue_codes(metadata).get("invalid-var-tag"), Some(&1));
+}
+
+#[test]
+fn malformed_parameter_docblock_is_reported() {
+    let metadata = scan("<?php\n$f = static fn(/** @var array{ */ array $row): int => count($row);\n");
+
+    assert_eq!(issue_codes(metadata).get("malformed-docblock-comment"), Some(&1));
+}
+
+#[test]
+fn malformed_promoted_parameter_docblock_is_reported_once() {
+    let metadata = scan("<?php\nclass C {\npublic function __construct(/** @var array{ */ public array $row) {}\n}\n");
+
+    assert_eq!(issue_codes(metadata).get("malformed-docblock-comment"), Some(&1));
+}
