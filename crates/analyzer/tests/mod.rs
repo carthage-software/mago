@@ -4048,6 +4048,7 @@ test_case!(static_constant_reference_in_a_docblock);
 test_case!(conditional_return_on_late_static);
 test_case!(write_under_a_template_key_with_a_literal_bound);
 test_case!(callable_array_with_several_method_names);
+test_case!(array_map_null_zips_every_array_kind);
 
 #[test]
 #[cfg_attr(miri, ignore)]

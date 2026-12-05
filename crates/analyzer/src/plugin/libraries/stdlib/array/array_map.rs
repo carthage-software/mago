@@ -15,13 +15,12 @@ use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
-use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
-use mago_codex::ttype::get_mixed;
+use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
@@ -292,37 +291,35 @@ fn zip_input_arrays(
     invocation: &InvocationInfo<'_, '_, '_>,
     argument_count: usize,
 ) -> Option<TUnion> {
-    let array_count = argument_count - 1;
-    let mut tuple_items: BTreeMap<ArrayKey, (bool, TUnion)> = BTreeMap::new();
-    let mut all_inputs_non_empty = true;
+    let codebase = context.codebase();
+    let mut tuple_items: BTreeMap<usize, (bool, TUnion)> = BTreeMap::new();
+    let mut any_input_non_empty = false;
 
-    for offset in 0..array_count {
-        let array_arg = invocation.get_argument(offset + 1, &[])?;
-        let array_type = context.get_expression_type(array_arg)?;
-        let array = array_type.get_single_array()?;
+    for offset in 0..argument_count - 1 {
+        let array_type = context.get_expression_type(invocation.get_argument(offset + 1, &[])?)?;
+        let mut value_type: Option<TUnion> = None;
+        let mut input_non_empty = true;
+        for atomic in array_type.types.as_ref() {
+            let TAtomic::Array(array) = atomic else {
+                return None;
+            };
 
-        let value_type = array_value_type(array);
-        all_inputs_non_empty &= match array {
-            TArray::List(list) => list.non_empty,
-            TArray::Keyed(keyed) => keyed.is_non_empty(),
-        };
+            let value = get_array_parameters(array, codebase).1;
+            value_type = Some(match value_type {
+                Some(existing) => add_union_type(existing, &value, codebase, CombinerOptions::default()),
+                None => value,
+            });
+            input_non_empty &= array.is_truthy();
+        }
 
-        tuple_items.insert(ArrayKey::Integer(offset as i64), (false, value_type.as_nullable()));
+        any_input_non_empty |= input_non_empty;
+        tuple_items.insert(offset, (false, value_type?.as_nullable()));
     }
 
     Some(wrap_atomic(TAtomic::Array(TArray::List(TList {
-        element_type: Arc::new(wrap_atomic(TAtomic::Array(TArray::Keyed(
-            TKeyedArray::new().with_known_items(tuple_items).with_non_empty(true),
-        )))),
+        element_type: Arc::new(wrap_atomic(TAtomic::Array(TArray::List(TList::from_known_elements(tuple_items))))),
         known_elements: None,
         known_count: None,
-        non_empty: all_inputs_non_empty,
+        non_empty: any_input_non_empty,
     }))))
-}
-
-fn array_value_type(array: &TArray) -> TUnion {
-    match array {
-        TArray::List(list) => (*list.element_type).clone(),
-        TArray::Keyed(keyed) => keyed.get_value_type().cloned().unwrap_or_else(get_mixed),
-    }
 }
