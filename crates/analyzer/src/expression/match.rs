@@ -3,6 +3,7 @@ use std::convert::AsRef;
 use std::ops::Deref;
 use std::rc::Rc;
 
+use foldhash::HashSet;
 use mago_algebra::AssertionMap;
 
 use mago_algebra::clause::Clause;
@@ -29,6 +30,7 @@ use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::ArrayElement;
 use mago_syntax::cst::Expression;
+use mago_syntax::cst::Literal;
 use mago_syntax::cst::Match;
 use mago_syntax::cst::MatchArm;
 use mago_syntax::cst::MatchDefaultArm;
@@ -217,6 +219,13 @@ fn expand_finite_match_type(r#type: &TUnion, codebase: &CodebaseMetadata) -> Opt
     (!alternatives.is_empty()).then_some(alternatives)
 }
 
+fn literal_string_value<'arena>(expression: &Expression<'arena>) -> Option<&'arena [u8]> {
+    match unwrap_expression(expression) {
+        Expression::Literal(Literal::String(string)) => string.value,
+        _ => None,
+    }
+}
+
 fn get_finite_singleton(r#type: &TUnion) -> Option<&TAtomic> {
     let atomic = r#type.is_single().then(|| r#type.get_single())?;
 
@@ -347,6 +356,7 @@ where
             self.context.codebase,
         )
         .is_some();
+        let mut earlier_strings: HashSet<&[u8]> = HashSet::default();
         for (i, expression_arm) in expression_arms.iter().enumerate() {
             is_exhaustive = is_exhaustive || {
                 running_else_context.locals.get(&subject_id).is_some_and(|t| t.is_never())
@@ -354,6 +364,19 @@ where
                         .iter()
                         .any(|var_id| running_else_context.locals.get(var_id).is_some_and(|t| t.is_never()))
             };
+
+            if !is_exhaustive
+                && expression_arm.conditions.iter().all(|condition| {
+                    literal_string_value(condition).is_some_and(|value| earlier_strings.contains(value))
+                })
+            {
+                self.report_unreachable_arm(expression_arm, "An earlier arm already matches this string.");
+
+                continue;
+            }
+
+            earlier_strings
+                .extend(expression_arm.conditions.iter().filter_map(|condition| literal_string_value(condition)));
 
             let is_last_arm = i == last_expression_arm_index && first_default_arm.is_none();
             let has_boolean_literal_conditions =
