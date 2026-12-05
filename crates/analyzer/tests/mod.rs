@@ -4044,6 +4044,7 @@ test_case!(override_redeclaring_a_method_template);
 test_case!(template_inside_a_later_intersection_member);
 test_case!(intersection_compares_its_generic_head);
 test_case!(projected_template_reads_its_bound);
+test_case!(static_constant_reference_in_a_docblock);
 
 #[test]
 #[cfg_attr(miri, ignore)]

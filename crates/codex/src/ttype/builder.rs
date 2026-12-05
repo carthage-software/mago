@@ -254,14 +254,18 @@ pub fn get_union_from_type(
             return Err(TypeError::UnsupportedType(ttype.to_string(), ttype.span()));
         }
         Type::MemberReference(member_reference) => {
-            let class_like_name = get_reference_class_name(
-                &member_reference.kind,
-                scope,
-                classname,
-                ttype,
-                member_reference.span(),
-                false,
-            )?;
+            let class_like_name = if matches!(member_reference.kind, ReferenceKind::Static(_)) && classname.is_some() {
+                word("static")
+            } else {
+                get_reference_class_name(
+                    &member_reference.kind,
+                    scope,
+                    classname,
+                    ttype,
+                    member_reference.span(),
+                    false,
+                )?
+            };
 
             let member_selector = match member_reference.member {
                 MemberReferenceSelector::Wildcard(_) => TReferenceMemberSelector::Wildcard,

@@ -575,6 +575,8 @@ fn resolve_array_key(key: ArrayKey, codebase: &CodebaseMetadata, options: &TypeE
     ArrayKey::ClassLikeConstant { class_like_name, constant_name }
 }
 
+const MAX_LATE_BOUND_DESCENDANTS: usize = 64;
+
 #[cold]
 fn expand_member_reference(
     class_like_name: Word,
@@ -583,6 +585,34 @@ fn expand_member_reference(
     options: &TypeExpansionOptions,
     new_return_type_parts: &mut Vec<TAtomic>,
 ) {
+    if class_like_name.as_bytes().eq_ignore_ascii_case(b"static") {
+        let (static_class, is_exact) = match &options.static_class_type {
+            StaticClassType::Exact(name) => (Some(*name), true),
+            StaticClassType::Name(name) => (Some(*name), false),
+            StaticClassType::Object(TObject::Named(named)) => (Some(named.name), !named.is_static),
+            StaticClassType::Object(TObject::Enum(enumeration)) => (Some(enumeration.name), true),
+            _ => (options.self_class, false),
+        };
+
+        let Some(static_class) = static_class.and_then(|name| codebase.get_class_like_by_name(name)) else {
+            new_return_type_parts.push(TAtomic::Mixed(TMixed::new()));
+            return;
+        };
+
+        expand_member_reference(static_class.name, member_selector, codebase, options, new_return_type_parts);
+        if !is_exact
+            && !static_class.flags.is_final()
+            && let Some(descendants) = codebase.all_class_like_descendants.get(&static_class.name)
+            && descendants.len() <= MAX_LATE_BOUND_DESCENDANTS
+        {
+            for descendant in descendants {
+                expand_member_reference(*descendant, member_selector, codebase, options, new_return_type_parts);
+            }
+        }
+
+        return;
+    }
+
     let class_like_name = if class_like_name.as_bytes().eq_ignore_ascii_case(b"parent") {
         options
             .self_class
