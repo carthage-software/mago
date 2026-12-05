@@ -6,7 +6,7 @@ use foldhash::HashSet;
 use mago_algebra::AssertionMap;
 
 use mago_algebra::clause::Clause;
-use mago_algebra::saturate_shared_clauses;
+use mago_algebra::saturated::SaturatedClauses;
 use mago_allocator::Arena;
 use mago_codex::consts::MAX_ENUM_CASES_FOR_ANALYSIS;
 use mago_codex::metadata::CodebaseMetadata;
@@ -337,6 +337,7 @@ where
         let mut arm_body_types: Vec<Rc<TUnion>> = Vec::new();
         let mut arm_exit_contexts: Vec<BlockContext<'ctx>> = Vec::new();
         let mut running_else_context = self.block_context.clone();
+        let mut running_clauses = SaturatedClauses::from(running_else_context.clauses.clone());
         let last_expression_arm_index = expression_arms.len().saturating_sub(1);
         let mut previous_arms_executed = ArmExecutionStatus::Never;
 
@@ -389,6 +390,7 @@ where
                 &subject_for_conditions,
                 expression_arm,
                 &mut running_else_context,
+                &mut running_clauses,
                 &mut arm_body_types,
                 &mut arm_exit_contexts,
                 is_last_arm,
@@ -560,6 +562,7 @@ where
         subject_expr: &Expression<'arena>,
         expression_arm: &MatchExpressionArm<'arena>,
         running_else_context: &mut BlockContext<'ctx>,
+        running_clauses: &mut SaturatedClauses,
         arm_body_types: &mut Vec<Rc<TUnion>>,
         arm_exit_contexts: &mut Vec<BlockContext<'ctx>>,
         is_last: bool,
@@ -608,6 +611,10 @@ where
 
         if arm_status == ArmExecutionStatus::Never {
             return Ok((ArmExecutionStatus::Never, Vec::new(), Vec::new()));
+        }
+
+        if !running_clauses.is(&running_else_context.clauses) {
+            *running_clauses = SaturatedClauses::from(running_else_context.clauses.clone());
         }
 
         let mut arm_body_context = running_else_context.clone();
@@ -664,18 +671,19 @@ where
             );
         }
 
-        let combined_clauses = saturate_shared_clauses(
-            arm_clauses
+        let combined_clauses = running_clauses.saturate_around(
+            &arm_clauses
                 .iter()
                 .chain(original_arm_clauses.iter())
                 .chain(nullsafe_subject_clauses.iter())
                 .cloned()
                 .map(Rc::new)
-                .chain(arm_body_context.clauses.iter().cloned()),
+                .collect::<Vec<_>>(),
+            &[],
             &self.context.settings.algebra_thresholds(),
         );
 
-        let applied_clause_hashes = arm_body_context.clauses.iter().map(|clause| clause.hash).collect::<HashSet<u32>>();
+        let applied_clause_hashes = running_clauses.hashes();
         let mut arm_referenced_ids = WordSet::default();
         let (reconcilable_types, active_types) = mago_algebra::find_satisfying_assignments_iter(
             combined_clauses.iter().map(Rc::as_ref).filter(|clause| !applied_clause_hashes.contains(&clause.hash)),
@@ -735,13 +743,12 @@ where
             None => Vec::new(),
         };
 
-        running_else_context.clauses = saturate_shared_clauses(
-            std::mem::take(&mut running_else_context.clauses)
-                .into_iter()
-                .chain(negated_arm_clauses.iter().cloned().map(Rc::new))
-                .chain(negated_original_arm_clauses.iter().cloned().map(Rc::new)),
+        running_clauses.saturate_with(
+            negated_arm_clauses.iter().chain(&negated_original_arm_clauses).cloned().map(Rc::new),
             &self.context.settings.algebra_thresholds(),
         );
+        running_else_context.clauses.clear();
+        running_else_context.clauses.extend_from_slice(running_clauses);
 
         Ok((arm_status, negated_arm_clauses, negated_original_arm_clauses))
     }

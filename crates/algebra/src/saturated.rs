@@ -91,6 +91,13 @@ impl SaturatedClauses {
         }
     }
 
+    /// Whether these are the given clauses, in the same order.
+    #[must_use]
+    pub fn is(&self, clauses: &[Rc<Clause>]) -> bool {
+        self.clauses.len() == clauses.len()
+            && self.clauses.iter().zip(clauses).all(|(own, other)| Rc::ptr_eq(own, other))
+    }
+
     #[must_use]
     pub fn hashes(&self) -> Cow<'_, HashSet<u32>> {
         match &self.index {
@@ -396,5 +403,16 @@ mod tests {
         }
 
         assert!((200..800).contains(&admitted));
+    }
+
+    #[test]
+    fn is_compares_the_clauses_themselves() {
+        let clauses = (0..3).map(|count| clause(&[("$x", Assertion::HasExactCount(count))], false)).collect::<Vec<_>>();
+        let saturated = SaturatedClauses::from(clauses.clone());
+        let equal_copy = clause(&[("$x", Assertion::HasExactCount(0))], false);
+
+        assert!(saturated.is(&clauses));
+        assert!(!saturated.is(&clauses[1..]));
+        assert!(!saturated.is(&[equal_copy, Rc::clone(&clauses[1]), Rc::clone(&clauses[2])]));
     }
 }
