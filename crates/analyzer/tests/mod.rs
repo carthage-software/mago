@@ -4046,6 +4046,7 @@ test_case!(intersection_compares_its_generic_head);
 test_case!(projected_template_reads_its_bound);
 test_case!(static_constant_reference_in_a_docblock);
 test_case!(conditional_return_on_late_static);
+test_case!(write_under_a_template_key_with_a_literal_bound);
 
 #[test]
 #[cfg_attr(miri, ignore)]

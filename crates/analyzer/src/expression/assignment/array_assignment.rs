@@ -1158,6 +1158,16 @@ fn writes_every_key(block_context: &BlockContext<'_>, key_values: &[TAtomic], in
 fn get_index_literal_types(expression_index_type: &TUnion) -> Vec<TAtomic> {
     let mut valid_offset_types = vec![];
     for single_atomic in expression_index_type.types.as_ref() {
+        if let TAtomic::GenericParameter(parameter) = single_atomic {
+            let bound_literals = get_index_literal_types(&parameter.constraint);
+            if bound_literals.is_empty() {
+                return vec![];
+            }
+
+            valid_offset_types.extend(bound_literals);
+            continue;
+        }
+
         if !single_atomic.is_literal_int() && !single_atomic.is_known_literal_string() {
             return vec![];
         }
