@@ -170,7 +170,13 @@ where
             && let Some(property_metadata) = class_metadata.properties.get(&property_name)
             && !block_context.is_enclosing_scope_deprecated()
         {
-            report_deprecated_property(context, class_metadata, property_metadata, property.span());
+            report_deprecated_property(
+                context,
+                &block_context.scope,
+                class_metadata,
+                property_metadata,
+                property.span(),
+            );
         }
 
         artifacts.symbol_references.add_reference_for_property_read(

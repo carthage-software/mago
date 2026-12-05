@@ -248,7 +248,13 @@ where
                 }
 
                 if check_deprecation && !block_context.is_enclosing_scope_deprecated() {
-                    report_deprecated_property(context, required_declaring_metadata, prop_meta, variable.span());
+                    report_deprecated_property(
+                        context,
+                        &block_context.scope,
+                        required_declaring_metadata,
+                        prop_meta,
+                        variable.span(),
+                    );
                 }
 
                 let mut property_type =
@@ -321,7 +327,13 @@ where
     }
 
     if check_deprecation && !block_context.is_enclosing_scope_deprecated() {
-        report_deprecated_property(context, declaring_class_metadata, property_metadata, variable.span());
+        report_deprecated_property(
+            context,
+            &block_context.scope,
+            declaring_class_metadata,
+            property_metadata,
+            variable.span(),
+        );
     }
 
     let mut property_type =

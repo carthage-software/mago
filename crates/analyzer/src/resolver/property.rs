@@ -5,6 +5,7 @@ use indexmap::IndexMap;
 use mago_allocator::Arena;
 use mago_bytes::BytesDisplay;
 use mago_bytes::trim_start_byte;
+use mago_codex::context::ScopeContext;
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
@@ -960,6 +961,7 @@ where
                 if check_deprecation && !block_context.is_enclosing_scope_deprecated() {
                     report_deprecated_property(
                         context,
+                        &block_context.scope,
                         required_resolution.declaring_class,
                         prop_meta,
                         selector.span(),
@@ -991,6 +993,7 @@ where
                 if check_deprecation && !block_context.is_enclosing_scope_deprecated() {
                     report_deprecated_property(
                         context,
+                        &block_context.scope,
                         resolution.declaring_class,
                         resolution.property,
                         selector.span(),
@@ -1208,7 +1211,13 @@ where
     let declaring_class_id = declaring_class_metadata.name;
 
     if check_deprecation && !block_context.is_enclosing_scope_deprecated() {
-        report_deprecated_property(context, declaring_class_metadata, property_metadata, selector.span());
+        report_deprecated_property(
+            context,
+            &block_context.scope,
+            declaring_class_metadata,
+            property_metadata,
+            selector.span(),
+        );
     }
 
     let property_display_name = format!("{}::{}", declaring_class_metadata.original_name, prop_name);
@@ -1355,13 +1364,17 @@ where
 
 pub(crate) fn report_deprecated_property<A>(
     context: &mut Context<'_, '_, A>,
+    scope: &ScopeContext<'_>,
     class_metadata: &ClassLikeMetadata,
     property_metadata: &PropertyMetadata,
     span: Span,
 ) where
     A: Arena,
 {
-    if !property_metadata.flags.is_deprecated() {
+    if !property_metadata.flags.is_deprecated()
+        || scope.get_property_hook().is_some_and(|(hooked_property, _)| hooked_property == property_metadata.name.0)
+            && scope.get_class_like_name().is_some_and(|class_name| class_name == class_metadata.name)
+    {
         return;
     }
 
@@ -2105,7 +2118,13 @@ where
                 };
 
                 if check_deprecation {
-                    report_deprecated_property(context, resolution.declaring_class, resolution.property, selector_span);
+                    report_deprecated_property(
+                        context,
+                        &block_context.scope,
+                        resolution.declaring_class,
+                        resolution.property,
+                        selector_span,
+                    );
                 }
 
                 let is_visible = if for_assignment {

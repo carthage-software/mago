@@ -3992,6 +3992,7 @@ test_case!(get_class_of_enum_is_its_class_string);
 test_case!(undocumented_override_inherits_param_out);
 test_case!(yield_in_a_condition_or_header_makes_a_generator);
 test_case!(yield_from_a_generator_with_a_void_send_type);
+test_case!(deprecated_property_used_by_its_own_hooks, expected_issue_counts = [("deprecated-property", 1)]);
 
 #[test]
 #[cfg_attr(miri, ignore)]
