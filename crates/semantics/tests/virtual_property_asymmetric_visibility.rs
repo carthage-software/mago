@@ -100,6 +100,9 @@ fn property_with_backed_or_symmetric_asymmetric_visibility_is_accepted() {
         "class A { private private(set) int $p { get => 1; } }",
         "class B { public protected(set) int $p = 0; } class A extends B { public protected(set) int $p { get => 1; } }",
         "class B { public protected(set) int $p = 0; } $a = new class extends B { public protected(set) int $p { get => 1; } };",
+        "interface I { public private(set) int $p { get; set; } }",
+        "interface I { public protected(set) int $p { get; set; } }",
+        "interface I { public public(set) int $p { get; } }",
     ] {
         assert!(semantics_messages(&format!("<?php {source}")).is_empty(), "{source}");
     }
@@ -107,8 +110,17 @@ fn property_with_backed_or_symmetric_asymmetric_visibility_is_accepted() {
 
 #[test]
 fn interface_virtual_property_with_asymmetric_visibility_is_reported_once() {
-    assert_eq!(
-        semantics_messages("<?php interface I { public private(set) int $p { get; } }"),
-        ["Interface virtual property `I::$p` must not specify asymmetric visibility."]
-    );
+    for (source, kind) in [
+        ("interface I { public private(set) int $p { get; } }", "Get-only"),
+        ("interface I { public protected(set) int $p { get; } }", "Get-only"),
+        ("interface J {} interface I extends J { public protected(set) int $p { get; } }", "Get-only"),
+        ("interface I { public private(set) int $p { set; } }", "Set-only"),
+        ("interface I { public protected(set) int $p { set; } }", "Set-only"),
+    ] {
+        assert_eq!(
+            semantics_messages(&format!("<?php {source}")),
+            [format!("{kind} virtual property `I::$p` must not specify asymmetric visibility.")],
+            "{source}"
+        );
+    }
 }
