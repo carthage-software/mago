@@ -813,7 +813,7 @@ where
                 assigned_parameters_by_position.insert(parameter_offset, argument.span());
             }
 
-            let base_parameter_type = get_parameter_type(
+            let mut base_parameter_type = get_parameter_type(
                 context,
                 Some(parameter_ref),
                 base_class_metadata,
@@ -822,6 +822,10 @@ where
                 method_class_type,
                 true,
             );
+
+            if parameter_offset == 0 && !has_unpacked_arguments {
+                filter_array_map_callback_type(&invocation.target, &mut base_parameter_type, arg_count);
+            }
 
             let final_parameter_type = resolve_parameter_type_for_invocation(
                 context,
@@ -2324,6 +2328,19 @@ fn filter_array_filter_callback_type(
         } else {
             false
         }
+    });
+}
+
+fn filter_array_map_callback_type(target: &InvocationTarget<'_>, parameter_type: &mut TUnion, argument_count: usize) {
+    if !target.get_function_like_identifier().is_some_and(
+        |id| matches!(id, FunctionLikeIdentifier::Function(name) if name.as_bytes().eq_ignore_ascii_case(b"array_map")),
+    ) {
+        return;
+    }
+
+    let parameter_count = if argument_count == 2 { 1 } else { 2 };
+    parameter_type.types.to_mut().retain(|atomic| {
+        !matches!(atomic, TAtomic::Callable(TCallable::Signature(signature)) if signature.parameters.len() != parameter_count)
     });
 }
 
