@@ -418,10 +418,12 @@ where
         return false;
     }
 
-    (context.codebase.interface_exists(first_name.as_bytes())
-        && context.codebase.is_inheritable(second_name.as_bytes()))
-        || (context.codebase.interface_exists(second_name.as_bytes())
-            && context.codebase.is_inheritable(first_name.as_bytes()))
+    let is_interface_or_trait = |name: Word| {
+        context.codebase.interface_exists(name.as_bytes()) || context.codebase.trait_exists(name.as_bytes())
+    };
+
+    (is_interface_or_trait(first_name) && context.codebase.is_inheritable(second_name.as_bytes()))
+        || (is_interface_or_trait(second_name) && context.codebase.is_inheritable(first_name.as_bytes()))
 }
 
 pub(crate) fn intersect_atomic_with_atomic<A>(
