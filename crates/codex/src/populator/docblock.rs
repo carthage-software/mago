@@ -25,6 +25,7 @@ use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::array::TArray;
 use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::callable::TCallable;
+use crate::ttype::atomic::generic::TGenericParameter;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
@@ -747,7 +748,7 @@ fn resolve_method_inheritance(
     let child_class = codebase.class_likes.get(&class_name)?;
 
     let parent_template_params = child_class.template_extended_parameters.get(&parent_class);
-    let template_result = parent_template_params.filter(|parameters| !parameters.is_empty()).map(|parent_params| {
+    let mut template_result = parent_template_params.filter(|parameters| !parameters.is_empty()).map(|parent_params| {
         let mut template_result = TemplateResult::default();
         for (template_name, concrete_type) in parent_params {
             template_result.add_lower_bound(
@@ -758,6 +759,24 @@ fn resolve_method_inheritance(
         }
         template_result
     });
+
+    if let Some(child_method) = codebase.function_likes.get(&child_method_id) {
+        for (template_name, parent_template) in parent_template_types {
+            let Some(child_template) = child_method.template_types.get(template_name) else {
+                continue;
+            };
+
+            template_result.get_or_insert_with(TemplateResult::default).add_lower_bound(
+                *template_name,
+                parent_template.defining_entity,
+                TUnion::from_atomic(TAtomic::GenericParameter(TGenericParameter::new(
+                    *template_name,
+                    Arc::new(child_template.constraint.clone()),
+                    child_template.defining_entity,
+                ))),
+            );
+        }
+    }
 
     let substitute_type = |metadata: &TypeMetadata| {
         if let Some(template_result) = template_result.as_ref() {

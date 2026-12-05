@@ -4040,6 +4040,7 @@ test_case!(templates_inferred_from_unpacked_sealed_list);
 test_case!(is_object_on_a_callable_has_invoke);
 test_case!(std_class_shape_after_a_call_that_may_write_it);
 test_case!(inherited_constructor_uses_the_extends_binding);
+test_case!(override_redeclaring_a_method_template);
 
 #[test]
 #[cfg_attr(miri, ignore)]
