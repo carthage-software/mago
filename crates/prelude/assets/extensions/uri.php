@@ -23,12 +23,55 @@ namespace Uri {
 namespace Uri\Rfc3986 {
     use Mago;
 
+    #[Mago\AvailableSince(80600)]
+    enum UriType
+    {
+        case AbsolutePathReference;
+        case RelativePathReference;
+        case NetworkPathReference;
+        case Uri;
+    }
+
+    #[Mago\AvailableSince(80600)]
+    enum UriHostType
+    {
+        case IpV4;
+        case IpV6;
+        case IpVFuture;
+        case RegisteredName;
+    }
+
+    #[Mago\AvailableSince(80600)]
+    final class UriBuilder
+    {
+        public function reset(): static {}
+
+        public function setScheme(?string $scheme): static {}
+
+        public function setUserInfo(#[\SensitiveParameter] ?string $userInfo): static {}
+
+        public function setHost(?string $host): static {}
+
+        public function setPort(?int $port): static {}
+
+        public function setPath(string $path): static {}
+
+        public function setQuery(?string $query): static {}
+
+        public function setFragment(?string $fragment): static {}
+
+        public function build(?Uri $baseUrl = null): Uri {}
+    }
+
     #[Mago\AvailableSince(80500)]
     final readonly class Uri
     {
         public static function parse(string $uri, ?Uri $baseUrl = null): ?static {}
 
         public function __construct(string $uri, ?Uri $baseUrl = null) {}
+
+        #[Mago\AvailableSince(80600)]
+        public function getUriType(): ?UriType {}
 
         public function getScheme(): ?string {}
 
@@ -53,6 +96,9 @@ namespace Uri\Rfc3986 {
         public function getHost(): ?string {}
 
         public function getRawHost(): ?string {}
+
+        #[Mago\AvailableSince(80600)]
+        public function getHostType(): ?UriHostType {}
 
         public function withHost(?string $host): static {}
 
@@ -157,6 +203,43 @@ namespace Uri\WhatWg {
         public function __construct(string $context, UrlValidationErrorType $type, bool $failure) {}
     }
 
+    #[Mago\AvailableSince(80600)]
+    enum UrlHostType
+    {
+        case IpV4;
+        case IpV6;
+        case Domain;
+        case Opaque;
+        case Empty;
+    }
+
+    #[Mago\AvailableSince(80600)]
+    final class UrlBuilder
+    {
+        public function reset(): static {}
+
+        public function setScheme(string $scheme): static {}
+
+        public function setUsername(?string $username): static {}
+
+        public function setPassword(#[\SensitiveParameter] ?string $password): static {}
+
+        public function setHost(?string $host): static {}
+
+        public function setPort(?int $port): static {}
+
+        public function setPath(string $path): static {}
+
+        public function setQuery(?string $query): static {}
+
+        public function setFragment(?string $fragment): static {}
+
+        /**
+         * @param-out array<int, UrlValidationError> $softErrors
+         */
+        public function build(?Url $baseUrl = null, &$softErrors = null): Url {}
+    }
+
     #[Mago\AvailableSince(80500)]
     final readonly class Url
     {
@@ -174,6 +257,9 @@ namespace Uri\WhatWg {
 
         public function withScheme(string $scheme): static {}
 
+        #[Mago\AvailableSince(80600)]
+        public function isSpecialScheme(): bool {}
+
         public function getUsername(): ?string {}
 
         public function withUsername(?string $username): static {}
@@ -185,6 +271,9 @@ namespace Uri\WhatWg {
         public function getAsciiHost(): ?string {}
 
         public function getUnicodeHost(): ?string {}
+
+        #[Mago\AvailableSince(80600)]
+        public function getHostType(): ?UrlHostType {}
 
         public function withHost(?string $host): static {}
 
@@ -224,4 +313,22 @@ namespace Uri\WhatWg {
 
         public function __debugInfo(): array {}
     }
+
+    #[Mago\AvailableSince(80600)]
+    enum UrlPercentEncodingMode
+    {
+        case Username;
+        case Password;
+        case OpaqueHost;
+        case Path;
+        case OpaquePath;
+        case PathSegment;
+        case Query;
+        case SpecialQuery;
+        case FormQuery;
+        case Fragment;
+    }
+
+    #[Mago\AvailableSince(80600)]
+    function url_percent_encode(string $input, UrlPercentEncodingMode $mode): string {}
 }
