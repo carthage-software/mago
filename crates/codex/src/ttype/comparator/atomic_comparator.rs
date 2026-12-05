@@ -35,6 +35,8 @@ use crate::ttype::comparator::object_comparator;
 use crate::ttype::comparator::resource_comparator;
 use crate::ttype::comparator::scalar_comparator;
 use crate::ttype::comparator::union_comparator;
+use crate::ttype::get_specialized_template_type;
+use crate::ttype::template::variance::Variance;
 use crate::ttype::union::TUnion;
 
 use super::iterable_comparator;
@@ -558,6 +560,76 @@ fn is_forwarded_template_parameter(
             .is_some_and(|parameters| parameters.contains_key(&container_generic.parameter_name))
 }
 
+/// Whether a `descendant` object can also be an `ancestor` object, judged by their type parameters:
+/// an invariant one without templates must be the same type, a bivariant one always fits, and
+/// any other must overlap.
+fn type_parameters_can_overlap(
+    codebase: &CodebaseMetadata,
+    descendant: &TAtomic,
+    descendant_metadata: &ClassLikeMetadata,
+    ancestor: &TAtomic,
+    ancestor_metadata: &ClassLikeMetadata,
+    inside_assertion: bool,
+) -> bool {
+    let TAtomic::Object(TObject::Named(ancestor_object)) = ancestor else {
+        return true;
+    };
+
+    let Some(ancestor_parameters) = ancestor_object.get_type_parameters() else {
+        return true;
+    };
+
+    let descendant_parameters = match descendant {
+        TAtomic::Object(TObject::Named(descendant_object)) => descendant_object.get_type_parameters(),
+        _ => None,
+    };
+
+    ancestor_parameters.iter().enumerate().all(|(offset, ancestor_parameter)| {
+        let Some((template_name, _)) = ancestor_metadata.template_types.get_index(offset) else {
+            return true;
+        };
+
+        let variance = ancestor_metadata.template_variance.get(offset).copied().unwrap_or(Variance::Invariant);
+        if variance.is_bivariant() {
+            return true;
+        }
+
+        let Some(specialized) = get_specialized_template_type(
+            codebase,
+            *template_name,
+            ancestor_metadata.name,
+            descendant_metadata,
+            descendant_parameters,
+        ) else {
+            return true;
+        };
+
+        if variance.is_invariant() && !specialized.has_template_types() && !ancestor_parameter.has_template_types() {
+            let contained = |input: &TUnion, container: &TUnion| {
+                union_comparator::is_contained_by(
+                    codebase,
+                    input,
+                    container,
+                    false,
+                    false,
+                    inside_assertion,
+                    &mut ComparisonResult::new(),
+                )
+            };
+
+            return contained(&specialized, ancestor_parameter) && contained(ancestor_parameter, &specialized);
+        }
+
+        union_comparator::can_expression_types_be_identical(
+            codebase,
+            &specialized,
+            ancestor_parameter,
+            inside_assertion,
+            false,
+        )
+    })
+}
+
 pub(crate) fn can_be_identical(
     codebase: &CodebaseMetadata,
     first_part: &TAtomic,
@@ -864,6 +936,22 @@ pub(crate) fn can_be_identical(
         }
 
         return match (codebase.get_class_like_by_name(first_name), codebase.get_class_like_by_name(second_name)) {
+            (Some(c1), Some(c2))
+                if (codebase.is_instance_of(c1.name.as_bytes(), c2.name.as_bytes())
+                    && type_parameters_can_overlap(codebase, first_part, c1, second_part, c2, inside_assertion))
+                    || (c1.name != c2.name
+                        && codebase.is_instance_of(c2.name.as_bytes(), c1.name.as_bytes())
+                        && type_parameters_can_overlap(
+                            codebase,
+                            second_part,
+                            c2,
+                            first_part,
+                            c1,
+                            inside_assertion,
+                        )) =>
+            {
+                true
+            }
             (Some(c1), Some(c2)) => {
                 let final_class_outside = |class: &ClassLikeMetadata, interface: &ClassLikeMetadata| {
                     (class.flags.is_final() || class.kind.is_enum())

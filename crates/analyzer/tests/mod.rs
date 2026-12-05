@@ -3983,6 +3983,7 @@ test_case!(empty_check_keeps_set_array_key);
 test_case!(string_key_write_breaks_list);
 test_case!(isset_on_missing_shape_key);
 test_case!(assertion_narrows_generic_type_arguments);
+test_case!(assertion_on_generic_objects_checks_type_argument_overlap);
 
 #[test]
 #[cfg_attr(miri, ignore)]
