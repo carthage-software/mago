@@ -3982,6 +3982,7 @@ test_case!(class_constant_array_key);
 test_case!(empty_check_keeps_set_array_key);
 test_case!(string_key_write_breaks_list);
 test_case!(isset_on_missing_shape_key);
+test_case!(assertion_narrows_generic_type_arguments);
 
 #[test]
 #[cfg_attr(miri, ignore)]

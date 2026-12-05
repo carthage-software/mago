@@ -473,16 +473,10 @@ where
         true,
         &mut atomic_comparison_results,
     ) {
-        let second_type = if let Some(replacement) = atomic_comparison_results.replacement_atomic_type {
-            replacement
-        } else {
-            second_type.clone()
-        };
-
         return intersect_contained_atomic_with_another(
             context,
             first_type,
-            &second_type,
+            second_type,
             atomic_comparison_results.type_coerced.unwrap_or(false),
         );
     }
@@ -495,16 +489,10 @@ where
         false,
         &mut atomic_comparison_results,
     ) {
-        let type_1_atomic = if let Some(replacement) = atomic_comparison_results.replacement_atomic_type {
-            replacement
-        } else {
-            first_type.clone()
-        };
-
         return intersect_contained_atomic_with_another(
             context,
             second_type,
-            &type_1_atomic,
+            first_type,
             atomic_comparison_results.type_coerced.unwrap_or(false),
         );
     }
