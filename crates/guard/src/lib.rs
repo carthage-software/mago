@@ -4,10 +4,9 @@ use mago_syntax::cst::Program;
 use mago_syntax::walker::MutWalker;
 
 use crate::context::GuardContext;
-use crate::perimeter::DependenciesGuardWalker;
 use crate::report::FortressReport;
 use crate::settings::Settings;
-use crate::structural::StructuralGuardWalker;
+use crate::walker::GuardWalker;
 
 pub mod path;
 pub mod report;
@@ -17,6 +16,7 @@ mod context;
 mod matcher;
 mod perimeter;
 mod structural;
+mod walker;
 
 /// The symbols a guard check looks up besides the program it checks.
 pub trait SymbolTable: std::fmt::Debug {
@@ -77,30 +77,16 @@ impl ArchitecturalGuard {
     ) -> FortressReport {
         let mut context = GuardContext::new(resolved_names, &self.settings, symbols);
 
-        let mut missing_perimeter_configuration = false;
-        let mut missing_structural_configuration = false;
-
-        // Run perimeter guard based on settings
-        match self.settings.should_run_perimeter() {
-            Some(true) => DependenciesGuardWalker.walk_program(program, &mut context),
-            Some(false) => missing_perimeter_configuration = true,
-            None => {
-                // Mode doesn't allow perimeter
-            }
-        }
-
-        // Run structural guard based on settings
-        match self.settings.should_run_structural() {
-            Some(true) => StructuralGuardWalker.walk_program(program, &mut context),
-            Some(false) => missing_structural_configuration = true,
-            None => {
-                // Mode doesn't allow structural
-            }
+        let perimeter = self.settings.should_run_perimeter();
+        let structural = self.settings.should_run_structural();
+        let mut walker = GuardWalker { perimeter: perimeter == Some(true), structural: structural == Some(true) };
+        if walker.perimeter || walker.structural {
+            walker.walk_program(program, &mut context);
         }
 
         let mut report = context.report();
-        report.missing_perimeter_configuration = missing_perimeter_configuration;
-        report.missing_structural_configuration = missing_structural_configuration;
+        report.missing_perimeter_configuration = perimeter == Some(false);
+        report.missing_structural_configuration = structural == Some(false);
         report
     }
 }
