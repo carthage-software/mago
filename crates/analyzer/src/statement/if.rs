@@ -1199,6 +1199,10 @@ where
 
         let mut variables_to_remove = vec![];
         for changed_variable_id in &changed_variable_ids {
+            if original_context.locals.get(changed_variable_id) == else_block_context.locals.get(changed_variable_id) {
+                continue;
+            }
+
             for variable_id in else_block_context.locals.keys() {
                 if variable_id.eq(changed_variable_id) {
                     continue;
