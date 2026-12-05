@@ -323,7 +323,7 @@ where
                     let mut property_type = value.1.clone();
 
                     if is_optional {
-                        if !block_context.flags.inside_isset() {
+                        if !for_assignment && !block_context.flags.inside_isset() {
                             report_possibly_non_existent_property(
                                 context,
                                 object_type.get_id(),
