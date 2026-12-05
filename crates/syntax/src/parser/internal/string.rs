@@ -231,11 +231,30 @@ where
 
     fn parse_string_part_expression(&mut self) -> Result<&'arena Expression<'arena>, ParseError> {
         let previous_state = self.state.within_string_interpolation;
+        let previous_simple = self.state.within_simple_interpolation;
+        self.state.within_simple_interpolation = matches!(self.stream.peek_kind(0)?, Some(T!["$variable"]));
         self.state.within_string_interpolation = true;
         let expression = self.parse_expression();
         self.state.within_string_interpolation = previous_state;
+        self.state.within_simple_interpolation = previous_simple;
 
         expression
+    }
+
+    pub(crate) fn interpolated_offset_error(&mut self) -> Result<Option<ParseError>, ParseError> {
+        if !self.state.within_simple_interpolation {
+            return Ok(None);
+        }
+
+        let found = match (self.stream.peek_kind(0)?, self.stream.peek_kind(1)?) {
+            (Some(T![OffsetString] | T![OffsetNumber]), _)
+            | (Some(T!["-"]), Some(T![OffsetNumber]))
+            | (Some(T!["$variable"]), Some(T!["]"])) => return Ok(None),
+            (Some(T!["-"] | T!["$variable"]), _) => self.stream.lookahead(1)?,
+            _ => self.stream.lookahead(0)?,
+        };
+
+        Ok(Some(self.stream.unexpected(found, &[])))
     }
 
     pub(crate) fn parse_interpolated_numeric_offset(&mut self) -> Result<&'arena Expression<'arena>, ParseError> {

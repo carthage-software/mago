@@ -369,8 +369,10 @@ where
             }
             T!["["] => {
                 let left_bracket = self.stream.consume_span()?;
+                let offset_error = self.interpolated_offset_error()?;
+                let errors = self.errors.len();
                 let next = self.stream.lookahead(0)?.ok_or_else(|| self.stream.unexpected(None, &[]))?;
-                if matches!(next.kind, T!["]"]) {
+                let expression = if matches!(next.kind, T!["]"]) {
                     Expression::ArrayAppend(ArrayAppend {
                         array: lhs,
                         left_bracket,
@@ -395,7 +397,15 @@ where
                         index,
                         right_bracket: self.stream.eat_span(T!["]"])?,
                     })
+                };
+
+                if let Some(error) = offset_error
+                    && self.errors.len() == errors
+                {
+                    self.errors.push(error);
                 }
+
+                expression
             }
             T!["::"] => {
                 let double_colon = self.stream.consume_span()?;
