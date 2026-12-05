@@ -354,6 +354,101 @@ where
         parameter_types.insert(parameter_name.0, argument_type);
     }
 
+    if !unpacked_arguments.is_empty()
+        && let Some(last_parameter_offset) = invocation.target.parameter_count().checked_sub(1)
+        && let Some(last_parameter_ref) = invocation.target.get_parameter(last_parameter_offset)
+        && last_parameter_ref.is_variadic()
+    {
+        let mut current_parameter_position = 0;
+        for argument in invocation.arguments_source.iter_arguments() {
+            let Some(argument_expression) = argument.value().filter(|_| argument.is_unpacked()) else {
+                current_parameter_position += 1;
+                continue;
+            };
+
+            if artifacts.get_expression_type(argument_expression).is_none() {
+                analyze_and_store_argument_type(
+                    context,
+                    block_context,
+                    artifacts,
+                    &invocation.target,
+                    argument_expression,
+                    usize::MAX,
+                    &mut analyzed_argument_types,
+                    last_parameter_ref.is_by_reference(),
+                    None,
+                )?;
+            }
+
+            let argument_value_type =
+                artifacts.get_expression_type(argument_expression).cloned().unwrap_or_else(get_mixed);
+            let templated_parameters: Vec<(usize, TUnion)> = (current_parameter_position.min(last_parameter_offset)
+                ..=last_parameter_offset)
+                .filter_map(|parameter_offset| {
+                    let parameter_type = get_parameter_type(
+                        context,
+                        invocation.target.get_parameter(parameter_offset),
+                        base_class_metadata,
+                        calling_class_like_metadata,
+                        calling_instance_type,
+                        method_class_type,
+                        false,
+                    );
+
+                    parameter_type.has_template_types().then_some((parameter_offset, parameter_type))
+                })
+                .collect();
+
+            if !templated_parameters.is_empty() {
+                let sealed_elements = match argument_value_type.types.as_ref() {
+                    [TAtomic::Array(TArray::List(list))] if list.element_type.is_never() => {
+                        list.known_elements.as_deref()
+                    }
+                    _ => None,
+                };
+
+                let unpacked_element_type = sealed_elements
+                    .is_none()
+                    .then(|| get_unpacked_argument_type(context, &argument_value_type, argument_expression.span()));
+
+                for (parameter_offset, parameter_type) in &templated_parameters {
+                    let element_types: Vec<&TUnion> = match sealed_elements {
+                        Some(elements) => elements
+                            .iter()
+                            .filter(|(index, _)| {
+                                (current_parameter_position + **index).min(last_parameter_offset) == *parameter_offset
+                            })
+                            .map(|(_, (_, element_type))| element_type)
+                            .collect(),
+                        None => unpacked_element_type.iter().collect(),
+                    };
+
+                    for element_type in element_types {
+                        infer_parameter_templates_from_argument(
+                            context,
+                            parameter_type,
+                            element_type,
+                            template_result,
+                            *parameter_offset,
+                            argument_expression.span(),
+                            false,
+                        );
+                    }
+                }
+            }
+
+            current_parameter_position += argument_value_type
+                .types
+                .iter()
+                .filter_map(|atomic| match atomic {
+                    TAtomic::Array(array) => Some(array.get_minimum_size()),
+                    _ => None,
+                })
+                .min()
+                .unwrap_or(0);
+        }
+    }
+
     let global_closure_bind_scope = detect_closure_bind_scope(context, invocation, &analyzed_argument_types);
     let previous_bind_scope = artifacts.closure_bind_scope.take();
 
@@ -919,60 +1014,6 @@ where
             }
 
             parameter_types.insert(parameter_name.0, default_type.into_owned());
-        }
-    }
-
-    if !unpacked_arguments.is_empty()
-        && let Some(last_parameter_offset) = invocation.target.parameter_count().checked_sub(1)
-        && let Some(last_parameter_ref) = invocation.target.get_parameter(last_parameter_offset)
-        && last_parameter_ref.is_variadic()
-    {
-        let base_variadic_parameter_type = get_parameter_type(
-            context,
-            Some(last_parameter_ref),
-            base_class_metadata,
-            calling_class_like_metadata,
-            calling_instance_type,
-            method_class_type,
-            false,
-        );
-
-        if base_variadic_parameter_type.has_template_types() {
-            for unpacked_argument in &unpacked_arguments {
-                let Some(argument_expression) = unpacked_argument.value() else {
-                    continue;
-                };
-
-                if artifacts.get_expression_type(argument_expression).is_none() {
-                    analyze_and_store_argument_type(
-                        context,
-                        block_context,
-                        artifacts,
-                        &invocation.target,
-                        argument_expression,
-                        usize::MAX,
-                        &mut analyzed_argument_types,
-                        last_parameter_ref.is_by_reference(),
-                        None,
-                    )?;
-                }
-
-                let argument_value_type =
-                    artifacts.get_expression_type(argument_expression).cloned().unwrap_or_else(get_mixed);
-
-                let unpacked_element_type =
-                    get_unpacked_argument_type(context, &argument_value_type, argument_expression.span());
-
-                infer_parameter_templates_from_argument(
-                    context,
-                    &base_variadic_parameter_type,
-                    &unpacked_element_type,
-                    template_result,
-                    last_parameter_offset,
-                    argument_expression.span(),
-                    false,
-                );
-            }
         }
     }
 
