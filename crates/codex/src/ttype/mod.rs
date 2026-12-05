@@ -1062,7 +1062,14 @@ fn combine_unequal_union_types_cow(
 
         all_atomic_types.extend(type_2.types.iter().cloned());
 
-        let types = if preserve_array_shapes {
+        let types = if all_atomic_types
+            .iter()
+            .all(|atomic| matches!(atomic, TAtomic::Object(TObject::Enum(r#enum)) if r#enum.case.is_some()))
+        {
+            all_atomic_types.sort();
+            all_atomic_types.dedup();
+            all_atomic_types
+        } else if preserve_array_shapes {
             combiner::combine_preserving_array_shapes(all_atomic_types, codebase, options)
         } else {
             combiner::combine(all_atomic_types, codebase, options)
@@ -2109,6 +2116,22 @@ mod tests {
                 assert!(Rc::ptr_eq(&actual, &first));
             }
         }
+    }
+
+    #[test]
+    fn combining_enum_cases_matches_the_combiner() {
+        let codebase = CodebaseMetadata::new();
+        let case = |name: &str| TAtomic::Object(TObject::new_enum_case(word("E"), word(name)));
+        let first = TUnion::from_vec(vec![case("C"), case("A"), case("D")]);
+        let second = TUnion::from_vec(vec![case("B"), case("C")]);
+        let expected = TUnion::from_vec(super::combiner::combine(
+            first.types.iter().chain(second.types.iter()).cloned().collect(),
+            &codebase,
+            CombinerOptions::default(),
+        ));
+
+        assert_exact(&combine_union_types(&first, &second, &codebase, CombinerOptions::default()), &expected);
+        assert_exact(&combine_union_types(&second, &first, &codebase, CombinerOptions::default()), &expected);
     }
 
     #[test]
