@@ -146,7 +146,13 @@ fn should_inherit_docblock_type(
             return false;
         };
 
-        let parent_docblock_type = &parent_docblock.type_union;
+        let mut flattened_type;
+        let mut parent_docblock_type = &parent_docblock.type_union;
+        if parent_docblock_type.types.iter().any(TAtomic::is_conditional) {
+            flattened_type = parent_docblock_type.clone();
+            expander::expand_union(codebase, &mut flattened_type, &expander::TypeExpansionOptions::default());
+            parent_docblock_type = &flattened_type;
+        }
 
         if covariant {
             let child_contained_in_parent_docblock = union_comparator::is_contained_by(
