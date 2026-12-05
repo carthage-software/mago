@@ -954,8 +954,19 @@ where
     A: Arena,
 {
     let constraint_type = invocation.target.is_method_call();
+    let argument_count = invocation.arguments_source.iter_arguments().count();
+    let parameter_refs =
+        invocation.target.iter_parameters().enumerate().flat_map(|(parameter_offset, parameter_ref)| {
+            let last_offset = if parameter_ref.is_variadic() {
+                argument_count.max(parameter_offset + 1)
+            } else {
+                parameter_offset + 1
+            };
 
-    for (parameter_offset, parameter_ref) in invocation.target.iter_parameters().enumerate() {
+            (parameter_offset..last_offset).map(move |offset| (offset, parameter_ref))
+        });
+
+    for (parameter_offset, parameter_ref) in parameter_refs {
         if !parameter_ref.is_by_reference() {
             continue;
         }

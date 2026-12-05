@@ -4031,6 +4031,7 @@ test_case!(nullsafe_call_reassigning_its_receiver_in_an_argument);
 test_case!(not_is_scalar_on_a_callable);
 test_case!(long_logical_chains);
 test_case!(by_reference_capture_widening);
+test_case!(by_reference_variadic_writes_every_argument);
 
 #[test]
 #[cfg_attr(miri, ignore)]
