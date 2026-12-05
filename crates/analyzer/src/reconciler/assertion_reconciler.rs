@@ -1018,16 +1018,17 @@ where
             None
         }
         _ => {
+            let non_empty = first_list.non_empty || second_list.non_empty;
             if let Some(element_type) = element_type {
                 return Some(TAtomic::Array(TArray::List(TList {
                     known_elements: None,
                     element_type: Arc::new(element_type),
-                    non_empty: true,
+                    non_empty,
                     known_count: None,
                 })));
             }
 
-            None
+            (!non_empty).then(|| TAtomic::Array(TArray::Keyed(TKeyedArray::new())))
         }
     }
 }
@@ -1041,6 +1042,7 @@ where
     A: Arena,
 {
     let known_non_list = first_keyed_array.known_non_list || second_keyed_array.known_non_list;
+    let non_empty = first_keyed_array.non_empty || second_keyed_array.non_empty;
     let parameters = match (&first_keyed_array.parameters, &second_keyed_array.parameters) {
         (Some(first_parameters), Some(second_parameters)) => {
             let key = intersect_union_with_union(context, &first_parameters.0, &second_parameters.0);
@@ -1048,6 +1050,9 @@ where
 
             if let (Some(key), Some(value)) = (key, value) {
                 Some((Arc::new(key), Arc::new(value)))
+            } else if !non_empty && first_keyed_array.known_items.is_none() && second_keyed_array.known_items.is_none()
+            {
+                return Some(TAtomic::Array(TArray::Keyed(TKeyedArray::new())));
             } else {
                 return None;
             }
@@ -1081,7 +1086,7 @@ where
             Some(TAtomic::Array(TArray::Keyed(TKeyedArray {
                 known_items: Some(intersected_items.into()),
                 parameters,
-                non_empty: true,
+                non_empty,
                 known_non_list,
             })))
         }
@@ -1099,7 +1104,7 @@ where
             Some(TAtomic::Array(TArray::Keyed(TKeyedArray {
                 known_items: Some(second_known_items),
                 parameters,
-                non_empty: true,
+                non_empty,
                 known_non_list,
             })))
         }
@@ -1117,14 +1122,14 @@ where
             Some(TAtomic::Array(TArray::Keyed(TKeyedArray {
                 known_items: Some(first_known_items),
                 parameters,
-                non_empty: true,
+                non_empty,
                 known_non_list,
             })))
         }
         _ => Some(TAtomic::Array(TArray::Keyed(TKeyedArray {
             known_items: None,
             parameters,
-            non_empty: true,
+            non_empty,
             known_non_list,
         }))),
     }
