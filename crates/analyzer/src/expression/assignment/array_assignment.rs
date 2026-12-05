@@ -478,6 +478,22 @@ where
             });
         } else {
             match array {
+                TArray::List(_) if let Some(key_type) = key_type.filter(|key_type| breaks_list(key_type)) => {
+                    *array = TArray::Keyed(TKeyedArray {
+                        parameters: Some((
+                            Arc::new(add_union_type(
+                                array_key_type,
+                                key_type,
+                                context.codebase,
+                                context.settings.combiner_options(),
+                            )),
+                            Arc::new(combined_value_type),
+                        )),
+                        known_items: None,
+                        non_empty: true,
+                        known_non_list: true,
+                    });
+                }
                 TArray::List(list) => {
                     list.element_type = Arc::new(combined_value_type);
 
@@ -631,6 +647,14 @@ where
     atomic_type
 }
 
+fn breaks_list(key_type: &TUnion) -> bool {
+    key_type.types.iter().all(|key| match key {
+        TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_)) => true,
+        TAtomic::Scalar(TScalar::Integer(integer)) => integer.get_bounds().1.is_some_and(|max| max < 0),
+        _ => false,
+    })
+}
+
 fn update_array_assignment_child_type<'ctx, A>(
     context: &mut Context<'ctx, '_, A>,
     block_context: &BlockContext<'ctx>,
@@ -650,11 +674,7 @@ where
     if let Some(key_type) = key_type {
         let key_type = normalize_key_type(key_type);
 
-        let breaks_list = key_type.types.iter().all(|key| match key {
-            TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_)) => true,
-            TAtomic::Scalar(TScalar::Integer(integer)) => integer.get_bounds().1.is_some_and(|max| max < 0),
-            _ => false,
-        });
+        let breaks_list = breaks_list(&key_type);
 
         for original_type in root_type.types.as_ref() {
             match original_type {
