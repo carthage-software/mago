@@ -9,6 +9,7 @@ use crate::ttype::atomic::callable::parameter::TCallableParameter;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::cast::can_atomic_be_callable;
 use crate::ttype::cast::cast_atomic_to_callable;
+use crate::ttype::cast::split_array_callable;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
 use crate::ttype::expander::get_signature_of_function_like_identifier;
@@ -25,6 +26,10 @@ pub(crate) fn is_contained_by(
     let TAtomic::Callable(TCallable::Signature(container_signature)) = container_type_part else {
         return false;
     };
+
+    if let Some(parts) = split_array_callable(input_type_part) {
+        return parts.iter().all(|part| is_contained_by(codebase, part, container_type_part, atomic_comparison_result));
+    }
 
     let Some(input_callable) = cast_atomic_to_callable(input_type_part, codebase, None) else {
         if can_atomic_be_callable(input_type_part, codebase) {

@@ -28,6 +28,7 @@ use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::cast::cast_atomic_to_callable;
+use mago_codex::ttype::cast::split_array_callables;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::atomic_comparator;
@@ -636,7 +637,7 @@ fn infer_templates_from_input_and_container_types<A>(
                 let arm_violations: &mut Vec<TemplateInferenceViolation> =
                     if has_callable_alternatives { &mut sandboxed_violations } else { violations };
 
-                for input_atomic in residual_input_type.types.as_ref() {
+                for input_atomic in split_array_callables(&residual_input_type.types).iter() {
                     let (input_signature, is_cast_from_non_callable) = match input_atomic {
                         TAtomic::Callable(TCallable::Signature(argument_signature)) => {
                             (Cow::Borrowed(argument_signature), false)

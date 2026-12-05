@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use foldhash::HashMap;
 use indexmap::IndexMap;
@@ -133,6 +134,56 @@ pub fn cast_atomic_to_callable<'atomic>(
     }
 
     None
+}
+
+fn array_callable_method_names(atomic: &TAtomic) -> Option<&TUnion> {
+    let method = match atomic {
+        TAtomic::Array(TArray::List(TList { known_elements: Some(elements), .. })) => &elements.get(&1)?.1,
+        TAtomic::Array(TArray::Keyed(TKeyedArray { known_items: Some(items), .. })) => {
+            &items.get(&ArrayKey::Integer(1))?.1
+        }
+        _ => return None,
+    };
+
+    (!method.is_single() && method.types.iter().all(|name| name.get_literal_string_value().is_some())).then_some(method)
+}
+
+#[must_use]
+pub fn split_array_callable(atomic: &TAtomic) -> Option<Vec<TAtomic>> {
+    let names = array_callable_method_names(atomic)?;
+
+    Some(
+        names
+            .types
+            .iter()
+            .map(|name| {
+                let mut part = atomic.clone();
+                let name = TUnion::from_atomic(name.clone());
+                match &mut part {
+                    TAtomic::Array(TArray::List(TList { known_elements: Some(elements), .. })) => {
+                        Arc::make_mut(elements).entry(1).and_modify(|item| item.1 = name);
+                    }
+                    TAtomic::Array(TArray::Keyed(TKeyedArray { known_items: Some(items), .. })) => {
+                        Arc::make_mut(items).entry(ArrayKey::Integer(1)).and_modify(|item| item.1 = name);
+                    }
+                    _ => {}
+                }
+
+                part
+            })
+            .collect(),
+    )
+}
+
+#[must_use]
+pub fn split_array_callables(types: &[TAtomic]) -> Cow<'_, [TAtomic]> {
+    if !types.iter().any(|atomic| array_callable_method_names(atomic).is_some()) {
+        return Cow::Borrowed(types);
+    }
+
+    Cow::Owned(
+        types.iter().flat_map(|atomic| split_array_callable(atomic).unwrap_or_else(|| vec![atomic.clone()])).collect(),
+    )
 }
 
 #[must_use]

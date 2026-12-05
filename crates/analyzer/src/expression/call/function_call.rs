@@ -7,6 +7,7 @@ use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::callable::TCallableSignature;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::cast::cast_atomic_to_callable;
+use mago_codex::ttype::cast::split_array_callables;
 use mago_codex::ttype::expander::contains_parameter_variable;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::union::TUnion;
@@ -264,7 +265,7 @@ where
 
     let mut encountered_invalid_targets = false;
     let mut targets = vec![];
-    for atomic in expression_type.types.as_ref() {
+    for atomic in split_array_callables(&expression_type.types).iter() {
         if (atomic.is_null() && expression_type.ignore_nullable_issues())
             || (atomic.is_false() && expression_type.ignore_falsable_issues())
         {
