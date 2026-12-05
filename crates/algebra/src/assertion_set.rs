@@ -149,6 +149,30 @@ pub fn and_assertion_sets(set_a: AssertionSet, set_b: AssertionSet) -> Assertion
     result
 }
 
+#[inline]
+#[must_use]
+pub fn or_assertion_sets(set_a: AssertionSet, set_b: AssertionSet) -> AssertionSet {
+    if set_a == set_b {
+        return set_a;
+    }
+
+    let mut result = AssertionSet::new();
+    for clause_a in &set_a {
+        for clause_b in &set_b {
+            let mut clause = clause_a.clone();
+            for assertion in clause_b {
+                if !clause.contains(assertion) {
+                    clause.push(assertion.clone());
+                }
+            }
+
+            result.push(clause);
+        }
+    }
+
+    result
+}
+
 /// Calculates a stable hash for a disjunctive clause (an `Or<Assertion>`).
 fn hash_disjunction(disjunction: &Disjunction<Assertion>) -> u64 {
     let mut assertion_hashes: Vec<_> = disjunction.iter().map(mago_codex::assertion::Assertion::to_hash).collect();

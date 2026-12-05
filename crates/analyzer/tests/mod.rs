@@ -4022,6 +4022,7 @@ test_case!(untyped_by_reference_closure_parameter_is_unconstrained);
 test_case!(identity_of_possibly_empty_arrays);
 test_case!(try_clauses_after_a_catch_that_continues);
 test_case!(override_inherits_a_conditional_return_without_parent_native);
+test_case!(assertions_of_a_call_with_several_targets);
 
 #[test]
 #[cfg_attr(miri, ignore)]

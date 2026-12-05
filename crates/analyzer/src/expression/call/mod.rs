@@ -2,6 +2,7 @@ use mago_allocator::Arena;
 use std::sync::Arc;
 
 use mago_algebra::assertion_set::AssertionSet;
+use mago_algebra::assertion_set::or_assertion_sets;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::ttype::TType;
@@ -119,6 +120,21 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Call<'arena> {
     }
 }
 
+fn or_assertion_maps(merged: Option<WordMap<AssertionSet>>, next: WordMap<AssertionSet>) -> WordMap<AssertionSet> {
+    let Some(mut merged) = merged else {
+        return next;
+    };
+
+    merged.retain(|variable, _| next.contains_key(variable));
+    for (variable, assertions) in next {
+        if let Some(merged_assertions) = merged.get_mut(&variable) {
+            *merged_assertions = or_assertion_sets(std::mem::take(merged_assertions), assertions);
+        }
+    }
+
+    merged
+}
+
 fn analyze_invocation_targets<'ctx, 'ast, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,
@@ -168,10 +184,18 @@ where
     let mut resulting_type = None;
     let mut all_targets_non_nullable_return = !invocation_targets.is_empty();
     let pre_invocation_locals = (invocation_targets.len() > 1).then(|| block_context.locals.clone());
+    let assertion_range = (call_span.start.offset, call_span.end.offset);
+    if pre_invocation_locals.is_some() {
+        artifacts.if_true_assertions.remove(&assertion_range);
+        artifacts.if_false_assertions.remove(&assertion_range);
+    }
+
     let mut merged_locals: Option<WordMap<std::rc::Rc<TUnion>>> = None;
-    for target in invocation_targets {
+    let mut merged_if_true_assertions: Option<WordMap<AssertionSet>> = None;
+    let mut merged_if_false_assertions: Option<WordMap<AssertionSet>> = None;
+    for (target_index, target) in invocation_targets.into_iter().enumerate() {
         if let Some(pre_invocation_locals) = &pre_invocation_locals
-            && merged_locals.is_some()
+            && target_index > 0
         {
             block_context.locals.clone_from(pre_invocation_locals);
         }
@@ -241,6 +265,7 @@ where
         )?;
 
         all_targets_non_nullable_return &= !return_type.is_nullable();
+        let target_never_returns = return_type.is_never();
         resulting_type = Some(add_optional_union_type(return_type, resulting_type.as_ref(), context.codebase));
 
         post_invocation_process(
@@ -255,6 +280,15 @@ where
         )?;
 
         if pre_invocation_locals.is_some() {
+            let if_true_assertions = artifacts.if_true_assertions.remove(&assertion_range).unwrap_or_default();
+            let if_false_assertions = artifacts.if_false_assertions.remove(&assertion_range).unwrap_or_default();
+            if target_never_returns {
+                continue;
+            }
+
+            merged_if_true_assertions = Some(or_assertion_maps(merged_if_true_assertions, if_true_assertions));
+            merged_if_false_assertions = Some(or_assertion_maps(merged_if_false_assertions, if_false_assertions));
+
             match &mut merged_locals {
                 None => merged_locals = Some(block_context.locals.clone()),
                 Some(merged_locals) => {
@@ -281,6 +315,14 @@ where
 
     if let Some(merged_locals) = merged_locals {
         block_context.locals = merged_locals;
+    }
+
+    if let Some(assertions) = merged_if_true_assertions.filter(|assertions| !assertions.is_empty()) {
+        artifacts.if_true_assertions.insert(assertion_range, assertions);
+    }
+
+    if let Some(assertions) = merged_if_false_assertions.filter(|assertions| !assertions.is_empty()) {
+        artifacts.if_false_assertions.insert(assertion_range, assertions);
     }
 
     let resulting_type = if let Some(resulting_type) = resulting_type {
