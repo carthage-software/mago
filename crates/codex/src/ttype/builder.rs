@@ -983,7 +983,15 @@ fn get_reference_from_kind(
                 }
             }
 
-            let (fq_reference_name, _) = scope.resolve_word(NameKind::Default, reference_name);
+            let (fq_reference_name, imported) = scope.resolve_word(NameKind::Default, reference_name);
+            if !imported
+                && generics.is_none()
+                && let Some(constant_name) = scope.resolve_alias(NameKind::Constant, reference_name)
+            {
+                return Ok(TAtomic::Reference(TReference::Global {
+                    selector: TGlobalReferenceSelector::Identifier(ascii_lowercase_constant_name_word(&constant_name)),
+                }));
+            }
 
             // `Closure` -> `Closure(mixed...): mixed`
             if generics.is_none() && fq_reference_name.as_bytes().eq_ignore_ascii_case(b"Closure") {

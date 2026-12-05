@@ -4056,6 +4056,7 @@ test_case!(unset_releases_a_reference);
 test_case!(define_with_reordered_named_arguments);
 test_case!(callable_string_requiring_an_optional_argument);
 test_case!(array_map_callback_arity_follows_the_arrays);
+test_case!(use_const_imports_in_docblock_types);
 
 #[test]
 #[cfg_attr(miri, ignore)]
