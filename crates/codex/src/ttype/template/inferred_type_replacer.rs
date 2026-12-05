@@ -33,6 +33,23 @@ pub fn replace(union: &TUnion, template_result: &TemplateResult, codebase: &Code
     replace_with_polarity(union, template_result, codebase, Variance::Covariant)
 }
 
+fn projected_bound(
+    parameter_name: Word,
+    constraint: &TUnion,
+    template_result: &TemplateResult,
+    codebase: &CodebaseMetadata,
+    polarity: Variance,
+) -> TUnion {
+    if constraint.is_mixed() {
+        return get_mixed();
+    }
+
+    let mut without_projection = template_result.clone();
+    without_projection.projections.remove(&parameter_name);
+
+    replace_with_polarity(constraint, &without_projection, codebase, polarity)
+}
+
 #[must_use]
 pub fn replace_with_polarity(
     union: &TUnion,
@@ -52,7 +69,10 @@ pub fn replace_with_polarity(
         if let Some(projection) = template_result.projections.get(parameter_name).copied() {
             match projection.project(polarity) {
                 Some(true) => {}
-                Some(false) => return union.clone_with_types(get_mixed().types.into_owned()),
+                Some(false) => {
+                    let bound = projected_bound(*parameter_name, constraint, template_result, codebase, polarity);
+                    return union.clone_with_types(bound.types.into_owned());
+                }
                 None => return union.clone_with_types(get_never().types.into_owned()),
             }
         }
@@ -86,7 +106,9 @@ pub fn replace_with_polarity(
                     match projection.project(polarity) {
                         Some(true) => {}
                         Some(false) => {
-                            new_types.extend(get_mixed().types.into_owned());
+                            let bound =
+                                projected_bound(*parameter_name, constraint, template_result, codebase, polarity);
+                            new_types.extend(bound.types.into_owned());
                             continue;
                         }
                         None => {
