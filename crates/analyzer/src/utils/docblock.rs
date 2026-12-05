@@ -69,6 +69,32 @@ pub fn populate_docblock_variables_excluding<'ctx, A>(
 ) where
     A: Arena,
 {
+    populate_docblock_variables_with(context, block_context, artifacts, |variable_name| {
+        (exclude_variable != Some(variable_name)).then_some(override_existing)
+    });
+}
+
+pub fn populate_docblock_variables_keeping<'ctx, A>(
+    context: &mut Context<'ctx, '_, A>,
+    block_context: &mut BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+    kept: &[Word],
+) where
+    A: Arena,
+{
+    populate_docblock_variables_with(context, block_context, artifacts, |variable_name| {
+        Some(!kept.contains(&variable_name))
+    });
+}
+
+fn populate_docblock_variables_with<'ctx, A>(
+    context: &mut Context<'ctx, '_, A>,
+    block_context: &mut BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+    override_existing: impl Fn(Word) -> Option<bool>,
+) where
+    A: Arena,
+{
     if PrecedingDocblocks::new(context.comments, context.statement_span.start.offset).next().is_none() {
         return;
     }
@@ -101,10 +127,9 @@ pub fn populate_docblock_variables_excluding<'ctx, A>(
             continue;
         };
 
-        // Skip if this variable should be excluded (handled by assignment analyzer)
-        if exclude_variable.is_some_and(|excluded| variable_name == excluded) {
+        let Some(override_existing) = override_existing(variable_name) else {
             continue;
-        }
+        };
 
         insert_variable_from_docblock(
             context,

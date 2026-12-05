@@ -4032,6 +4032,7 @@ test_case!(not_is_scalar_on_a_callable);
 test_case!(long_logical_chains);
 test_case!(by_reference_capture_widening);
 test_case!(by_reference_variadic_writes_every_argument);
+test_case!(var_docblock_before_foreach_on_an_outer_variable);
 
 #[test]
 #[cfg_attr(miri, ignore)]
