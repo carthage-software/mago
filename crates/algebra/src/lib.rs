@@ -836,19 +836,14 @@ pub fn disjoin_clauses(
             // If a combined clause contains `A` and `!A`, it's a tautology (always true)
             // and can be removed from a CNF formula.
             let is_tautology = possibilities.values().any(|var_possibilities| {
-                if var_possibilities.len() > 1 {
-                    let vals = var_possibilities.values().collect::<Vec<_>>();
-                    // This is a naive check; a better one would check all pairs.
-                    for (i, v1) in vals.iter().enumerate() {
-                        for v2 in &vals[i + 1..] {
-                            if v1.is_negation_of(v2) {
-                                return true;
-                            }
-                        }
-                    }
-                }
-
-                false
+                var_possibilities.len() > 1
+                    && var_possibilities.iter().enumerate().any(|(index, (&hash, assertion))| {
+                        var_possibilities.get_full(&cached_negated_hash(hash, assertion)).is_some_and(
+                            |(negation_index, _, negation)| {
+                                negation_index > index && assertion.is_negation_of(negation)
+                            },
+                        )
+                    })
             });
 
             if is_tautology {
@@ -1069,6 +1064,7 @@ mod tests {
     use super::ActiveTruths;
     use super::AlgebraThresholds;
     use super::SatisfyingAssignments;
+    use super::disjoin_clauses;
     use super::find_satisfying_assignments;
     use super::saturate_clauses;
     use super::saturate_shared_clauses;
@@ -1417,5 +1413,24 @@ mod tests {
         assert!(Rc::ptr_eq(&output[0], &unit));
         assert!(!Rc::ptr_eq(&output[1], &compound));
         assert_eq!(compound.possibilities.len(), 2);
+    }
+
+    #[test]
+    fn disjunction_drops_clauses_holding_an_assertion_and_its_negation() {
+        let counts = (0..10).map(|count| ("$x", Assertion::HasExactCount(count))).collect::<Vec<_>>();
+        let left = vec![clause(1, &counts), clause(3, &[("$y", Assertion::Truthy)])];
+        let right = vec![
+            clause(5, &[("$x", Assertion::DoesNotHaveExactCount(5))]),
+            clause(7, &[("$x", Assertion::DoesNotHaveExactCount(10))]),
+        ];
+        let output = disjoin_clauses(left, right, Span::dummy(0, 1), &AlgebraThresholds::default());
+
+        assert_eq!(output.len(), 3);
+        assert!(output.iter().all(|clause| {
+            clause.possibilities.get(&word("$x")).is_none_or(|assertions| {
+                !assertions.contains_key(&Assertion::HasExactCount(5).to_hash())
+                    || !assertions.contains_key(&Assertion::DoesNotHaveExactCount(5).to_hash())
+            })
+        }));
     }
 }
