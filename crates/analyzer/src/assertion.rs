@@ -2557,6 +2557,19 @@ pub(crate) fn get_isset_expression_id<A>(
     Some(concat_word!(array_id.as_bytes(), b"[", index_id.as_bytes(), b"]"))
 }
 
+pub(crate) fn get_isset_array_id<A>(
+    expression: &Expression,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+) -> Option<Word> {
+    let Expression::ArrayAccess(access) = unwrap_expression(expression) else {
+        return None;
+    };
+
+    get_isset_expression_id(access.array, artifacts, assertion_context)
+        .or_else(|| get_isset_array_id(access.array, artifacts, assertion_context))
+}
+
 fn get_expression_array_key(artifacts: &AnalysisArtifacts, expression: &Expression) -> Option<ArrayKey> {
     artifacts.get_expression_type(expression).and_then(mago_codex::ttype::union::TUnion::get_single_array_key)
 }

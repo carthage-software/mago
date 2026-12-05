@@ -19,6 +19,7 @@ use mago_word::word;
 
 use crate::artifacts::AnalysisArtifacts;
 use crate::assertion::OtherValuePosition;
+use crate::assertion::get_isset_array_id;
 use crate::assertion::get_isset_expression_id;
 use crate::assertion::has_null_variable;
 use crate::assertion::scrape_assertions;
@@ -951,6 +952,20 @@ pub(crate) fn add_access_base_clauses<A>(
 {
     for base in get_access_base_expressions(expression, artifacts).into_iter().rev() {
         push_not_null_clause(base, formula, conditional_object_id, creating_object_id, assertion_context);
+    }
+
+    if get_isset_expression_id(expression, artifacts, assertion_context).is_none()
+        && let Some(array_id) = get_isset_array_id(expression, artifacts, assertion_context)
+    {
+        let assertion = Assertion::IsEqualIsset;
+        formula.push(Clause::new(
+            AssertionMap::from_iter([(array_id, AssertionMap::from_iter([(assertion.to_hash(), assertion)]))]),
+            conditional_object_id,
+            creating_object_id,
+            Some(false),
+            Some(true),
+            Some(true),
+        ));
     }
 
     push_non_nullsafe_not_null_clause(

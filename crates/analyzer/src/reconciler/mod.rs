@@ -140,6 +140,10 @@ pub fn reconcile_keyed_types<'ctx, A>(
     });
 
     for (key, new_type_parts) in new_types.iter() {
+        if new_type_parts.iter().flatten().all(|assertion| matches!(assertion, Assertion::Any)) {
+            continue;
+        }
+
         let key_str = key.as_bytes();
         if key_str.ends_with(b"()") && !block_context.locals.contains_key(key) {
             if block_context.stable_method_calls.contains(key) {
