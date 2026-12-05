@@ -4030,6 +4030,7 @@ test_case!(and_chain_forgets_members_a_middle_call_writes);
 test_case!(nullsafe_call_reassigning_its_receiver_in_an_argument);
 test_case!(not_is_scalar_on_a_callable);
 test_case!(long_logical_chains);
+test_case!(by_reference_capture_widening);
 
 #[test]
 #[cfg_attr(miri, ignore)]

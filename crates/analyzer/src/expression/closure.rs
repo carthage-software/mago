@@ -333,7 +333,7 @@ fn is_closure_itself(variable_type: &TUnion, file: &File, span: Span) -> bool {
 }
 
 pub(crate) fn widen_by_reference_type(union: &mut TUnion) {
-    union.widen_literals();
+    union.widen_literal_values();
 
     for atomic in union.types.to_mut() {
         if let TAtomic::Array(array) = atomic {

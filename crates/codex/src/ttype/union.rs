@@ -34,6 +34,7 @@ use crate::ttype::atomic::scalar::float::TFloat;
 use crate::ttype::atomic::scalar::int::TInteger;
 use crate::ttype::atomic::scalar::string::TString;
 use crate::ttype::atomic::scalar::string::TStringCasing;
+use crate::ttype::atomic::scalar::string::TStringLiteral;
 use crate::ttype::flags::UnionFlags;
 use crate::ttype::get_mixed;
 use crate::ttype::shared::get_static_atomic;
@@ -403,6 +404,10 @@ impl TUnion {
     /// `non-negative-int`, `non-empty-string`, or `int<1, max>` are preserved.
     pub fn widen_literals(&mut self) {
         self.widen(WidenKind::Literals);
+    }
+
+    pub fn widen_literal_values(&mut self) {
+        self.widen(WidenKind::LiteralValues);
     }
 
     fn widen(&mut self, kind: WidenKind) {
@@ -1461,6 +1466,7 @@ pub fn populate_union_type(
 enum WidenKind {
     Scalars,
     Literals,
+    LiteralValues,
 }
 
 /// Recursively generalises narrowed scalars to their general form within the
@@ -1569,7 +1575,18 @@ fn widened_scalar(scalar: &TScalar, kind: WidenKind) -> Option<TScalar> {
         (TScalar::Float(TFloat::Literal(_) | TFloat::UnspecifiedLiteral), WidenKind::Literals) => {
             Some(TScalar::Float(TFloat::Float))
         }
-        (TScalar::Bool(boolean), _) if !boolean.is_general() => Some(TScalar::Bool(TBool::general())),
+        (TScalar::String(TString { literal: Some(TStringLiteral::Value(_)), .. }), WidenKind::LiteralValues) => {
+            Some(TScalar::String(TString::general()))
+        }
+        (TScalar::Integer(TInteger::Literal(_) | TInteger::UnspecifiedLiteral), WidenKind::LiteralValues) => {
+            Some(TScalar::Integer(TInteger::Unspecified))
+        }
+        (TScalar::Float(TFloat::Literal(_) | TFloat::UnspecifiedLiteral), WidenKind::LiteralValues) => {
+            Some(TScalar::Float(TFloat::Float))
+        }
+        (TScalar::Bool(boolean), WidenKind::Scalars | WidenKind::Literals) if !boolean.is_general() => {
+            Some(TScalar::Bool(TBool::general()))
+        }
         _ => None,
     }
 }
