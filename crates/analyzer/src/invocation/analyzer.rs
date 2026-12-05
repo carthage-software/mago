@@ -1072,6 +1072,36 @@ where
 
                     number_of_provided_parameters += minimum_unpacked_size.unwrap_or(0);
 
+                    let is_last_argument =
+                        invocation.arguments_source.iter_arguments().last().is_some_and(|last| {
+                            last.value().is_some_and(|value| std::ptr::eq(value, argument_expression))
+                        });
+                    if is_last_argument
+                        && argument_value_type.types.iter().all(|atomic| {
+                            matches!(atomic, TAtomic::Array(TArray::List(list)) if list.known_elements.is_some() && list.element_type.is_never())
+                        })
+                    {
+                        let target_name_str = invocation.target.guess_name(context);
+
+                        validate_unpacked_argument_elements(
+                            context,
+                            &argument_value_type,
+                            argument_expression,
+                            base_class_metadata,
+                            calling_class_like_metadata,
+                            calling_instance_type,
+                            method_class_type,
+                            invocation,
+                            template_result,
+                            parameter_types,
+                            invocation.arguments_source.iter_arguments().count() - 1,
+                            target_kind_str,
+                            &target_name_str,
+                        );
+
+                        continue;
+                    }
+
                     // Skip union-based validation for keyed arrays with named arguments.
                     // Individual elements are properly validated in validate_keyed_array_elements.
                     if !has_keyed_array_with_named_args {
@@ -1798,9 +1828,18 @@ fn validate_unpacked_argument_elements<'ctx, 'arena, A>(
             TArray::List(list) => {
                 if let Some(known_elements) = &list.known_elements {
                     for (array_index, (_, element_type)) in known_elements.iter() {
-                        let parameter_position = starting_parameter_position + array_index;
+                        let mut parameter_position = starting_parameter_position + array_index;
                         if parameter_position >= invocation_target.parameter_count() {
-                            break;
+                            match invocation_target.parameter_count().checked_sub(1) {
+                                Some(last_position)
+                                    if invocation_target
+                                        .get_parameter(last_position)
+                                        .is_some_and(|parameter| parameter.is_variadic()) =>
+                                {
+                                    parameter_position = last_position;
+                                }
+                                _ => break,
+                            }
                         }
 
                         if let Some(parameter_ref) = invocation_target.get_parameter(parameter_position) {
