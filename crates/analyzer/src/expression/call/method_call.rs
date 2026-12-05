@@ -1,6 +1,7 @@
 use mago_allocator::Arena;
 use mago_word::Word;
 use mago_word::WordMap;
+use mago_word::word;
 use std::rc::Rc;
 
 use crate::expression::access::property_access::is_isset_from_loop_mixed;
@@ -61,6 +62,7 @@ use crate::utils::availability;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::has_assignment;
 use crate::utils::expression::merge_conditional_locals;
+use crate::utils::misc::unwrap_expression;
 use crate::visibility::check_method_visibility_by_id;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for MethodCall<'arena> {
@@ -160,9 +162,15 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for NullSafeMethodCall<'arena> {
             self.span(),
         )?;
 
-        if let Some(pre_call_locals) = pre_call_locals
+        if let Some(mut pre_call_locals) = pre_call_locals
             && artifacts.get_expression_type(self.object).is_some_and(TUnion::can_be_null)
         {
+            if let Expression::Variable(Variable::Direct(receiver)) = unwrap_expression(self.object)
+                && let Some(receiver_type) = pre_call_locals.get_mut(&word(receiver.name))
+            {
+                *receiver_type = Rc::new(get_null());
+            }
+
             merge_conditional_locals(context, block_context, &pre_call_locals);
         }
 
