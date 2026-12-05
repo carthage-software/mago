@@ -229,10 +229,13 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                                 }
                             },
                             TScalar::Integer(integer) => {
-                                if integer.get_literal_value() == Some(i64::MIN) {
-                                    resulting_types.push(TAtomic::Scalar(TScalar::literal_float(-(i64::MIN as f64))));
-                                } else {
+                                let only_php_int_min = integer.get_maximum_value() == Some(i64::MIN);
+                                if !only_php_int_min {
                                     resulting_types.push(TAtomic::Scalar(TScalar::Integer(integer.negated())));
+                                }
+
+                                if only_php_int_min || integer.get_minimum_value() == Some(i64::MIN) {
+                                    resulting_types.push(TAtomic::Scalar(TScalar::literal_float(-(i64::MIN as f64))));
                                 }
                             }
                             TScalar::Float(float) => match float {

@@ -430,17 +430,14 @@ pub fn get_union_from_type(
         Type::NonZeroInt(_) => get_non_zero_int(),
         Type::TrailingPipe(trailing) => get_union_from_type(trailing.inner, scope, type_context, classname)?,
         Type::IntRange(range) => {
-            let min = match range.min {
-                IntOrKeyword::NegativeInt { int, .. } => Some(-(int.value as i64)),
-                IntOrKeyword::Int(literal_int_type) => Some(literal_int_type.value as i64),
+            let bound = |value: &IntOrKeyword| match value {
+                IntOrKeyword::NegativeInt { int, .. } => i64::try_from(-i128::from(int.value)).ok(),
+                IntOrKeyword::Int(literal_int_type) => i64::try_from(literal_int_type.value).ok(),
                 IntOrKeyword::Keyword(_) => None,
             };
 
-            let max = match range.max {
-                IntOrKeyword::NegativeInt { int, .. } => Some(-(int.value as i64)),
-                IntOrKeyword::Int(literal_int_type) => Some(literal_int_type.value as i64),
-                IntOrKeyword::Keyword(_) => None,
-            };
+            let min = bound(&range.min);
+            let max = bound(&range.max);
 
             if let (Some(min_value), Some(max_value)) = (min, max)
                 && min_value > max_value
