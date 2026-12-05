@@ -637,6 +637,13 @@ pub(crate) fn can_be_identical(
     inside_assertion: bool,
     allow_type_coercion: bool,
 ) -> bool {
+    if matches!(
+        (first_part, second_part),
+        (TAtomic::Void, TAtomic::Null | TAtomic::Void) | (TAtomic::Null, TAtomic::Void)
+    ) {
+        return true;
+    }
+
     if let (TAtomic::Iterable(_), object @ TAtomic::Object(TObject::Named(named)))
     | (object @ TAtomic::Object(TObject::Named(named)), TAtomic::Iterable(_)) = (first_part, second_part)
         && !named.has_intersection_types()
