@@ -335,11 +335,11 @@ fn saturate_clause_handles<'clause>(
                     continue;
                 };
 
-                let Some(only_type) = var_possibilities.values().next() else {
+                let Some((&only_hash, only_type)) = var_possibilities.iter().next() else {
                     continue;
                 };
 
-                let negated_hash = only_type.negated_hash();
+                let negated_hash = cached_negated_hash(only_hash, only_type);
 
                 // Fast path: if no clause anywhere in the set contains the
                 // negation of this literal, the inner scan can't possibly do
@@ -1046,6 +1046,14 @@ where
 {
     map1.len() == map2.len()
         && (map1.keys().eq(map2.keys()) || (map1.len() > 1 && map1.keys().all(|k| map2.contains_key(k))))
+}
+
+fn cached_negated_hash(hash: u64, assertion: &Assertion) -> u64 {
+    thread_local! {
+        static NEGATED_HASHES: std::cell::RefCell<HashMap<u64, u64>> = std::cell::RefCell::new(HashMap::default());
+    }
+
+    NEGATED_HASHES.with(|cache| *cache.borrow_mut().entry(hash).or_insert_with(|| assertion.negated_hash()))
 }
 
 #[cfg(test)]
