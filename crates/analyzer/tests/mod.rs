@@ -3981,6 +3981,7 @@ test_case!(inherited_one_way_assertion_resolves_templates);
 test_case!(class_constant_array_key);
 test_case!(empty_check_keeps_set_array_key);
 test_case!(string_key_write_breaks_list);
+test_case!(isset_on_missing_shape_key);
 
 #[test]
 #[cfg_attr(miri, ignore)]

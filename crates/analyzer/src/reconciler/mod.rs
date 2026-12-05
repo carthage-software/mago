@@ -1454,6 +1454,7 @@ where
 
                             new_base_type_candidate = match parameters {
                                 Some((_, fallback_value)) if resolved_key.is_some() => (**fallback_value).clone(),
+                                None if resolved_key.is_some() => continue,
                                 _ => get_iterable_value_parameter(existing_key_type_part, context.codebase)?,
                             };
 
