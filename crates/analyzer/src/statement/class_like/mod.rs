@@ -4175,9 +4175,20 @@ fn check_class_like_constants<'ctx, 'arena, A>(
                     );
                 }
 
-                let (Some(child_type), Some(parent_type)) =
-                    (&child_constant.type_declaration, &parent_constant.type_declaration)
-                else {
+                let Some(parent_type) = &parent_constant.type_declaration else {
+                    continue;
+                };
+
+                let Some(child_type) = &child_constant.type_declaration else {
+                    report_untyped_constant_override(
+                        context,
+                        class_like_metadata.original_name,
+                        constant_name,
+                        item.name.span(),
+                        parent_metadata.original_name,
+                        parent_type,
+                    );
+
                     continue;
                 };
 
@@ -4287,6 +4298,19 @@ fn check_class_like_constants<'ctx, 'arena, A>(
                         )
                         .with_note("All interface constants are implicitly public and implementing classes must maintain public visibility.")
                         .with_help(format!("Change the visibility of `{constant_name}` to `public`.")),
+                    );
+                }
+
+                if child_constant.type_declaration.is_none()
+                    && let Some(interface_type) = &interface_constant.type_declaration
+                {
+                    report_untyped_constant_override(
+                        context,
+                        class_like_metadata.original_name,
+                        constant_name,
+                        item.name.span(),
+                        interface_metadata.original_name,
+                        interface_type,
                     );
                 }
 
@@ -4537,6 +4561,34 @@ fn returns_static(method: &FunctionLikeMetadata) -> bool {
             .iter()
             .any(|atomic| matches!(atomic, TAtomic::Object(TObject::Named(named_object)) if named_object.is_static))
     })
+}
+
+fn report_untyped_constant_override<A>(
+    context: &mut Context<'_, '_, A>,
+    class_name: Word,
+    constant_name: Word,
+    constant_span: Span,
+    parent_name: Word,
+    parent_type: &TypeMetadata,
+) where
+    A: Arena,
+{
+    let parent_type_id = parent_type.type_union.get_id();
+
+    context.collector.report_with_code(
+        IssueCode::IncompatibleConstantType,
+        Issue::error(format!(
+            "Constant `{class_name}::{constant_name}` must declare a type compatible with `{parent_type_id}`."
+        ))
+        .with_annotation(Annotation::primary(constant_span).with_message("This constant has no type declaration"))
+        .with_annotation(
+            Annotation::secondary(parent_type.span).with_message(format!(
+                "`{parent_name}::{constant_name}` is declared with type `{parent_type_id}` here"
+            )),
+        )
+        .with_note("PHP refuses to compile an untyped constant that overrides a typed one.")
+        .with_help(format!("Declare `{constant_name}` with the type `{parent_type_id}` or a narrower one.")),
+    );
 }
 
 #[cfg(test)]
