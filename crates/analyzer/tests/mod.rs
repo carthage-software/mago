@@ -3985,6 +3985,7 @@ test_case!(isset_on_missing_shape_key);
 test_case!(assertion_narrows_generic_type_arguments);
 test_case!(assertion_on_generic_objects_checks_type_argument_overlap);
 test_case!(assertion_on_ancestor_intersects_descendant);
+test_case!(static_assertion_on_receiver_resolves_against_receiver);
 
 #[test]
 #[cfg_attr(miri, ignore)]

@@ -1538,10 +1538,11 @@ fn is_superglobal_name(name: &[u8]) -> bool {
 }
 
 /// `static` in an assertion of a call through an object whose class may have subclasses is the
-/// runtime class of that object, not the class itself.
+/// runtime class of that object, not the class itself. On the object itself, that is just its type.
 fn keep_late_static<A>(
     context: &Context<'_, '_, A>,
     invocation: &Invocation<'_, '_, '_>,
+    target: Word,
     assertion_atomic: &TAtomic,
     mut resolved: TUnion,
 ) -> TUnion
@@ -1549,7 +1550,8 @@ where
     A: Arena,
 {
     let is_late_static = |atomic: &TAtomic| matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.is_static);
-    if let Some(method_context) = invocation.target.get_method_context()
+    if target.as_bytes() != InvocationAssertions::RECEIVER
+        && let Some(method_context) = invocation.target.get_method_context()
         && let StaticClassType::Object(TObject::Named(receiver)) = &method_context.class_type
         && !receiver.is_static
         && (is_late_static(assertion_atomic)
@@ -1643,6 +1645,7 @@ where
                     let resolved_assertion_type = keep_late_static(
                         context,
                         invocation,
+                        *parameter_id,
                         assertion_atomic,
                         resolve_invocation_type(
                             context,
