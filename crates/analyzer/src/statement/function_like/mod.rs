@@ -606,7 +606,14 @@ where
         });
 
         let mut final_parameter_type = if declared_type_is_specific {
-            declared_parameter_type
+            inferred_parameter_types
+                .as_ref()
+                .and_then(|inferred_map| inferred_map.get(&i))
+                .filter(|_| {
+                    parameter_metadata.get_type_metadata().is_some_and(|type_metadata| !type_metadata.from_docblock)
+                })
+                .and_then(|inferred_type| with_inferred_type_parameters(&declared_parameter_type, inferred_type))
+                .unwrap_or(declared_parameter_type)
         } else if let Some(inferred_map) = inferred_parameter_types.as_mut()
             && let Some(inferred_type) = inferred_map.remove(&i)
             && !is_unresolved_template_with_mixed_bound(&inferred_type)
@@ -718,6 +725,44 @@ where
     }
 
     Ok(())
+}
+
+fn with_inferred_type_parameters(declared: &TUnion, inferred: &TUnion) -> Option<TUnion> {
+    let inferred_type_parameters = |named: &TNamedObject| {
+        inferred.types.iter().find_map(|atomic| match atomic {
+            TAtomic::Object(TObject::Named(inferred_named))
+                if inferred_named.name.as_bytes().eq_ignore_ascii_case(named.name.as_bytes()) =>
+            {
+                inferred_named.type_parameters.as_ref()
+            }
+            _ => None,
+        })
+    };
+
+    if !declared.types.iter().any(
+        |atomic| matches!(atomic, TAtomic::Object(TObject::Named(named)) if inferred_type_parameters(named).is_some()),
+    ) {
+        return None;
+    }
+
+    Some(
+        declared.clone_with_types(
+            declared
+                .types
+                .iter()
+                .map(|atomic| match atomic {
+                    TAtomic::Object(TObject::Named(named)) => match inferred_type_parameters(named) {
+                        Some(type_parameters) => TAtomic::Object(TObject::Named(TNamedObject {
+                            type_parameters: Some(type_parameters.clone()),
+                            ..named.clone()
+                        })),
+                        None => atomic.clone(),
+                    },
+                    _ => atomic.clone(),
+                })
+                .collect(),
+        ),
+    )
 }
 
 /// Checks if a type is a single unresolved template parameter with a mixed bound.
