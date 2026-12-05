@@ -212,11 +212,14 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
             artifacts,
             &context.settings.algebra_thresholds(),
             context.settings.formula_size_threshold,
-        );
+        )
+        .into_iter()
+        .map(Rc::new)
+        .collect();
         let mut saved_if_clauses = if_clauses;
 
         let all_negated_clauses = saturate_clauses(
-            block_context.clauses.iter().map(Rc::deref).chain(if_scope.negated_clauses.iter()),
+            block_context.clauses.iter().chain(if_scope.negated_clauses.iter()).map(Rc::deref),
             &context.settings.algebra_thresholds(),
         );
 
@@ -293,7 +296,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
             .clone_from(&temporary_else_context.definitely_uninitialized_property_ids);
 
         else_block_context.clauses = mago_algebra::saturate_shared_clauses(
-            else_block_context.clauses.iter().cloned().chain(if_scope.negated_clauses.iter().cloned().map(Rc::new)),
+            else_block_context.clauses.iter().cloned().chain(if_scope.negated_clauses.iter().cloned()),
             &context.settings.algebra_thresholds(),
         );
 
@@ -355,12 +358,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
             };
 
             saved_if_clauses.retain(&unchanged_clause);
-            if_scope.negated_clauses.retain(unchanged_clause);
+            if_scope.negated_clauses.retain(|clause| unchanged_clause(clause));
             synthesize_branch_discriminator_clauses(
                 &if_body_redefined_snapshot,
                 &else_block_context,
                 &saved_if_clauses,
-                &if_scope.negated_clauses,
+                &if_scope.negated_clauses.iter().map(|clause| (**clause).clone()).collect::<Vec<_>>(),
                 self.condition.span(),
                 &context.settings.algebra_thresholds(),
                 context.settings.formula_size_threshold,
@@ -847,20 +850,20 @@ where
                     continue;
                 }
 
-                clause = Clause::new(
+                clause = Rc::new(Clause::new(
                     AssertionMap::default(),
                     else_if_clause.0.span(),
                     else_if_clause.0.span(),
                     Some(true),
                     Some(true),
                     Some(false),
-                );
+                ));
 
                 break 'set_clause;
             }
         }
 
-        entry_clauses.push(Rc::new(clause));
+        entry_clauses.push(clause);
     }
 
     check_for_paradox(
@@ -872,6 +875,11 @@ where
         true,
     );
 
+    let applied_clause_hashes = entry_clauses
+        .iter()
+        .chain(else_if_block_context.clauses.iter())
+        .map(|clause| clause.hash)
+        .collect::<HashSet<u32>>();
     let else_if_clauses = saturate_clauses(else_if_clauses.iter(), &context.settings.algebra_thresholds());
     else_if_block_context.clauses = mago_algebra::saturate_shared_clauses(
         else_if_clauses
@@ -909,7 +917,11 @@ where
     }
 
     let (reconcilable_else_if_types, active_else_if_types) = find_satisfying_assignments_iter(
-        else_if_block_context.clauses.iter().map(Rc::as_ref),
+        else_if_block_context
+            .clauses
+            .iter()
+            .map(Rc::as_ref)
+            .filter(|clause| !applied_clause_hashes.contains(&clause.hash)),
         Some(else_if_clause.0.span()),
         &mut conditionally_referenced_variable_ids,
     );
@@ -929,6 +941,7 @@ where
     // The earlier branches' negations describe the old value of a variable this condition reassigns.
     for assigned_variable_id in assigned_in_conditional_variable_ids.keys() {
         if_scope.negated_types.swap_remove(assigned_variable_id);
+        if_scope.applied_negated_type_counts.remove(assigned_variable_id);
     }
 
     if !assigned_in_conditional_variable_ids.is_empty() {
@@ -1117,8 +1130,8 @@ where
         context.settings.formula_size_threshold,
     );
 
-    if_scope.negated_clauses = saturate_clauses(
-        if_scope.negated_clauses.iter().chain(negated_formula.iter()),
+    if_scope.negated_clauses = mago_algebra::saturate_shared_clauses(
+        std::mem::take(&mut if_scope.negated_clauses).into_iter().chain(negated_formula.into_iter().map(Rc::new)),
         &context.settings.algebra_thresholds(),
     );
 
@@ -1167,7 +1180,7 @@ where
     };
 
     else_block_context.clauses = mago_algebra::saturate_shared_clauses(
-        else_block_context.clauses.iter().cloned().chain(if_scope.negated_clauses.iter().cloned().map(Rc::new)),
+        else_block_context.clauses.iter().cloned().chain(if_scope.negated_clauses.iter().cloned()),
         &context.settings.algebra_thresholds(),
     );
 

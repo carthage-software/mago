@@ -181,11 +181,14 @@ where
         artifacts,
         &context.settings.algebra_thresholds(),
         context.settings.formula_size_threshold,
-    );
+    )
+    .into_iter()
+    .map(Rc::new)
+    .collect();
 
     if_scope.negated_types = find_satisfying_assignments(
         saturate_clauses(
-            block_context.clauses.iter().map(Rc::deref).chain(if_scope.negated_clauses.iter()),
+            block_context.clauses.iter().chain(if_scope.negated_clauses.iter()).map(Rc::deref),
             &context.settings.algebra_thresholds(),
         )
         .as_slice(),
@@ -230,7 +233,7 @@ where
     }
 
     else_block_context.clauses = saturate_shared_clauses(
-        else_block_context.clauses.into_iter().chain(if_scope.negated_clauses.iter().cloned().map(Rc::new)),
+        else_block_context.clauses.into_iter().chain(if_scope.negated_clauses.iter().cloned()),
         &context.settings.algebra_thresholds(),
     );
 

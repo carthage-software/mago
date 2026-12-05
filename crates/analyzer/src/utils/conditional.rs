@@ -3,6 +3,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use mago_algebra::AssertionMap;
+use mago_algebra::assertion_set::AssertionSet;
 use mago_codex::assertion::Assertion;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::union::TUnion;
@@ -48,12 +49,23 @@ where
 
         let mut changed_var_ids = WordSet::default();
 
-        if !if_scope.negated_types.is_empty() {
+        let unapplied_negated_types = if_scope
+            .negated_types
+            .iter()
+            .filter_map(|(variable_id, assertions)| {
+                let applied = if_scope.applied_negated_type_counts.get(variable_id).copied().unwrap_or(0);
+                let unapplied = assertions.len().saturating_sub(applied);
+
+                (unapplied > 0).then(|| (*variable_id, assertions[..unapplied].to_vec()))
+            })
+            .collect::<AssertionMap<Word, AssertionSet>>();
+
+        if !unapplied_negated_types.is_empty() {
             let mut tmp_context = outer_context.clone();
 
             reconcile_keyed_types(
                 context,
-                &if_scope.negated_types,
+                &unapplied_negated_types,
                 AssertionMap::default(),
                 &mut tmp_context,
                 &mut changed_var_ids,
@@ -67,6 +79,9 @@ where
                 *outer_context = tmp_context;
             }
         }
+
+        if_scope.applied_negated_type_counts =
+            if_scope.negated_types.iter().map(|(variable_id, assertions)| (*variable_id, assertions.len())).collect();
     }
 
     let externally_applied_if_cond_expr = get_definitely_evaluated_expression_after_if(condition);
