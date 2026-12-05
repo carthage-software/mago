@@ -778,9 +778,32 @@ where
         if self.has_fallthrough {
             self.has_fallthrough = false;
 
-            for (leftover_statements, has_direct_entry) in std::mem::take(&mut self.leftover_statement_groups) {
+            let merge_direct_entry = |case_block_context: &mut BlockContext<'ctx>, codebase| {
+                for (var_id, original_type) in &original_block_context.locals {
+                    if let Some(current_type) = case_block_context.locals.get(var_id)
+                        && current_type != original_type
+                    {
+                        case_block_context.locals.insert(
+                            *var_id,
+                            Rc::new(combine_union_types(
+                                current_type,
+                                original_type,
+                                codebase,
+                                CombinerOptions::default(),
+                            )),
+                        );
+                    }
+                }
+            };
+
+            for (index, (leftover_statements, has_direct_entry)) in
+                std::mem::take(&mut self.leftover_statement_groups).into_iter().enumerate()
+            {
                 if has_direct_entry {
                     case_block_context.flags.set_has_returned(false);
+                    if index > 0 {
+                        merge_direct_entry(&mut case_block_context, self.context.codebase);
+                    }
                 }
 
                 analyze_statements(&leftover_statements, self.context, &mut case_block_context, self.artifacts)?;
@@ -789,21 +812,8 @@ where
             if case_has_direct_entry {
                 case_block_context.flags.set_has_returned(false);
             }
-            for (var_id, original_type) in &original_block_context.locals {
-                if let Some(current_type) = case_block_context.locals.get(var_id)
-                    && current_type != original_type
-                {
-                    case_block_context.locals.insert(
-                        *var_id,
-                        Rc::new(combine_union_types(
-                            current_type,
-                            original_type,
-                            self.context.codebase,
-                            CombinerOptions::default(),
-                        )),
-                    );
-                }
-            }
+
+            merge_direct_entry(&mut case_block_context, self.context.codebase);
 
             analyze_statements(switch_case.statements(), self.context, &mut case_block_context, self.artifacts)?;
         } else {
