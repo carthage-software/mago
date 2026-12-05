@@ -4038,6 +4038,7 @@ test_case!(isset_still_reads_receivers_and_member_names);
 test_case!(sealed_list_unpacked_into_a_variadic_callee);
 test_case!(templates_inferred_from_unpacked_sealed_list);
 test_case!(is_object_on_a_callable_has_invoke);
+test_case!(std_class_shape_after_a_call_that_may_write_it);
 
 #[test]
 #[cfg_attr(miri, ignore)]

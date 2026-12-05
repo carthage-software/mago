@@ -1361,6 +1361,7 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
 
             if is_plain_variable(argument_id) {
                 container_escapes = true;
+                forget_std_class_shapes(block_context, argument_id);
             } else {
                 escaped_roots.push(argument_id);
             }
@@ -1414,6 +1415,41 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
         .reconciled_expression_clauses
         .retain(|clause| clause.wedge || !clause.possibilities.keys().copied().any(should_wipe));
     block_context.retain_valid_class_type_relations();
+}
+
+fn forget_std_class_shapes(block_context: &mut BlockContext<'_>, variable_id: Word) {
+    let is_shape = |atomic: &TAtomic| matches!(atomic, TAtomic::Object(TObject::WithProperties(_)));
+    let is_std_class_shape = |atomic: &TAtomic| {
+        matches!(
+            atomic,
+            TAtomic::Object(TObject::Named(named))
+                if named.name.as_bytes().eq_ignore_ascii_case(b"stdClass")
+                    && named.intersection_types.as_ref().is_some_and(|intersections| intersections.iter().any(is_shape))
+        )
+    };
+
+    let Some(variable_type) = block_context.locals.get_mut(&variable_id) else {
+        return;
+    };
+
+    if !variable_type.types.iter().any(is_std_class_shape) {
+        return;
+    }
+
+    for atomic in Rc::make_mut(variable_type).types.to_mut() {
+        if !is_std_class_shape(atomic) {
+            continue;
+        }
+
+        if let TAtomic::Object(TObject::Named(named)) = atomic
+            && let Some(intersections) = named.intersection_types.as_mut()
+        {
+            intersections.retain(|intersection| !is_shape(intersection));
+            if intersections.is_empty() {
+                named.intersection_types = None;
+            }
+        }
+    }
 }
 
 fn array_has_string_keys(atomic: &TAtomic) -> bool {
