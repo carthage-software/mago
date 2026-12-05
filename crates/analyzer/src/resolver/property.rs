@@ -324,7 +324,7 @@ where
                         if !block_context.flags.inside_isset() {
                             report_possibly_non_existent_property(
                                 context,
-                                &object_type,
+                                object_type.get_id(),
                                 *prop_name,
                                 property_selector.span(),
                                 object_expression.span(),
@@ -1165,6 +1165,28 @@ where
             return None;
         }
 
+        if class_metadata.flags.allows_dynamic_properties() {
+            if !for_assignment && !block_context.flags.inside_isset() {
+                report_possibly_non_existent_property(
+                    context,
+                    object.get_id(),
+                    prop_name,
+                    selector.span(),
+                    object_expr.span(),
+                );
+            }
+
+            return Some(ResolvedProperty {
+                lookup_class: None,
+                property_span: None,
+                property_name: prop_name,
+                declaring_class_id: None,
+                property_type: get_mixed(),
+                is_magic: false,
+                read_type: None,
+            });
+        }
+
         result.has_invalid_path = true;
 
         if !class_metadata.flags.is_final() || class_metadata.kind.is_interface() || class_metadata.kind.is_trait() {
@@ -1737,7 +1759,7 @@ fn report_ambiguous_access<A>(
 
 fn report_possibly_non_existent_property<A>(
     context: &mut Context<'_, '_, A>,
-    object_type: &TUnion,
+    object_id: Word,
     prop_name: Word,
     selector_span: Span,
     object_span: Span,
@@ -1746,11 +1768,9 @@ fn report_possibly_non_existent_property<A>(
 {
     context.collector.report_with_code(
         IssueCode::PossiblyNonExistentProperty,
-        Issue::error(format!("Property `{prop_name}` might not exist on object `{}`.", object_type.get_id()))
+        Issue::error(format!("Property `{prop_name}` might not exist on object `{object_id}`."))
             .with_annotation(Annotation::primary(selector_span).with_message("Property might not exist here"))
-            .with_annotation(
-                Annotation::secondary(object_span).with_message(format!("On instance of `{}`", object_type.get_id())),
-            )
+            .with_annotation(Annotation::secondary(object_span).with_message(format!("On instance of `{object_id}`")))
             .with_note(
                 "If this property does not exist at runtime, PHP will raise a warning and the expression will evaluate to `null`.",
             )
