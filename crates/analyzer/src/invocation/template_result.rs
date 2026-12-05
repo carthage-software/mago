@@ -125,6 +125,24 @@ pub fn populate_template_result_from_invocation<'ctx, 'arena, A>(
         }
     }
 
+    if let StaticClassType::Exact(_) | StaticClassType::Name(_) = &method_context.class_type
+        && let Some(identifier) = method_context.declaring_method_id
+        && let Some(declaring_class_metadata) = context.codebase.get_class_like_by_name(identifier.get_class_name())
+        && declaring_class_metadata.name != method_context.class_like_metadata.name
+    {
+        let extended_parameters =
+            method_context.class_like_metadata.template_extended_parameters.get(&declaring_class_metadata.name);
+        for (template_name, extended_type) in extended_parameters.into_iter().flatten() {
+            if !extended_type.has_template_types() {
+                template_result.add_lower_bound(
+                    *template_name,
+                    GenericParent::ClassLike(declaring_class_metadata.name),
+                    extended_type.clone(),
+                );
+            }
+        }
+    }
+
     // For `@mixin`-resolved methods, `class_type` is the receiver while the type
     // parameters of `class_like_metadata` live on the mixin object.
     let instance_type = if let Some(declaring_object) = &method_context.declaring_object_type {

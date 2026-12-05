@@ -1659,6 +1659,8 @@ class ReflectionObject extends ReflectionClass
 #[Mago\AvailableSince(80100)]
 class ReflectionEnum extends ReflectionClass
 {
+    public function __construct(object|string $objectOrClass) {}
+
     public function hasCase(string $name): bool {}
 
     /**
