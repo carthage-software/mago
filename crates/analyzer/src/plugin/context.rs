@@ -468,6 +468,15 @@ fn get_argument<'ast, 'arena>(
 ) -> Option<&'ast Expression<'arena>> {
     match call_arguments {
         InvocationArgumentsSource::ArgumentList(argument_list) => {
+            if argument_list
+                .arguments
+                .iter()
+                .take(index + 1)
+                .any(|argument| matches!(argument, Argument::Positional(positional) if positional.ellipsis.is_some()))
+            {
+                return None;
+            }
+
             if let Some(Argument::Positional(argument)) = argument_list.arguments.get(index) {
                 return Some(argument.value);
             }
