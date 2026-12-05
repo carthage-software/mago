@@ -2,6 +2,7 @@
 
 use mago_allocator::Arena;
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use mago_word::Word;
 use mago_word::word;
@@ -18,6 +19,7 @@ use mago_codex::ttype::add_union_type_preserving_array_shapes;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
+use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::derived::TDerived;
 use mago_codex::ttype::atomic::object::TObject;
@@ -156,6 +158,38 @@ where
     if array_like_type.is_never() || index_type.is_never() {
         return get_never();
     }
+
+    let iterable_parts;
+    let array_like_type = if array_like_type.types.iter().any(|atomic| matches!(atomic, TAtomic::Iterable(_))) {
+        iterable_parts = TUnion::from_vec(
+            array_like_type
+                .types
+                .iter()
+                .flat_map(|atomic| match atomic {
+                    TAtomic::Iterable(iterable) => {
+                        let key_type = iterable.get_key_type().clone();
+                        let value_type = iterable.get_value_type().clone();
+
+                        vec![
+                            TAtomic::Array(TArray::Keyed(TKeyedArray::new_with_parameters(
+                                Arc::new(key_type.clone()),
+                                Arc::new(value_type.clone()),
+                            ))),
+                            TAtomic::Object(TObject::Named(
+                                TNamedObject::new(word("Traversable"))
+                                    .with_type_parameters(Some(vec![key_type, value_type])),
+                            )),
+                        ]
+                    }
+                    other => vec![other.clone()],
+                })
+                .collect(),
+        );
+
+        &iterable_parts
+    } else {
+        array_like_type
+    };
 
     let only_objects = array_like_type.types.iter().all(TAtomic::is_object_type);
     if index_type.is_null() && !index_type.is_keyed_array() && !only_objects {

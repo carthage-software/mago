@@ -2597,6 +2597,29 @@ where
             TAtomic::Object(TObject::Named(_)) => {
                 acceptable_types.push(atomic);
             }
+            TAtomic::Iterable(iterable) => {
+                let key_param = iterable.get_key_type().clone();
+                let value_param = iterable.get_value_type().clone();
+                if union_comparator::can_expression_types_be_identical(
+                    context.codebase,
+                    &key_name.to_general_union(),
+                    &key_param,
+                    false,
+                    false,
+                ) {
+                    let nonnull = subtract_null(context, assertion, &value_param, None, negated, None);
+                    acceptable_types.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
+                        known_items: Some(BTreeMap::from([(key_name, (false, nonnull))]).into()),
+                        parameters: Some((Arc::new(key_param.clone()), Arc::new(value_param.clone()))),
+                        non_empty: true,
+                        known_non_list: false,
+                    })));
+                }
+
+                acceptable_types.push(TAtomic::Object(TObject::Named(
+                    TNamedObject::new(word("Traversable")).with_type_parameters(Some(vec![key_param, value_param])),
+                )));
+            }
             TAtomic::Scalar(TScalar::String(s)) => {
                 if let ArrayKey::Integer(offset) = key_name {
                     let min_length = if offset < 0 { offset.unsigned_abs() } else { offset.unsigned_abs() + 1 };

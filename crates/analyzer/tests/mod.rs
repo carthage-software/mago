@@ -4002,6 +4002,7 @@ test_case!(is_resource_on_an_unbounded_template);
 test_case!(abs_of_php_int_min_may_be_a_float);
 test_case!(untyped_constant_overriding_a_typed_one, expected_issue_counts = [("incompatible-constant-type", 2)]);
 test_case!(increment_after_an_assignment_in_the_same_loop_pass);
+test_case!(offset_of_an_iterable_reads_its_array_part, expected_issue_counts = [("invalid-array-access", 3)]);
 
 #[test]
 #[cfg_attr(miri, ignore)]
