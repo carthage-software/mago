@@ -1,4 +1,5 @@
 use mago_allocator::Arena;
+use std::borrow::Cow;
 use std::ops::Deref;
 use std::rc::Rc;
 
@@ -215,7 +216,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
         )
         .into_iter()
         .map(Rc::new)
-        .collect();
+        .collect::<Vec<_>>()
+        .into();
         let mut saved_if_clauses = if_clauses;
 
         let all_negated_clauses = saturate_clauses(
@@ -840,54 +842,53 @@ where
         }
     }
 
-    let mut entry_clauses = vec![];
-    for mut clause in if_conditional_scope.entry_clauses {
-        'set_clause: for key in clause.possibilities.keys() {
-            for conditional_assigned_variable_id in assigned_in_conditional_variable_ids.keys() {
-                if key != conditional_assigned_variable_id
-                    && !is_derived_access_path(*key, *conditional_assigned_variable_id)
-                {
-                    continue;
+    let mut entry_clauses = Cow::Borrowed(&if_scope.negated_clauses);
+    if !assigned_in_conditional_variable_ids.is_empty() {
+        let mut assigned_entry_clauses = vec![];
+        for mut clause in if_conditional_scope.entry_clauses {
+            'set_clause: for key in clause.possibilities.keys() {
+                for conditional_assigned_variable_id in assigned_in_conditional_variable_ids.keys() {
+                    if key != conditional_assigned_variable_id
+                        && !is_derived_access_path(*key, *conditional_assigned_variable_id)
+                    {
+                        continue;
+                    }
+
+                    clause = Rc::new(Clause::new(
+                        AssertionMap::default(),
+                        else_if_clause.0.span(),
+                        else_if_clause.0.span(),
+                        Some(true),
+                        Some(true),
+                        Some(false),
+                    ));
+
+                    break 'set_clause;
                 }
-
-                clause = Rc::new(Clause::new(
-                    AssertionMap::default(),
-                    else_if_clause.0.span(),
-                    else_if_clause.0.span(),
-                    Some(true),
-                    Some(true),
-                    Some(false),
-                ));
-
-                break 'set_clause;
             }
+
+            assigned_entry_clauses.push(clause);
         }
 
-        entry_clauses.push(clause);
+        entry_clauses = Cow::Owned(assigned_entry_clauses.into());
     }
 
     check_for_paradox(
         &mut context.collector,
-        &entry_clauses,
+        &entry_clauses.relevant_to(&else_if_clauses, &context.settings.algebra_thresholds()),
         &else_if_clauses,
         else_if_clause.0.span(),
         &context.settings.algebra_thresholds(),
         true,
     );
 
-    let applied_clause_hashes = entry_clauses
-        .iter()
-        .chain(else_if_block_context.clauses.iter())
-        .map(|clause| clause.hash)
-        .collect::<HashSet<u32>>();
+    let entry_clause_hashes = entry_clauses.hashes();
+    let context_clause_hashes =
+        else_if_block_context.clauses.iter().map(|clause| clause.hash).collect::<HashSet<u32>>();
     let else_if_clauses = saturate_clauses(else_if_clauses.iter(), &context.settings.algebra_thresholds());
-    else_if_block_context.clauses = mago_algebra::saturate_shared_clauses(
-        else_if_clauses
-            .iter()
-            .cloned()
-            .map(Rc::new)
-            .chain(entry_clauses.iter().cloned())
-            .chain(else_if_block_context.clauses.iter().cloned()),
+    else_if_block_context.clauses = entry_clauses.saturate_around(
+        &else_if_clauses.iter().cloned().map(Rc::new).collect::<Vec<_>>(),
+        &else_if_block_context.clauses,
         &context.settings.algebra_thresholds(),
     );
 
@@ -901,27 +902,24 @@ where
         else_if_block_context.clauses.retain(|clause| !reconciled_expression_clauses.contains(&clause.hash));
     }
 
-    if entry_clauses.iter().any(|clause| !clause.possibilities.is_empty()) {
-        let omit_keys =
-            entry_clauses.iter().flat_map(|clause| clause.possibilities.keys()).copied().collect::<WordSet>();
-
+    let entry_variables = entry_clauses.variables();
+    if !entry_variables.is_empty() {
         let (outer_truthes, _) = find_satisfying_assignments_iter(
             outer_block_context.clauses.iter().map(Rc::as_ref),
             None,
             &mut WordSet::default(),
         );
 
-        let omit_keys = omit_keys.into_iter().filter(|key| !outer_truthes.contains_key(key)).collect::<WordSet>();
+        let omit_keys =
+            entry_variables.iter().filter(|key| !outer_truthes.contains_key(*key)).copied().collect::<WordSet>();
 
         conditionally_referenced_variable_ids.retain(|key| !omit_keys.contains(key));
     }
 
     let (reconcilable_else_if_types, active_else_if_types) = find_satisfying_assignments_iter(
-        else_if_block_context
-            .clauses
-            .iter()
-            .map(Rc::as_ref)
-            .filter(|clause| !applied_clause_hashes.contains(&clause.hash)),
+        else_if_block_context.clauses.iter().map(Rc::as_ref).filter(|clause| {
+            !entry_clause_hashes.contains(&clause.hash) && !context_clause_hashes.contains(&clause.hash)
+        }),
         Some(else_if_clause.0.span()),
         &mut conditionally_referenced_variable_ids,
     );
@@ -1130,10 +1128,9 @@ where
         context.settings.formula_size_threshold,
     );
 
-    if_scope.negated_clauses = mago_algebra::saturate_shared_clauses(
-        std::mem::take(&mut if_scope.negated_clauses).into_iter().chain(negated_formula.into_iter().map(Rc::new)),
-        &context.settings.algebra_thresholds(),
-    );
+    if_scope
+        .negated_clauses
+        .saturate_with(negated_formula.into_iter().map(Rc::new), &context.settings.algebra_thresholds());
 
     outer_block_context.update_references_possibly_from_confusing_scope(&else_if_block_context);
 

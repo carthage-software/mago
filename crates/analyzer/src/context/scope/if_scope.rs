@@ -5,6 +5,7 @@ use foldhash::HashSet;
 use mago_algebra::AssertionMap;
 use mago_algebra::assertion_set::AssertionSet;
 use mago_algebra::clause::Clause;
+use mago_algebra::saturated::SaturatedClauses;
 use mago_codex::ttype::union::TUnion;
 use mago_word::Word;
 use mago_word::WordMap;
@@ -26,7 +27,7 @@ pub struct IfScope<'ctx> {
     pub negated_types: AssertionMap<Word, AssertionSet>,
     pub applied_negated_type_counts: WordMap<usize>,
     pub conditionally_changed_variable_ids: WordSet,
-    pub negated_clauses: Vec<Rc<Clause>>,
+    pub negated_clauses: SaturatedClauses,
     pub reasonable_clauses: Vec<Rc<Clause>>,
     pub final_actions: ControlActionSet,
     pub if_actions: ControlActionSet,
@@ -58,7 +59,7 @@ impl IfScope<'_> {
             negated_types: AssertionMap::default(),
             applied_negated_type_counts: WordMap::default(),
             conditionally_changed_variable_ids: WordSet::default(),
-            negated_clauses: Vec::default(),
+            negated_clauses: SaturatedClauses::default(),
             reasonable_clauses: Vec::default(),
             final_actions: ControlActionSet::new(),
             if_actions: ControlActionSet::new(),

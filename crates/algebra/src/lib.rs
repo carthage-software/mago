@@ -19,6 +19,7 @@ use crate::clause::Clause;
 
 pub mod assertion_set;
 pub mod clause;
+pub mod saturated;
 
 /// An ordered assertion map keyed by interned names or assertion hashes.
 pub type AssertionMap<K, V> = IndexMap<K, V, FixedState>;

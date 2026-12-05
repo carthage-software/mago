@@ -184,7 +184,8 @@ where
     )
     .into_iter()
     .map(Rc::new)
-    .collect();
+    .collect::<Vec<_>>()
+    .into();
 
     if_scope.negated_types = find_satisfying_assignments(
         saturate_clauses(
