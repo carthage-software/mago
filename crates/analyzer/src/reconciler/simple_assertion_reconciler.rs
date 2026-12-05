@@ -11,6 +11,7 @@ use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
+use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::derived::TDerived;
 use mago_codex::ttype::atomic::derived::intersection::TDerivedIntersection;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
@@ -32,6 +33,7 @@ use mago_codex::ttype::comparator::atomic_comparator;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::get_arraykey;
 use mago_codex::ttype::get_callable_array;
+use mago_codex::ttype::get_callable_string;
 use mago_codex::ttype::get_closed_resource;
 use mago_codex::ttype::get_float;
 use mago_codex::ttype::get_mixed;
@@ -124,6 +126,8 @@ where
 
         match assertion_type {
             TAtomic::Scalar(TScalar::Generic) => {
+                let existing_var_type = &callables_as_callable_strings(existing_var_type);
+
                 return intersect_simple!(
                     TAtomic::Scalar(_),
                     TAtomic::Mixed(_),
@@ -2913,4 +2917,45 @@ where
     }
 
     new_var_type
+}
+
+fn callables_as_callable_strings(union: &TUnion) -> TUnion {
+    if !union.types.iter().any(|atomic| {
+        matches!(atomic, TAtomic::Callable(_))
+            || matches!(atomic, TAtomic::GenericParameter(parameter) if parameter.constraint.types.iter().any(|bound| matches!(bound, TAtomic::Callable(_))))
+    }) {
+        return union.clone();
+    }
+
+    TUnion::from_vec(
+        union
+            .types
+            .iter()
+            .flat_map(|atomic| match atomic {
+                TAtomic::Callable(TCallable::Signature(signature)) if signature.is_closure() => vec![],
+                TAtomic::Callable(_) => {
+                    let mut intersection = TDerivedIntersection::new(get_callable_string());
+                    intersection.add_intersection_type(atomic.clone());
+                    vec![TAtomic::Derived(TDerived::Intersection(intersection))]
+                }
+                TAtomic::GenericParameter(parameter) => {
+                    let constraint = TUnion::from_vec(
+                        parameter
+                            .constraint
+                            .types
+                            .iter()
+                            .flat_map(|bound| match bound {
+                                TAtomic::Callable(TCallable::Signature(signature)) if signature.is_closure() => vec![],
+                                TAtomic::Callable(_) => get_callable_string().types.into_owned(),
+                                other => vec![other.clone()],
+                            })
+                            .collect(),
+                    );
+
+                    vec![TAtomic::GenericParameter(parameter.with_constraint(constraint))]
+                }
+                other => vec![other.clone()],
+            })
+            .collect(),
+    )
 }
