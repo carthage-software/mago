@@ -4053,6 +4053,7 @@ test_case!(unpacked_arguments_infer_templates_before_closures);
 test_case!(array_multisort_reorders_every_array);
 test_case!(var_docblock_on_a_destructuring_assignment);
 test_case!(unset_releases_a_reference);
+test_case!(define_with_reordered_named_arguments);
 
 #[test]
 #[cfg_attr(miri, ignore)]
