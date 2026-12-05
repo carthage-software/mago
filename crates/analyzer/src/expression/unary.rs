@@ -738,7 +738,9 @@ where
                 TScalar::Integer(int_scalar) => {
                     let resulting_integer = int_scalar.add(TInteger::literal(1));
 
-                    if block_context.flags.inside_loop() {
+                    if block_context.flags.inside_loop()
+                        && !assigned_earlier_in_this_pass(operand, block_context, operation_span)
+                    {
                         possibilities.push(TAtomic::Scalar(TScalar::Integer(match resulting_integer {
                             TInteger::Literal(value) => TInteger::From(value),
                             integer => integer,
@@ -997,7 +999,9 @@ where
             TAtomic::Scalar(scalar) => {
                 match scalar {
                     TScalar::Integer(int_scalar) => {
-                        if block_context.flags.inside_loop() {
+                        if block_context.flags.inside_loop()
+                            && !assigned_earlier_in_this_pass(operand, block_context, operation_span)
+                        {
                             // Do not set literal value in loop context.
                             // TODO(azjez): we should set the type to a range here.
                             possibilities.push(TAtomic::Scalar(TScalar::int()));
@@ -2255,6 +2259,23 @@ where
             .collect::<Vec<_>>();
 
     TUnion::from_vec(combine(results, context.codebase, CombinerOptions::default()))
+}
+
+/// Whether this pass of the loop assigned the variable on every path before the operation, so its value does not
+/// come from an earlier pass.
+fn assigned_earlier_in_this_pass(
+    operand: &Expression<'_>,
+    block_context: &BlockContext<'_>,
+    operation_span: Span,
+) -> bool {
+    let Expression::Variable(Variable::Direct(variable)) = operand else {
+        return false;
+    };
+
+    block_context
+        .assigned_variable_ids
+        .get(&word(variable.name))
+        .is_some_and(|offset| *offset >= block_context.loop_bounds.0 && *offset < operation_span.start.offset)
 }
 
 #[cfg(test)]
