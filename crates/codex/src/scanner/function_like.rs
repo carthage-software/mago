@@ -50,6 +50,7 @@ use crate::scanner::docblock::apply_function_like_metadata_flag;
 use crate::scanner::docblock::assertion_subject_word;
 use crate::scanner::docblock::find_most_trusted_tag;
 use crate::scanner::docblock::for_each_tag_by_ascending_trust;
+use crate::scanner::docblock::parse_docblock;
 use crate::scanner::docblock::parse_docblock_trivia;
 use crate::scanner::parameter::scan_function_like_parameter;
 use crate::scanner::parameter::scan_function_like_parameter_with_constants;
@@ -384,6 +385,7 @@ fn scan_function_like_docblock<A>(
 
     let Some(document) = docblock.map(|docblock| parse_docblock_trivia(context, docblock)) else {
         metadata.has_docblock = false;
+        scan_parameter_docblocks(metadata, classname, context, scope);
 
         return;
     };
@@ -838,6 +840,7 @@ fn scan_function_like_docblock<A>(
     }
 
     metadata.type_resolution_context = Some(type_context);
+    scan_parameter_docblocks(metadata, classname, context, scope);
 
     if ignore_nullable_return || ignore_falsable_return {
         if let Some(return_type) = &mut metadata.return_type_metadata {
@@ -848,6 +851,71 @@ fn scan_function_like_docblock<A>(
         if let Some(return_type) = &mut metadata.return_type_declaration_metadata {
             return_type.type_union.set_ignore_nullable_issues(ignore_nullable_return);
             return_type.type_union.set_ignore_falsable_issues(ignore_falsable_return);
+        }
+    }
+}
+
+fn scan_parameter_docblocks<A>(
+    metadata: &mut FunctionLikeMetadata,
+    classname: Option<Word>,
+    context: &Context<'_, '_, A>,
+    scope: &NamespaceScope,
+) where
+    A: Arena,
+{
+    let default_type_context = TypeResolutionContext::default();
+    let type_context = metadata.type_resolution_context.as_ref().unwrap_or(&default_type_context);
+
+    for parameter_metadata in &mut metadata.parameters {
+        if parameter_metadata.flags.is_promoted_property()
+            || parameter_metadata.type_metadata.as_ref().is_some_and(|type_metadata| type_metadata.from_docblock)
+        {
+            continue;
+        }
+
+        let Some(document) = parse_docblock(context, parameter_metadata.get_span()) else {
+            continue;
+        };
+
+        for parse_error in document.errors {
+            metadata.issues.push(
+                Issue::error("Failed to parse parameter docblock comment.")
+                    .with_code(ScanningIssueKind::MalformedDocblockComment)
+                    .with_annotation(Annotation::primary(parse_error.span()).with_message(parse_error.to_string()))
+                    .with_note(parse_error.note())
+                    .with_help(parse_error.help()),
+            );
+        }
+
+        let parameter_name = parameter_metadata.get_name().0;
+        let Some(var_type) = find_most_trusted_tag(&document, |tag| match &tag.value {
+            TagValue::Var(var)
+                if var.variable.as_ref().is_none_or(|variable| variable.value == parameter_name.as_bytes()) =>
+            {
+                Some(var.r#type)
+            }
+            _ => None,
+        }) else {
+            continue;
+        };
+
+        match reject_unresolvable_tag_variable(var_type, |_| false)
+            .and_then(|()| get_type_metadata_from_type(var_type, classname, type_context, scope))
+        {
+            Ok(provided_type) => {
+                let real_type = parameter_metadata.type_metadata.as_ref();
+                let resulting_type = merge_type_preserving_nullability(provided_type, real_type);
+
+                parameter_metadata.set_type_metadata(Some(resulting_type));
+                parameter_metadata.add_null_from_null_default();
+            }
+            Err(typing_error) => {
+                metadata.issues.push(typing_error_issue(
+                    "Could not resolve the type for the @var tag.",
+                    ScanningIssueKind::InvalidVarTag,
+                    &typing_error,
+                ));
+            }
         }
     }
 }
