@@ -1547,6 +1547,14 @@ fn check_deprecated_attribute(
         return;
     }
 
+    if context.version.is_supported(Feature::NoDiscardAttribute)
+        && attribute_lists.iter().flat_map(|attribute_list| attribute_list.attributes.iter()).any(|attribute| {
+            context.get_name(attribute.name.span().start).eq_ignore_ascii_case(b"DelayedTargetValidation")
+        })
+    {
+        return;
+    }
+
     let class_like_fqcn = BytesDisplay(class_like_fqcn);
 
     for attribute in attribute_lists.iter().flat_map(|attribute_list| attribute_list.attributes.iter()) {
