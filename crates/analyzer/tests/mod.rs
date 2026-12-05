@@ -3997,6 +3997,7 @@ test_case!(
     std_class_from_array_cast_takes_any_property_value,
     expected_issue_counts = [("invalid-property-assignment-value", 1)]
 );
+test_case!(append_to_a_list_that_may_be_empty);
 
 #[test]
 #[cfg_attr(miri, ignore)]

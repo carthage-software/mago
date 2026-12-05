@@ -790,6 +790,23 @@ where
                                 non_empty: true,
                             })));
                             extended_lists.push(original_type.clone());
+                        } else if !all_known_elements_set {
+                            let element_type = list
+                                .known_elements
+                                .iter()
+                                .flat_map(|elements| elements.values().map(|(_, element)| element))
+                                .chain((!list.element_type.is_never()).then_some(list.element_type.as_ref()))
+                                .fold(value_type.clone(), |combined, element| {
+                                    add_union_type(combined, element, context.codebase, CombinerOptions::default())
+                                });
+
+                            collection_types.push(TAtomic::Array(TArray::List(TList {
+                                element_type: Arc::new(element_type),
+                                known_elements: None,
+                                known_count: None,
+                                non_empty: true,
+                            })));
+                            extended_lists.push(original_type.clone());
                         } else {
                             collection_types.push(TAtomic::Array(TArray::List(TList {
                                 element_type: Arc::new(value_type.clone()),
