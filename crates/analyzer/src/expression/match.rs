@@ -1,13 +1,12 @@
 use std::collections::hash_map::Entry;
 use std::convert::AsRef;
-use std::ops::Deref;
 use std::rc::Rc;
 
 use foldhash::HashSet;
 use mago_algebra::AssertionMap;
 
 use mago_algebra::clause::Clause;
-use mago_algebra::saturate_clauses;
+use mago_algebra::saturate_shared_clauses;
 use mago_allocator::Arena;
 use mago_codex::consts::MAX_ENUM_CASES_FOR_ANALYSIS;
 use mago_codex::metadata::CodebaseMetadata;
@@ -665,26 +664,26 @@ where
             );
         }
 
-        let combined_clauses: Vec<_> = saturate_clauses(
+        let combined_clauses = saturate_shared_clauses(
             arm_clauses
                 .iter()
                 .chain(original_arm_clauses.iter())
                 .chain(nullsafe_subject_clauses.iter())
-                .chain(arm_body_context.clauses.iter().map(Deref::deref)),
+                .cloned()
+                .map(Rc::new)
+                .chain(arm_body_context.clauses.iter().cloned()),
             &self.context.settings.algebra_thresholds(),
-        )
-        .into_iter()
-        .map(Rc::new)
-        .collect();
+        );
 
+        let applied_clause_hashes = arm_body_context.clauses.iter().map(|clause| clause.hash).collect::<HashSet<u32>>();
         let mut arm_referenced_ids = WordSet::default();
         let (reconcilable_types, active_types) = mago_algebra::find_satisfying_assignments_iter(
-            combined_clauses.iter().map(Rc::as_ref),
+            combined_clauses.iter().map(Rc::as_ref).filter(|clause| !applied_clause_hashes.contains(&clause.hash)),
             None,
             &mut arm_referenced_ids,
         );
 
-        arm_body_context.clauses.clone_from(&combined_clauses);
+        arm_body_context.clauses = combined_clauses;
         if !reconcilable_types.is_empty() {
             let mut changed_variable_ids = WordSet::default();
             reconcile_keyed_types(
@@ -736,18 +735,13 @@ where
             None => Vec::new(),
         };
 
-        running_else_context.clauses = saturate_clauses(
-            running_else_context
-                .clauses
-                .iter()
-                .map(Deref::deref)
-                .chain(negated_arm_clauses.iter())
-                .chain(negated_original_arm_clauses.iter()),
+        running_else_context.clauses = saturate_shared_clauses(
+            std::mem::take(&mut running_else_context.clauses)
+                .into_iter()
+                .chain(negated_arm_clauses.iter().cloned().map(Rc::new))
+                .chain(negated_original_arm_clauses.iter().cloned().map(Rc::new)),
             &self.context.settings.algebra_thresholds(),
-        )
-        .into_iter()
-        .map(Rc::new)
-        .collect();
+        );
 
         Ok((arm_status, negated_arm_clauses, negated_original_arm_clauses))
     }
