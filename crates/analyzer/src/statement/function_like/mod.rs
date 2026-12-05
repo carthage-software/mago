@@ -655,14 +655,14 @@ where
                 .map(|type_metadata| {
                     expand_type_metadata(context, block_context, artifacts, function_like_metadata, type_metadata)
                 })
-                .unwrap_or_else(|| final_parameter_type.clone());
+                .or_else(|| parameter_metadata.get_type_metadata().is_some().then(|| final_parameter_type.clone()));
 
             block_context.by_reference_constraints.insert(
                 parameter_variable_str,
                 ReferenceConstraint::new(
                     parameter_metadata.span,
                     ReferenceConstraintSource::Parameter,
-                    Some(Rc::new(constraint_type)),
+                    constraint_type.map(Rc::new),
                 ),
             );
         }
