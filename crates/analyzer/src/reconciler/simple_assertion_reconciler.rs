@@ -590,9 +590,13 @@ where
             },
             TAtomic::GenericParameter(generic_parameter) => {
                 did_remove_type = true;
-                if let Some(atomic) = map_generic_constraint_or_else(generic_parameter, get_null, |constraint| {
-                    intersect_resource(context, assertion, constraint, None, false, None, resource_to_intersection)
-                }) {
+                if let Some(atomic) = map_generic_constraint_or_else(
+                    generic_parameter,
+                    || TUnion::from_atomic(TAtomic::Resource(resource_to_intersection)),
+                    |constraint| {
+                        intersect_resource(context, assertion, constraint, None, false, None, resource_to_intersection)
+                    },
+                ) {
                     acceptable_types.push(atomic);
                 }
             }

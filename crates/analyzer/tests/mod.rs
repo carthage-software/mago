@@ -3998,6 +3998,7 @@ test_case!(
     expected_issue_counts = [("invalid-property-assignment-value", 1)]
 );
 test_case!(append_to_a_list_that_may_be_empty);
+test_case!(is_resource_on_an_unbounded_template);
 
 #[test]
 #[cfg_attr(miri, ignore)]
