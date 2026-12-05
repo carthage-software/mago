@@ -673,9 +673,9 @@ where
         } else if let TAtomic::Callable(_) = atomic {
             did_remove_type = true;
 
-            let mut intersection = TDerivedIntersection::new(get_object());
-            intersection.add_intersection_type(atomic.clone());
-            object_types.push(TAtomic::Derived(TDerived::Intersection(intersection)));
+            let mut callable_object = TAtomic::Object(TObject::new_has_method(word("__invoke")));
+            callable_object.add_intersection_type(atomic.clone());
+            object_types.push(callable_object);
         } else if let TAtomic::Derived(TDerived::Intersection(intersection)) = atomic {
             let new_base =
                 intersect_object(context, assertion, intersection.get_base_type(), None, false, None, is_equality);

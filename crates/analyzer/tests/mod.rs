@@ -4037,6 +4037,7 @@ test_case!(never_matching_label_inside_a_case_group);
 test_case!(isset_still_reads_receivers_and_member_names);
 test_case!(sealed_list_unpacked_into_a_variadic_callee);
 test_case!(templates_inferred_from_unpacked_sealed_list);
+test_case!(is_object_on_a_callable_has_invoke);
 
 #[test]
 #[cfg_attr(miri, ignore)]
