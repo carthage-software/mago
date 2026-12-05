@@ -25,6 +25,7 @@ pub(crate) enum ScanningIssueKind {
     InvalidRequireImplementsTag,
     InvalidInheritorsTag,
     InvalidMixinTag,
+    InvalidYieldTag,
     CircularTypeImport,
     PatchDuplicateTarget,
     PatchKindMismatch,

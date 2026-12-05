@@ -135,6 +135,7 @@ where
             b"var" => self.parse_var_tag_value(),
             b"throws" => self.parse_throws_tag_value(),
             b"mixin" => self.parse_mixin_tag_value(),
+            b"yield" if vendor.is_some() => self.parse_yield_tag_value(),
             b"selfout" | b"thisout" => self.parse_self_out_tag_value(),
             b"property" => Ok(TagValue::Property(self.parse_property_tag_value()?)),
             b"propertyread" => Ok(TagValue::PropertyRead(self.parse_property_tag_value()?)),

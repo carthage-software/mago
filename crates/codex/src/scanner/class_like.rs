@@ -1003,6 +1003,23 @@ where
             }
         }
 
+        for tag in document.tags() {
+            let TagValue::Yield(yield_tag) = &tag.value else {
+                continue;
+            };
+
+            match get_type_metadata_from_type(yield_tag.r#type, Some(original_name), &type_context, scope) {
+                Ok(yield_type) => class_like_metadata.yield_type = Some(yield_type),
+                Err(typing_error) => {
+                    class_like_metadata.issues.push(typing_error_issue(
+                        "Could not resolve the type in the `@psalm-yield` tag.",
+                        ScanningIssueKind::InvalidYieldTag,
+                        &typing_error,
+                    ));
+                }
+            }
+        }
+
         let mut method_tags = Vec::new();
         let mut last_method_tags = WordMap::default();
         for tag in document.tags() {

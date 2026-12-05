@@ -686,6 +686,18 @@ pub fn populate_class_like_types(
         }
     }
 
+    if let Some(yield_type) = &mut metadata.yield_type
+        && (force_repopulation || yield_type.type_union.needs_population())
+    {
+        populate_union_type(
+            &mut yield_type.type_union,
+            codebase_symbols,
+            Some(&class_like_reference_source),
+            symbol_references,
+            force_repopulation,
+        );
+    }
+
     for (constant_name, constant) in &mut metadata.constants {
         let constant_reference_source = ReferenceSource::ClassLikeMember(true, name, *constant_name);
 

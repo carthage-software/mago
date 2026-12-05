@@ -332,6 +332,7 @@ fn check_unused_template_parameters<'ctx, A>(
         if class_like_metadata
             .mixins
             .iter()
+            .chain(&class_like_metadata.yield_type)
             .chain(class_like_metadata.magic_properties.values().filter_map(|property| property.type_metadata.as_ref()))
             .any(|type_metadata| type_contains_template_param(&type_metadata.type_union, *template_name, class_name))
         {

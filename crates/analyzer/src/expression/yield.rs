@@ -1,6 +1,8 @@
 use mago_allocator::Arena;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::add_optional_union_type;
+use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander;
@@ -25,6 +27,7 @@ use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::resolver::property::localize_property_type;
 use crate::utils::get_type_diff;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for Yield<'arena> {
@@ -130,10 +133,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldValue<'arena> {
             context.collector.report_with_code(IssueCode::InvalidYieldKeyType, issue);
         }
 
+        let sent_type = get_yielded_objects_sent_type(context, &value_type).unwrap_or(s);
+
         artifacts.inferred_yield_key_types.push(key_type);
         artifacts.inferred_yield_value_types.push(value_type);
 
-        artifacts.set_expression_type(self, s);
+        artifacts.set_expression_type(self, sent_type);
 
         Ok(())
     }
@@ -230,10 +235,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldPair<'arena> {
             context.collector.report_with_code(IssueCode::InvalidYieldKeyType, issue);
         }
 
+        let sent_type = get_yielded_objects_sent_type(context, &value_type).unwrap_or(s);
+
         artifacts.inferred_yield_key_types.push(key_type);
         artifacts.inferred_yield_value_types.push(value_type);
 
-        artifacts.set_expression_type(self, s);
+        artifacts.set_expression_type(self, sent_type);
 
         Ok(())
     }
@@ -400,6 +407,37 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldFrom<'arena> {
 
         Ok(())
     }
+}
+
+fn get_yielded_objects_sent_type<A>(context: &Context<'_, '_, A>, value_type: &TUnion) -> Option<TUnion>
+where
+    A: Arena,
+{
+    let mut sent_type = None;
+    for atomic in value_type.types.as_ref() {
+        let TAtomic::Object(TObject::Named(object)) = atomic else {
+            return None;
+        };
+
+        let class_metadata = context.codebase.get_class_like(object.name.as_bytes())?;
+        let (declaring_class_metadata, yield_type) = std::iter::once(&class_metadata.name)
+            .chain(&class_metadata.all_parent_classes)
+            .chain(&class_metadata.all_parent_interfaces)
+            .filter_map(|name| context.codebase.get_class_like(name.as_bytes()))
+            .find_map(|metadata| metadata.yield_type.as_ref().map(|yield_type| (metadata, yield_type)))?;
+
+        let localized = localize_property_type(
+            context,
+            &yield_type.type_union,
+            object.get_type_parameters().unwrap_or_default(),
+            class_metadata,
+            declaring_class_metadata,
+        );
+
+        sent_type = Some(add_optional_union_type(localized, sent_type.as_ref(), context.codebase));
+    }
+
+    sent_type
 }
 
 fn get_current_generator_parameters<'ctx, A>(

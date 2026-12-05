@@ -3969,6 +3969,7 @@ test_case!(reference_to_this_in_array_keeps_this);
 test_case!(issue_2911);
 test_case!(issue_2935);
 test_case!(issue_2940);
+test_case!(issue_2944);
 
 #[test]
 #[cfg_attr(miri, ignore)]
