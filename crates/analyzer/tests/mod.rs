@@ -3972,6 +3972,7 @@ test_case!(issue_2940);
 test_case!(issue_2944);
 test_case!(intersection_with_unknown_parent);
 test_case!(issue_2952);
+test_case!(inherited_one_way_assertion_resolves_templates);
 
 #[test]
 #[cfg_attr(miri, ignore)]

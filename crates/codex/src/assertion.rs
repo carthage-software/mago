@@ -275,32 +275,20 @@ impl Assertion {
     #[must_use]
     pub fn resolve_templates(&self, codebase: &CodebaseMetadata, template_result: &TemplateResult) -> Vec<Self> {
         match self {
-            Assertion::IsType(atomic) => {
+            Assertion::IsType(atomic)
+            | Assertion::IsNotType(atomic)
+            | Assertion::IsIdentical(atomic)
+            | Assertion::IsNotIdentical(atomic)
+            | Assertion::IsEqual(atomic)
+            | Assertion::IsNotEqual(atomic) => {
                 let union = TUnion::from_single(Cow::Owned(atomic.clone()));
                 let resolved_union = inferred_type_replacer::replace(&union, template_result, codebase);
 
-                let mut result = vec![];
-                for resolved_atomic in resolved_union.types.into_owned() {
-                    result.push(Assertion::IsType(resolved_atomic));
-                }
+                let mut result: Vec<Self> =
+                    resolved_union.types.into_owned().into_iter().map(|resolved| self.with_type(resolved)).collect();
 
                 if result.is_empty() {
-                    result.push(Assertion::IsType(TAtomic::Never));
-                }
-
-                result
-            }
-            Assertion::IsNotType(atomic) => {
-                let union = TUnion::from_single(Cow::Owned(atomic.clone()));
-                let resolved_union = inferred_type_replacer::replace(&union, template_result, codebase);
-
-                let mut result = vec![];
-                for resolved_atomic in resolved_union.types.into_owned() {
-                    result.push(Assertion::IsNotType(resolved_atomic));
-                }
-
-                if result.is_empty() {
-                    result.push(Assertion::IsNotType(TAtomic::Never));
+                    result.push(self.with_type(TAtomic::Never));
                 }
 
                 result
