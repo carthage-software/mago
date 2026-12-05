@@ -3991,6 +3991,7 @@ test_case!(int_range_bounds_at_php_int_min);
 test_case!(get_class_of_enum_is_its_class_string);
 test_case!(undocumented_override_inherits_param_out);
 test_case!(yield_in_a_condition_or_header_makes_a_generator);
+test_case!(yield_from_a_generator_with_a_void_send_type);
 
 #[test]
 #[cfg_attr(miri, ignore)]

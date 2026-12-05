@@ -295,15 +295,17 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldFrom<'arena> {
                 // the iterator is a generator! not only does it have to match key and value,
                 // but also `send` type must be compatible with the current generator's `send` type
                 let sent = if s.is_mixed() { get_null() } else { s.clone() };
-                if !union_comparator::is_contained_by(
-                    context.codebase,
-                    &sent,
-                    &generator.2,
-                    false,
-                    false,
-                    false,
-                    &mut ComparisonResult::new(),
-                ) {
+                if !generator.2.is_void()
+                    && !union_comparator::is_contained_by(
+                        context.codebase,
+                        &sent,
+                        &generator.2,
+                        false,
+                        false,
+                        false,
+                        &mut ComparisonResult::new(),
+                    )
+                {
                     context.collector.report_with_code(
                         IssueCode::YieldFromInvalidSendType,
                         Issue::error(format!(
