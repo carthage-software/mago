@@ -50,6 +50,7 @@ use crate::error::AnalysisError;
 use crate::external::PropertyAccessKind;
 use crate::resolver::class_name::report_non_existent_class_like;
 use crate::resolver::method::collect_mixin_types;
+use crate::resolver::method::has_incomplete_hierarchy;
 use crate::resolver::selector::resolve_member_selector;
 use crate::utils::names::display_class_like_name;
 use crate::utils::template::get_template_types_for_class_member;
@@ -1160,7 +1161,7 @@ where
             });
         }
 
-        if class_metadata.has_incomplete_hierarchy() {
+        if has_incomplete_hierarchy(context.codebase, object) {
             result.has_ambiguous_path = true;
             return None;
         }
