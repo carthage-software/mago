@@ -749,7 +749,10 @@ impl<'ctx> BlockContext<'ctx> {
 
         if self.references_in_scope.contains_key(&remove_var_atom) {
             self.decrement_reference_count(remove_var_id);
+            self.references_in_scope.remove(&remove_var_atom);
         }
+
+        self.references_to_external_scope.remove(&remove_var_atom);
 
         self.locals.remove(&remove_var_atom);
         self.variables_possibly_in_scope.remove(&remove_var_atom);
