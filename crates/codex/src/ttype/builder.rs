@@ -826,18 +826,22 @@ fn get_shape_from_type(
 
         keyed_array.parameters = match &shape.additional_fields {
             Some(additional_fields) => Some(match &additional_fields.parameters {
-                Some(parameters) => (
-                    Arc::new(if let Some(k) = parameters.entries.first().map(|g| &g.inner) {
-                        get_union_from_type(k, scope, type_context, classname)?
-                    } else {
-                        get_mixed()
-                    }),
-                    Arc::new(if let Some(v) = parameters.entries.get(1).map(|g| &g.inner) {
-                        get_union_from_type(v, scope, type_context, classname)?
-                    } else {
-                        get_mixed()
-                    }),
-                ),
+                Some(parameters) => match (parameters.entries.first(), parameters.entries.get(1)) {
+                    (Some(value), None) => (
+                        Arc::new(get_arraykey()),
+                        Arc::new(get_union_from_type(&value.inner, scope, type_context, classname)?),
+                    ),
+                    (key, value) => (
+                        Arc::new(match key {
+                            Some(key) => get_union_from_type(&key.inner, scope, type_context, classname)?,
+                            None => get_mixed(),
+                        }),
+                        Arc::new(match value {
+                            Some(value) => get_union_from_type(&value.inner, scope, type_context, classname)?,
+                            None => get_mixed(),
+                        }),
+                    ),
+                },
                 None => (Arc::new(get_arraykey()), Arc::new(get_mixed())),
             }),
             None => None,
