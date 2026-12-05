@@ -424,6 +424,15 @@ where
 
     (is_interface_or_trait(first_name) && context.codebase.is_inheritable(second_name.as_bytes()))
         || (is_interface_or_trait(second_name) && context.codebase.is_inheritable(first_name.as_bytes()))
+        || ((context.codebase.is_instance_of(first_name.as_bytes(), second_name.as_bytes())
+            || context.codebase.is_instance_of(second_name.as_bytes(), first_name.as_bytes()))
+            && can_expression_types_be_identical(
+                context.codebase,
+                &TUnion::from_atomic(TAtomic::Object(TObject::Named(first.clone()))),
+                &TUnion::from_atomic(TAtomic::Object(TObject::Named(second.clone()))),
+                true,
+                false,
+            ))
 }
 
 pub(crate) fn intersect_atomic_with_atomic<A>(
@@ -473,16 +482,10 @@ where
         true,
         &mut atomic_comparison_results,
     ) {
-        let second_type = if let Some(replacement) = atomic_comparison_results.replacement_atomic_type {
-            replacement
-        } else {
-            second_type.clone()
-        };
-
         return intersect_contained_atomic_with_another(
             context,
             first_type,
-            &second_type,
+            second_type,
             atomic_comparison_results.type_coerced.unwrap_or(false),
         );
     }
@@ -495,16 +498,10 @@ where
         false,
         &mut atomic_comparison_results,
     ) {
-        let type_1_atomic = if let Some(replacement) = atomic_comparison_results.replacement_atomic_type {
-            replacement
-        } else {
-            first_type.clone()
-        };
-
         return intersect_contained_atomic_with_another(
             context,
             second_type,
-            &type_1_atomic,
+            first_type,
             atomic_comparison_results.type_coerced.unwrap_or(false),
         );
     }
