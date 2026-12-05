@@ -4017,6 +4017,7 @@ test_case!(instanceof_a_generic_subclass_with_a_bounded_template);
 test_case!(final_method_returning_self_over_native_static);
 test_case!(static_call_through_a_template_object);
 test_case!(loose_comparison_of_a_bool_with_a_boolean_constant);
+test_case!(template_bounded_by_static_extended_by_a_final_class);
 
 #[test]
 #[cfg_attr(miri, ignore)]

@@ -28,6 +28,7 @@ use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
+use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::expander::expand_union;
 use mago_codex::ttype::get_array_parameters;
@@ -1936,7 +1937,11 @@ fn check_template_parameters<'ctx, A>(
                 expand_union(
                     context.codebase,
                     &mut replaced_template_type,
-                    &TypeExpansionOptions { self_class: Some(class_like_metadata.original_name), ..Default::default() },
+                    &TypeExpansionOptions {
+                        self_class: Some(class_like_metadata.original_name),
+                        static_class_type: StaticClassType::Name(class_like_metadata.name),
+                        ..Default::default()
+                    },
                 );
 
                 if is_type_compatible(context.codebase, &extended_type, &replaced_template_type) {
