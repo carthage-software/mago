@@ -113,9 +113,18 @@ pub fn is_contained_by(
 
         // intersection <= intersection (e.g., A&B <= C&D)
         if input_type_part.has_intersection_types() {
-            // We have proven the input is a subtype of all the container's parts.
-            // This is sufficient.
-            return true;
+            let mut container_head = container_type_part.clone();
+            if let Some(types) = container_head.get_intersection_types_mut() {
+                types.clear();
+            }
+
+            return is_contained_by(
+                codebase,
+                input_type_part,
+                &container_head,
+                inside_assertion,
+                atomic_comparison_result,
+            );
         }
     }
 

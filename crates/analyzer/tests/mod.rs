@@ -4042,6 +4042,7 @@ test_case!(std_class_shape_after_a_call_that_may_write_it);
 test_case!(inherited_constructor_uses_the_extends_binding);
 test_case!(override_redeclaring_a_method_template);
 test_case!(template_inside_a_later_intersection_member);
+test_case!(intersection_compares_its_generic_head);
 
 #[test]
 #[cfg_attr(miri, ignore)]
