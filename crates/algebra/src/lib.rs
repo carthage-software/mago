@@ -800,75 +800,69 @@ pub fn disjoin_clauses(
         return vec![];
     }
 
+    let Some((last_right_clause, other_right_clauses)) = right_clauses.split_last() else {
+        return left_clauses;
+    };
+
     let mut clauses = Vec::with_capacity(left_clauses_len.saturating_mul(right_clauses_len));
-    let mut has_wedge = false;
 
     // This is creating the cartesian product of two CNF formulas, which is correct for (F1 ∨ F2).
     // (A ∧ B) ∨ (C ∧ D) becomes (A ∨ C) ∧ (A ∨ D) ∧ (B ∨ C) ∧ (B ∨ D).
     for left_clause in left_clauses {
-        for right_clause in &right_clauses {
-            if left_clause.wedge && right_clause.wedge {
-                has_wedge = true;
-                continue;
-            }
-
-            if left_clause.wedge {
-                clauses.push(right_clause.clone());
-                continue;
-            }
-
-            if right_clause.wedge {
-                clauses.push(left_clause.clone());
-                continue;
-            }
-
-            let mut possibilities = left_clause.possibilities.clone();
-            for (var, possible_types) in &right_clause.possibilities {
-                match possibilities.get_mut(var) {
-                    Some(existing) => {
-                        existing.extend(possible_types.iter().map(|(&k, v)| (k, v.clone())));
-                    }
-                    None => {
-                        possibilities.insert(*var, possible_types.clone());
-                    }
-                }
-            }
-
-            // If a combined clause contains `A` and `!A`, it's a tautology (always true)
-            // and can be removed from a CNF formula.
-            let is_tautology = possibilities.values().any(|var_possibilities| {
-                var_possibilities.len() > 1
-                    && var_possibilities.iter().enumerate().any(|(index, (&hash, assertion))| {
-                        var_possibilities.get_full(&cached_negated_hash(hash, assertion)).is_some_and(
-                            |(negation_index, _, negation)| {
-                                negation_index > index && assertion.is_negation_of(negation)
-                            },
-                        )
-                    })
-            });
-
-            if is_tautology {
-                continue;
-            }
-
-            clauses.push(Clause::new(
-                possibilities,
-                conditional_object_id,
-                conditional_object_id,
-                Some(false),
-                Some(left_clause.reconcilable && right_clause.reconcilable),
-                Some(true),
-            ));
+        for right_clause in other_right_clauses {
+            clauses.extend(disjoin_clause(left_clause.clone(), right_clause, conditional_object_id));
         }
-    }
 
-    if has_wedge {
-        // If there was `(A ∨ wedge) ∧ (B ∨ wedge)`, result is just `(A ∨ B)` which is handled, but what about just `wedge`?
-        // Let's assume a wedge means "an impossible path", so combining with OR is a no-op on the other side.
-        // The current logic of skipping seems reasonable.
+        clauses.extend(disjoin_clause(left_clause, last_right_clause, conditional_object_id));
     }
 
     clauses
+}
+
+/// The clause `left_clause ∨ right_clause`, or none when it always holds.
+fn disjoin_clause(left_clause: Clause, right_clause: &Clause, conditional_object_id: Span) -> Option<Clause> {
+    if left_clause.wedge {
+        return (!right_clause.wedge).then(|| right_clause.clone());
+    }
+
+    if right_clause.wedge {
+        return Some(left_clause);
+    }
+
+    let reconcilable = left_clause.reconcilable && right_clause.reconcilable;
+    let mut possibilities = left_clause.possibilities;
+    for (var, possible_types) in &right_clause.possibilities {
+        match possibilities.get_mut(var) {
+            Some(existing) => {
+                existing.extend(possible_types.iter().map(|(&k, v)| (k, v.clone())));
+            }
+            None => {
+                possibilities.insert(*var, possible_types.clone());
+            }
+        }
+    }
+
+    // If a combined clause contains `A` and `!A`, it's a tautology (always true)
+    // and can be removed from a CNF formula.
+    let is_tautology = possibilities.values().any(|var_possibilities| {
+        var_possibilities.len() > 1
+            && var_possibilities.iter().enumerate().any(|(index, (&hash, assertion))| {
+                var_possibilities.get_full(&cached_negated_hash(hash, assertion)).is_some_and(
+                    |(negation_index, _, negation)| negation_index > index && assertion.is_negation_of(negation),
+                )
+            })
+    });
+
+    (!is_tautology).then(|| {
+        Clause::new(
+            possibilities,
+            conditional_object_id,
+            conditional_object_id,
+            Some(false),
+            Some(reconcilable),
+            Some(true),
+        )
+    })
 }
 
 /// Computes the logical negation of a formula in Conjunctive Normal Form (CNF).
