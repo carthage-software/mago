@@ -530,6 +530,16 @@ fn add_access_condition_clauses<A>(
                 OtherValuePosition::Right => binary.lhs,
             };
 
+            let operand = match unwrap_expression(operand) {
+                Expression::Binary(Binary { lhs, operator: BinaryOperator::NullCoalesce(_), rhs })
+                    if expression_is_nullsafe(lhs)
+                        && matches!(unwrap_expression(rhs), Expression::Literal(Literal::Null(_))) =>
+                {
+                    lhs
+                }
+                _ => operand,
+            };
+
             add_null_equality_base_clauses(operand, formula, assertion_context, artifacts);
         }
         Expression::Binary(binary)

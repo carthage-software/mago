@@ -4009,6 +4009,7 @@ test_case!(switch_case_entered_directly_and_by_fall_through);
 test_case!(is_scalar_keeps_callable_strings);
 test_case!(loose_inequality_with_a_numeric_string);
 test_case!(match_arm_repeating_an_earlier_string);
+test_case!(nullsafe_coalesce_compared_with_null);
 
 #[test]
 #[cfg_attr(miri, ignore)]
