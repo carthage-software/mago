@@ -6,17 +6,21 @@
 //! decompressing, never inside the pool, so it cannot pick up unrelated work meanwhile.
 
 use std::cell::UnsafeCell;
+use std::cmp::Ordering as Comparison;
 use std::mem::MaybeUninit;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU8;
 use std::sync::atomic::Ordering;
 
+use mago_guard::SymbolTable;
 use mago_prelude::Prelude;
 use zstd::zstd_safe::WriteBuf;
 
 include!(concat!(env!("OUT_DIR"), "/prelude_frames.rs"));
 
 static PRELUDE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/prelude.zst"));
+
+include!(concat!(env!("OUT_DIR"), "/builtin_symbols.rs"));
 
 const PENDING: u8 = 0;
 const CLAIMED: u8 = 1;
@@ -144,6 +148,35 @@ unsafe impl WriteBuf for Region {
     }
 }
 
+/// The prelude's symbol names, which answer the guard without decoding the prelude.
+#[derive(Debug)]
+pub struct BuiltinSymbols;
+
+impl SymbolTable for BuiltinSymbols {
+    fn is_built_in(&self, name: &[u8]) -> bool {
+        let namespace_end = name.iter().rposition(|byte| *byte == b'\\').unwrap_or(0);
+
+        find(&BUILTIN_CLASS_LIKES, name, name.len()).is_ok()
+            || find(&BUILTIN_FUNCTIONS, name, name.len()).is_ok()
+            || find(&BUILTIN_CONSTANTS, name, namespace_end).is_ok()
+    }
+
+    fn is_final_class(&self, name: &[u8]) -> Option<bool> {
+        CLASSES.binary_search_by(|(class, _)| compare(class, name, name.len())).ok().map(|index| CLASSES[index].1)
+    }
+}
+
+fn find(table: &[&[u8]], name: &[u8], lowercase: usize) -> Result<usize, usize> {
+    table.binary_search_by(|key| compare(key, name, lowercase))
+}
+
+/// Compare a table key with `name` lowercased in its first `lowercase` bytes, as the codebase keys names.
+fn compare(key: &[u8], name: &[u8], lowercase: usize) -> Comparison {
+    key.iter().copied().cmp(
+        name.iter().enumerate().map(|(index, byte)| if index < lowercase { byte.to_ascii_lowercase() } else { *byte }),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use mago_database::DatabaseReader;
@@ -170,5 +203,40 @@ mod tests {
             files
         };
         assert!(files(&plain) == files(&loaded));
+    }
+
+    #[test]
+    fn the_builtin_symbols_match_the_prelude() {
+        let prelude = load();
+        let names =
+            ["Closure", "stringable", "STRLEN", "E_ALL", "e_all", "Ast\\Node", "AST\\flags\\CLASS_FINAL", "Foo\\Bar"];
+        for name in names {
+            let name = name.as_bytes();
+            assert_eq!(BuiltinSymbols.is_built_in(name), prelude.metadata.is_built_in(name), "{}", name.escape_ascii());
+            assert_eq!(
+                BuiltinSymbols.is_final_class(name),
+                prelude.metadata.is_final_class(name),
+                "{}",
+                name.escape_ascii()
+            );
+        }
+
+        for (name, class_like) in &prelude.metadata.class_likes {
+            assert_eq!(BuiltinSymbols.is_built_in(name.as_bytes()), class_like.flags.is_built_in());
+            assert_eq!(
+                BuiltinSymbols.is_final_class(name.as_bytes()),
+                prelude.metadata.is_final_class(name.as_bytes())
+            );
+        }
+
+        for (scope, name) in prelude.metadata.function_likes.keys() {
+            if scope.is_empty() {
+                assert_eq!(BuiltinSymbols.is_built_in(name.as_bytes()), prelude.metadata.is_built_in(name.as_bytes()));
+            }
+        }
+
+        for name in prelude.metadata.constants.keys() {
+            assert_eq!(BuiltinSymbols.is_built_in(name.as_bytes()), prelude.metadata.is_built_in(name.as_bytes()));
+        }
     }
 }

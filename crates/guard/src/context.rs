@@ -1,7 +1,7 @@
-use mago_codex::metadata::CodebaseMetadata;
 use mago_names::ResolvedNames;
 use mago_span::HasPosition;
 
+use crate::SymbolTable;
 use crate::report::FortressReport;
 use crate::report::breach::BoundaryBreach;
 use crate::report::flaw::StructuralFlaw;
@@ -12,7 +12,7 @@ use crate::settings::Settings;
 pub struct GuardContext<'ctx, 'arena> {
     pub resolved_names: &'ctx ResolvedNames<'arena>,
     pub settings: &'ctx Settings,
-    pub codebase: &'ctx CodebaseMetadata,
+    pub symbols: &'ctx dyn SymbolTable,
     pub boundary_breaches: Vec<BoundaryBreach>,
     pub structural_flaws: Vec<StructuralFlaw>,
     pub current_namespace: Option<&'arena [u8]>,
@@ -23,12 +23,12 @@ impl<'ctx, 'arena> GuardContext<'ctx, 'arena> {
     pub fn new(
         resolved_names: &'ctx ResolvedNames<'arena>,
         settings: &'ctx Settings,
-        codebase: &'ctx CodebaseMetadata,
+        symbols: &'ctx dyn SymbolTable,
     ) -> Self {
         Self {
             resolved_names,
             settings,
-            codebase,
+            symbols,
             boundary_breaches: vec![],
             structural_flaws: vec![],
             current_namespace: None,

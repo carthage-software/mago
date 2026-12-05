@@ -41,15 +41,17 @@
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Instant;
 
 use clap::ColorChoice;
 use clap::Parser;
 
+use mago_codex::metadata::CodebaseMetadata;
 use mago_database::DatabaseReader;
 use mago_database::file::FileType;
+use mago_guard::SymbolTable;
 use mago_guard::settings::GuardMode;
-use mago_prelude::Prelude;
 
 use crate::commands::args::baseline_reporting::BaselineReportingArgs;
 use crate::commands::args::substitution::SubstitutionArgs;
@@ -58,6 +60,7 @@ use crate::commands::outcome::CommandOutcome;
 use crate::commands::stdin_input;
 use crate::config::Configuration;
 use crate::error::Error;
+use crate::prelude::BuiltinSymbols;
 use crate::utils::create_orchestrator;
 use crate::utils::drop_in_background;
 
@@ -159,10 +162,8 @@ impl GuardCommand {
         let trace_enabled = tracing::enabled!(tracing::Level::TRACE);
         let command_start = trace_enabled.then(Instant::now);
 
-        let prelude_start = trace_enabled.then(Instant::now);
-        let Prelude { database, metadata, .. } =
-            if self.no_stubs { Prelude::default() } else { crate::prelude::load() };
-        let prelude_duration = prelude_start.map(|s| s.elapsed());
+        let symbols: Arc<dyn SymbolTable + Send + Sync> =
+            if self.no_stubs { Arc::new(CodebaseMetadata::default()) } else { Arc::new(BuiltinSymbols) };
 
         // Determine requested mode from CLI flags
         let cli_mode = if self.structural {
@@ -229,12 +230,8 @@ impl GuardCommand {
                 &orchestrator.config.includes,
             );
 
-        let mut database = orchestrator.load_database(
-            &configuration.source.workspace,
-            include_externals,
-            Some(database),
-            stdin_override,
-        )?;
+        let mut database =
+            orchestrator.load_database(&configuration.source.workspace, include_externals, None, stdin_override)?;
         rename_substituted_files(&mut database, &configuration.source.workspace, &substitutions);
 
         let load_database_duration = load_database_start.map(|s| s.elapsed());
@@ -246,7 +243,7 @@ impl GuardCommand {
         }
 
         let guard_run_start = trace_enabled.then(Instant::now);
-        let service = orchestrator.get_guard_service(database.read_only(), metadata);
+        let service = orchestrator.get_guard_service(database.read_only(), symbols);
         let result = service.run()?;
         let guard_run_duration = guard_run_start.map(|s| s.elapsed());
 
@@ -286,7 +283,6 @@ impl GuardCommand {
         let drop_orchestrator_duration = drop_orchestrator_start.map(|s| s.elapsed());
 
         if let Some(start) = command_start {
-            tracing::trace!("Prelude decoded in {:?}.", prelude_duration.unwrap_or_default());
             tracing::trace!("Orchestrator initialized in {:?}.", orchestrator_init_duration.unwrap_or_default());
             tracing::trace!("Database loaded in {:?}.", load_database_duration.unwrap_or_default());
             tracing::trace!("Guard service ran in {:?}.", guard_run_duration.unwrap_or_default());

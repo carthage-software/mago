@@ -52,6 +52,7 @@ use mago_database::ReadDatabase;
 use mago_database::exclusion::Exclusion;
 use mago_database::file::File;
 use mago_database::loader::DatabaseLoader;
+use mago_guard::SymbolTable;
 
 use crate::service::analysis::AnalysisService;
 use crate::service::format::FileFormatStatus;
@@ -324,15 +325,19 @@ impl<'cfg> Orchestrator<'cfg> {
     /// # Arguments
     ///
     /// * `database` - A read-only database handle containing the PHP files to check
-    /// * `codebase` - Metadata about the codebase structure and symbols
+    /// * `symbols` - The symbols the checked files refer to but do not declare
     ///
     /// # Returns
     ///
     /// A [`GuardService`] configured with the orchestrator's guard settings and progress bar preferences.
-    pub fn get_guard_service(&self, database: ReadDatabase, codebase: CodebaseMetadata) -> GuardService {
+    pub fn get_guard_service(
+        &self,
+        database: ReadDatabase,
+        symbols: Arc<dyn SymbolTable + Send + Sync>,
+    ) -> GuardService {
         GuardService::new(
             database,
-            codebase,
+            symbols,
             self.config.guard_settings.clone(),
             self.config.parser_settings,
             self.config.use_progress_bars,
@@ -349,7 +354,7 @@ impl<'cfg> Orchestrator<'cfg> {
     /// # Arguments
     ///
     /// * `database` - A read-only database handle containing the PHP files to analyze
-    /// * `codebase` - Metadata about the codebase structure and symbols
+    /// * `symbols` - The symbols the checked files refer to but do not declare
     /// * `symbol_references` - Information about symbol usage and references across the codebase
     ///
     /// # Returns

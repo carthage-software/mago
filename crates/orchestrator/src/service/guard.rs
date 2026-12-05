@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use mago_codex::metadata::CodebaseMetadata;
 use mago_database::ReadDatabase;
 use mago_guard::ArchitecturalGuard;
+use mago_guard::SymbolTable;
 use mago_guard::settings::Settings;
 use mago_names::resolver::NameResolver;
 use mago_reporting::Issue;
@@ -31,8 +31,8 @@ pub struct GuardService {
     /// The read-only database containing source files to guard.
     database: ReadDatabase,
 
-    /// A codebase metadata of builtin symbols.
-    codebase: CodebaseMetadata,
+    /// The symbols the guarded files refer to but do not declare.
+    symbols: Arc<dyn SymbolTable + Send + Sync>,
 
     /// The guard settings to configure the guarding process.
     settings: Settings,
@@ -50,7 +50,7 @@ impl GuardService {
     /// # Arguments
     ///
     /// * `database` - The read-only database containing source files to guard.
-    /// * `codebase` - A codebase metadata of builtin symbols.
+    /// * `symbols` - The symbols the guarded files refer to but do not declare.
     /// * `settings` - The guard settings to configure the guarding process.
     /// * `parser_settings` - The parser settings to configure the parsing process.
     /// * `use_progress_bars` - Whether to display progress bars during guarding.
@@ -61,12 +61,12 @@ impl GuardService {
     #[must_use]
     pub fn new(
         database: ReadDatabase,
-        codebase: CodebaseMetadata,
+        symbols: Arc<dyn SymbolTable + Send + Sync>,
         settings: Settings,
         parser_settings: ParserSettings,
         use_progress_bars: bool,
     ) -> Self {
-        Self { database, codebase, settings, parser_settings, use_progress_bars }
+        Self { database, symbols, settings, parser_settings, use_progress_bars }
     }
 
     /// Runs the guard pipeline on the codebase.
@@ -89,12 +89,12 @@ impl GuardService {
         let pipeline = StatelessParallelPipeline::new(
             GUARD_PROGRESS_PREFIX,
             self.database,
-            (Arc::new(self.codebase), Arc::new(ArchitecturalGuard::new(self.settings)), self.parser_settings),
+            (self.symbols, Arc::new(ArchitecturalGuard::new(self.settings)), self.parser_settings),
             Box::new(GuardResultReducer),
             self.use_progress_bars,
         );
 
-        let issues = pipeline.run(|(codebase, guard, parser_settings), arena, source_file| {
+        let issues = pipeline.run(|(symbols, guard, parser_settings), arena, source_file| {
             let mut issues = IssueCollection::new();
 
             let program = parse_file_borrowed_with_settings(arena, &source_file, parser_settings);
@@ -103,7 +103,7 @@ impl GuardService {
             }
 
             let resolved_names = NameResolver::new(arena).resolve(program);
-            let report = guard.check(&codebase, program, &resolved_names);
+            let report = guard.check(symbols.as_ref(), program, &resolved_names);
 
             issues.extend(
                 // Report as issues

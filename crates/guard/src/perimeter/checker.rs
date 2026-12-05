@@ -1,6 +1,6 @@
-use mago_codex::metadata::CodebaseMetadata;
 use mago_span::Span;
 
+use crate::SymbolTable;
 use crate::context::GuardContext;
 use crate::matcher;
 use crate::path::NamespacePath;
@@ -89,13 +89,13 @@ fn find_breach(
         for allowed in &rule.permit {
             match allowed {
                 PermittedDependency::Dependency(path) => {
-                    if is_path_allowed(ctx.codebase, ctx.settings, path, &rule.namespace, target_fqn) {
+                    if is_path_allowed(ctx.symbols, ctx.settings, path, &rule.namespace, target_fqn) {
                         return None;
                     }
                 }
                 PermittedDependency::DependencyOfKind { path, kinds } => {
                     if kinds.contains(&dependency_kind)
-                        && is_path_allowed(ctx.codebase, ctx.settings, path, &rule.namespace, target_fqn)
+                        && is_path_allowed(ctx.symbols, ctx.settings, path, &rule.namespace, target_fqn)
                     {
                         return None;
                     }
@@ -171,16 +171,6 @@ fn matches_selector(target_fqn: &[u8], selector: &SymbolSelector) -> bool {
     }
 }
 
-/// Checks if a fully qualified name is considered native/builtin.
-fn is_native(codebase: &CodebaseMetadata, fqn: &[u8]) -> bool {
-    codebase
-        .get_class_like(fqn)
-        .map(|c| &c.flags)
-        .or_else(|| codebase.get_function(fqn).map(|f| &f.flags))
-        .or_else(|| codebase.get_constant(fqn).map(|c| &c.flags))
-        .is_some_and(|flags| flags.is_built_in())
-}
-
 fn get_layer_index(namespace: &[u8], settings: &Settings) -> Option<usize> {
     for (i, layer_namespace) in settings.perimeter.layering.iter().enumerate() {
         match layer_namespace {
@@ -199,7 +189,7 @@ fn get_layer_index(namespace: &[u8], settings: &Settings) -> Option<usize> {
 
 /// Checks if a target FQN is allowed based on a specific path configuration.
 fn is_path_allowed(
-    codebase: &CodebaseMetadata,
+    symbols: &dyn SymbolTable,
     settings: &Settings,
     path: &Path,
     rule_namespace: &NamespacePath,
@@ -207,15 +197,13 @@ fn is_path_allowed(
 ) -> bool {
     match path {
         Path::All => true,
-        Path::Native => is_native(codebase, target_fqn),
+        Path::Native => symbols.is_built_in(target_fqn),
         Path::Self_ => match rule_namespace {
             NamespacePath::Global => !target_fqn.contains(&b'\\'),
             NamespacePath::Specific(namespace) => matcher::matches(target_fqn, namespace.as_bytes(), false, true),
         },
         Path::Layer(layer_name) => settings.perimeter.layers.get(layer_name).is_some_and(|layer_patterns| {
-            layer_patterns
-                .iter()
-                .any(|pattern| is_path_allowed(codebase, settings, pattern, rule_namespace, target_fqn))
+            layer_patterns.iter().any(|pattern| is_path_allowed(symbols, settings, pattern, rule_namespace, target_fqn))
         }),
         Path::Selector(selector) => matches_selector(target_fqn, selector),
     }

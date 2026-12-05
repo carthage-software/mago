@@ -18,6 +18,29 @@ mod matcher;
 mod perimeter;
 mod structural;
 
+/// The symbols a guard check looks up besides the program it checks.
+pub trait SymbolTable: std::fmt::Debug {
+    /// Whether `name` is a built-in class-like, function, or constant.
+    fn is_built_in(&self, name: &[u8]) -> bool;
+
+    /// Whether the class `name` is final, or `None` if the class is unknown.
+    fn is_final_class(&self, name: &[u8]) -> Option<bool>;
+}
+
+impl SymbolTable for CodebaseMetadata {
+    fn is_built_in(&self, name: &[u8]) -> bool {
+        self.get_class_like(name)
+            .map(|class_like| &class_like.flags)
+            .or_else(|| self.get_function(name).map(|function| &function.flags))
+            .or_else(|| self.get_constant(name).map(|constant| &constant.flags))
+            .is_some_and(|flags| flags.is_built_in())
+    }
+
+    fn is_final_class(&self, name: &[u8]) -> Option<bool> {
+        self.get_class(name).map(|class| class.flags.is_final())
+    }
+}
+
 #[derive(Debug)]
 pub struct ArchitecturalGuard {
     settings: Settings,
@@ -38,7 +61,7 @@ impl ArchitecturalGuard {
     ///
     /// # Arguments
     ///
-    /// * `codebase` - The codebase metadata for symbol lookups
+    /// * `symbols` - The symbols the program refers to but does not declare
     /// * `program` - The CST of the program
     /// * `resolved_names` - The resolved names for the program
     ///
@@ -48,11 +71,11 @@ impl ArchitecturalGuard {
     #[must_use]
     pub fn check<'ast, 'arena>(
         &self,
-        codebase: &CodebaseMetadata,
+        symbols: &dyn SymbolTable,
         program: &'ast Program<'arena>,
         resolved_names: &'ast ResolvedNames<'arena>,
     ) -> FortressReport {
-        let mut context = GuardContext::new(resolved_names, &self.settings, codebase);
+        let mut context = GuardContext::new(resolved_names, &self.settings, symbols);
 
         let mut missing_perimeter_configuration = false;
         let mut missing_structural_configuration = false;

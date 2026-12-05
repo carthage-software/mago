@@ -128,11 +128,7 @@ impl<'ast, 'ctx, 'arena> MutWalker<'ast, 'arena, GuardContext<'ctx, 'arena>> for
             }
 
             if let Some(must_be_final) = structural_rule.must_be_final {
-                let is_final = context
-                    .codebase
-                    .get_class(fqn)
-                    .map(|c| c.flags.is_final())
-                    .unwrap_or(class.modifiers.contains_final());
+                let is_final = context.symbols.is_final_class(fqn).unwrap_or(class.modifiers.contains_final());
                 let is_abstract = class.modifiers.contains_abstract();
 
                 match (must_be_final, is_final, is_abstract) {
