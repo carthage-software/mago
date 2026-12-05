@@ -42,11 +42,7 @@ pub(crate) fn analyze<'ctx, 'arena, A>(
 where
     A: Arena,
 {
-    let mut entry_clauses = vec![];
-
     if !if_scope.negated_clauses.is_empty() {
-        entry_clauses.extend(if_scope.negated_clauses.iter().cloned());
-
         let mut changed_var_ids = WordSet::default();
 
         let unapplied_negated_types = if_scope
@@ -259,7 +255,6 @@ where
         post_if_context,
         conditionally_referenced_variable_ids,
         assigned_in_conditional_variable_ids,
-        entry_clauses,
     })
 }
 

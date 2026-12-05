@@ -845,7 +845,7 @@ where
     let mut entry_clauses = Cow::Borrowed(&if_scope.negated_clauses);
     if !assigned_in_conditional_variable_ids.is_empty() {
         let mut assigned_entry_clauses = vec![];
-        for mut clause in if_conditional_scope.entry_clauses {
+        for mut clause in if_scope.negated_clauses.iter().cloned() {
             'set_clause: for key in clause.possibilities.keys() {
                 for conditional_assigned_variable_id in assigned_in_conditional_variable_ids.keys() {
                     if key != conditional_assigned_variable_id
