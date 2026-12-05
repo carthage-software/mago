@@ -258,7 +258,7 @@ where
 {
     let true_context = block_context.logical_and_true_context.take();
     let left_true_context = is_logical_and_operation(binary.lhs).then(|| Rc::new(RefCell::new(None)));
-    let mut left_block_context = block_context.clone();
+    let mut left_block_context = Box::new(block_context.clone());
     let pre_referenced_var_ids = left_block_context.conditionally_referenced_variable_ids.clone();
     let pre_assigned_var_ids = left_block_context.assigned_variable_ids.clone();
     let pre_conflicting_clause_vars = left_block_context.parent_conflicting_clause_variables.clone();
@@ -271,6 +271,40 @@ where
     let left_was_inside_general_use = left_block_context.flags.inside_general_use();
     left_block_context.flags.set_inside_general_use(true);
     binary.lhs.analyze(context, &mut left_block_context, artifacts)?;
+
+    analyze_logical_and_after_left(
+        binary,
+        context,
+        block_context,
+        artifacts,
+        true_context,
+        left_true_context,
+        *left_block_context,
+        pre_referenced_var_ids,
+        pre_assigned_var_ids,
+        pre_conflicting_clause_vars,
+        left_was_inside_general_use,
+    )
+}
+
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn analyze_logical_and_after_left<'ctx, 'arena, A>(
+    binary: &Binary<'arena>,
+    context: &mut Context<'ctx, 'arena, A>,
+    block_context: &mut BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+    true_context: Option<Rc<RefCell<Option<BlockContext<'ctx>>>>>,
+    left_true_context: Option<Rc<RefCell<Option<BlockContext<'ctx>>>>>,
+    mut left_block_context: BlockContext<'ctx>,
+    pre_referenced_var_ids: WordSet,
+    pre_assigned_var_ids: WordMap<u32>,
+    pre_conflicting_clause_vars: WordSet,
+    left_was_inside_general_use: bool,
+) -> Result<(), AnalysisError>
+where
+    A: Arena,
+{
     left_block_context.logical_and_true_context = None;
     left_block_context.flags.set_inside_general_use(left_was_inside_general_use);
 
@@ -702,6 +736,37 @@ where
 
     binary.lhs.analyze(context, block_context, artifacts)?;
 
+    analyze_logical_or_after_left(
+        binary,
+        context,
+        block_context,
+        artifacts,
+        false_context,
+        left_false_context,
+        pre_referenced_var_ids,
+        pre_assigned_var_ids,
+        if_body_context,
+        was_inside_conditional,
+    )
+}
+
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn analyze_logical_or_after_left<'ctx, 'arena, A>(
+    binary: &Binary<'arena>,
+    context: &mut Context<'ctx, 'arena, A>,
+    block_context: &mut BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+    false_context: Option<Rc<RefCell<Option<BlockContext<'ctx>>>>>,
+    left_false_context: Option<Rc<RefCell<Option<BlockContext<'ctx>>>>>,
+    pre_referenced_var_ids: WordSet,
+    pre_assigned_var_ids: WordMap<u32>,
+    if_body_context: Option<Rc<RefCell<BlockContext<'ctx>>>>,
+    was_inside_conditional: bool,
+) -> Result<(), AnalysisError>
+where
+    A: Arena,
+{
     block_context.logical_or_false_context = None;
     block_context.flags.set_inside_conditional(was_inside_conditional);
     block_context.if_body_context = if_body_context;

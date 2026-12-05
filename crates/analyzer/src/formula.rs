@@ -1308,30 +1308,45 @@ fn handle_binary_or_operation<A>(
 where
     A: Arena,
 {
-    let mut left_clauses = get_base_formula(
+    let mut operands = vec![(left, right)];
+    let mut innermost = left;
+    while let Expression::Binary(binary) = unwrap_expression(innermost)
+        && matches!(binary.operator, BinaryOperator::Or(_) | BinaryOperator::LowOr(_))
+    {
+        operands.push((binary.lhs, binary.rhs));
+        innermost = binary.lhs;
+    }
+
+    let mut clauses = get_base_formula(
         conditional_object_id,
-        left.span(),
-        left,
+        innermost.span(),
+        innermost,
         assertion_context,
         artifacts,
         algebra_thresholds,
         formula_size_threshold,
     )?;
 
-    forget_overwritten_assertions(left, right, &mut left_clauses, artifacts);
+    for (left, right) in operands.into_iter().rev() {
+        forget_overwritten_assertions(left, right, &mut clauses, artifacts);
 
-    let right_clauses = get_base_formula(
-        conditional_object_id,
-        right.span(),
-        right,
-        assertion_context,
-        artifacts,
-        algebra_thresholds,
-        formula_size_threshold,
-    )?;
-    let clauses = disjoin_clauses(left_clauses, right_clauses, conditional_object_id, algebra_thresholds);
+        let right_clauses = get_base_formula(
+            conditional_object_id,
+            right.span(),
+            right,
+            assertion_context,
+            artifacts,
+            algebra_thresholds,
+            formula_size_threshold,
+        )?;
 
-    if clauses.len() > usize::from(formula_size_threshold) { None } else { Some(clauses) }
+        clauses = disjoin_clauses(clauses, right_clauses, conditional_object_id, algebra_thresholds);
+        if clauses.len() > usize::from(formula_size_threshold) {
+            return None;
+        }
+    }
+
+    Some(clauses)
 }
 
 fn normalize_array_key_clauses(clauses: &mut [Clause]) {
