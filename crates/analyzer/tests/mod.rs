@@ -3993,6 +3993,10 @@ test_case!(undocumented_override_inherits_param_out);
 test_case!(yield_in_a_condition_or_header_makes_a_generator);
 test_case!(yield_from_a_generator_with_a_void_send_type);
 test_case!(deprecated_property_used_by_its_own_hooks, expected_issue_counts = [("deprecated-property", 1)]);
+test_case!(
+    std_class_from_array_cast_takes_any_property_value,
+    expected_issue_counts = [("invalid-property-assignment-value", 1)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]

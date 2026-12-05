@@ -4,6 +4,8 @@ use std::rc::Rc;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::add_union_type;
+use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
@@ -68,6 +70,12 @@ where
     )?;
     block_context.flags.set_inside_assignment(was_inside_assignment);
 
+    let receiver_takes_any_property = artifacts.get_expression_type(property_access.object).is_some_and(|object_type| {
+        object_type.types.iter().all(|atomic| {
+            matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.name.as_bytes().eq_ignore_ascii_case(b"stdClass"))
+        })
+    });
+
     let mut resolved_property_type = None;
     let mut readable_type: Option<TUnion> = None;
     let mut has_read_clamp = false;
@@ -113,15 +121,18 @@ where
 
         let mut union_comparison_result = ComparisonResult::new();
 
-        let type_match_found = union_comparator::is_contained_by(
-            context.codebase,
-            assigned_value_type,
-            &resolved_property.property_type,
-            assigned_value_type.ignore_nullable_issues(),
-            assigned_value_type.ignore_falsable_issues(),
-            false,
-            &mut union_comparison_result,
-        );
+        let type_match_found = (receiver_takes_any_property
+            && resolved_property.declaring_class_id.is_none()
+            && !resolved_property.is_magic)
+            || union_comparator::is_contained_by(
+                context.codebase,
+                assigned_value_type,
+                &resolved_property.property_type,
+                assigned_value_type.ignore_nullable_issues(),
+                assigned_value_type.ignore_falsable_issues(),
+                false,
+                &mut union_comparison_result,
+            );
 
         if type_match_found && let Some(replacement) = union_comparison_result.replacement_union_type {
             widened_assigned_type = Some(match widened_assigned_type {
