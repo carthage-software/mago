@@ -256,8 +256,14 @@ where
             effective_return,
             true,
         );
-        let expanded_native =
-            expand_type_metadata(context, block_context, &mut artifacts, function_like_metadata, native_return);
+        let expanded_native = expand_type_metadata_with(
+            context,
+            block_context,
+            &mut artifacts,
+            function_like_metadata,
+            native_return,
+            true,
+        );
 
         let mut docblock_atomics = Vec::with_capacity(expanded_docblock.types.len());
         flatten_template_conditionals(context.codebase, &expanded_docblock, &mut docblock_atomics);
@@ -798,7 +804,7 @@ fn expand_type_metadata_with<'ctx, A>(
     artifacts: &mut AnalysisArtifacts,
     function_like_metadata: &FunctionLikeMetadata,
     type_metadata: &TypeMetadata,
-    preserve_template_conditionals: bool,
+    signature_check: bool,
 ) -> TUnion
 where
     A: Arena,
@@ -819,12 +825,12 @@ where
             } else {
                 StaticClassType::None
             },
-            function_is_final: if let Some(method_metadata) = &function_like_metadata.method_metadata {
-                method_metadata.is_final
-            } else {
-                false
-            },
-            preserve_template_conditionals,
+            function_is_final: !signature_check
+                && function_like_metadata
+                    .method_metadata
+                    .as_ref()
+                    .is_some_and(|method_metadata| method_metadata.is_final),
+            preserve_template_conditionals: signature_check,
             ..Default::default()
         },
     );

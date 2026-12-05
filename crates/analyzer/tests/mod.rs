@@ -4014,6 +4014,7 @@ test_case!(isset_with_an_unnamed_key_sets_the_array);
 test_case!(loop_inside_try_defines_its_variables);
 test_case!(write_to_an_optional_object_shape_property);
 test_case!(instanceof_a_generic_subclass_with_a_bounded_template);
+test_case!(final_method_returning_self_over_native_static);
 
 #[test]
 #[cfg_attr(miri, ignore)]
