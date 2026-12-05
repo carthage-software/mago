@@ -547,6 +547,7 @@ struct MethodInheritance {
     return_type: Option<TypeMetadata>,
     params_to_inherit: Vec<bool>,
     param_types: Vec<Option<(TUnion, Span, bool)>>,
+    param_out_types: Vec<Option<TypeMetadata>>,
     template_types: Option<TemplateTypes>,
     thrown_types: Option<Vec<TypeMetadata>>,
     clear_inferred_assertions: bool,
@@ -854,6 +855,7 @@ fn resolve_method_inheritance(
 
     if !should_inherit_return
         && !params_to_inherit.iter().any(|inherit| *inherit)
+        && !parent_parameters.iter().any(|parameter| parameter.out_type.is_some())
         && !should_inherit_templates
         && !should_inherit_thrown
         && !should_inherit_assertions
@@ -879,6 +881,18 @@ fn resolve_method_inheritance(
                 .as_ref()
                 .filter(|_| *inherit)
                 .map(|metadata| (substitute_type(metadata), metadata.span, metadata.from_docblock))
+        })
+        .collect();
+
+    let substituted_param_out_types: Vec<Option<TypeMetadata>> = parent_parameters
+        .iter()
+        .map(|parameter| {
+            parameter.out_type.as_ref().map(|metadata| TypeMetadata {
+                type_union: substitute_type(metadata),
+                span: metadata.span,
+                from_docblock: true,
+                inferred: true,
+            })
         })
         .collect();
 
@@ -980,6 +994,7 @@ fn resolve_method_inheritance(
         return_type: narrowed_return,
         params_to_inherit,
         param_types: substituted_param_types,
+        param_out_types: substituted_param_out_types,
         template_types: parent_templates_to_apply,
         thrown_types: parent_thrown_to_apply,
         clear_inferred_assertions: should_clear_inferred_assertions,
@@ -1005,6 +1020,15 @@ fn apply_method_inheritance(codebase: &mut CodebaseMetadata, inheritance: Method
         {
             child_param.type_metadata = Some(TypeMetadata { type_union, span, from_docblock, inferred: true });
             child_param.add_null_from_null_default();
+        }
+    }
+
+    for (child_param, parent_out_type) in child_method.parameters.iter_mut().zip(inheritance.param_out_types) {
+        if let Some(parent_out_type) = parent_out_type
+            && child_param.out_type.is_none()
+            && !child_param.type_metadata.as_ref().is_some_and(|metadata| metadata.from_docblock && !metadata.inferred)
+        {
+            child_param.out_type = Some(parent_out_type);
         }
     }
 

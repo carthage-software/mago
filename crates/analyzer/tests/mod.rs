@@ -3989,6 +3989,7 @@ test_case!(assertion_on_ancestor_intersects_descendant);
 test_case!(static_assertion_on_receiver_resolves_against_receiver);
 test_case!(int_range_bounds_at_php_int_min);
 test_case!(get_class_of_enum_is_its_class_string);
+test_case!(undocumented_override_inherits_param_out);
 
 #[test]
 #[cfg_attr(miri, ignore)]
