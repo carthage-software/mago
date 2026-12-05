@@ -34,6 +34,7 @@ use mago_word::word;
 
 use crate::reconciler::Context;
 use crate::reconciler::map_generic_constraint;
+use crate::reconciler::negated_assertion_reconciler;
 use crate::reconciler::simple_assertion_reconciler::get_acceptable_type;
 use crate::reconciler::simple_assertion_reconciler::get_callable_array_shape;
 use crate::reconciler::simple_assertion_reconciler::intersect_null;
@@ -61,6 +62,36 @@ where
         }
 
         match assertion_type {
+            TAtomic::Scalar(TScalar::Generic)
+                if !assertion.has_equality()
+                    && existing_var_type
+                        .types
+                        .iter()
+                        .any(|atomic| matches!(atomic, TAtomic::Callable(callable) if !callable.is_closure())) =>
+            {
+                let callables_split = TUnion::from_vec(
+                    existing_var_type
+                        .types
+                        .iter()
+                        .flat_map(|atomic| match atomic {
+                            TAtomic::Callable(callable) if !callable.is_closure() => {
+                                vec![get_callable_array(atomic), get_callable_object(atomic)]
+                            }
+                            other => vec![other.clone()],
+                        })
+                        .collect(),
+                );
+
+                return Some(negated_assertion_reconciler::reconcile(
+                    context,
+                    assertion,
+                    &callables_split,
+                    None,
+                    callables_split.get_id(),
+                    None,
+                    negated,
+                ));
+            }
             TAtomic::Object(TObject::Any) => {
                 return Some(subtract_object(
                     context,
