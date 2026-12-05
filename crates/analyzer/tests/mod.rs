@@ -4020,6 +4020,7 @@ test_case!(loose_comparison_of_a_bool_with_a_boolean_constant);
 test_case!(template_bounded_by_static_extended_by_a_final_class);
 test_case!(untyped_by_reference_closure_parameter_is_unconstrained);
 test_case!(identity_of_possibly_empty_arrays);
+test_case!(try_clauses_after_a_catch_that_continues);
 
 #[test]
 #[cfg_attr(miri, ignore)]

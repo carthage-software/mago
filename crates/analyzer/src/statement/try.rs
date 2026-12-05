@@ -71,6 +71,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             catch_actions.push(actions);
         }
 
+        let pre_try_clauses =
+            (!all_catches_leave && !self.catch_clauses.is_empty()).then(|| block_context.clauses.clone());
+
         let existing_thrown_exceptions = std::mem::take(&mut block_context.possibly_thrown_exceptions);
         let existing_thrown_generic_exceptions = std::mem::take(&mut block_context.possibly_thrown_generic_exceptions);
         let existing_too_wide_thrown_exceptions =
@@ -756,6 +759,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                     }
                 }
             }
+        }
+
+        if let Some(pre_try_clauses) = pre_try_clauses {
+            block_context.clauses.retain(|clause| pre_try_clauses.contains(clause));
         }
 
         for (variable_id, _) in definitely_newly_assigned_var_ids {
