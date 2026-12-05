@@ -1,6 +1,7 @@
 use mago_allocator::Arena;
 use mago_word::Word;
 
+use mago_codex::metadata::attribute::is_deprecated_in_version;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::class_like_constant::ClassLikeConstantMetadata;
 use mago_codex::ttype::atomic::TAtomic;
@@ -544,7 +545,7 @@ fn report_deprecated_class_constant<A>(
 ) where
     A: Arena,
 {
-    if !constant_metadata.flags.is_deprecated() {
+    if !is_deprecated_in_version(constant_metadata.flags, &constant_metadata.attributes, context.settings.version) {
         return;
     }
 

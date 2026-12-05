@@ -16,6 +16,7 @@ use mago_algebra::saturate_clauses;
 use mago_codex::assertion::Assertion;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
+use mago_codex::metadata::attribute::is_deprecated_in_version;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::TypeRef;
 use mago_codex::ttype::add_union_type;
@@ -125,7 +126,9 @@ where
     };
     let full_callable_name = OnceCell::new();
 
-    if metadata.flags.is_deprecated() && !block_context.is_enclosing_scope_deprecated() {
+    if is_deprecated_in_version(metadata.flags, &metadata.attributes, context.settings.version)
+        && !block_context.is_enclosing_scope_deprecated()
+    {
         let full_callable_name =
             full_callable_name.get_or_init(|| display_callable_name(context, identifier, metadata.original_name));
         let issue_kind = match identifier {

@@ -1,4 +1,5 @@
 use mago_allocator::Arena;
+use mago_codex::metadata::attribute::is_deprecated_in_version;
 use mago_codex::scanner::inference::get_literal_constant_type;
 use mago_codex::scanner::inference::get_platform_constant_type;
 use mago_codex::ttype::expander;
@@ -79,7 +80,9 @@ impl<'arena> Analyzable<'_, 'arena> for ConstantAccess<'arena> {
             return Ok(());
         };
 
-        if constant_metadata.flags.is_deprecated() && !block_context.is_enclosing_scope_deprecated() {
+        if is_deprecated_in_version(constant_metadata.flags, &constant_metadata.attributes, context.settings.version)
+            && !block_context.is_enclosing_scope_deprecated()
+        {
             context.collector.report_with_code(
                 IssueCode::DeprecatedConstant,
                 Issue::warning(format!("Using deprecated constant: `{name}`."))
