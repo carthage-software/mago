@@ -22,9 +22,9 @@ class User {}
 function sample(string $value): void {}
 "#;
     let mut h = Harness::start(&[("a.php", source)]).await;
-    assert_eq!(hover(&mut h, source, "$value):").await, "string('a'user') $value");
+    assert_eq!(hover(&mut h, source, "$value):").await, r"string('a\'user') $value");
     let function = hover(&mut h, source, "sample(").await;
-    assert!(function.starts_with("function sample(string('a'user') $value): void"), "{function}");
+    assert!(function.starts_with(r"function sample(string('a\'user') $value): void"), "{function}");
 }
 
 #[tokio::test]

@@ -10,7 +10,7 @@ use super::harness::Harness;
 
 #[tokio::test]
 async fn builtin_completions_obey_php_version_in_each_name_context() {
-    let header = "<?php\nnamespace App;\nuse function json_validate as checkJson;\nuse Deprecated as Legacy;\nuse const JSON_ERROR_NON_BACKED_ENUM as UnsupportedEnum;\n";
+    let header = "<?php\nnamespace App;\nuse function json_validate as checkJson;\nuse Deprecated as Legacy;\nuse const POSIX_SC_ARG_MAX as ArgLimit;\n";
     let cases = [
         ("json_val|;", "json_validate", PHPVersion::PHP83),
         ("\\json_val|;", "json_validate", PHPVersion::PHP83),
@@ -19,9 +19,9 @@ async fn builtin_completions_obey_php_version_in_each_name_context() {
         ("new Depre|;", "Deprecated", PHPVersion::PHP84),
         ("new \\Depre|;", "Deprecated", PHPVersion::PHP84),
         ("new Lega|;", "Legacy", PHPVersion::PHP84),
-        ("JSON_ERROR_NON_BACKED_E|;", "JSON_ERROR_NON_BACKED_ENUM", PHPVersion::PHP83),
-        ("\\JSON_ERROR_NON_BACKED_E|;", "JSON_ERROR_NON_BACKED_ENUM", PHPVersion::PHP83),
-        ("Unsupp|;", "UnsupportedEnum", PHPVersion::PHP83),
+        ("POSIX_SC_ARG_M|;", "POSIX_SC_ARG_MAX", PHPVersion::PHP83),
+        ("\\POSIX_SC_ARG_M|;", "POSIX_SC_ARG_MAX", PHPVersion::PHP83),
+        ("ArgLim|;", "ArgLimit", PHPVersion::PHP83),
         ("\\DateTime::createFromT|;", "createFromTimestamp", PHPVersion::PHP84),
         ("function test(\\ReflectionClass $r) { $r->getLazyIni|; }", "getLazyInitializer", PHPVersion::PHP84),
     ];

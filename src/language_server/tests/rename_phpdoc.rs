@@ -216,18 +216,18 @@ function sibling() {}
 
 #[tokio::test]
 async fn class_rename_phpdoc_respects_plain_alias_contexts_across_classes_and_namespaces() {
-    assert_alias_contexts("/** @phpstan-type OldName int */ class Origin {}", false).await;
+    assert_alias_contexts("/** @phpstan-type OldName int */ class Origin {}").await;
 }
 
 #[tokio::test]
 async fn class_rename_phpdoc_respects_imported_alias_contexts_across_classes_and_namespaces() {
     assert_alias_contexts(
         "/** @phpstan-type Value int */ class Source {} /** @phpstan-import-type Value from Source as OldName */ class Origin {}",
-        true,
-    ).await;
+    )
+    .await;
 }
 
-async fn assert_alias_contexts(definition: &str, imported: bool) {
+async fn assert_alias_contexts(definition: &str) {
     let declaration = "<?php namespace Lib; class OldName {}";
     for namespace in ["", "namespace Second;"] {
         let source = format!(
@@ -251,14 +251,11 @@ function global_value() {{ return 1; }}
         );
         let mut h = Harness::start(&[("a.php", declaration), ("b.php", &source)]).await;
         let edit = rename_at(&mut h, "a.php", declaration, "OldName", "NewName").await.unwrap();
-        let mut expected = source
+        let expected = source
             .replace("Lib\\OldName", "Lib\\NewName")
             .replace("@property OldName", "@property NewName")
-            .replace("@var OldName", "@var NewName");
-        if !imported {
-            expected = expected
-                .replace("@return OldName */\nfunction global_value", "@return NewName */\nfunction global_value");
-        }
+            .replace("@var OldName", "@var NewName")
+            .replace("@return OldName", "@return NewName");
         assert_eq!(edit["changes"].as_object().unwrap().len(), 2, "{source}: {edit}");
         assert_eq!(apply(declaration, &edit["changes"][h.url("a.php")]), declaration.replace("OldName", "NewName"));
         assert_eq!(apply(&source, &edit["changes"][h.url("b.php")]), expected, "{source}");

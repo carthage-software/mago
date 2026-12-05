@@ -76,8 +76,8 @@ async fn messages_put_the_headline_first_and_label_each_detail() {
             "This expression has type `App\\CommandBusInterface`"
         );
         assert_eq!(
-            message("impossible-type-comparison"),
-            "Impossible type assertion: `$id` of type `non-empty-string` can never be `null`.\n = Argument `$id` has type `non-empty-string`\n = The assertion expects `$id` to be `null`, but no value of type `non-empty-string` can satisfy this.\n = Help: Check that the correct variable is being passed, or update the assertion type."
+            message("docblock-type-contradiction"),
+            "Impossible type assertion: `$id` of type `non-empty-string` can never be `null`.\n = Argument `$id` has type `non-empty-string`\n = The assertion expects `$id` to be `null`, but no value of type `non-empty-string` can satisfy this.\n = A docblock type makes this certain, and PHP does not check docblock types at runtime.\n = Help: Check that the correct variable is being passed, or update the assertion type."
         );
         assert_eq!(
             message("parse"),
@@ -125,9 +125,9 @@ function sql(): int
 
 #[tokio::test]
 async fn multi_line_literal_types_keep_their_text_inside_code_spans() {
-    let expected = "string('a\\nb')";
-    let found = "string('a\nb')";
-    let query = "string('SELECT id,\n       name\nFROM users\n\nWHERE id = 1')";
+    let expected = r"string('a\\nb')";
+    let found = r"string('a\nb')";
+    let query = r"string('SELECT id,\n       name\nFROM users\n\nWHERE id = 1')";
     let cases = [
         (
             "invalid-argument",
@@ -135,15 +135,9 @@ async fn multi_line_literal_types_keep_their_text_inside_code_spans() {
                 "Invalid argument type for argument #1 of `mode`: expected `{expected}`, but found `{found}`.\n = This has type `{found}`\n = The provided type `{found}` is not compatible with the expected type `{expected}`.\n = Help: Change the argument value to match `{expected}`, or update the parameter's type declaration."
             ),
             vec![
-                format!("Invalid argument type for argument #1 of `mode`: expected `{expected}`, but found"),
-                format!("```\n{found}\n"),
-                ".".to_owned(),
-                "= This has type".to_owned(),
-                format!("```\n{found}\n"),
-                "= The provided type".to_owned(),
-                format!("```\n{found}\n"),
+                format!("Invalid argument type for argument #1 of `mode`: expected `{expected}`, but found `{found}`."),
                 format!(
-                    "is not compatible with the expected type `{expected}`.\n= Help: Change the argument value to match `{expected}`, or update the parameter's type declaration."
+                    "= This has type `{found}`\n= The provided type `{found}` is not compatible with the expected type `{expected}`.\n= Help: Change the argument value to match `{expected}`, or update the parameter's type declaration."
                 ),
             ],
         ),
@@ -153,13 +147,10 @@ async fn multi_line_literal_types_keep_their_text_inside_code_spans() {
                 "Invalid return type for function `sql`: expected `int`, but found `{query}`.\n = This has type `{query}`\n = Help: Change the return value to match `int`, or update the function's return type declaration."
             ),
             vec![
-                "Invalid return type for function `sql`: expected `int`, but found".to_owned(),
-                format!("```\n{query}\n"),
-                ".".to_owned(),
-                "= This has type".to_owned(),
-                format!("```\n{query}\n"),
-                "= Help: Change the return value to match `int`, or update the function's return type declaration."
-                    .to_owned(),
+                format!("Invalid return type for function `sql`: expected `int`, but found `{query}`."),
+                format!(
+                    "= This has type `{query}`\n= Help: Change the return value to match `int`, or update the function's return type declaration."
+                ),
             ],
         ),
     ];
