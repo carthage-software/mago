@@ -424,6 +424,15 @@ where
 
     (is_interface_or_trait(first_name) && context.codebase.is_inheritable(second_name.as_bytes()))
         || (is_interface_or_trait(second_name) && context.codebase.is_inheritable(first_name.as_bytes()))
+        || ((context.codebase.is_instance_of(first_name.as_bytes(), second_name.as_bytes())
+            || context.codebase.is_instance_of(second_name.as_bytes(), first_name.as_bytes()))
+            && can_expression_types_be_identical(
+                context.codebase,
+                &TUnion::from_atomic(TAtomic::Object(TObject::Named(first.clone()))),
+                &TUnion::from_atomic(TAtomic::Object(TObject::Named(second.clone()))),
+                true,
+                false,
+            ))
 }
 
 pub(crate) fn intersect_atomic_with_atomic<A>(
