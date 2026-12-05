@@ -4050,6 +4050,7 @@ test_case!(write_under_a_template_key_with_a_literal_bound);
 test_case!(callable_array_with_several_method_names);
 test_case!(array_map_null_zips_every_array_kind);
 test_case!(unpacked_arguments_infer_templates_before_closures);
+test_case!(array_multisort_reorders_every_array);
 
 #[test]
 #[cfg_attr(miri, ignore)]

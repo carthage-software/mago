@@ -30,6 +30,7 @@ use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::resource::TResource;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::bool::TBool;
+use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator::can_expression_types_be_identical;
@@ -999,8 +1000,8 @@ where
                 .or_else(|| parameter_ref.get_type())
                 .is_some_and(|declared| declared.has_template_types());
 
-            let mut new_type = if parameter_offset > 0 && is_array_multisort(&invocation.target) {
-                argument_type.clone()
+            let mut new_type = if is_array_multisort(&invocation.target) {
+                multisorted(&argument_type, context.codebase)
             } else {
                 parameter_ref
                     .get_out_type()
@@ -1105,6 +1106,45 @@ where
     }
 
     Ok(())
+}
+
+fn multisorted(argument_type: &TUnion, codebase: &CodebaseMetadata) -> TUnion {
+    let mut result = argument_type.clone();
+    result.types = argument_type
+        .types
+        .iter()
+        .map(|atomic| {
+            let TAtomic::Array(array) = atomic else {
+                return atomic.clone();
+            };
+
+            let (key_type, value_type) = get_array_parameters(array, codebase);
+            let non_empty = array.is_truthy();
+            if key_type.types.iter().all(|key| matches!(key, TAtomic::Scalar(scalar) if scalar.is_int())) {
+                return TAtomic::Array(TArray::List(TList { non_empty, ..TList::new(Arc::new(value_type)) }));
+            }
+
+            let mut key_type = key_type;
+            if key_type.types.iter().any(|key| matches!(key, TAtomic::Scalar(scalar) if scalar.is_int())) {
+                key_type.types = key_type
+                    .types
+                    .iter()
+                    .map(|key| match key {
+                        TAtomic::Scalar(scalar) if scalar.is_int() => {
+                            TAtomic::Scalar(TScalar::Integer(TInteger::non_negative()))
+                        }
+                        _ => key.clone(),
+                    })
+                    .collect();
+            }
+
+            TAtomic::Array(TArray::Keyed(
+                TKeyedArray::new().with_parameters(Arc::new(key_type), Arc::new(value_type)).with_non_empty(non_empty),
+            ))
+        })
+        .collect();
+
+    result
 }
 
 fn refresh_array_root_type<A>(
