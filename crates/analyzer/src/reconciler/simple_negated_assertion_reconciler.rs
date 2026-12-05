@@ -1462,10 +1462,7 @@ fn reconcile_not_isset(existing_var_type: &TUnion, key: Option<&[u8]>) -> TUnion
         return get_null();
     }
 
-    if let Some(key) = key
-        && memchr::memchr(b'[', key).is_none()
-        && (!existing_var_type.is_mixed() || existing_var_type.is_always_truthy())
-    {
+    if key.is_some() && (!existing_var_type.is_mixed() || existing_var_type.is_always_truthy()) {
         return get_never();
     }
 
