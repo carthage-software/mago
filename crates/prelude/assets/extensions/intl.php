@@ -305,6 +305,16 @@ class Locale
 
     public static function getDisplayVariant(string $locale, ?string $displayLocale = null): string|false {}
 
+    #[Mago\AvailableSince(80600)]
+    public static function getDisplayKeyword(string $keyword, ?string $displayLocale = null): string|false {}
+
+    #[Mago\AvailableSince(80600)]
+    public static function getDisplayKeywordValue(
+        string $locale,
+        string $keyword,
+        ?string $displayLocale = null,
+    ): string|false {}
+
     public static function composeLocale(array $subtags): string|false {}
 
     public static function parseLocale(string $locale): ?array {}
@@ -388,6 +398,8 @@ class IntlDateFormatter
     public const NONE = -1;
     public const GREGORIAN = 1;
     public const TRADITIONAL = 0;
+    #[Mago\AvailableSince(80600)]
+    public const PROLEPTIC_GREGORIAN = -16;
     public const RELATIVE_FULL = 128;
     public const RELATIVE_LONG = 129;
     public const RELATIVE_MEDIUM = 130;
@@ -676,6 +688,12 @@ class Spoofchecker
     public const ADD_CASE_MAPPINGS = 4;
     public const SIMPLE_CASE_INSENSITIVE = 6;
 
+    #[Mago\AvailableSince(80600)]
+    public const LTR = 0;
+
+    #[Mago\AvailableSince(80600)]
+    public const RTL = 1;
+
     /**
      * @pure
      */
@@ -698,6 +716,18 @@ class Spoofchecker
     public function setRestrictionLevel(int $level): void {}
 
     public function setAllowedChars(string $pattern, int $patternOptions = 0): void {}
+
+    #[Mago\AvailableSince(80600)]
+    public function getSkeleton(string $string): string|false {}
+
+    #[Mago\AvailableSince(80600)]
+    public function getBidiSkeleton(int $direction, string $string): string|false {}
+
+    /**
+     * @param-out int $errorCode
+     */
+    #[Mago\AvailableSince(80600)]
+    public function areBidiConfusable(int $direction, string $string1, string $string2, &$errorCode = null): bool {}
 }
 
 class IntlGregorianCalendar extends IntlCalendar
@@ -1192,6 +1222,35 @@ final class IntlListFormatter
     public function getErrorMessage(): string {}
 }
 
+#[Mago\AvailableSince(80600)]
+final class IntlNumberRangeFormatter
+{
+    public const int COLLAPSE_AUTO = 0;
+    public const int COLLAPSE_NONE = 1;
+    public const int COLLAPSE_UNIT = 2;
+    public const int COLLAPSE_ALL = 3;
+
+    public const int IDENTITY_FALLBACK_SINGLE_VALUE = 0;
+    public const int IDENTITY_FALLBACK_APPROXIMATELY_OR_SINGLE_VALUE = 1;
+    public const int IDENTITY_FALLBACK_APPROXIMATELY = 2;
+    public const int IDENTITY_FALLBACK_RANGE = 3;
+
+    private function __construct() {}
+
+    public static function createFromSkeleton(
+        string $skeleton,
+        string $locale,
+        int $collapse,
+        int $identityFallback,
+    ): IntlNumberRangeFormatter {}
+
+    public function format(int|float $start, int|float $end): string {}
+
+    public function getErrorCode(): int {}
+
+    public function getErrorMessage(): string {}
+}
+
 /**
  * @pure
  */
@@ -1387,6 +1446,22 @@ function locale_get_display_language(string $locale, ?string $displayLocale = nu
  * @pure
  */
 function locale_get_display_variant(string $locale, ?string $displayLocale = null): string|false {}
+
+/**
+ * @pure
+ */
+#[Mago\AvailableSince(80600)]
+function locale_get_display_keyword(string $keyword, ?string $displayLocale = null): string|false {}
+
+/**
+ * @pure
+ */
+#[Mago\AvailableSince(80600)]
+function locale_get_display_keyword_value(
+    string $locale,
+    string $keyword,
+    ?string $displayLocale = null,
+): string|false {}
 
 /**
  * @param string[] $subtags
@@ -3607,4 +3682,10 @@ class IntlDatePatternGenerator
     public static function create(?string $locale = null): ?IntlDatePatternGenerator {}
 
     public function getBestPattern(string $skeleton): string|false {}
+
+    #[Mago\AvailableSince(80600)]
+    public static function getSkeleton(string $pattern): string|false {}
+
+    #[Mago\AvailableSince(80600)]
+    public static function getBaseSkeleton(string $pattern): string|false {}
 }
