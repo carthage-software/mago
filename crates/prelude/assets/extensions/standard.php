@@ -691,6 +691,15 @@ const STREAM_CRYPTO_PROTO_TLSv1_2 = 32;
 
 const STREAM_CRYPTO_PROTO_TLSv1_3 = 64;
 
+#[Mago\AvailableSince(80600)]
+const STREAM_CRYPTO_STATUS_NONE = 0;
+
+#[Mago\AvailableSince(80600)]
+const STREAM_CRYPTO_STATUS_WANT_READ = 1;
+
+#[Mago\AvailableSince(80600)]
+const STREAM_CRYPTO_STATUS_WANT_WRITE = 2;
+
 const MT_RAND_MT19937 = 0;
 
 const MT_RAND_PHP = 1;
@@ -3214,6 +3223,12 @@ function stream_socket_enable_crypto(
     ?int $crypto_method = null,
     $session_stream = null,
 ): int|bool {}
+
+/**
+ * @param resource $stream
+ */
+#[Mago\AvailableSince(80600)]
+function stream_socket_get_crypto_status($stream): int {}
 
 /**
  * @param resource $stream
