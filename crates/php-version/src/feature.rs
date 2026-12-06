@@ -101,6 +101,7 @@ pub enum Feature {
     AsymmetricVisibilityForStaticProperties,
     ClosureCreationInConstantExpressions,
     CastInConstantExpressions,
+    EmptyStatementsBeforeStrictTypes,
     DeprecatedAttribute,
     PipeOperator,
     CloneWith,

@@ -1,5 +1,6 @@
 use mago_bytes::BytesDisplay;
 use mago_names::kind::NameKind;
+use mago_php_version::feature::Feature;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -46,16 +47,23 @@ pub fn check_top_level_statements<'ast, 'arena>(
     program: &'ast Program<'arena>,
     context: &mut Context<'_, 'ast, 'arena>,
 ) {
+    let allow_empty_statements = context.version.is_supported(Feature::EmptyStatementsBeforeStrictTypes);
     let mut index = 0;
     let mut before = vec![];
+    let mut previous = None;
 
     for statement in &program.statements {
-        if !matches!(
-            statement,
-            Statement::Declare(_)
-                | Statement::OpeningTag(_)
-                | Statement::Inline(Inline { kind: InlineKind::Shebang, .. })
-        ) {
+        let is_empty = allow_empty_statements && is_empty_statement(statement, previous);
+        previous = Some(statement);
+
+        if !is_empty
+            && !matches!(
+                statement,
+                Statement::Declare(_)
+                    | Statement::OpeningTag(_)
+                    | Statement::Inline(Inline { kind: InlineKind::Shebang, .. })
+            )
+        {
             index += 1;
 
             before.push(statement.span());
@@ -88,15 +96,21 @@ pub fn check_top_level_statements<'ast, 'arena>(
 
     let mut index = 0;
     let mut before = vec![];
+    let mut previous = None;
 
     for statement in &program.statements {
-        if !matches!(
-            statement,
-            Statement::Declare(_)
-                | Statement::Namespace(_)
-                | Statement::OpeningTag(_)
-                | Statement::Inline(Inline { kind: InlineKind::Shebang, .. })
-        ) {
+        let is_empty = is_empty_statement(statement, previous);
+        previous = Some(statement);
+
+        if !is_empty
+            && !matches!(
+                statement,
+                Statement::Declare(_)
+                    | Statement::Namespace(_)
+                    | Statement::OpeningTag(_)
+                    | Statement::Inline(Inline { kind: InlineKind::Shebang, .. })
+            )
+        {
             index += 1;
 
             before.push(statement.span());
@@ -196,6 +210,18 @@ pub fn check_top_level_statements<'ast, 'arena>(
                 }
             }
         }
+    }
+}
+
+#[inline]
+fn is_empty_statement(statement: &Statement<'_>, previous: Option<&Statement<'_>>) -> bool {
+    match statement {
+        Statement::Noop(_) | Statement::ClosingTag(_) => true,
+        Statement::Inline(inline) => {
+            matches!(previous, Some(Statement::ClosingTag(_)))
+                && matches!(inline.value, [b'\n'] | [b'\r', b'\n'] | [b'\r'])
+        }
+        _ => false,
     }
 }
 
