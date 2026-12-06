@@ -1689,6 +1689,9 @@ const CURLINFO_SSL_DATA_IN = 5;
 const CURLINFO_POSTTRANSFER_TIME_T = 6291523;
 
 #[Mago\AvailableSince(80600)]
+const CURLINFO_SIZE_DELIVERED = 6291527;
+
+#[Mago\AvailableSince(80600)]
 const CURLOPT_SEEKFUNCTION = 20167;
 
 #[Mago\AvailableSince(80600)]
