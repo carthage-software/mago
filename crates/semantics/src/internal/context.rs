@@ -19,6 +19,7 @@ pub struct Context<'ctx, 'ast, 'arena> {
     pub ancestors: Vec<Span>,
     pub hint_depth: usize,
     pub statement_void_casts: Vec<Span>,
+    pub constant_expressions: Vec<bool>,
 
     issues: IssueCollection,
 }
@@ -39,6 +40,7 @@ impl<'ctx, 'ast, 'arena> Context<'ctx, 'ast, 'arena> {
             ancestors: vec![],
             hint_depth: 0,
             statement_void_casts: vec![],
+            constant_expressions: vec![],
         }
     }
 

@@ -30,6 +30,7 @@ pub enum Feature {
     CurlUrlOptionCheckingFileSchemeWithOpenBasedir,
     EmptyStringValidAliasForNoneInMbSubstituteCharacter,
     NumericStringValidArgInMbSubstituteCharacter,
+    UnparenthesizedNestedTernary,
     ParameterTypeWidening,
     AllUnicodeScalarCodePointsInMbSubstituteCharacter,
     PassNoneEncodings,

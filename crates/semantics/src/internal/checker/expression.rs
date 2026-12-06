@@ -5,6 +5,7 @@ use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::Access;
 use mago_syntax::cst::Call;
+use mago_syntax::cst::Conditional;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::FunctionCall;
 use mago_syntax::cst::Instantiation;
@@ -157,4 +158,33 @@ pub fn check_unary_prefix_operator(unary_prefix_operator: &UnaryPrefixOperator, 
                 .with_annotation(Annotation::primary(*span).with_message("Void cast used here.")),
         );
     }
+}
+
+#[inline]
+pub fn check_conditional(conditional: &Conditional, context: &mut Context<'_, '_, '_>) {
+    if context.version.is_supported(Feature::UnparenthesizedNestedTernary)
+        || matches!(context.constant_expressions.last(), Some(true))
+    {
+        return;
+    }
+
+    let Expression::Conditional(nested) = conditional.condition else {
+        return;
+    };
+
+    let (form, help) = match (nested.then.is_some(), conditional.then.is_some()) {
+        (true, true) => ("a ? b : c ? d : e", "Use either `(a ? b : c) ? d : e` or `a ? b : (c ? d : e)`."),
+        (true, false) => ("a ? b : c ?: d", "Use either `(a ? b : c) ?: d` or `a ? b : (c ?: d)`."),
+        (false, true) => ("a ?: b ? c : d", "Use either `(a ?: b) ? c : d` or `a ?: (b ? c : d)`."),
+        (false, false) => return,
+    };
+
+    context.report(
+        Issue::error(format!("Unparenthesized `{form}` is no longer supported in PHP 8.0 and later."))
+            .with_annotation(Annotation::primary(nested.span()).with_message("Nested ternary without parentheses."))
+            .with_annotation(
+                Annotation::secondary(conditional.question_mark).with_message("Outer ternary continues here."),
+            )
+            .with_help(help),
+    );
 }
