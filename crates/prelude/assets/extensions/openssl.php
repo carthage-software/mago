@@ -537,6 +537,15 @@ const OPENSSL_PKCS1_PADDING = 1;
 #[Mago\AvailableSince(80500)]
 const OPENSSL_PKCS1_PSS_PADDING = 6;
 
+#[Mago\AvailableSince(80600)]
+const OPENSSL_RSA_PSS_SALTLEN_DIGEST = -1;
+
+#[Mago\AvailableSince(80600)]
+const OPENSSL_RSA_PSS_SALTLEN_AUTO = -2;
+
+#[Mago\AvailableSince(80600)]
+const OPENSSL_RSA_PSS_SALTLEN_MAX = -3;
+
 const OPENSSL_SSLV23_PADDING = 2;
 
 const OPENSSL_NO_PADDING = 3;
