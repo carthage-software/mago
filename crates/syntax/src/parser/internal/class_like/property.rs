@@ -91,7 +91,7 @@ where
         Ok(PropertyConcreteItem {
             variable: self.parse_direct_variable()?,
             equals: self.stream.eat_span(T!["="])?,
-            value: self.parse_expression()?,
+            value: self.parse_expression_before_hooks()?,
         })
     }
 

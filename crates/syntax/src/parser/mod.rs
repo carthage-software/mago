@@ -27,6 +27,10 @@ const MAX_RECURSION_DEPTH: u16 = 512;
 pub struct State {
     pub within_string_interpolation: bool,
     pub within_simple_interpolation: bool,
+    /// Set while parsing a property or promoted-parameter default value, where a `{` that
+    /// follows the value may open a property hook list rather than a legacy `$s{0}` offset
+    /// access. The tokens after the `{` decide which one it is.
+    pub brace_ends_expression: bool,
     pub recursion_depth: u16,
 }
 

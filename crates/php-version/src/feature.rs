@@ -23,6 +23,7 @@ pub enum Feature {
     CallableInstanceMethods,
     LegacyConstructor,
     UnsetCast,
+    CurlyBraceOffsetAccess,
     CaseInsensitiveConstantNames,
     InterfaceConstantImplicitlyFinal,
     ArrayFunctionsReturnNullWithNonArray,
