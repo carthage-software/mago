@@ -25,6 +25,20 @@ const fn is_identifier_start(byte: u8) -> bool {
     is_start_of_identifier(&byte) || byte >= 0x80
 }
 
+/// Returns the offset of the first closing marker (`*/`, including any run of `*` before it) in `line`.
+///
+/// Callers pass only the current line, so the search costs the line's length rather than the rest of the
+/// docblock.
+#[inline]
+fn closing_marker_offset(line: &[u8]) -> Option<usize> {
+    let mut offset = memchr::memmem::find(line, b"*/")?;
+    while offset > 0 && line[offset - 1] == b'*' {
+        offset -= 1;
+    }
+
+    Some(offset)
+}
+
 #[derive(Debug)]
 pub struct DocblockLexer<'arena> {
     input: Input<'arena>,
@@ -168,23 +182,9 @@ impl<'arena> DocblockLexer<'arena> {
     #[inline]
     fn read_line_comment(&self) -> (TokenKind, usize) {
         let tail = &self.input.read_remaining()[2..];
+        let line = &tail[..memchr::memchr2(b'\n', b'\r', tail).unwrap_or(tail.len())];
 
-        let newline = memchr::memchr2(b'\n', b'\r', tail);
-        let marker = memchr::memmem::find(tail, b"*/").map(|mut m| {
-            while m > 0 && tail[m - 1] == b'*' {
-                m -= 1;
-            }
-
-            m
-        });
-
-        let stop = match (newline, marker) {
-            (Some(newline), Some(marker)) => newline.min(marker),
-            (Some(stop), None) | (None, Some(stop)) => stop,
-            (None, None) => tail.len(),
-        };
-
-        (TokenKind::LineComment, 2 + stop)
+        (TokenKind::LineComment, 2 + closing_marker_offset(line).unwrap_or(line.len()))
     }
 
     #[inline]
@@ -277,16 +277,16 @@ impl<'arena> DocblockLexer<'arena> {
     #[inline]
     fn read_string(&self, quote: u8) -> (TokenKind, usize) {
         let remaining = self.input.read_remaining();
+        // A string never spans lines, so every search below stays within the opening line; searching the
+        // rest of the docblock instead would make lexing quadratic in its length.
+        let line_end = memchr::memchr2(b'\n', b'\r', &remaining[1..]).map_or(remaining.len(), |newline| 1 + newline);
+        let line = &remaining[..line_end];
         let mut index = 1;
 
-        while let Some(tail) = remaining.get(index..) {
+        while let Some(tail) = line.get(index..) {
             let Some(stop) = memchr::memchr2(quote, b'\\', tail) else {
                 break;
             };
-
-            if memchr::memchr2(b'\r', b'\n', tail).is_some_and(|newline| newline < stop) {
-                break;
-            }
 
             if tail[stop] == quote {
                 let kind = if quote == b'\'' { TokenKind::SingleQuotedString } else { TokenKind::DoubleQuotedString };
@@ -294,29 +294,17 @@ impl<'arena> DocblockLexer<'arena> {
                 return (kind, index + stop + 1);
             }
 
-            if tail.get(stop + 1).is_none_or(|byte| matches!(byte, b'\r' | b'\n')) {
+            // A backslash at the end of the line escapes nothing.
+            if stop + 1 == tail.len() {
                 break;
             }
 
             index += stop + 2;
         }
 
-        let rest = &remaining[1..];
-        let mut end = rest.len();
-        if let Some(newline) = memchr::memchr2(b'\n', b'\r', rest) {
-            end = end.min(newline);
-        }
+        let rest = &line[1..];
 
-        if let Some(marker) = memchr::memmem::find(rest, b"*/") {
-            let mut m = marker;
-            while m > 0 && rest[m - 1] == b'*' {
-                m -= 1;
-            }
-
-            end = end.min(m);
-        }
-
-        (TokenKind::PartialString, 1 + end)
+        (TokenKind::PartialString, 1 + closing_marker_offset(rest).unwrap_or(rest.len()))
     }
 
     #[inline]
@@ -916,6 +904,32 @@ mod tests {
     );
 
     test!(smoke_unterminated_double_quote, b"\"esc \\\" still going to the end", vec![TokenKind::PartialString]);
+
+    fn first_token(source: &[u8]) -> (TokenKind, &[u8]) {
+        let mut lexer = DocblockLexer::new(Input::new(FileId::zero(), source));
+        let Some(token) = lexer.advance() else { panic!("expected a token for {:?}", String::from_utf8_lossy(source)) };
+
+        (token.kind, token.value)
+    }
+
+    #[test]
+    fn line_comment_ends_at_newline_or_closing_marker_on_its_line() {
+        assert_eq!(first_token(b"// a\n * b */"), (TokenKind::LineComment, &b"// a"[..]));
+        assert_eq!(first_token(b"// a\r\n */"), (TokenKind::LineComment, &b"// a"[..]));
+        assert_eq!(first_token(b"// a **/\n"), (TokenKind::LineComment, &b"// a "[..]));
+        assert_eq!(first_token(b"// a"), (TokenKind::LineComment, &b"// a"[..]));
+    }
+
+    #[test]
+    fn strings_stop_at_the_end_of_their_line() {
+        assert_eq!(first_token(b"'a\\'b' c"), (TokenKind::SingleQuotedString, &b"'a\\'b'"[..]));
+        assert_eq!(first_token(b"'a\n * b' */"), (TokenKind::PartialString, &b"'a"[..]));
+        assert_eq!(first_token(b"'a\\\n'"), (TokenKind::PartialString, &b"'a\\"[..]));
+        assert_eq!(first_token(b"'a\\"), (TokenKind::PartialString, &b"'a\\"[..]));
+        assert_eq!(first_token(b"'a **/ b'"), (TokenKind::SingleQuotedString, &b"'a **/ b'"[..]));
+        assert_eq!(first_token(b"'a **/ b\n'"), (TokenKind::PartialString, &b"'a "[..]));
+        assert_eq!(first_token(b"'"), (TokenKind::PartialString, &b"'"[..]));
+    }
 
     test!(
         smoke_backslash_soup,
