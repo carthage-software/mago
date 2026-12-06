@@ -135,7 +135,7 @@ use crate::invocation::MethodTargetContext;
 
 pub const ANALYZER_PROTOCOL_MAGIC: [u8; 4] = *b"MANA";
 pub const ANALYZER_PROTOCOL_MAJOR: u16 = 2;
-pub const ANALYZER_PROTOCOL_MINOR: u16 = 3;
+pub const ANALYZER_PROTOCOL_MINOR: u16 = 4;
 
 const HEADER_LENGTH: usize = 12;
 const INITIAL_MESSAGE_CAPACITY: usize = 256;
@@ -1973,6 +1973,10 @@ fn encode_reference_snapshot<'type_info>(
                     writer.write_u8(4);
                     writer.write_bytes(suffix.as_bytes())?;
                 }
+                TReferenceMemberSelector::Contains(infix) => {
+                    writer.write_u8(6);
+                    writer.write_bytes(infix.as_bytes())?;
+                }
             }
         }
         TReference::Global { selector } => {
@@ -3101,6 +3105,7 @@ fn decode_complete_reference(
                 2 => TReferenceMemberSelector::Identifier(word(reader.read_bytes("reference member")?)),
                 3 => TReferenceMemberSelector::StartsWith(word(reader.read_bytes("reference member prefix")?)),
                 4 => TReferenceMemberSelector::EndsWith(word(reader.read_bytes("reference member suffix")?)),
+                6 => TReferenceMemberSelector::Contains(word(reader.read_bytes("reference member infix")?)),
                 unknown => return Err(protocol(format!("unknown member reference selector {unknown}"))),
             },
         },

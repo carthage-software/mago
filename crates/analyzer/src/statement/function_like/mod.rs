@@ -2048,6 +2048,7 @@ where
                         TReferenceMemberSelector::Identifier(name) => name.to_string(),
                         TReferenceMemberSelector::StartsWith(prefix) => format!("{prefix}*"),
                         TReferenceMemberSelector::EndsWith(suffix) => format!("*{suffix}"),
+                        TReferenceMemberSelector::Contains(infix) => format!("*{infix}*"),
                     }))
                         .with_annotation(Annotation::primary(type_metadata.span).with_message("This type names a constant that does not exist")),
                 );

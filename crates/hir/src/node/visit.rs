@@ -1235,7 +1235,8 @@ where
             f(Node::Identifier(identifier));
             if let MemberReferenceSelector::Exact(name)
             | MemberReferenceSelector::StartsWith(name)
-            | MemberReferenceSelector::EndsWith(name) = selector
+            | MemberReferenceSelector::EndsWith(name)
+            | MemberReferenceSelector::Contains(name) = selector
             {
                 f(Node::Name(name));
             }

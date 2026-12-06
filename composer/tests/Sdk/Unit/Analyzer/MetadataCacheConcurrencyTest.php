@@ -242,7 +242,7 @@ final class MetadataCacheConcurrencyTest extends TestCase
 
     private static function responseHeader(int $operation): PayloadWriter
     {
-        $writer = new PayloadWriter(pack('N3', 0x4D41_4E41, 0x0002_0003, 0x8004 << 16));
+        $writer = new PayloadWriter(pack('N3', 0x4D41_4E41, 0x0002_0004, 0x8004 << 16));
         $writer->writeU64(7);
         $writer->writeU8($operation);
         return $writer;

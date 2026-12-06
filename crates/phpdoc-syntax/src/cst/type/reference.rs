@@ -29,6 +29,7 @@ pub enum MemberReferenceSelector<'arena> {
     Identifier(Identifier<'arena>),
     StartsWith(Identifier<'arena>, Span),
     EndsWith(Span, Identifier<'arena>),
+    Contains(Span, Identifier<'arena>, Span),
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
@@ -79,6 +80,7 @@ impl HasSpan for MemberReferenceSelector<'_> {
             MemberReferenceSelector::Identifier(identifier) => identifier.span,
             MemberReferenceSelector::StartsWith(identifier, span) => identifier.span.join(*span),
             MemberReferenceSelector::EndsWith(span, identifier) => span.join(identifier.span),
+            MemberReferenceSelector::Contains(start, _, end) => start.join(*end),
         }
     }
 }
@@ -132,6 +134,7 @@ impl std::fmt::Display for MemberReferenceSelector<'_> {
             MemberReferenceSelector::Identifier(identifier) => write!(f, "{identifier}"),
             MemberReferenceSelector::StartsWith(identifier, _) => write!(f, "{identifier}*"),
             MemberReferenceSelector::EndsWith(_, identifier) => write!(f, "*{identifier}"),
+            MemberReferenceSelector::Contains(_, identifier, _) => write!(f, "*{identifier}*"),
         }
     }
 }

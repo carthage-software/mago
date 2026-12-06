@@ -278,6 +278,9 @@ pub fn get_union_from_type(
                 MemberReferenceSelector::EndsWith(_, identifier) => {
                     TReferenceMemberSelector::EndsWith(word(identifier.value))
                 }
+                MemberReferenceSelector::Contains(_, identifier, _) => {
+                    TReferenceMemberSelector::Contains(word(identifier.value))
+                }
             };
 
             wrap_atomic(TAtomic::Reference(TReference::Member { class_like_name, member_selector }))
