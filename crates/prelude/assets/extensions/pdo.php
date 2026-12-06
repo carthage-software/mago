@@ -862,6 +862,8 @@ namespace Pdo {
     {
         public const int ATTR_DISABLE_PREPARES = 1000;
         public const int ATTR_RESULT_MEMORY_SIZE = 1001;
+        #[Mago\AvailableSince(80600)]
+        public const int ATTR_CHUNK_SIZE = 1002;
         public const int TRANSACTION_IDLE = 0;
         public const int TRANSACTION_ACTIVE = 1;
         public const int TRANSACTION_INTRANS = 2;

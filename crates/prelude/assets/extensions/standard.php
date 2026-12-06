@@ -1013,6 +1013,9 @@ class php_user_filter
      */
     public function filter($in, $out, &$consumed, bool $closing): int {}
 
+    #[Mago\AvailableSince(80600)]
+    public function seek(int $offset, int $whence, int $chain): bool {}
+
     public function onCreate(): bool {}
 
     public function onClose(): void {}
@@ -3692,6 +3695,9 @@ function mail(
 ): bool {}
 
 function openlog(string $prefix, int $flags, int $facility): bool {}
+
+#[Mago\AvailableSince(80600)]
+const ARRAY_FILTER_USE_VALUE = 0;
 
 const ARRAY_FILTER_USE_BOTH = 1;
 
