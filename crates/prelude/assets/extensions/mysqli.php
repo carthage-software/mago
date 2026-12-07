@@ -58,6 +58,12 @@ const MYSQLI_OPT_SSL_VERIFY_SERVER_CERT = UNKNOWN;
 /**
  * @var int
  */
+#[Mago\AvailableSince(80600)]
+const MYSQLI_OPT_COMPRESS = UNKNOWN;
+
+/**
+ * @var int
+ */
 const MYSQLI_SERVER_PUBLIC_KEY = UNKNOWN;
 
 /* mysqli_real_connect flags */
@@ -784,6 +790,12 @@ class mysqli
 
     public function real_escape_string(string $string): string {}
 
+    /**
+     * @return non-empty-string
+     */
+    #[Mago\AvailableSince(80600)]
+    public function quote_string(string $string): string {}
+
     public function reap_async_query(): mysqli_result|bool {}
 
     public function escape_string(string $string): string {}
@@ -1222,8 +1234,11 @@ function mysqli_real_escape_string(mysqli $mysql, string $string): string {}
 
 function mysqli_escape_string(mysqli $mysql, string $string): string {}
 
+/**
+ * @return non-empty-string
+ */
 #[Mago\AvailableSince(80600)]
-function mysqli_quote_string(mysqli $mysql, string $string, int $quoting_style = 1): string {}
+function mysqli_quote_string(mysqli $mysql, string $string): string {}
 
 function mysqli_real_query(mysqli $mysql, string $query): bool {}
 
