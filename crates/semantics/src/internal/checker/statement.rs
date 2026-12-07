@@ -422,10 +422,14 @@ fn use_type_kind(r#type: &UseType) -> NameKind {
 
 #[inline]
 pub fn check_goto<'ast, 'arena>(goto: &'ast Goto<'arena>, context: &mut Context<'_, 'ast, 'arena>) {
-    let all_labels = Node::Program(context.program)
-        .filter_map(|node| if let Node::Label(label) = node { Some(*label) } else { None });
+    let program = context.program;
+    let (label_names, all_labels) = context.labels.get_or_insert_with(|| {
+        let labels =
+            Node::Program(program).filter_map(|node| if let Node::Label(label) = node { Some(*label) } else { None });
+        (labels.iter().map(|label| label.name.value).collect(), labels)
+    });
 
-    if all_labels.iter().any(|l| l.name.value == goto.label.value) {
+    if label_names.contains(goto.label.value) {
         return;
     }
 
