@@ -109,6 +109,26 @@ impl<'arena, A: Arena> Printer<'arena, A> {
         should_remeasure
     }
 
+    pub(super) fn handle_hard_line_suffix_boundary(
+        &mut self,
+        indentation: Indentation<'arena>,
+        mode: Mode,
+        mut should_remeasure: bool,
+    ) -> bool {
+        if !self.line_suffix.is_empty() {
+            self.commands.push(Command::new(
+                indentation.indented(),
+                mode,
+                self.arena.alloc(Document::Line(Line::hard())),
+            ));
+            self.flush_line_suffix();
+
+            should_remeasure = true;
+        }
+
+        should_remeasure
+    }
+
     pub(super) fn add_indentation(&mut self, indentation: &Indentation<'arena>) -> usize {
         let depth = indentation.depth();
         let indentation_width = depth * self.settings.tab_width;
