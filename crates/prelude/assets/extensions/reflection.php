@@ -1671,7 +1671,7 @@ class ReflectionEnum extends ReflectionClass
     /**
      * @throws ReflectionException
      */
-    public function getCase(string $name): static {}
+    public function getCase(string $name): ReflectionEnumUnitCase {}
 
     /**
      * @pure
