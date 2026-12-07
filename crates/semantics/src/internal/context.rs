@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use mago_database::file::File;
 use mago_names::ResolvedNames;
 use mago_php_version::PHPVersion;
@@ -6,6 +8,7 @@ use mago_reporting::IssueCollection;
 use mago_span::HasSpan;
 use mago_span::Position;
 use mago_span::Span;
+use mago_syntax::cst::Label;
 use mago_syntax::cst::Program;
 
 const ISSUE_CODE: &str = "semantics";
@@ -20,6 +23,7 @@ pub struct Context<'ctx, 'ast, 'arena> {
     pub hint_depth: usize,
     pub statement_void_casts: Vec<Span>,
     pub constant_expressions: Vec<bool>,
+    pub labels: Option<(HashSet<&'arena [u8]>, Vec<&'ast Label<'arena>>)>,
 
     issues: IssueCollection,
 }
@@ -41,6 +45,7 @@ impl<'ctx, 'ast, 'arena> Context<'ctx, 'ast, 'arena> {
             hint_depth: 0,
             statement_void_casts: vec![],
             constant_expressions: vec![],
+            labels: None,
         }
     }
 
