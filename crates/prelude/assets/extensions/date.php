@@ -742,9 +742,9 @@ class DateInterval
  */
 class DatePeriod implements IteratorAggregate
 {
-    public const int EXCLUDE_START_DATE = UNKNOWN;
+    public const int EXCLUDE_START_DATE = 1;
     #[Mago\AvailableSince(80200)]
-    public const int INCLUDE_END_DATE = UNKNOWN;
+    public const int INCLUDE_END_DATE = 2;
 
     /**
      * @readonly
