@@ -2933,28 +2933,15 @@ function setcookie(
     bool $httponly = false,
 ): bool {}
 
-/**
- * @param string $value
- * @param int $expires_or_options
- * @param string $path
- * @param string $domain
- * @param bool $secure
- * @param bool $httponly
- */
 function setrawcookie(
     string $name,
-    $value = '',
-    $expires_or_options = 0,
-    $path = '',
-    $domain = '',
-    $secure = false,
-    $httponly = false,
+    string $value = '',
+    array|int $expires_or_options = 0,
+    string $path = '',
+    string $domain = '',
+    bool $secure = false,
+    bool $httponly = false,
 ): bool {}
-
-/**
- * @param string $value
- */
-function setrawcookie(string $name, $value = '', array $options = []): bool {}
 
 function header(string $header, bool $replace = true, int $response_code = 0): void {}
 
