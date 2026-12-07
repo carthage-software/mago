@@ -178,3 +178,19 @@ fn respects_baselines_unless_asked_to_ignore_them() {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     assert_eq!(contents(directory.path()), AFTER);
 }
+
+#[test]
+fn applies_fixes_that_are_only_valid_together() {
+    let directory = workspace(include_str!("fixtures/fix/repaired.php"));
+    run(directory.path(), "lint", &["--fix", "--only", "deprecated-cast,braced-string-interpolation"]);
+    assert!(contents(directory.path()).contains("$x = (int) $y;"));
+    assert!(contents(directory.path()).contains("echo \"{$arr['foo']}\";"));
+}
+
+#[test]
+fn rejects_fixes_that_leave_the_code_invalid() {
+    let code = include_str!("fixtures/fix/broken.php");
+    let directory = workspace(code);
+    run(directory.path(), "lint", &["--fix", "--only", "deprecated-cast"]);
+    assert_eq!(contents(directory.path()), code);
+}

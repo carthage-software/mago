@@ -573,6 +573,14 @@ impl IssueProcessor {
                 let file = read_database.get_ref(&file_id)?;
                 let mut editor = TextEditor::with_safety(&file.contents, safety_threshold);
 
+                let mut unchecked_editor = editor.clone();
+                for (_, edits) in &batches {
+                    unchecked_editor.apply_unique_batch(edits.clone(), None::<fn(&[u8]) -> bool>);
+                }
+
+                let check_each_batch = !edit_language.accepts(arena, file_id, &unchecked_editor.finish(), parser_settings);
+                arena.reset();
+
                 let mut skipped_unsafe = 0usize;
                 let mut skipped_potentially_unsafe = 0usize;
                 let mut bugs = 0usize;
@@ -580,7 +588,7 @@ impl IssueProcessor {
                 // Each batch contains all edits from a single issue - they must be applied together
                 for (rule_code, edits) in batches {
                     let rule_code = rule_code.as_deref().unwrap_or("unknown");
-                    let result = editor.apply_unique_batch(edits, Some(|code: &[u8]| edit_language.accepts(arena, file_id, code, parser_settings)));
+                    let result = editor.apply_unique_batch(edits, check_each_batch.then_some(|code: &[u8]| edit_language.accepts(arena, file_id, code, parser_settings)));
                     arena.reset();
 
                     match result {
