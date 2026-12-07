@@ -319,6 +319,7 @@ impl PHPVersion {
             | Feature::AsymmetricVisibilityForStaticProperties
             | Feature::ClosureCreationInConstantExpressions
             | Feature::CastInConstantExpressions
+            | Feature::EmptyStatementsBeforeStrictTypes
             | Feature::PipeOperator => self.0 >= 0x08_05_00,
             Feature::CallableInstanceMethods
             | Feature::LegacyConstructor
