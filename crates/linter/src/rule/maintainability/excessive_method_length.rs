@@ -2,6 +2,7 @@ use indoc::indoc;
 use mago_allocator::Arena;
 use schemars::JsonSchema;
 
+use mago_database::file::File;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_reporting::Level;
@@ -9,6 +10,9 @@ use mago_span::HasSpan;
 use mago_syntax::cst::MethodBody;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
+use mago_syntax::lexer::Lexer;
+use mago_syntax::settings::LexerSettings;
+use mago_syntax_core::input::Input;
 
 use crate::category::Category;
 use crate::context::LintContext;
@@ -32,11 +36,15 @@ pub struct ExcessiveMethodLengthRule {
 pub struct ExcessiveMethodLengthConfig {
     pub level: Level,
     pub threshold: u32,
+    /// Count only lines that contain code, ignoring blank lines and comment-only lines.
+    ///
+    /// Default: `false` (every line from the declaration to the closing brace is counted).
+    pub count_only_code_lines: bool,
 }
 
 impl Default for ExcessiveMethodLengthConfig {
     fn default() -> Self {
-        Self { level: Level::Warning, threshold: DEFAULT_THRESHOLD }
+        Self { level: Level::Warning, threshold: DEFAULT_THRESHOLD, count_only_code_lines: false }
     }
 }
 
@@ -209,7 +217,9 @@ impl LintRule for ExcessiveMethodLengthRule {
             _ => return,
         };
 
-        let lines = ctx.source_file.line_number(end) - ctx.source_file.line_number(start) + 1;
+        let lines = if self.cfg.count_only_code_lines { count_code_lines(ctx.source_file, start, end) } else { None }
+            .unwrap_or_else(|| ctx.source_file.line_number(end) - ctx.source_file.line_number(start) + 1);
+
         if lines <= self.cfg.threshold {
             return;
         }
@@ -226,6 +236,30 @@ impl LintRule for ExcessiveMethodLengthRule {
 
         ctx.collector.report(issue);
     }
+}
+
+fn count_code_lines(file: &File, start: u32, end: u32) -> Option<u32> {
+    let source = &file.contents[start as usize..end as usize];
+    let mut lexer = Lexer::scripting(Input::new(file.id, source), LexerSettings { enable_short_tags: false });
+    let mut last_counted: Option<u32> = None;
+    let mut count = 0;
+
+    while let Some(token) = lexer.advance() {
+        let token = token.ok()?;
+        if token.kind.is_trivia() {
+            continue;
+        }
+
+        let token_start = start + token.start.offset;
+        let first = file.line_number(token_start);
+        let last = file.line_number(token_start + (token.value.len() as u32).saturating_sub(1));
+        let from = last_counted.map_or(first, |counted| first.max(counted + 1));
+
+        count += (last + 1).saturating_sub(from);
+        last_counted = Some(last);
+    }
+
+    Some(count)
 }
 
 #[cfg(test)]
@@ -388,6 +422,81 @@ mod tests {
                 $x = 1;
                 return $x;
             };
+        "}
+    }
+
+    test_lint_success! {
+        name = code_only_ignores_blank_and_comment_lines,
+        rule = ExcessiveMethodLengthRule,
+        settings = |s: &mut crate::settings::Settings| {
+            s.rules.excessive_method_length.config.threshold = 3;
+            s.rules.excessive_method_length.config.count_only_code_lines = true;
+        },
+        code = indoc! {r"
+            <?php
+
+            function a() {
+
+                // note
+                return 1;
+            }
+        "}
+    }
+
+    test_lint_success! {
+        name = code_only_ignores_multiline_comments,
+        rule = ExcessiveMethodLengthRule,
+        settings = |s: &mut crate::settings::Settings| {
+            s.rules.excessive_method_length.config.threshold = 3;
+            s.rules.excessive_method_length.config.count_only_code_lines = true;
+        },
+        code = indoc! {r"
+            <?php
+
+            function a() {
+                /*
+                 * a
+                 * b
+                 */
+                return 1;
+            }
+        "}
+    }
+
+    test_lint_failure! {
+        name = code_only_counts_lines_with_trailing_comment,
+        rule = ExcessiveMethodLengthRule,
+        count = 1,
+        settings = |s: &mut crate::settings::Settings| {
+            s.rules.excessive_method_length.config.threshold = 3;
+            s.rules.excessive_method_length.config.count_only_code_lines = true;
+        },
+        code = indoc! {r"
+            <?php
+
+            function a() {
+                $x = 1; // trailing
+                return $x;
+            }
+        "}
+    }
+
+    test_lint_failure! {
+        name = code_only_counts_every_line_of_multiline_statement,
+        rule = ExcessiveMethodLengthRule,
+        count = 1,
+        settings = |s: &mut crate::settings::Settings| {
+            s.rules.excessive_method_length.config.threshold = 3;
+            s.rules.excessive_method_length.config.count_only_code_lines = true;
+        },
+        code = indoc! {r"
+            <?php
+
+            function a() {
+                return [
+                    1,
+                ];
+            }
         "}
     }
 }
