@@ -24,6 +24,7 @@ pub struct Context<'ctx, 'ast, 'arena> {
     pub statement_void_casts: Vec<Span>,
     pub constant_expressions: Vec<bool>,
     pub labels: Option<(HashSet<&'arena [u8]>, Vec<&'ast Label<'arena>>)>,
+    pub allow_dynamic_properties_aliased: bool,
 
     issues: IssueCollection,
 }
@@ -46,6 +47,7 @@ impl<'ctx, 'ast, 'arena> Context<'ctx, 'ast, 'arena> {
             statement_void_casts: vec![],
             constant_expressions: vec![],
             labels: None,
+            allow_dynamic_properties_aliased: false,
         }
     }
 
