@@ -21,6 +21,7 @@ use crate::cst::cst::ConstantAccess;
 use crate::cst::cst::Expression;
 use crate::cst::cst::FunctionCall;
 use crate::cst::cst::FunctionPartialApplication;
+use crate::cst::cst::Literal;
 use crate::cst::cst::MethodCall;
 use crate::cst::cst::MethodPartialApplication;
 use crate::cst::cst::NullSafeMethodCall;
@@ -50,6 +51,18 @@ where
 {
     pub(crate) fn parse_expression(&mut self) -> Result<&'arena Expression<'arena>, ParseError> {
         self.parse_expression_with_precedence(Precedence::Lowest)
+    }
+
+    /// Parses a property or promoted-parameter default value, where a trailing `{` that starts
+    /// like a hook opens the property hook list and must not be read as a legacy `"abc"{0}`
+    /// offset access.
+    pub(crate) fn parse_expression_before_hooks(&mut self) -> Result<&'arena Expression<'arena>, ParseError> {
+        let previous = self.state.brace_ends_expression;
+        self.state.brace_ends_expression = true;
+        let expression = self.parse_expression();
+        self.state.brace_ends_expression = previous;
+
+        expression
     }
 
     /// Parses an expression optionally prefixed with `&` (reference), for positions where
@@ -165,7 +178,17 @@ where
                 break;
             }
 
-            if next.kind.is_postfix() {
+            if matches!(next.kind, T!["{"]) {
+                if Precedence::ArrayDim < precedence
+                    || (self.state.brace_ends_expression && self.is_at_property_hook_list()?)
+                    || !is_brace_offset_dereferenceable(left)
+                    || !self.stream.is_at_brace_offset()
+                {
+                    break;
+                }
+
+                left = self.parse_brace_offset_access(left)?;
+            } else if next.kind.is_postfix() {
                 let postfix_precedence = Precedence::postfix(&next.kind);
                 if postfix_precedence < precedence {
                     break;
@@ -342,6 +365,36 @@ where
             }
             _ => return Err(self.stream.unexpected(Some(next), &[T!["function"], T!["fn"], T!["static"]])),
         })
+    }
+
+    /// Reports whether the `{` at lookahead 0 opens a property hook list rather than a legacy
+    /// `"abc"{0}` offset. A hook starts with attributes, modifiers, `&`, or a name followed by its
+    /// parameter list or body; none of those can begin a constant-expression offset.
+    fn is_at_property_hook_list(&mut self) -> Result<bool, ParseError> {
+        let Some(first) = self.stream.peek_kind(1)? else {
+            return Ok(false);
+        };
+
+        if matches!(first, T!["#[" | "&"]) || first.is_modifier() {
+            return Ok(true);
+        }
+
+        Ok(first.is_identifier_maybe_reserved()
+            && matches!(self.stream.peek_kind(2)?, Some(T!["{" | "=>" | ";" | "("])))
+    }
+
+    /// Parses the legacy `$s{0}` offset access, removed in PHP 8.0, as an [`ArrayAccess`] whose
+    /// bracket spans cover the braces. Accepting it here lets older code parse; the semantics
+    /// checker reports it for PHP versions that reject it.
+    fn parse_brace_offset_access(
+        &mut self,
+        array: &'arena Expression<'arena>,
+    ) -> Result<&'arena Expression<'arena>, ParseError> {
+        let left_bracket = self.stream.eat_span(T!["{"])?;
+        let index = self.parse_expression()?;
+        let right_bracket = self.stream.eat_span(T!["}"])?;
+
+        Ok(self.arena.alloc(Expression::ArrayAccess(ArrayAccess { array, left_bracket, index, right_bracket })))
     }
 
     fn parse_postfix_expression(
@@ -896,4 +949,22 @@ where
             _ => self.arena.alloc(Expression::Assignment(Assignment { lhs, operator, rhs })),
         }
     }
+}
+
+/// Whether `expression` may be followed by a legacy `{offset}`, mirroring the dereferenceable
+/// operands PHP 7's grammar accepts for `'{' expr '}'`: variables, offset/property/static
+/// accesses, calls, string and array literals, and parenthesised expressions. Constants and class
+/// constants (`FOO{0}`, `A::B{0}`) are parse errors in PHP 7, so they are left out.
+const fn is_brace_offset_dereferenceable(expression: &Expression<'_>) -> bool {
+    matches!(
+        expression,
+        Expression::Variable(_)
+            | Expression::ArrayAccess(_)
+            | Expression::Access(Access::Property(_) | Access::NullSafeProperty(_) | Access::StaticProperty(_))
+            | Expression::Call(_)
+            | Expression::Literal(Literal::String(_))
+            | Expression::Array(_)
+            | Expression::LegacyArray(_)
+            | Expression::Parenthesized(_)
+    )
 }

@@ -324,6 +324,7 @@ impl PHPVersion {
             Feature::CallableInstanceMethods
             | Feature::LegacyConstructor
             | Feature::UnsetCast
+            | Feature::CurlyBraceOffsetAccess
             | Feature::CaseInsensitiveConstantNames
             | Feature::ArrayFunctionsReturnNullWithNonArray
             | Feature::SubstrReturnFalseInsteadOfEmptyString

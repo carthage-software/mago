@@ -2,6 +2,7 @@ use mago_span::HasSpan;
 use mago_syntax::cst::Access;
 use mago_syntax::cst::AnonymousClass;
 use mago_syntax::cst::ArgumentList;
+use mago_syntax::cst::ArrayAccess;
 use mago_syntax::cst::ArrowFunction;
 use mago_syntax::cst::Assignment;
 use mago_syntax::cst::AttributeList;
@@ -326,6 +327,11 @@ impl<'ast, 'arena> Walker<'ast, 'arena, Context<'_, 'ast, 'arena>> for CheckingW
     #[inline]
     fn walk_in_access(&self, access: &'ast Access<'arena>, context: &mut Context<'_, 'ast, 'arena>) {
         checker::access::check_access(access, context);
+    }
+
+    #[inline]
+    fn walk_in_array_access(&self, array_access: &'ast ArrayAccess<'arena>, context: &mut Context<'_, 'ast, 'arena>) {
+        checker::expression::check_array_access(array_access, context);
     }
 
     #[inline]

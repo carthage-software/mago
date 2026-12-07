@@ -4,6 +4,7 @@ use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::Access;
+use mago_syntax::cst::ArrayAccess;
 use mago_syntax::cst::Call;
 use mago_syntax::cst::Conditional;
 use mago_syntax::cst::Expression;
@@ -136,6 +137,24 @@ pub fn check_void_cast_position(expression: &Expression<'_>, context: &mut Conte
             .with_annotation(Annotation::primary(*span).with_message("Void cast used as a value here."))
             .with_note("PHP compiles `(void)` only as a statement on its own or as an expression of a `for` loop.")
             .with_help("Move the `(void)` cast to a statement of its own, or drop it."),
+    );
+}
+
+#[inline]
+pub fn check_array_access(array_access: &ArrayAccess<'_>, context: &mut Context<'_, '_, '_>) {
+    if context.version.is_supported(Feature::CurlyBraceOffsetAccess)
+        || context.get_code_snippet(array_access.left_bracket) != b"{"
+    {
+        return;
+    }
+
+    context.report(
+        Issue::error("Array and string offset access using curly braces is no longer supported in PHP 8.0 and later.")
+            .with_annotation(
+                Annotation::primary(array_access.left_bracket.join(array_access.right_bracket))
+                    .with_message("Curly brace offset access used here."),
+            )
+            .with_help("Use square brackets instead, e.g. `$value[0]`."),
     );
 }
 
