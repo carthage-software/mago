@@ -329,7 +329,8 @@ impl PHPVersion {
             | Feature::SubstrReturnFalseInsteadOfEmptyString
             | Feature::CurlUrlOptionCheckingFileSchemeWithOpenBasedir
             | Feature::EmptyStringValidAliasForNoneInMbSubstituteCharacter
-            | Feature::NumericStringValidArgInMbSubstituteCharacter => self.0 < 0x08_00_00,
+            | Feature::NumericStringValidArgInMbSubstituteCharacter
+            | Feature::UnparenthesizedNestedTernary => self.0 < 0x08_00_00,
             Feature::InterfaceConstantImplicitlyFinal => self.0 < 0x08_01_00,
             Feature::PassNoneEncodings => self.0 < 0x07_03_00,
             Feature::ImplicitlyNullableParameterTypes => self.0 < 0x09_00_00,

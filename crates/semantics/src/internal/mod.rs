@@ -7,14 +7,18 @@ use mago_syntax::cst::Assignment;
 use mago_syntax::cst::AttributeList;
 use mago_syntax::cst::Call;
 use mago_syntax::cst::Class;
+use mago_syntax::cst::ClassLikeConstant;
 use mago_syntax::cst::Closure;
+use mago_syntax::cst::Conditional;
 use mago_syntax::cst::Constant;
 use mago_syntax::cst::Declare;
 use mago_syntax::cst::Enum;
+use mago_syntax::cst::EnumCaseBackedItem;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::For;
 use mago_syntax::cst::ForeachTarget;
 use mago_syntax::cst::Function;
+use mago_syntax::cst::FunctionLikeParameterDefaultValue;
 use mago_syntax::cst::FunctionLikeParameterList;
 use mago_syntax::cst::FunctionLikeReturnTypeHint;
 use mago_syntax::cst::Global;
@@ -29,6 +33,7 @@ use mago_syntax::cst::Namespace;
 use mago_syntax::cst::PartialApplication;
 use mago_syntax::cst::Pipe;
 use mago_syntax::cst::Program;
+use mago_syntax::cst::PropertyConcreteItem;
 use mago_syntax::cst::Statement;
 use mago_syntax::cst::Static;
 use mago_syntax::cst::Switch;
@@ -176,7 +181,18 @@ impl<'ast, 'arena> Walker<'ast, 'arena, Context<'_, 'ast, 'arena>> for CheckingW
         attribute_list: &'ast AttributeList<'arena>,
         context: &mut Context<'_, 'ast, 'arena>,
     ) {
+        context.constant_expressions.push(true);
+
         checker::attribute::check_attribute_list(attribute_list, context);
+    }
+
+    #[inline]
+    fn walk_out_attribute_list(
+        &self,
+        _attribute_list: &'ast AttributeList<'arena>,
+        context: &mut Context<'_, 'ast, 'arena>,
+    ) {
+        context.constant_expressions.pop();
     }
 
     #[inline]
@@ -186,7 +202,14 @@ impl<'ast, 'arena> Walker<'ast, 'arena, Context<'_, 'ast, 'arena>> for CheckingW
 
     #[inline]
     fn walk_in_static(&self, r#static: &'ast Static<'arena>, context: &mut Context<'_, 'ast, 'arena>) {
+        context.constant_expressions.push(true);
+
         checker::statement::check_static(r#static, context);
+    }
+
+    #[inline]
+    fn walk_out_static(&self, _static: &'ast Static<'arena>, context: &mut Context<'_, 'ast, 'arena>) {
+        context.constant_expressions.pop();
     }
 
     #[inline]
@@ -210,7 +233,14 @@ impl<'ast, 'arena> Walker<'ast, 'arena, Context<'_, 'ast, 'arena>> for CheckingW
 
     #[inline]
     fn walk_in_closure(&self, closure: &'ast Closure<'arena>, context: &mut Context<'_, 'ast, 'arena>) {
+        context.constant_expressions.push(false);
+
         checker::function_like::check_closure(closure, context);
+    }
+
+    #[inline]
+    fn walk_out_closure(&self, _closure: &'ast Closure<'arena>, context: &mut Context<'_, 'ast, 'arena>) {
+        context.constant_expressions.pop();
     }
 
     #[inline]
@@ -219,7 +249,18 @@ impl<'ast, 'arena> Walker<'ast, 'arena, Context<'_, 'ast, 'arena>> for CheckingW
         arrow_function: &'ast ArrowFunction<'arena>,
         context: &mut Context<'_, 'ast, 'arena>,
     ) {
+        context.constant_expressions.push(false);
+
         checker::function_like::check_arrow_function(arrow_function, context);
+    }
+
+    #[inline]
+    fn walk_out_arrow_function(
+        &self,
+        _arrow_function: &'ast ArrowFunction<'arena>,
+        context: &mut Context<'_, 'ast, 'arena>,
+    ) {
+        context.constant_expressions.pop();
     }
 
     #[inline]
@@ -303,7 +344,91 @@ impl<'ast, 'arena> Walker<'ast, 'arena, Context<'_, 'ast, 'arena>> for CheckingW
 
     #[inline]
     fn walk_in_constant(&self, constant: &'ast Constant<'arena>, context: &mut Context<'_, 'ast, 'arena>) {
+        context.constant_expressions.push(true);
+
         checker::constant::check_constant(constant, context);
+    }
+
+    #[inline]
+    fn walk_out_constant(&self, _constant: &'ast Constant<'arena>, context: &mut Context<'_, 'ast, 'arena>) {
+        context.constant_expressions.pop();
+    }
+
+    #[inline]
+    fn walk_in_class_like_constant(
+        &self,
+        _class_like_constant: &'ast ClassLikeConstant<'arena>,
+        context: &mut Context<'_, 'ast, 'arena>,
+    ) {
+        context.constant_expressions.push(true);
+    }
+
+    #[inline]
+    fn walk_out_class_like_constant(
+        &self,
+        _class_like_constant: &'ast ClassLikeConstant<'arena>,
+        context: &mut Context<'_, 'ast, 'arena>,
+    ) {
+        context.constant_expressions.pop();
+    }
+
+    #[inline]
+    fn walk_in_property_concrete_item(
+        &self,
+        _property_concrete_item: &'ast PropertyConcreteItem<'arena>,
+        context: &mut Context<'_, 'ast, 'arena>,
+    ) {
+        context.constant_expressions.push(true);
+    }
+
+    #[inline]
+    fn walk_out_property_concrete_item(
+        &self,
+        _property_concrete_item: &'ast PropertyConcreteItem<'arena>,
+        context: &mut Context<'_, 'ast, 'arena>,
+    ) {
+        context.constant_expressions.pop();
+    }
+
+    #[inline]
+    fn walk_in_function_like_parameter_default_value(
+        &self,
+        _function_like_parameter_default_value: &'ast FunctionLikeParameterDefaultValue<'arena>,
+        context: &mut Context<'_, 'ast, 'arena>,
+    ) {
+        context.constant_expressions.push(true);
+    }
+
+    #[inline]
+    fn walk_out_function_like_parameter_default_value(
+        &self,
+        _function_like_parameter_default_value: &'ast FunctionLikeParameterDefaultValue<'arena>,
+        context: &mut Context<'_, 'ast, 'arena>,
+    ) {
+        context.constant_expressions.pop();
+    }
+
+    #[inline]
+    fn walk_in_enum_case_backed_item(
+        &self,
+        _enum_case_backed_item: &'ast EnumCaseBackedItem<'arena>,
+        context: &mut Context<'_, 'ast, 'arena>,
+    ) {
+        context.constant_expressions.push(true);
+    }
+
+    #[inline]
+    fn walk_out_enum_case_backed_item(
+        &self,
+        _enum_case_backed_item: &'ast EnumCaseBackedItem<'arena>,
+        context: &mut Context<'_, 'ast, 'arena>,
+    ) {
+        context.constant_expressions.pop();
+    }
+
+    #[inline]
+    fn walk_in_conditional(&self, conditional: &'ast Conditional<'arena>, context: &mut Context<'_, 'ast, 'arena>) {
+        checker::expression::check_conditional(conditional, context);
     }
 
     fn walk_in_pipe(&self, pipe: &'ast Pipe<'arena>, context: &mut Context<'_, 'ast, 'arena>) {
