@@ -368,7 +368,13 @@ fn check_use_statements(statements: &Sequence<'_, Statement<'_>>, context: &mut 
 
         for (kind, item) in items {
             let alias = match &item.alias {
-                Some(alias) => alias.identifier.value,
+                Some(alias) => {
+                    if item.name.last_segment().eq_ignore_ascii_case(b"AllowDynamicProperties") {
+                        context.allow_dynamic_properties_aliased = true;
+                    }
+
+                    alias.identifier.value
+                }
                 None => item.name.last_segment(),
             };
 

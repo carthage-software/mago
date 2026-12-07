@@ -247,6 +247,17 @@ pub fn check_class<'ast, 'arena>(class: &'ast Class<'arena>, context: &mut Conte
         context.report(issue);
     }
 
+    if last_readonly.is_some() {
+        check_allow_dynamic_properties_attribute(
+            &class.attribute_lists,
+            class.span(),
+            "readonly class",
+            class_fqcn_bytes,
+            Feature::AllowDynamicPropertiesAttribute,
+            context,
+        );
+    }
+
     if let Some(extends) = &class.extends {
         check_extends(extends, class.span(), "class", class_name_bytes, class_fqcn_bytes, true, context);
     }
@@ -370,6 +381,15 @@ pub fn check_interface<'ast, 'arena>(interface: &'ast Interface<'arena>, context
         interface.span(),
         "interface",
         interface_fqcn_bytes,
+        context,
+    );
+
+    check_allow_dynamic_properties_attribute(
+        &interface.attribute_lists,
+        interface.span(),
+        "interface",
+        interface_fqcn_bytes,
+        Feature::AllowDynamicPropertiesAttribute,
         context,
     );
 
@@ -724,6 +744,15 @@ pub fn check_trait<'ast, 'arena>(r#trait: &'ast Trait<'arena>, context: &mut Con
     let class_like_name = BytesDisplay(class_like_name_bytes);
     let class_like_fqcn = BytesDisplay(class_like_fqcn_bytes);
 
+    check_allow_dynamic_properties_attribute(
+        &r#trait.attribute_lists,
+        r#trait.span(),
+        "trait",
+        class_like_fqcn_bytes,
+        Feature::AllowDynamicPropertiesAttribute,
+        context,
+    );
+
     if RESERVED_KEYWORDS.iter().any(|keyword| keyword.eq_ignore_ascii_case(class_like_name_bytes))
         || SOFT_RESERVED_KEYWORDS_MINUS_SYMBOL_ALLOWED
             .iter()
@@ -837,6 +866,14 @@ pub fn check_enum<'ast, 'arena>(r#enum: &'ast Enum<'arena>, context: &mut Contex
     let enum_is_backed = r#enum.backing_type_hint.is_some();
 
     check_deprecated_attribute(&r#enum.attribute_lists, r#enum.span(), "enum", enum_fqcn_bytes, context);
+    check_allow_dynamic_properties_attribute(
+        &r#enum.attribute_lists,
+        r#enum.span(),
+        "enum",
+        enum_fqcn_bytes,
+        Feature::AllowDynamicPropertiesRejectsEnums,
+        context,
+    );
 
     if RESERVED_KEYWORDS.iter().any(|keyword| keyword.eq_ignore_ascii_case(enum_name_bytes))
         || SOFT_RESERVED_KEYWORDS_MINUS_SYMBOL_ALLOWED
@@ -1154,6 +1191,17 @@ pub fn check_anonymous_class<'ast, 'arena>(
                 }
             }
         }
+    }
+
+    if last_readonly.is_some() {
+        check_allow_dynamic_properties_attribute(
+            &anonymous_class.attribute_lists,
+            anonymous_class.span(),
+            "readonly class",
+            ANONYMOUS_CLASS_NAME,
+            Feature::ReadonlyAnonymousClasses,
+            context,
+        );
     }
 
     if let Some(extends) = &anonymous_class.extends {
@@ -1614,5 +1662,52 @@ fn parent_hint_span(hint: &Hint<'_>) -> Option<Span> {
             parent_hint_span(intersection.left).or_else(|| parent_hint_span(intersection.right))
         }
         _ => None,
+    }
+}
+
+#[inline]
+fn check_allow_dynamic_properties_attribute(
+    attribute_lists: &Sequence<'_, AttributeList<'_>>,
+    class_like_span: Span,
+    class_like_kind: &str,
+    class_like_fqcn: &[u8],
+    feature: Feature,
+    context: &mut Context<'_, '_, '_>,
+) {
+    if !context.version.is_supported(feature) {
+        return;
+    }
+
+    let class_like_fqcn = BytesDisplay(class_like_fqcn);
+
+    for attribute in attribute_lists.iter().flat_map(|attribute_list| attribute_list.attributes.iter()) {
+        if (!context.allow_dynamic_properties_aliased
+            && !attribute.name.last_segment().eq_ignore_ascii_case(b"AllowDynamicProperties"))
+            || !context.get_name(attribute.name.span().start).eq_ignore_ascii_case(b"AllowDynamicProperties")
+        {
+            continue;
+        }
+
+        if context.version.is_supported(Feature::NoDiscardAttribute)
+            && attribute_lists.iter().flat_map(|attribute_list| attribute_list.attributes.iter()).any(|attribute| {
+                context.get_name(attribute.name.span().start).eq_ignore_ascii_case(b"DelayedTargetValidation")
+            })
+        {
+            return;
+        }
+
+        context.report(
+            Issue::error(format!(
+                "Cannot apply `#[\\AllowDynamicProperties]` to {class_like_kind} `{class_like_fqcn}`."
+            ))
+            .with_annotation(
+                Annotation::primary(attribute.span()).with_message("`#[\\AllowDynamicProperties]` applied here."),
+            )
+            .with_annotation(
+                Annotation::secondary(class_like_span)
+                    .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+            )
+            .with_help("Remove the attribute."),
+        );
     }
 }

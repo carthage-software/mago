@@ -293,6 +293,7 @@ impl PHPVersion {
             | Feature::StrSplitReturnsEmptyArray
             | Feature::DisjunctiveNormalForm
             | Feature::ReadonlyClasses
+            | Feature::AllowDynamicPropertiesAttribute
             | Feature::NeverReturnTypeInArrowFunction
             | Feature::PregCaptureOnlyNamedGroups
             | Feature::TrueTypeHint
@@ -310,7 +311,8 @@ impl PHPVersion {
             | Feature::HighlightStringDoesNotReturnFalse
             | Feature::PropertyHooks
             | Feature::NewWithoutParentheses
-            | Feature::DeprecatedAttribute => self.0 >= 0x08_04_00,
+            | Feature::DeprecatedAttribute
+            | Feature::AllowDynamicPropertiesRejectsEnums => self.0 >= 0x08_04_00,
             Feature::ClosureInConstantExpressions
             | Feature::ConstantAttributes
             | Feature::NoDiscardAttribute
