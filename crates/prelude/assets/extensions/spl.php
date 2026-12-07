@@ -284,6 +284,11 @@ abstract class FilterIterator extends IteratorIterator
     abstract public function accept();
 
     /**
+     * @param TIterator&Iterator<K, V> $iterator
+     */
+    public function __construct(Iterator $iterator) {}
+
+    /**
      * @return null|V
      * @ignore-nullable-return
      */
