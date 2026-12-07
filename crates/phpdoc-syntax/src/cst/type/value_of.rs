@@ -19,6 +19,6 @@ impl HasSpan for ValueOfType<'_> {
 
 impl std::fmt::Display for ValueOfType<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}<{}>", self.keyword, self.parameter)
+        write!(f, "{}{}", self.keyword, self.parameter)
     }
 }

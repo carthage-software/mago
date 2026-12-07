@@ -272,6 +272,25 @@ mod tests {
     }
 
     #[test]
+    fn single_generic_parameter_types_display_with_one_pair_of_angle_brackets() {
+        let arena = LocalArena::new();
+        for source in [
+            "key-of<Foo>",
+            "value-of<Foo>",
+            "new<Foo>",
+            "class-string<Foo>",
+            "interface-string<Foo>",
+            "enum-string<Foo>",
+            "trait-string<Foo>",
+            "class-like-string<Foo>",
+            "properties-of<Foo>",
+            "int-mask-of<Foo>",
+        ] {
+            assert_eq!(parse(&arena, source.as_bytes()).to_string(), source);
+        }
+    }
+
+    #[test]
     fn parses_reference_fallback() {
         let arena = LocalArena::new();
         let Type::Reference(reference) = parse(&arena, b"\\Foo\\Bar") else { panic!() };
