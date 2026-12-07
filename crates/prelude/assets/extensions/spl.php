@@ -480,6 +480,8 @@ class CachingIterator extends IteratorIterator implements OuterIterator, ArrayAc
      */
     public function hasNext() {}
 
+    public function __toString(): string {}
+
     public function getFlags(): int {}
 
     public function setFlags(int $flags): void {}
