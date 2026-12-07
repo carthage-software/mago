@@ -731,3 +731,123 @@ const TCP_REUSPORT_LB_NUMA_CURDOM = UNKNOWN;
  */
 #[Mago\AvailableSince(80500)]
 const TCP_REUSPORT_LB_NUMA_NODOM = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const AF_UNSPEC = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const TCP_USER_TIMEOUT = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const SO_DETACH_REUSEPORT_BPF = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_BADFLAGS = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_NONAME = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_AGAIN = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_FAIL = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_NODATA = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_FAMILY = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_SOCKTYPE = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_SERVICE = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_ADDRFAMILY = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_SYSTEM = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_OVERFLOW = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_INPROGRESS = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_CANCELED = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_NOTCANCELED = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_ALLDONE = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_INTR = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_IDN_ENCODE = UNKNOWN;
