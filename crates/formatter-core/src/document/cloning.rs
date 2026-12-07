@@ -30,6 +30,7 @@ where
         Document::Space(space) => Document::Space(*space),
         Document::Column(column) => Document::Column(*column),
         Document::LineSuffixBoundary => Document::LineSuffixBoundary,
+        Document::HardLineSuffixBoundary => Document::HardLineSuffixBoundary,
         Document::BreakParent => Document::BreakParent,
         Document::DoNotTrim => Document::DoNotTrim,
 

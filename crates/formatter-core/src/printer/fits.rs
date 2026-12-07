@@ -152,7 +152,7 @@ impl<'arena, A: Arena> Printer<'arena, A> {
                 Document::LineSuffix(_) => {
                     has_line_suffix = true;
                 }
-                Document::LineSuffixBoundary => {
+                Document::LineSuffixBoundary | Document::HardLineSuffixBoundary => {
                     if has_line_suffix || !self.line_suffix.is_empty() {
                         return false;
                     }
