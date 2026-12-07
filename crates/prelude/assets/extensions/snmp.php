@@ -297,18 +297,18 @@ function snmp_init_mib(?string $mibdirs): void {}
 
 class SNMP
 {
-    public const int VERSION_1 = UNKNOWN;
-    public const int VERSION_2c = UNKNOWN;
-    public const int VERSION_2C = UNKNOWN;
-    public const int VERSION_3 = UNKNOWN;
-    public const int ERRNO_NOERROR = UNKNOWN;
-    public const int ERRNO_ANY = UNKNOWN;
-    public const int ERRNO_GENERIC = UNKNOWN;
-    public const int ERRNO_TIMEOUT = UNKNOWN;
-    public const int ERRNO_ERROR_IN_REPLY = UNKNOWN;
-    public const int ERRNO_OID_NOT_INCREASING = UNKNOWN;
-    public const int ERRNO_OID_PARSING_ERROR = UNKNOWN;
-    public const int ERRNO_MULTIPLE_SET_QUERIES = UNKNOWN;
+    public const int VERSION_1 = 0;
+    public const int VERSION_2c = 1;
+    public const int VERSION_2C = 1;
+    public const int VERSION_3 = 3;
+    public const int ERRNO_NOERROR = 0;
+    public const int ERRNO_ANY = 126;
+    public const int ERRNO_GENERIC = 2;
+    public const int ERRNO_TIMEOUT = 4;
+    public const int ERRNO_ERROR_IN_REPLY = 8;
+    public const int ERRNO_OID_NOT_INCREASING = 16;
+    public const int ERRNO_OID_PARSING_ERROR = 32;
+    public const int ERRNO_MULTIPLE_SET_QUERIES = 64;
 
     /** @readonly */
     public array $info;
