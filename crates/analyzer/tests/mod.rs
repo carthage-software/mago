@@ -4144,6 +4144,7 @@ test_case!(gmp_constructor_before_php82, {
     settings.version = mago_php_version::PHPVersion::PHP81;
     settings
 });
+test_case!(array_shift_pop_known_items);
 
 #[test]
 #[cfg_attr(miri, ignore)]
