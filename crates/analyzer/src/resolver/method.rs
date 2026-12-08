@@ -1,4 +1,6 @@
+use foldhash::HashMap;
 use foldhash::HashSet;
+use indexmap::IndexMap;
 use mago_allocator::Arena;
 use mago_bytes::BytesDisplay;
 
@@ -22,6 +24,7 @@ use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_specialized_template_type;
 use mago_codex::ttype::template::GenericTemplate;
 use mago_codex::ttype::template::TemplateResult;
+use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -1448,11 +1451,28 @@ fn specialize_mixin_object(
     };
 
     let carrier_parameters = carrier.type_parameters.as_ref()?;
+    // A template nested in an argument (`@mixin Box<Pair<T, int>>`) is replaced as well.
+    let nested_replacements = TemplateResult::new(
+        IndexMap::default(),
+        carrier_metadata
+            .template_types
+            .keys()
+            .zip(carrier_parameters.iter())
+            .map(|(name, parameter)| {
+                (*name, HashMap::from_iter([(GenericParent::ClassLike(carrier_metadata.name), parameter.clone())]))
+            })
+            .collect(),
+    );
+
     let mut named = named.clone();
     named.type_parameters = Some(
         parameters
             .iter()
             .map(|parameter| {
+                if !parameter.is_generic_parameter() {
+                    return inferred_type_replacer::replace(parameter, &nested_replacements, codebase);
+                }
+
                 super::class_template_type_collector::resolve_template_parameter(
                     codebase,
                     parameter,

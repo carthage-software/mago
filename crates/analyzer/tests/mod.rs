@@ -4167,6 +4167,7 @@ test_case!(class_string_union_binds_template_with_union_bound);
 test_case!(static_call_through_intersection_uses_mixin);
 test_case!(first_class_callable_nested_static_return);
 test_case!(inherited_constructor_binds_nested_template);
+test_case!(mixin_argument_nests_class_template);
 
 #[test]
 #[cfg_attr(miri, ignore)]
