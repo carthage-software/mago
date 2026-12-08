@@ -41,6 +41,7 @@ use crate::statement::function_like::resolve_closure_like_type;
 use crate::statement::function_like::unused_parameter;
 use crate::utils::expression::variable::get_variables_with_mutated_objects;
 use crate::utils::expression::variable::is_readonly_property_chain;
+use crate::utils::expression::variable::may_write_variable;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for Closure<'arena> {
     fn analyze<'ctx, A>(
@@ -191,7 +192,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Closure<'arena> {
                     let captures_itself = is_closure_itself(&variable_type, context.source_file, s);
 
                     Rc::make_mut(&mut variable_type).set_by_reference(true);
-                    inner_block_context.references_to_external_scope.insert(variable_atom);
+                    if may_write_variable(&self.body, variable_bytes) {
+                        inner_block_context.references_to_external_scope.insert(variable_atom);
+                    }
 
                     // Writes from one call are visible in the next call, the same as for a
                     // `static` local, so the capture takes part in static local inference.

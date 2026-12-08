@@ -245,3 +245,79 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for MutatedObjectScanner<'arena> 
         }
     }
 }
+
+/// Whether a closure body may write the captured variable: an assignment, `++`/`--`, `unset()`
+/// through it, passing it to a call (which may take it by reference), or capturing it again.
+#[must_use]
+pub fn may_write_variable(block: &mago_syntax::cst::Block<'_>, name: &[u8]) -> bool {
+    let mut scanner = VariableWriteScanner { name, found: false };
+    scanner.walk_block(block, &mut ());
+
+    scanner.found
+}
+
+struct VariableWriteScanner<'name> {
+    name: &'name [u8],
+    found: bool,
+}
+
+impl VariableWriteScanner<'_> {
+    fn is_rooted_here(&self, mut expression: &Expression<'_>) -> bool {
+        loop {
+            expression = match expression {
+                Expression::Access(mago_syntax::cst::Access::Property(access)) => access.object,
+                Expression::Access(mago_syntax::cst::Access::NullSafeProperty(access)) => access.object,
+                Expression::ArrayAccess(access) => access.array,
+                Expression::ArrayAppend(append) => append.array,
+                Expression::Parenthesized(parenthesized) => parenthesized.expression,
+                Expression::Variable(mago_syntax::cst::Variable::Direct(variable)) => {
+                    return variable.name == self.name;
+                }
+                Expression::List(_) | Expression::Array(_) => return true,
+                _ => return false,
+            };
+        }
+    }
+}
+
+impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for VariableWriteScanner<'_> {
+    fn walk_in_assignment(&mut self, assignment: &'ast mago_syntax::cst::Assignment<'arena>, (): &mut ()) {
+        self.found |= self.is_rooted_here(assignment.lhs);
+    }
+
+    fn walk_in_unary_prefix(&mut self, operation: &'ast mago_syntax::cst::UnaryPrefix<'arena>, (): &mut ()) {
+        self.found |= operation.operator.is_increment_or_decrement() && self.is_rooted_here(operation.operand);
+    }
+
+    fn walk_in_unary_postfix(&mut self, operation: &'ast mago_syntax::cst::UnaryPostfix<'arena>, (): &mut ()) {
+        self.found |= self.is_rooted_here(operation.operand);
+    }
+
+    fn walk_in_unset(&mut self, unset: &'ast mago_syntax::cst::Unset<'arena>, (): &mut ()) {
+        self.found |= unset.values.iter().any(|value| self.is_rooted_here(value));
+    }
+
+    fn walk_in_positional_argument(
+        &mut self,
+        argument: &'ast mago_syntax::cst::PositionalArgument<'arena>,
+        (): &mut (),
+    ) {
+        self.found |= self.is_rooted_here(argument.value);
+    }
+
+    fn walk_in_named_argument(&mut self, argument: &'ast mago_syntax::cst::NamedArgument<'arena>, (): &mut ()) {
+        self.found |= self.is_rooted_here(argument.value);
+    }
+
+    fn walk_in_closure_use_clause_variable(
+        &mut self,
+        variable: &'ast mago_syntax::cst::ClosureUseClauseVariable<'arena>,
+        (): &mut (),
+    ) {
+        self.found |= variable.ampersand.is_some() && variable.variable.name == self.name;
+    }
+
+    fn walk_in_foreach(&mut self, foreach: &'ast mago_syntax::cst::Foreach<'arena>, (): &mut ()) {
+        self.found |= self.is_rooted_here(foreach.expression);
+    }
+}
