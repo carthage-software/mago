@@ -4059,6 +4059,7 @@ test_case!(array_map_callback_arity_follows_the_arrays);
 test_case!(use_const_imports_in_docblock_types);
 test_case!(long_elseif_chain_finds_repeated_conditions);
 test_case!(join_is_declared_as_implode);
+test_case!(modulo_by_php_int_min);
 
 #[test]
 #[cfg_attr(miri, ignore)]

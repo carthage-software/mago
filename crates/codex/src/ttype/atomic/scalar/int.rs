@@ -1145,7 +1145,8 @@ impl Rem for TInteger {
                         Unspecified
                     } else {
                         // Result is in the range (-|n|, |n|).
-                        Range(-(n.abs() - 1), n.abs() - 1)
+                        let bound = max_remainder_magnitude(n);
+                        Range(-bound, bound)
                     }
                 }
                 From(_) => {
@@ -1200,24 +1201,31 @@ impl Rem for TInteger {
                 }
             }
             (To(t), Literal(l)) => {
-                let abs_l = l.abs();
+                let bound = max_remainder_magnitude(l);
 
-                if t <= 0 { Range(-(abs_l - 1), 0) } else { Range(-(abs_l - 1), abs_l - 1) }
+                if t <= 0 { Range(-bound, 0) } else { Range(-bound, bound) }
             }
             (Range(f, t), Literal(l)) => {
-                let v = l.abs();
+                let bound = max_remainder_magnitude(l);
 
                 if f >= 0 {
-                    Range(0, (v - 1).min(t))
+                    Range(0, bound.min(t))
                 } else if t <= 0 {
-                    Range((-(v - 1)).max(f), 0)
+                    Range((-bound).max(f), 0)
                 } else {
-                    Range(-(v - 1), v - 1)
+                    Range(-bound, bound)
                 }
             }
             _ => Unspecified,
         }
     }
+}
+
+/// `|divisor| - 1`, the largest magnitude of `x % divisor` for a non-zero divisor.
+///
+/// Computed unsigned, as `PHP_INT_MIN` has no `i64` absolute value.
+fn max_remainder_magnitude(divisor: i64) -> i64 {
+    i64::try_from(divisor.unsigned_abs() - 1).unwrap_or(i64::MAX)
 }
 
 impl Neg for TInteger {
