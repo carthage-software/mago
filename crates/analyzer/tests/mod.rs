@@ -4162,6 +4162,7 @@ test_case!(negated_checks_on_signed_callable);
 test_case!(array_identity_keeps_callable_objects);
 test_case!(generic_array_intersected_with_shape, expected_issue_counts = [("invalid-param-tag", 1)]);
 test_case!(nested_offset_narrowing_keeps_null_parent);
+test_case!(assert_sealed_shape_on_shape_union);
 
 #[test]
 #[cfg_attr(miri, ignore)]

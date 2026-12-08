@@ -199,9 +199,11 @@ where
     if let TAtomic::Array(TArray::Keyed(TKeyedArray {
         known_items: Some(known_items),
         non_empty: new_type_non_empty,
+        parameters: new_type_parameters,
         ..
     })) = new_type
     {
+        let sealed = new_type_parameters.is_none();
         let mut acceptable_atomic_types = vec![];
 
         for existing_var_type_part in existing_var_type.types.as_ref() {
@@ -209,11 +211,26 @@ where
                 continue;
             };
 
+            // `array{}` is a sealed shape whose keys are all optional.
+            if sealed
+                && existing_keyed_array.known_items.is_none()
+                && existing_keyed_array.parameters.is_none()
+                && known_items.values().all(|(optional, _)| *optional)
+            {
+                acceptable_atomic_types.push(existing_var_type_part.clone());
+                continue;
+            }
+
             let Some(existing_known_items) = &existing_keyed_array.known_items else {
                 continue;
             };
 
-            if !known_items.keys().any(|k| existing_known_items.contains_key(k)) {
+            if !known_items.keys().any(|k| existing_known_items.contains_key(k))
+                || (sealed
+                    && existing_known_items
+                        .iter()
+                        .any(|(key, (optional, _))| !optional && !known_items.contains_key(key)))
+            {
                 continue;
             }
 
@@ -224,7 +241,7 @@ where
                 if let Some((is_optional, existing_item_type)) = Arc::make_mut(&mut new_known_items).get_mut(key) {
                     match intersect_union_with_union(context, existing_item_type, new_item_type) {
                         Some(intersected) if !intersected.is_never() => {
-                            *is_optional = *new_is_optional;
+                            *is_optional = *is_optional && *new_is_optional;
                             *existing_item_type = intersected;
                         }
                         _ => {
@@ -243,9 +260,13 @@ where
                 continue;
             }
 
+            if sealed {
+                Arc::make_mut(&mut new_known_items).retain(|key, _| known_items.contains_key(key));
+            }
+
             acceptable_atomic_types.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
                 known_items: Some(new_known_items),
-                parameters: existing_keyed_array.parameters.clone(),
+                parameters: if sealed { None } else { existing_keyed_array.parameters.clone() },
                 non_empty: has_non_optional || existing_keyed_array.non_empty || *new_type_non_empty,
                 known_non_list: existing_keyed_array.known_non_list,
             })));
@@ -284,7 +305,7 @@ where
                 if let Some((is_optional, existing_item_type)) = Arc::make_mut(&mut new_known_elements).get_mut(key) {
                     match intersect_union_with_union(context, existing_item_type, new_item_type) {
                         Some(intersected) if !intersected.is_never() => {
-                            *is_optional = *new_is_optional;
+                            *is_optional = *is_optional && *new_is_optional;
                             *existing_item_type = intersected;
                         }
                         _ => {
