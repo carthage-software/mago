@@ -4101,6 +4101,7 @@ test_case!(loose_array_equality_does_not_narrow_items);
 test_case!(loose_equality_with_template_uses_bound);
 test_case!(template_intersected_with_object_is_not_null);
 test_case!(callable_object_intersected_with_interface);
+test_case!(destructuring_key_is_evaluated_once);
 
 #[test]
 #[cfg_attr(miri, ignore)]

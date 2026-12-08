@@ -1239,7 +1239,7 @@ where
                     None,
                     destructuring_target(key_value_element.value),
                     None,
-                    Some(key_value_element.key),
+                    None,
                     Some(access_type),
                 )?;
             }
