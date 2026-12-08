@@ -138,87 +138,126 @@ function mhash(int $algo, string $data, ?string $key = null): string|false {}
 
 const HASH_HMAC = 1;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_CRC32 = 0;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_CRC32C = 34;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_MD5 = 1;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_SHA1 = 2;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_HAVAL256 = 3;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_RIPEMD160 = 5;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_TIGER = 7;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_GOST = 8;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_CRC32B = 9;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_HAVAL224 = 10;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_HAVAL192 = 11;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_HAVAL160 = 12;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_HAVAL128 = 13;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_TIGER128 = 14;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_TIGER160 = 15;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_MD4 = 16;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_SHA256 = 17;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_ADLER32 = 18;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_SHA224 = 19;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_SHA512 = 20;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_SHA384 = 21;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_WHIRLPOOL = 22;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_RIPEMD128 = 23;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_RIPEMD256 = 24;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_RIPEMD320 = 25;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_SNEFRU256 = 27;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_MD2 = 28;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_FNV132 = 29;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_FNV1A32 = 30;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_FNV164 = 31;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_FNV1A64 = 32;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 const MHASH_JOAAT = 33;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 #[Mago\AvailableSince(80100)]
 const MHASH_MURMUR3A = 35;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 #[Mago\AvailableSince(80100)]
 const MHASH_MURMUR3C = 36;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 #[Mago\AvailableSince(80100)]
 const MHASH_MURMUR3F = 37;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 #[Mago\AvailableSince(80100)]
 const MHASH_XXH32 = 38;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 #[Mago\AvailableSince(80100)]
 const MHASH_XXH64 = 39;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 #[Mago\AvailableSince(80100)]
 const MHASH_XXH3 = 40;
 
+#[Deprecated(since: '8.5', message: 'as the mhash*() functions were deprecated')]
 #[Mago\AvailableSince(80100)]
 const MHASH_XXH128 = 41;
