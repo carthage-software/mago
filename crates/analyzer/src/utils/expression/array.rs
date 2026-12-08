@@ -1377,7 +1377,24 @@ where
                 }
             }
         } else {
-            for (_, known_item) in known_items.values() {
+            let index_may_be_int = index_type.types.iter().any(|atomic| {
+                atomic.is_int() || atomic.is_array_key() || atomic.is_mixed() || atomic.is_generic_parameter()
+            });
+            let index_may_be_string = index_type.types.iter().any(|atomic| {
+                atomic.is_any_string() || atomic.is_array_key() || atomic.is_mixed() || atomic.is_generic_parameter()
+            });
+
+            for (key, (_, known_item)) in known_items.iter() {
+                let key_is_reachable = match key {
+                    ArrayKey::Integer(_) => index_may_be_int || index_may_be_string,
+                    ArrayKey::String(_) => index_may_be_string,
+                    ArrayKey::ClassLikeConstant { .. } => true,
+                };
+
+                if !key_is_reachable {
+                    continue;
+                }
+
                 value_parameter = Cow::Owned(add_array_access_union_type(
                     value_parameter.into_owned(),
                     known_item,
