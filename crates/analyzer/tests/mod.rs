@@ -4124,6 +4124,7 @@ test_case!(identity_with_iterable_keeps_object_arguments);
 test_case!(assert_generic_narrows_arguments);
 test_case!(non_empty_mixed_return_is_checked);
 test_case!(coalesce_of_never_defined_variable);
+test_case!(imagick_known_shapes);
 
 #[test]
 #[cfg_attr(miri, ignore)]
