@@ -767,7 +767,30 @@ where
 
             if let Some(named_argument) = argument.get_named_argument() {
                 let named_value_display = BytesDisplay(named_argument.name.value);
-                if let Some(previous_span) = assigned_parameters_by_name.get(&parameter_offset) {
+                if parameter_ref.is_variadic()
+                    && invocation
+                        .target
+                        .get_function_like_metadata()
+                        .is_some_and(|metadata| metadata.flags.is_built_in())
+                    && !forwards_named_arguments(&invocation.target)
+                {
+                    has_named_argument_anomaly = true;
+                    let target_name_str = invocation.target.guess_name(context);
+                    context.collector.report_with_code(
+                        IssueCode::InvalidNamedArgument,
+                        Issue::error(format!(
+                            "Invalid named argument `${named_value_display}` for {target_kind_str} `{target_name_str}`"
+                        ))
+                        .with_annotation(
+                            Annotation::primary(named_argument.name.span())
+                                .with_message("This names the variadic parameter"),
+                        )
+                        .with_note(format!(
+                            "PHP throws an `ArgumentCountError`: `{target_name_str}` does not accept unknown named parameters, and its variadic parameter cannot be named."
+                        ))
+                        .with_help("Pass these values positionally, or unpack a list with `...`."),
+                    );
+                } else if let Some(previous_span) = assigned_parameters_by_name.get(&parameter_offset) {
                     has_named_argument_anomaly = true;
                     let target_name_str = invocation.target.guess_name(context);
                     context.collector.report_with_code(
