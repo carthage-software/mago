@@ -161,17 +161,22 @@ fn try_resolve_from_keyed_array(
         return None;
     }
 
-    let (known_items, sealed) = match element_type.get_single() {
-        TAtomic::Array(TArray::Keyed(keyed)) => (Cow::Borrowed(keyed.get_known_items()?), keyed.parameters.is_none()),
+    let (known_items, sealed, rest_value) = match element_type.get_single() {
+        TAtomic::Array(TArray::Keyed(keyed)) => (
+            keyed.get_known_items().map_or_else(|| Cow::Owned(BTreeMap::new()), Cow::Borrowed),
+            keyed.parameters.is_none(),
+            keyed.parameters.as_ref().map(|(_, value)| value.as_ref()),
+        ),
         TAtomic::Array(TArray::List(list)) => (
             Cow::Owned(
                 list.known_elements
-                    .as_deref()?
                     .iter()
+                    .flat_map(|elements| elements.iter())
                     .map(|(index, entry)| (ArrayKey::Integer(*index as i64), entry.clone()))
                     .collect::<BTreeMap<_, _>>(),
             ),
             list.element_type.is_never(),
+            Some(list.element_type.as_ref()).filter(|element_type| !element_type.is_never()),
         ),
         _ => return None,
     };
@@ -236,15 +241,31 @@ fn try_resolve_from_keyed_array(
 
     let column_type = if column_key_type.is_null() {
         element_type.clone()
+    } else if let Some(column_key) = literal_array_key(column_key_type) {
+        match known_items.get(&column_key) {
+            Some((_, value_type)) => value_type.clone(),
+            None => rest_value?.clone(),
+        }
     } else {
-        let (_, value_type) = known_items.get(&literal_array_key(column_key_type)?)?;
-        value_type.clone()
+        let codebase = context.codebase();
+        let mut column_type = known_items.values().map(|(_, value_type)| value_type).chain(rest_value).fold(
+            None,
+            |column_type: Option<TUnion>, value_type| {
+                Some(add_optional_union_type(value_type.clone(), column_type.as_ref(), codebase))
+            },
+        )?;
+
+        if column_key_type.has_null() {
+            column_type = add_optional_union_type(element_type.clone(), Some(&column_type), codebase);
+        }
+
+        column_type
     };
 
     let index_type = index_key_type.filter(|index_key_type| !index_key_type.is_null()).map(|index_key_type| {
         literal_array_key(index_key_type)
-            .and_then(|key| known_items.get(&key))
-            .map_or_else(get_arraykey, |(_, value_type)| key_type_for_index(value_type))
+            .and_then(|key| known_items.get(&key).map(|(_, value_type)| value_type).or(rest_value))
+            .map_or_else(get_arraykey, key_type_for_index)
     });
 
     Some(build_result(column_type, index_type))
