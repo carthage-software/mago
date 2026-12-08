@@ -865,6 +865,9 @@ where
             TAtomic::Never => {
                 // never type is unreachable, don't produce mixed, just skip.
             }
+            TAtomic::Mixed(mixed) if mixed.is_isset_from_loop() => {
+                possibilities.push(TAtomic::Mixed(*mixed));
+            }
             TAtomic::Mixed(_) => {
                 context.collector.report_with_code(
                     IssueCode::MixedOperand,
@@ -1122,6 +1125,9 @@ where
             }
             TAtomic::Never => {
                 // never type is unreachable, don't produce mixed, just skip.
+            }
+            TAtomic::Mixed(mixed) if mixed.is_isset_from_loop() => {
+                possibilities.push(TAtomic::Mixed(*mixed));
             }
             TAtomic::Mixed(_) => {
                 context.collector.report_with_code(

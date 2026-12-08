@@ -3,6 +3,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use crate::expression::access::property_access::is_isset_from_loop_mixed;
 use mago_bytes::BytesDisplay;
 use mago_codex::assertion::Assertion;
 use mago_codex::metadata::CodebaseMetadata;
@@ -21,6 +22,7 @@ use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::combiner;
 use mago_codex::ttype::get_mixed;
+use mago_codex::ttype::get_mixed_maybe_from_loop;
 use mago_codex::ttype::get_never;
 use mago_codex::ttype::get_non_negative_int;
 use mago_codex::ttype::get_positive_int;
@@ -76,6 +78,11 @@ where
 
     if left_type.is_never() || right_type.is_never() {
         assign_arithmetic_type(artifacts, get_never(), binary);
+        return Ok(());
+    }
+
+    if is_isset_from_loop_mixed(Some(&left_type)) || is_isset_from_loop_mixed(Some(&right_type)) {
+        assign_arithmetic_type(artifacts, get_mixed_maybe_from_loop(true), binary);
         return Ok(());
     }
 
