@@ -4093,6 +4093,7 @@ test_case!(assertion_of_missing_class);
 test_case!(closure_writes_forget_captured_properties);
 test_case!(isset_after_offset_read_is_not_redundant);
 test_case!(negated_nested_isset_keeps_parent_optional);
+test_case!(destructuring_partly_scalar_source);
 
 #[test]
 #[cfg_attr(miri, ignore)]

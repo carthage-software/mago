@@ -990,15 +990,31 @@ where
     let mut null_source = false;
 
     let source_has_null = array_type.has_null();
-    let non_nullable_type = if source_has_null { Some(array_type.to_non_nullable()) } else { None };
-    let destructure_type: &TUnion = non_nullable_type.as_ref().unwrap_or(array_type);
-
     let is_destructurable =
         |atomic: &TAtomic| atomic.is_array() || atomic.extends_or_implements(context.codebase, b"ArrayAccess");
-    let can_be_destructured = destructure_type.types.iter().all(|atomic| {
+    let is_destructurable_member = |atomic: &TAtomic| {
         is_destructurable(atomic)
             || matches!(atomic, TAtomic::Derived(TDerived::Intersection(intersection)) if intersection.get_base_type().types.iter().all(is_destructurable))
-    });
+    };
+    let partly_scalar = !array_type.is_null()
+        && array_type.types.iter().any(is_destructurable_member)
+        && array_type.types.iter().all(|atomic| {
+            is_destructurable_member(atomic)
+                || atomic.is_null()
+                || matches!(atomic, TAtomic::Scalar(scalar) if scalar.is_bool() || scalar.is_int() || scalar.is_float())
+        })
+        && !array_type.types.iter().all(|atomic| is_destructurable_member(atomic) || atomic.is_null());
+    let narrowed_type = if partly_scalar {
+        Some(TUnion::from_vec(
+            array_type.types.iter().filter(|atomic| is_destructurable_member(atomic)).cloned().collect(),
+        ))
+    } else if source_has_null {
+        Some(array_type.to_non_nullable())
+    } else {
+        None
+    };
+    let destructure_type: &TUnion = narrowed_type.as_ref().unwrap_or(array_type);
+    let can_be_destructured = destructure_type.types.iter().all(is_destructurable_member);
 
     if array_type.is_null() {
         let mut issue = Issue::error("Destructuring a `null` value.".to_string());
@@ -1056,6 +1072,22 @@ where
         context.collector.report_with_code(IssueCode::InvalidDestructuringSource, issue);
 
         non_array = true;
+    } else if partly_scalar {
+        let assigned_type_str = array_type.get_id();
+        let annotation_span = source_expression.map_or(target_span, HasSpan::span);
+
+        context.collector.report_with_code(
+            IssueCode::PossiblyInvalidArrayAccess,
+            Issue::warning(format!("Destructuring a value of type `{assigned_type_str}` that may not be an array."))
+                .with_annotation(
+                    Annotation::primary(annotation_span)
+                        .with_message(format!("This value has type `{assigned_type_str}`")),
+                )
+                .with_note("For a value that is not an array, PHP warns and assigns `null` to every target.")
+                .with_help("Ensure the value is an array before destructuring it."),
+        );
+
+        add_null = true;
     } else if source_has_null {
         let assigned_type_str = array_type.get_id();
 
