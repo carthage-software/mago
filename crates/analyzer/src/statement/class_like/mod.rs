@@ -1806,7 +1806,7 @@ fn check_template_parameters<'ctx, A>(
             ))
             .with_annotation(Annotation::primary(class_name_span).with_message(format!("This {class_kind_str} defines {own_template_parameters_len} template parameters...")))
             .with_annotation(Annotation::secondary(parent_definition_span).with_message(format!("...but parent `{parent_name}` is marked `@consistent-templates` and expects {expected_parameters_count}.")))
-            .with_help("Ensure the number of template parameters on this {class_kind_str} matches its parent."),
+            .with_help(format!("Ensure the number of template parameters on this {class_kind_str} matches its parent.")),
         );
     }
 

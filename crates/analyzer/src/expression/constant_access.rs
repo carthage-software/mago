@@ -85,7 +85,7 @@ impl<'arena> Analyzable<'_, 'arena> for ConstantAccess<'arena> {
                 Issue::warning(format!("Using deprecated constant: `{name}`."))
                     .with_annotation(Annotation::primary(self.span()).with_message("This constant is deprecated."))
                     .with_note("Consider using an alternative constant or variable.")
-                    .with_help("Check `{name}` documentation for alternatives or updates."),
+                    .with_help(format!("Check `{name}` documentation for alternatives or updates.")),
             );
         }
 
