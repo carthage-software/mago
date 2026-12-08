@@ -1196,7 +1196,7 @@ function image_type_to_mime_type(int $image_type): string {}
  */
 function image_type_to_extension(int $image_type, bool $include_dot = true): string|false {}
 
-function phpinfo(int $flags = INFO_ALL): bool {}
+function phpinfo(int $flags = INFO_ALL): true {}
 
 /**
  * @pure
@@ -1205,7 +1205,7 @@ function phpinfo(int $flags = INFO_ALL): bool {}
  */
 function phpversion(?string $extension = null): string|false {}
 
-function phpcredits(int $flags = CREDITS_ALL): bool {}
+function phpcredits(int $flags = CREDITS_ALL): true {}
 
 /**
  * @return 'cli'|'phpdbg'|'embed'|'apache'|'apache2handler'|'cgi-fcgi'|'cli-server'|'fpm-fcgi'|'litespeed'|false
@@ -2871,7 +2871,7 @@ function register_shutdown_function(callable $callback, mixed ...$args): void {}
 /**
  * @param (callable(mixed...)) $callback
  */
-function register_tick_function(callable $callback, mixed ...$args): bool {}
+function register_tick_function(callable $callback, mixed ...$args): true {}
 
 function unregister_tick_function(callable $callback): void {}
 
@@ -2886,7 +2886,7 @@ function highlight_file(string $filename, bool $return = false): string|bool {}
 function show_source(string $filename, bool $return = false): string|bool {}
 
 /**
- * @return ($return is true ? string|false : bool)
+ * @return ($return is true ? string : true)
  */
 function highlight_string(string $string, bool $return = false): string|bool {}
 
@@ -3084,7 +3084,7 @@ function stream_context_create(?array $options = null, ?array $params = null): m
 /**
  * @param resource $context
  */
-function stream_context_set_params($context, array $params): bool {}
+function stream_context_set_params($context, array $params): true {}
 
 /**
  * @param resource $context
@@ -3101,13 +3101,13 @@ function stream_context_set_option(
     array|string $wrapper_or_options,
     ?string $option_name = null,
     mixed $value = UNKNOWN,
-): bool {}
+): true {}
 
 /**
  * @param resource $context
  */
 #[Mago\AvailableSince(80300)]
-function stream_context_set_options($context, array $options): bool {}
+function stream_context_set_options($context, array $options): true {}
 
 /**
  * @param resource $stream_or_context
@@ -4724,7 +4724,7 @@ function closelog(): true {}
 /**
  * @param (callable(): void) $callback
  */
-function header_register_callback(callable $callback): bool {}
+function header_register_callback(callable $callback): true {}
 
 /**
  * @param-out ?array $image_info
@@ -4955,7 +4955,7 @@ function range(string|int|float $start, string|int|float $end, int|float $step =
 /**
  * @pure
  */
-function array_multisort(array &$array, array|int &...$rest): bool {}
+function array_multisort(array &$array, array|int &...$rest): true {}
 
 /**
  * @template K of array-key

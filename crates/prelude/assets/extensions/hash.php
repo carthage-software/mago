@@ -46,7 +46,7 @@ function hash_hmac_file(string $algo, string $filename, string $key, bool $binar
  */
 function hash_init(string $algo, int $flags = 0, string $key = '', array $options = []): HashContext {}
 
-function hash_update(HashContext $context, string $data): bool {}
+function hash_update(HashContext $context, string $data): true {}
 
 /**
  * @param resource $stream
