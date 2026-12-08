@@ -997,7 +997,7 @@ fn scrape_type_properties(
                             possibly_undefined_entries.remove(&candidate_item_name);
                         }
 
-                        if !has_defined_keys {
+                        if !has_defined_keys && !non_empty {
                             combination.flags.remove(CombinationFlags::KEYED_ARRAY_ALWAYS_FILLED);
                         }
 
@@ -2019,10 +2019,7 @@ mod tests {
                 let mut combination = TypeCombination::new();
                 scrape_type_properties(shape.clone(), &mut combination, &codebase, options);
                 assert_eq!(combination.keyed_array_entries, items);
-                assert_eq!(
-                    combination.flags.contains(CombinationFlags::KEYED_ARRAY_ALWAYS_FILLED),
-                    non_empty && !optional
-                );
+                assert_eq!(combination.flags.contains(CombinationFlags::KEYED_ARRAY_ALWAYS_FILLED), non_empty);
                 assert_eq!(combination.flags.contains(CombinationFlags::KEYED_ARRAY_SOMETIMES_FILLED), non_empty);
                 assert!(combination.flags.contains(CombinationFlags::KEYED_ARRAY_KNOWN_NON_LIST));
 
