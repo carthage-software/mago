@@ -1997,6 +1997,37 @@ where
                 continue;
             }
 
+            let counted_items = known_items.as_ref().filter(|_| exact && parameters.is_none()).and_then(|items| {
+                let required = items.values().filter(|(optional, _)| !optional).count();
+                if required == items.len() {
+                    None
+                } else if count == items.len() {
+                    Some(items.iter().map(|(key, (_, value))| (*key, (false, value.clone()))).collect())
+                } else if count == required {
+                    Some(
+                        items
+                            .iter()
+                            .filter(|(_, (optional, _))| !optional)
+                            .map(|(key, item)| (*key, item.clone()))
+                            .collect(),
+                    )
+                } else {
+                    None
+                }
+            });
+
+            if let Some(counted_items) = counted_items {
+                existing_var_type.remove_type(atomic);
+                existing_var_type.types.to_mut().push(TAtomic::Array(TArray::Keyed(TKeyedArray {
+                    known_items: Some(Arc::new(counted_items)),
+                    parameters: None,
+                    non_empty: count > 0,
+                    known_non_list: *known_non_list,
+                })));
+
+                continue;
+            }
+
             if !non_empty {
                 existing_var_type.remove_type(atomic);
 
