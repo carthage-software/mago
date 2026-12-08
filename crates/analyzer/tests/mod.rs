@@ -4084,6 +4084,7 @@ test_case!(loop_born_counter_widens);
 test_case!(assert_if_false_on_two_variables_is_one_disjunction);
 test_case!(prelude_handlers_and_digests);
 test_case!(increment_past_int_limits_is_float);
+test_case!(power_of_int_range);
 
 #[test]
 #[cfg_attr(miri, ignore)]

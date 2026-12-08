@@ -919,11 +919,46 @@ pub(crate) fn integer_power_result(base: TInteger, exponent: TInteger) -> Vec<TA
         }];
     }
 
+    if let Some(range) = integer_power_range(base, exponent) {
+        return vec![TAtomic::Scalar(TScalar::Integer(range))];
+    }
+
     match exponent.get_bounds() {
         (Some(minimum), _) if minimum >= 0 => vec![TAtomic::Scalar(TScalar::int())],
         (_, Some(maximum)) if maximum < 0 => vec![TAtomic::Scalar(TScalar::float())],
         _ => vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::float())],
     }
+}
+
+fn integer_power_range(base: TInteger, exponent: TInteger) -> Option<TInteger> {
+    let exponent = u32::try_from(exponent.get_literal_value()?).ok()?;
+    if exponent == 0 {
+        return Some(TInteger::literal(1));
+    }
+
+    let power = |value: i64| value.checked_pow(exponent);
+    let raise = |bound: Option<i64>| bound.map_or(Some(None), |value| power(value).map(Some));
+    let (lower, upper) = base.get_bounds();
+
+    let (lower, upper) = if exponent % 2 == 1 {
+        (raise(lower)?, raise(upper)?)
+    } else {
+        let smallest = match (lower, upper) {
+            (Some(lower), _) if lower > 0 => power(lower)?,
+            (_, Some(upper)) if upper < 0 => power(upper.checked_abs()?)?,
+            _ => 0,
+        };
+        let largest = match (lower, upper) {
+            (Some(lower), Some(upper)) => {
+                Some(power(i64::try_from(lower.unsigned_abs().max(upper.unsigned_abs())).ok()?)?)
+            }
+            _ => None,
+        };
+
+        (Some(smallest), largest)
+    };
+
+    Some(TInteger::from_bounds(lower, upper))
 }
 
 fn calculate_int_arithmetic(op: &BinaryOperator<'_>, left: TInteger, right: TInteger) -> Option<TInteger> {
