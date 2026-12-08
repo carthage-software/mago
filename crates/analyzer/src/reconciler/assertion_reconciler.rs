@@ -483,6 +483,18 @@ where
         true,
         &mut atomic_comparison_results,
     ) {
+        if matches!(first_type, TAtomic::Object(TObject::Named(named)) if named.get_type_parameters().is_some_and(|parameters| parameters.iter().any(TUnion::has_template_types)))
+            && atomic_comparator::is_contained_by(
+                context.codebase,
+                first_type,
+                second_type,
+                false,
+                &mut ComparisonResult::new(),
+            )
+        {
+            return Some(first_type.clone());
+        }
+
         return intersect_contained_atomic_with_another(
             context,
             first_type,
