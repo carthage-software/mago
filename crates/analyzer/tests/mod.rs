@@ -4157,6 +4157,7 @@ test_case!(compound_property_write_evaluates_object_once);
 test_case!(nested_property_narrowing_after_parent_not_null);
 test_case!(void_template_reads_as_null);
 test_case!(non_empty_offset_in_loop_and_assigned_condition);
+test_case!(template_bound_naming_earlier_template);
 
 #[test]
 #[cfg_attr(miri, ignore)]
