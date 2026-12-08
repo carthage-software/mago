@@ -2435,10 +2435,9 @@ impl TemplatePositionWalker<'_> {
 
         let is_misplaced = if self.covariant_templates.contains(&template_name) {
             !position.lenient_covariant && !matches!(position.polarity, Variance::Covariant)
-        } else if self.contravariant_templates.contains(&template_name) {
-            !matches!(position.polarity, Variance::Contravariant)
         } else {
-            false
+            self.contravariant_templates.contains(&template_name)
+                && !matches!(position.polarity, Variance::Contravariant)
         };
 
         if is_misplaced && !misplaced.iter().any(|(name, _)| *name == template_name) {
