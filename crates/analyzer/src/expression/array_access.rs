@@ -1,6 +1,10 @@
 use mago_allocator::Arena;
 use std::rc::Rc;
 
+use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
+use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::get_arraykey;
 use mago_codex::ttype::get_mixed;
 use mago_span::HasSpan;
@@ -69,7 +73,23 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
         self.array.analyze(context, block_context, artifacts)?;
         block_context.flags.set_inside_general_use(was_inside_general_use);
 
-        if let Some(keyed_array_var_id) = &keyed_array_var_id
+        let isset_on_unlisted_offset = was_inside_isset
+            && !block_context.flags.inside_coalesce()
+            && keyed_array_var_id.is_some_and(|id| memchr::memmem::find(id.as_bytes(), b"[$").is_none())
+            && artifacts.get_expression_type(self.array).is_some_and(|container| {
+                container.types.iter().all(|atomic| {
+                    matches!(
+                        atomic,
+                        TAtomic::Array(
+                            TArray::Keyed(TKeyedArray { known_items: None, .. })
+                                | TArray::List(TList { known_elements: None, .. })
+                        )
+                    )
+                })
+            });
+
+        if !isset_on_unlisted_offset
+            && let Some(keyed_array_var_id) = &keyed_array_var_id
             && block_context.has_variable_atom(*keyed_array_var_id)
             && let Some(array_access_type) = block_context.locals.get(keyed_array_var_id).cloned()
         {
