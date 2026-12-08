@@ -697,6 +697,7 @@ fn add_access_condition_clauses<A>(
             let resolved_name = assertion_context.resolved_names.get(name);
             let is_null = resolved_name.eq_ignore_ascii_case(b"is_null")
                 || (name.is_local()
+                    && !assertion_context.resolved_names.is_imported(name)
                     && name.value().eq_ignore_ascii_case(b"is_null")
                     && assertion_context.codebase.get_function(resolved_name).is_none());
 

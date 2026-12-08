@@ -217,7 +217,9 @@ where
         let name = word(resolved_name);
 
         let identifier = FunctionLikeIdentifier::Function(name);
-        let alternative = (function_name.is_local() && function_name.value() != resolved_name)
+        let alternative = (function_name.is_local()
+            && !context.resolved_names.is_imported(function_name)
+            && function_name.value() != resolved_name)
             .then(|| FunctionLikeIdentifier::Function(word(function_name.value())));
 
         let lowercased_name = name.to_ascii_lowercase();

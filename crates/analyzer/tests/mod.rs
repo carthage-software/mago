@@ -4177,6 +4177,7 @@ test_case!(soap_signatures_match_php);
 test_case!(basename_of_root_is_empty);
 test_case!(array_column_keeps_non_empty_rows);
 test_case!(offset_keyed_by_written_property_is_forgotten);
+test_case!(imported_function_never_falls_back_to_global);
 
 #[test]
 #[cfg_attr(miri, ignore)]

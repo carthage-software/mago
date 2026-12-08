@@ -426,12 +426,14 @@ where
     let function_name = ascii_lowercase_word(function_identifier.value());
     let resolved_function_name = ascii_lowercase_word(assertion_context.resolved_names.get(function_identifier));
     let should_check_against_unresolved = function_identifier.is_local()
+        && !assertion_context.resolved_names.is_imported(function_identifier)
         && !assertion_context.codebase.function_exists(resolved_function_name.as_bytes());
 
-    let function_metadata = assertion_context
-        .codebase
-        .get_function(resolved_function_name.as_bytes())
-        .or_else(|| assertion_context.codebase.get_function(function_name.as_bytes()));
+    let function_metadata = assertion_context.codebase.get_function(resolved_function_name.as_bytes()).or_else(|| {
+        should_check_against_unresolved
+            .then(|| assertion_context.codebase.get_function(function_name.as_bytes()))
+            .flatten()
+    });
     let argument = |position: usize| get_argument_for_parameter(function_call, function_metadata, position);
 
     let is_subclass_of_call = (should_check_against_unresolved && function_name.as_bytes() == b"is_subclass_of")

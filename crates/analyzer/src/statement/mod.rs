@@ -435,7 +435,11 @@ fn detect_unused_statement_expressions<'ast, 'arena, A>(
             let name = context.resolved_names.get(function_name);
 
             let Some(function) = context.codebase.get_function(name).or_else(|| {
-                if function_name.is_local() { context.codebase.get_function(unqualified_name) } else { None }
+                if function_name.is_local() && !context.resolved_names.is_imported(function_name) {
+                    context.codebase.get_function(unqualified_name)
+                } else {
+                    None
+                }
             }) else {
                 return;
             };
