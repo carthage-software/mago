@@ -951,7 +951,6 @@ abstract class ReflectionFunctionAbstract implements Reflector
     /**
      * @pure
      */
-    #[Mago\AvailableSince(80100)]
     public function getClosureCalledClass(): ?ReflectionClass {}
 
     /**
