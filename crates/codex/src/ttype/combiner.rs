@@ -244,8 +244,9 @@ pub fn combine(types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: Combin
         combination.value_types.insert(*ATOM_BOOL, TAtomic::Scalar(TScalar::bool()));
     }
 
-    let generic_scalar = combination.value_types.contains_key(&*ATOM_STRING)
-        && combination.value_types.contains_key(&*ATOM_FLOAT)
+    let generic_scalar = combination.value_types.get(&*ATOM_STRING).is_some_and(
+        |string| matches!(string, TAtomic::Scalar(TScalar::String(string)) if *string == TString::general()),
+    ) && combination.value_types.contains_key(&*ATOM_FLOAT)
         && combination.value_types.contains_key(&*ATOM_BOOL)
         && combination.integers.iter().any(super::atomic::scalar::int::TInteger::is_unspecified);
     let integer_types = if generic_scalar { Vec::new() } else { TInteger::combine(combination.integers) };
