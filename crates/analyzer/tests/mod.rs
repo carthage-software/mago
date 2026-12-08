@@ -4103,6 +4103,7 @@ test_case!(template_intersected_with_object_is_not_null);
 test_case!(callable_object_intersected_with_interface);
 test_case!(destructuring_key_is_evaluated_once);
 test_case!(named_variadic_of_builtin);
+test_case!(falsy_keyword_in_asserted_union);
 
 #[test]
 #[cfg_attr(miri, ignore)]

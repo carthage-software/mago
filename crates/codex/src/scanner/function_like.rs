@@ -59,8 +59,12 @@ use crate::scanner::ttype::get_type_metadata_from_type;
 use crate::scanner::ttype::merge_type_preserving_nullability;
 use crate::scanner::typing_error_issue;
 use crate::scanner::version_claim::evaluate_version_attributes;
+use crate::ttype::atomic::TAtomic;
+use crate::ttype::atomic::mixed::TMixed;
+use crate::ttype::atomic::reference::TReference;
 use crate::ttype::builder;
 use crate::ttype::builder::reject_unresolvable_tag_variable;
+use crate::ttype::get_empty;
 use crate::ttype::get_mixed;
 use crate::ttype::get_string;
 use crate::ttype::resolution::TypeResolutionContext;
@@ -971,12 +975,18 @@ fn parse_assertions_from_tag(
             }
             (false, true) => {
                 for atomic in type_metadata.type_union.types.into_owned() {
-                    assertions.push(Assertion::IsNotType(atomic));
+                    match truthiness_keyword(&atomic) {
+                        Some(keyword_types) => assertions.extend(keyword_types.into_iter().map(Assertion::IsNotType)),
+                        None => assertions.push(Assertion::IsNotType(atomic)),
+                    }
                 }
             }
             (false, false) => {
                 for atomic in type_metadata.type_union.types.into_owned() {
-                    assertions.push(Assertion::IsType(atomic));
+                    match truthiness_keyword(&atomic) {
+                        Some(keyword_types) => assertions.extend(keyword_types.into_iter().map(Assertion::IsType)),
+                        None => assertions.push(Assertion::IsType(atomic)),
+                    }
                 }
             }
         },
@@ -990,6 +1000,23 @@ fn parse_assertions_from_tag(
     }
 
     assertions
+}
+
+/// `truthy` and `falsy` inside an asserted union are the truthiness keywords, not class names.
+fn truthiness_keyword(atomic: &TAtomic) -> Option<Vec<TAtomic>> {
+    let TAtomic::Reference(TReference::Symbol { name, parameters: None, intersection_types: None, .. }) = atomic else {
+        return None;
+    };
+
+    let bytes = name.as_bytes();
+    let short_name = bytes.rsplit(|byte| *byte == b'\\').next().unwrap_or(bytes);
+    if short_name.eq_ignore_ascii_case(b"truthy") {
+        Some(vec![TAtomic::Mixed(TMixed::truthy())])
+    } else if short_name.eq_ignore_ascii_case(b"falsy") {
+        Some(get_empty().types.into_owned())
+    } else {
+        None
+    }
 }
 
 /// Collects every variable imported via `global $x;` anywhere in `block`, without
