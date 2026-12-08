@@ -1,6 +1,7 @@
 use mago_allocator::Arena;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
-use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::TType;
+use mago_codex::ttype::TypeRef;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::expander::expand_union;
 use mago_codex::ttype::expander::get_parameter_dependent_signature_of_function_like_identifier;
@@ -96,9 +97,15 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for MethodPartialApplication<'arena>
                     continue;
                 };
 
-                // `static` in the return type is the receiver, with its type arguments.
+                // `static` in the return type, also nested (`list<static>`), is the receiver, with its type arguments.
                 if let Some(declared_return_type) = &method_metadata.return_type_metadata
-                    && declared_return_type.type_union.types.iter().any(TAtomic::is_static)
+                    && declared_return_type.type_union.types.iter().any(|atomic| {
+                        atomic.is_static()
+                            || atomic
+                                .get_all_child_nodes()
+                                .into_iter()
+                                .any(|node| matches!(node, TypeRef::Atomic(nested) if nested.is_static()))
+                    })
                     && let Some(return_type) = signature.get_return_type_mut()
                 {
                     let mut expanded = declared_return_type.type_union.clone();
