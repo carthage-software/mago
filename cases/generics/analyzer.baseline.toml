@@ -67,5 +67,5 @@ end_line = 12
 
 [[entries."src/variance_covariant_param_violation.php".issues]]
 code = "invalid-template-parameter"
-start_line = 14
-end_line = 14
+start_line = 12
+end_line = 12
