@@ -4126,6 +4126,7 @@ test_case!(non_empty_mixed_return_is_checked);
 test_case!(coalesce_of_never_defined_variable);
 test_case!(imagick_known_shapes);
 test_case!(nested_read_of_never_key_falls_back);
+test_case!(type_check_through_nullable_property_chain);
 
 #[test]
 #[cfg_attr(miri, ignore)]

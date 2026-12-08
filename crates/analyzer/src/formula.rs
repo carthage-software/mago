@@ -527,7 +527,7 @@ fn add_access_condition_clauses<A>(
     match unwrap_expression(expression) {
         Expression::Binary(binary) if matches!(binary.operator, BinaryOperator::Instanceof(_)) => {
             add_access_base_clauses(
-                binary.lhs,
+                unwrap_coalesced_with_null(binary.lhs),
                 formula,
                 conditional_object_id,
                 creating_object_id,
@@ -702,6 +702,18 @@ fn add_access_condition_clauses<A>(
 
             if is_null && let Some(argument) = call.argument_list.arguments.first() {
                 add_null_equality_base_clauses(argument.value(), formula, assertion_context, artifacts);
+            } else if let Some(argument) = call.argument_list.arguments.first()
+                && is_non_null_type_check(resolved_name)
+                && !matches!(argument, mago_syntax::cst::Argument::Named(_))
+            {
+                add_access_base_clauses(
+                    unwrap_coalesced_with_null(argument.value()),
+                    formula,
+                    conditional_object_id,
+                    creating_object_id,
+                    assertion_context,
+                    artifacts,
+                );
             }
         }
         Expression::Assignment(assignment) if matches!(assignment.operator, AssignmentOperator::Assign(_)) => {
@@ -723,6 +735,41 @@ fn add_access_condition_clauses<A>(
             artifacts,
         ),
     }
+}
+
+fn unwrap_coalesced_with_null<'ast, 'arena>(expression: &'ast Expression<'arena>) -> &'ast Expression<'arena> {
+    match unwrap_expression(expression) {
+        Expression::Binary(Binary { lhs, operator: BinaryOperator::NullCoalesce(_), rhs })
+            if matches!(unwrap_expression(rhs), Expression::Literal(Literal::Null(_))) =>
+        {
+            lhs
+        }
+        expression => expression,
+    }
+}
+
+/// The built-in type checks that are false for `null`, so a true one says the value was read.
+fn is_non_null_type_check(name: &[u8]) -> bool {
+    let name = name.strip_prefix(b"\\").unwrap_or(name);
+    [
+        b"is_int".as_slice(),
+        b"is_integer",
+        b"is_long",
+        b"is_string",
+        b"is_float",
+        b"is_double",
+        b"is_bool",
+        b"is_array",
+        b"is_object",
+        b"is_numeric",
+        b"is_scalar",
+        b"is_iterable",
+        b"is_countable",
+        b"is_callable",
+        b"is_resource",
+    ]
+    .iter()
+    .any(|candidate| name.eq_ignore_ascii_case(candidate))
 }
 
 fn argument_may_mutate(node: Node<'_, '_>) -> bool {
