@@ -31,7 +31,7 @@ use mago_word::Word;
 use crate::context::Context;
 
 mod resolver;
-mod template_inference;
+pub(crate) mod template_inference;
 
 #[cfg(test)]
 mod parameter_tests;

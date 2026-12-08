@@ -4166,6 +4166,7 @@ test_case!(assert_sealed_shape_on_shape_union);
 test_case!(class_string_union_binds_template_with_union_bound);
 test_case!(static_call_through_intersection_uses_mixin);
 test_case!(first_class_callable_nested_static_return);
+test_case!(inherited_constructor_binds_nested_template);
 
 #[test]
 #[cfg_attr(miri, ignore)]

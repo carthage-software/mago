@@ -32,6 +32,7 @@ use mago_span::Span;
 use mago_syntax::cst::ArgumentList;
 use mago_syntax::cst::Instantiation;
 use mago_syntax::cst::PartialArgumentList;
+use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::word;
 
@@ -48,6 +49,7 @@ use crate::invocation::MethodInvocationKind;
 use crate::invocation::MethodTargetContext;
 use crate::invocation::analyzer::analyze_invocation;
 use crate::invocation::post_process::post_invocation_process;
+use crate::invocation::template_inference::infer_parameter_templates_from_argument;
 use crate::resolver::class_name::ResolutionOrigin;
 use crate::resolver::class_name::ResolvedClassname;
 use crate::resolver::class_name::resolve_classnames_from_expression;
@@ -417,6 +419,15 @@ where
                     &metadata.template_extended_parameters,
                     &found_generic_parameters,
                 )
+                .or_else(|| {
+                    infer_template_from_parent_argument(
+                        context,
+                        metadata,
+                        *template_name,
+                        &template_result,
+                        instantiation_span,
+                    )
+                })
                 .unwrap_or_else(|| {
                     if template.default.is_some() { wrap_atomic(TAtomic::Placeholder) } else { get_mixed() }
                 })
@@ -659,6 +670,50 @@ where
     }
 
     Ok(())
+}
+
+/// Reads a template of the instantiated class off what the inherited constructor bound in its
+/// parent: with `@extends Holder<list<T>>`, `new ListHolder([1])` binds Holder's template to
+/// `list<int>`, and matching `list<T>` against it gives `T`.
+fn infer_template_from_parent_argument<A>(
+    context: &mut Context<'_, '_, A>,
+    metadata: &ClassLikeMetadata,
+    template_name: Word,
+    template_result: &TemplateResult,
+    span: Span,
+) -> Option<TUnion>
+where
+    A: Arena,
+{
+    for (parent, extended_parameters) in &metadata.template_extended_parameters {
+        for (parent_template, extended_type) in extended_parameters {
+            if extended_type.is_generic_parameter() || !extended_type.has_template_types() {
+                continue;
+            }
+
+            let Some(bounds) = template_result.get_lower_bounds_for_class_like(*parent_template, *parent) else {
+                continue;
+            };
+
+            let found_type = get_most_specific_type_from_bounds(bounds, context.codebase);
+            let mut inner_result = TemplateResult::default();
+            infer_parameter_templates_from_argument(
+                context,
+                extended_type,
+                &found_type,
+                &mut inner_result,
+                0,
+                span,
+                false,
+            );
+
+            if let Some(bounds) = inner_result.get_lower_bounds_for_class_like(template_name, metadata.name) {
+                return Some(get_most_specific_type_from_bounds(bounds, context.codebase));
+            }
+        }
+    }
+
+    None
 }
 
 #[cfg(test)]
