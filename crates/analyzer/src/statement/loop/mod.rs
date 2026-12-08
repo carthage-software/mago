@@ -958,6 +958,40 @@ where
                         has_changes = true;
                     }
 
+                    if !unseeded_variables.contains(&variable_id)
+                        && (is_do || !condition_variables.contains(&variable_id))
+                        && !variable_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
+                        && !continue_context.references_in_scope.contains_key(&variable_id)
+                    {
+                        let previous_type = previous_pass_types
+                            .get(&variable_id)
+                            .or_else(|| loop_scope.seeded_loop_variables.get(&variable_id))
+                            .cloned();
+                        let mut current_type = continue_context_type;
+                        if let Some(previous_type) = &previous_type {
+                            if is_do && previous_type.types != current_type.types {
+                                current_type = Rc::new(combine_union_types(
+                                    previous_type,
+                                    &current_type,
+                                    codebase,
+                                    CombinerOptions::default(),
+                                ));
+                            }
+
+                            if let Some(widened) = widen_growing_integers(&current_type, previous_type) {
+                                current_type = Rc::new(widened);
+                            }
+
+                            continue_context.locals.insert(variable_id, Rc::clone(&current_type));
+                        }
+
+                        if previous_type.is_none_or(|previous_type| previous_type.types != current_type.types) {
+                            has_changes = true;
+                        }
+
+                        previous_pass_types.insert(variable_id, current_type);
+                    }
+
                     if !is_do || variable_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':')) {
                         variables_to_remove.push(variable_id);
                     }
@@ -1233,18 +1267,27 @@ where
         }
         tracing::trace!(file = %String::from_utf8_lossy(context.source_file.name.as_ref()), offset = loop_scope.span.start.offset, converged_passes, "Loop convergence skips");
 
-        for issue in first_iteration_issues {
+        for issue in &first_iteration_issues {
             if !is_iteration_dependent_truthiness_issue(issue.code.as_deref())
-                && !recorded_issues.iter().any(|existing| existing == &issue)
+                && !recorded_issues.iter().any(|existing| existing == issue)
             {
-                recorded_issues.push(issue);
+                recorded_issues.push(issue.clone());
             }
         }
 
-        if !recorded_issues.is_empty() {
-            for issue in recorded_issues {
-                context.collector.report(issue);
+        for issue in recorded_issues {
+            if is_do
+                && is_iteration_dependent_truthiness_issue(issue.code.as_deref())
+                && !first_iteration_issues.iter().any(|first| {
+                    first.code == issue.code
+                        && first.annotations.first().map(|annotation| annotation.span)
+                            == issue.annotations.first().map(|annotation| annotation.span)
+                })
+            {
+                continue;
             }
+
+            context.collector.report(issue);
         }
     }
 

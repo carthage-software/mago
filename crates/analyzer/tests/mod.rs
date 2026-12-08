@@ -4080,6 +4080,7 @@ test_case!(exact_count_narrows_optional_shape_keys);
 test_case!(negated_is_a_with_class_string_keeps_subject);
 test_case!(identical_shapes_drop_conflicting_optional_keys);
 test_case!(loop_counter_on_isset_offset_converges);
+test_case!(loop_born_counter_widens);
 
 #[test]
 #[cfg_attr(miri, ignore)]

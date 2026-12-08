@@ -6,6 +6,7 @@ use mago_word::word;
 
 use mago_bytes::BytesDisplay;
 use mago_codex::ttype::get_mixed;
+use mago_codex::ttype::get_mixed_maybe_from_loop;
 use mago_codex::ttype::get_null;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
@@ -187,7 +188,9 @@ where
                     );
                 }
 
-                Rc::new(get_mixed())
+                Rc::new(get_mixed_maybe_from_loop(
+                    block_context.flags.inside_loop() && block_context.flags.inside_isset(),
+                ))
             } else if block_context.flags.inside_variable_reference() {
                 if !block_context.variables_possibly_in_scope.contains(&variable_atom) {
                     context.collector.report_with_code(
@@ -226,7 +229,9 @@ where
             } else if block_context.flags.inside_unset() {
                 Rc::new(get_null())
             } else if block_context.flags.inside_isset() || block_context.flags.has_extracted_variables() {
-                Rc::new(get_mixed())
+                Rc::new(get_mixed_maybe_from_loop(
+                    block_context.flags.inside_loop() && block_context.flags.inside_isset(),
+                ))
             } else {
                 let mut issue = Issue::error(format!("Undefined variable: `{variable_name}`.")).with_annotation(
                     Annotation::primary(variable_span)

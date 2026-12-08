@@ -12,6 +12,7 @@ use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::atomic::scalar::string::TStringCasing;
 use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
+use mago_codex::ttype::get_mixed_maybe_from_loop;
 use mago_codex::ttype::get_string;
 use mago_codex::ttype::get_string_with_props;
 use mago_codex::ttype::union::TUnion;
@@ -28,6 +29,7 @@ use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::access::property_access::is_isset_from_loop_mixed;
 
 /// Iteratively collects all operands in a string concatenation chain.
 ///
@@ -73,6 +75,12 @@ where
 
     for operand in &operands {
         operand.analyze(context, block_context, artifacts)?;
+    }
+
+    if operands.iter().any(|operand| is_isset_from_loop_mixed(artifacts.get_expression_type(operand))) {
+        artifacts.set_expression_type(binary, get_mixed_maybe_from_loop(true));
+
+        return Ok(());
     }
 
     let len = operands.len();

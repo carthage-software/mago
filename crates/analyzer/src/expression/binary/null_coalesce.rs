@@ -29,6 +29,7 @@ use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::access::property_access::is_isset_from_loop_mixed;
 use crate::reconciler::reconcile_keyed_types;
 use crate::utils::docblock::docblock_variant;
 use crate::utils::expression::has_assignment;
@@ -140,7 +141,8 @@ where
         dead_rhs_context.flags.set_has_returned(true);
         binary.rhs.analyze(context, &mut dead_rhs_context, artifacts)?;
     } else {
-        let mut non_null_lhs_type = lhs_type.to_non_nullable();
+        let mut non_null_lhs_type =
+            if is_isset_from_loop_mixed(Some(lhs_type)) { (**lhs_type).clone() } else { lhs_type.to_non_nullable() };
         non_null_lhs_type.set_possibly_undefined(false, Some(false));
         let has_returned = block_context.flags.has_returned();
         let pre_rhs_locals = has_assignment(Node::Expression(binary.rhs)).then(|| block_context.locals.clone());
