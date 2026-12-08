@@ -10,6 +10,7 @@ use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::combiner::combine;
 use mago_codex::ttype::union::TUnion;
 
+use crate::expression::array::merge_spread_members;
 use crate::expression::binary::arithmetic::compose_keyed_plus;
 use crate::plugin::context::InvocationInfo;
 use crate::plugin::context::ProviderContext;
@@ -47,6 +48,10 @@ impl FunctionReturnTypeProvider for ArrayReplaceProvider {
         let mut replaced: Option<TKeyedArray> = None;
         for argument in invocation.arguments() {
             let argument_type = context.get_expression_type(argument.value()?)?;
+            let merged_members = (!argument_type.is_single())
+                .then(|| merge_spread_members(argument_type, context.codebase(), CombinerOptions::default()))
+                .flatten();
+            let argument_type = merged_members.as_ref().unwrap_or(argument_type);
             if argument.is_unpacked() || !argument_type.is_single() {
                 return None;
             }

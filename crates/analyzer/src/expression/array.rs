@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use foldhash::HashSet;
 
+use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
@@ -17,6 +18,7 @@ use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::combine_union_types;
+use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::combiner::combine;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
@@ -618,17 +620,16 @@ where
 
 /// A union of shapes (or of list shapes) is spread as one shape: PHP spreads one member, so a key
 /// not every member holds is optional and each key holds what any member gives it.
-fn merge_spread_members<A>(context: &Context<'_, '_, A>, spread_type: &TUnion) -> Option<TUnion>
-where
-    A: Arena,
-{
+pub(crate) fn merge_spread_members(
+    spread_type: &TUnion,
+    codebase: &CodebaseMetadata,
+    options: CombinerOptions,
+) -> Option<TUnion> {
     if spread_type.types.len() < 2 {
         return None;
     }
 
-    let combine = |left: &TUnion, right: &TUnion| {
-        combine_union_types(left, right, context.codebase, context.settings.combiner_options())
-    };
+    let combine = |left: &TUnion, right: &TUnion| combine_union_types(left, right, codebase, options);
 
     if spread_type
         .types
@@ -726,7 +727,8 @@ fn handle_variadic_array_element<'arena, A>(
         array_creation_info.unkeyed_minimum_count += 1;
     }
 
-    let merged_members = merge_spread_members(context, variadic_array_element_type);
+    let merged_members =
+        merge_spread_members(variadic_array_element_type, context.codebase, context.settings.combiner_options());
     let variadic_array_element_type = merged_members.as_ref().unwrap_or(variadic_array_element_type);
 
     let spread_atomics: Vec<&TAtomic> = variadic_array_element_type

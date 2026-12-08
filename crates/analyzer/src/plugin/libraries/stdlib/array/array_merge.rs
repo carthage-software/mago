@@ -19,6 +19,7 @@ use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_never;
 use mago_codex::ttype::union::TUnion;
 
+use crate::expression::array::merge_spread_members;
 use crate::plugin::context::InvocationInfo;
 use crate::plugin::context::ProviderContext;
 use crate::plugin::provider::Provider;
@@ -77,6 +78,10 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
         for (argument_index, invocation_argument) in arguments.iter().enumerate() {
             let argument_expr = invocation_argument.value()?;
             let argument_type = context.get_expression_type(argument_expr)?;
+            let merged_members = (!argument_type.is_single() && !invocation_argument.is_unpacked())
+                .then(|| merge_spread_members(argument_type, codebase, CombinerOptions::default()))
+                .flatten();
+            let argument_type = merged_members.as_ref().unwrap_or(argument_type);
 
             if !argument_type.is_single() {
                 return None;
