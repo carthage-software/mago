@@ -2096,14 +2096,8 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
      */
     public function addAll(SplObjectStorage $storage): int {}
 
-    /**
-     * @param SplObjectStorage<O, V> $storage
-     */
     public function removeAll(SplObjectStorage $storage): int {}
 
-    /**
-     * @param SplObjectStorage<O, V> $storage
-     */
     public function removeAllExcept(SplObjectStorage $storage): int {}
 
     /**
