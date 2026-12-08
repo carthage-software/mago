@@ -19,6 +19,7 @@ use crate::error::AnalysisError;
 use crate::expression::partial_application::combine_partial_application_closures;
 use crate::expression::partial_application::create_closure_from_partial_application;
 use crate::expression::partial_application::establish_unresolved_methods;
+use crate::expression::partial_application::report_deprecated_first_class_callable;
 use crate::invocation::Invocation;
 use crate::invocation::InvocationArgumentsSource;
 use crate::invocation::InvocationTarget;
@@ -158,6 +159,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodPartialApplication<'
 
             combine_partial_application_closures(closure_types, has_external_target, has_invalid_target)
         };
+
+        if self.argument_list.is_first_class_callable() {
+            report_deprecated_first_class_callable(context, block_context, &resulting_type, self.span());
+        }
 
         artifacts.set_expression_type(self, resulting_type);
 

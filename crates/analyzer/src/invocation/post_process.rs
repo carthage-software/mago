@@ -736,7 +736,7 @@ where
     !bound_type.has_template_types() && (has_explicit_inference || has_explicit_default)
 }
 
-fn display_callable_name<A>(
+pub(crate) fn display_callable_name<A>(
     context: &Context<'_, '_, A>,
     identifier: &FunctionLikeIdentifier,
     original_name: Word,

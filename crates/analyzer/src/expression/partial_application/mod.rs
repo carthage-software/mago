@@ -1,6 +1,7 @@
 use mago_allocator::Arena;
 use std::sync::Arc;
 
+use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::misc::VariableIdentifier;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
@@ -14,6 +15,8 @@ use mago_codex::ttype::shared::MIXED_CLOSURE_ATOMIC;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
+use mago_reporting::Annotation;
+use mago_reporting::Issue;
 use mago_span::Span;
 use mago_syntax::cst::PartialApplication;
 use mago_syntax::cst::PartialArgument;
@@ -24,6 +27,7 @@ use mago_word::word;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
+use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
@@ -32,6 +36,7 @@ use crate::invocation::Invocation;
 use crate::invocation::InvocationArgumentsSource;
 use crate::invocation::InvocationTargetParameter;
 use crate::invocation::MethodInvocationKind;
+use crate::invocation::post_process::display_callable_name;
 use crate::invocation::resolve_invocation_type;
 use crate::resolver::method::MethodResolutionResult;
 
@@ -351,4 +356,50 @@ where
         .with_constraints(constraints);
 
     TAtomic::Callable(TCallable::Signature(new_signature))
+}
+
+pub(super) fn report_deprecated_first_class_callable<A>(
+    context: &mut Context<'_, '_, A>,
+    block_context: &BlockContext<'_>,
+    callable_type: &TUnion,
+    span: Span,
+) where
+    A: Arena,
+{
+    if block_context.is_enclosing_scope_deprecated() {
+        return;
+    }
+
+    let deprecated = callable_type.types.iter().find_map(|atomic| {
+        let identifier = match atomic {
+            TAtomic::Callable(TCallable::Signature(signature)) => signature.source?,
+            TAtomic::Callable(TCallable::Alias(identifier)) => *identifier,
+            _ => return None,
+        };
+
+        context
+            .codebase
+            .get_function_like(&identifier)
+            .filter(|metadata| metadata.flags.is_deprecated())
+            .map(|metadata| (identifier, metadata.original_name))
+    });
+
+    let Some((identifier, original_name)) = deprecated else {
+        return;
+    };
+
+    let (code, kind) = match identifier {
+        FunctionLikeIdentifier::Function(_) => (IssueCode::DeprecatedFunction, "function"),
+        FunctionLikeIdentifier::Method(_, _) => (IssueCode::DeprecatedMethod, "method"),
+        FunctionLikeIdentifier::Closure(_) => (IssueCode::DeprecatedClosure, "closure"),
+    };
+    let name = display_callable_name(context, &identifier, original_name);
+
+    context.collector.report_with_code(
+        code,
+        Issue::warning(format!("Reference to deprecated {kind}: {name}."))
+            .with_annotation(Annotation::primary(span).with_message(format!("This {kind} is deprecated")))
+            .with_note(format!("The {kind} {name} is marked as deprecated and may be removed or its behavior changed in future versions."))
+            .with_help(format!("Consult the documentation for {name} for alternatives or migration instructions.")),
+    );
 }

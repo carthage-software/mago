@@ -27,6 +27,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::partial_application::create_closure_from_partial_application;
+use crate::expression::partial_application::report_deprecated_first_class_callable;
 use crate::invocation::Invocation;
 use crate::invocation::InvocationArgumentsSource;
 use crate::invocation::InvocationTarget;
@@ -164,6 +165,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionPartialApplication<'aren
 
             if closure_types.is_empty() { get_mixed_closure() } else { TUnion::from_vec(closure_types) }
         };
+
+        if self.argument_list.is_first_class_callable() {
+            report_deprecated_first_class_callable(context, block_context, &resulting_type, self.span());
+        }
 
         artifacts.set_expression_type(self, resulting_type);
 
