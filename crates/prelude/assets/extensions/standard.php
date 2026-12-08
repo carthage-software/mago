@@ -1321,8 +1321,6 @@ function nl2br(string $string, bool $use_xhtml = true): string {}
 
 /**
  * @pure
- *
- * @return ($path is non-empty-string ? non-empty-string : string)
  */
 function basename(string $path, string $suffix = ''): string {}
 
