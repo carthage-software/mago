@@ -23,6 +23,7 @@ The formatter and guard do not currently expose extension APIs.
 Some frameworks have an official extension. When one exists, use it rather than Mago's built-in settings for that framework:
 
 - **Drupal**: [`drupal/mago`](https://www.drupal.org/project/mago). See the [Drupal recipe](/recipes/drupal/).
+- **WordPress**: the community-maintained [`mago-wordpress`](https://github.com/rlorenzo/mago-wordpress) extension. See the [WordPress recipe](/recipes/wordpress/).
 
 ## When to write an extension
 
