@@ -4068,6 +4068,7 @@ test_case!(array_object_exchange_array_takes_object_or_array);
 test_case!(array_sum_and_product_take_bool_null_and_numeric_strings);
 test_case!(strlen_condition_narrows_to_non_empty_string);
 test_case!(isset_arguments_assume_earlier_ones_set);
+test_case!(server_headers_and_environment_may_be_empty);
 
 #[test]
 #[cfg_attr(miri, ignore)]

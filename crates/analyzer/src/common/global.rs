@@ -123,14 +123,14 @@ std::thread_local! {
             known_items.insert(ArrayKey::String(word("REQUEST_TIME_FLOAT")), (true, get_float()));
             known_items.insert(ArrayKey::String(word("QUERY_STRING")), (true, get_string()));
             known_items.insert(ArrayKey::String(word("DOCUMENT_ROOT")), (true, get_string()));
-            known_items.insert(ArrayKey::String(word("HTTP_ACCEPT")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("HTTP_ACCEPT_CHARSET")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("HTTP_ACCEPT_ENCODING")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("HTTP_ACCEPT_LANGUAGE")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("HTTP_CONNECTION")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("HTTP_HOST")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("HTTP_REFERER")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("HTTP_USER_AGENT")), (true, get_non_empty_string()));
+            known_items.insert(ArrayKey::String(word("HTTP_ACCEPT")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("HTTP_ACCEPT_CHARSET")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("HTTP_ACCEPT_ENCODING")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("HTTP_ACCEPT_LANGUAGE")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("HTTP_CONNECTION")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("HTTP_HOST")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("HTTP_REFERER")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("HTTP_USER_AGENT")), (true, get_string()));
             known_items.insert(ArrayKey::String(word("HTTPS")), (true, get_string()));
             known_items.insert(ArrayKey::String(word("REMOTE_ADDR")), (true, get_non_empty_string()));
             known_items.insert(ArrayKey::String(word("REMOTE_HOST")), (true, get_non_empty_string()));
@@ -144,9 +144,9 @@ std::thread_local! {
             known_items.insert(ArrayKey::String(word("PATH_TRANSLATED")), (true, get_string()));
             known_items.insert(ArrayKey::String(word("SCRIPT_NAME")), (false, get_non_empty_string()));
             known_items.insert(ArrayKey::String(word("REQUEST_URI")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("PHP_AUTH_DIGEST")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("PHP_AUTH_USER")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("PHP_AUTH_PW")), (true, get_non_empty_string()));
+            known_items.insert(ArrayKey::String(word("PHP_AUTH_DIGEST")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("PHP_AUTH_USER")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("PHP_AUTH_PW")), (true, get_string()));
             known_items.insert(ArrayKey::String(word("AUTH_TYPE")), (true, get_non_empty_string()));
             known_items.insert(ArrayKey::String(word("PATH_INFO")), (true, get_non_empty_string()));
             known_items.insert(ArrayKey::String(word("ORIG_PATH_INFO")), (true, get_non_empty_string()));
@@ -154,40 +154,40 @@ std::thread_local! {
             known_items.insert(ArrayKey::String(word("CONTENT_TYPE")), (true, get_string()));
             // Common, miscellaneous variables
             known_items.insert(ArrayKey::String(word("FCGI_ROLE")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("HOME")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("HTTP_CACHE_CONTROL")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("HTTP_COOKIE")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("HTTP_PRIORITY")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("PATH")), (true, get_non_empty_string()));
+            known_items.insert(ArrayKey::String(word("HOME")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("HTTP_CACHE_CONTROL")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("HTTP_COOKIE")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("HTTP_PRIORITY")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("PATH")), (true, get_string()));
             known_items.insert(ArrayKey::String(word("REDIRECT_STATUS")), (true, get_non_empty_string()));
             known_items.insert(ArrayKey::String(word("REQUEST_SCHEME")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("USER")), (true, get_non_empty_string()));
+            known_items.insert(ArrayKey::String(word("USER")), (true, get_string()));
             // Common proxy and CDN headers
             known_items.insert(
                 ArrayKey::String(word("HTTP_UPGRADE_INSECURE_REQUESTS")),
-                (true, get_non_empty_string()),
+                (true, get_string()),
             );
             known_items
-                .insert(ArrayKey::String(word("HTTP_X_FORWARDED_PROTO")), (true, get_non_empty_string()));
-                known_items.insert(ArrayKey::String(word("HTTP_CLIENT_IP")), (true, get_non_empty_string()));
-                known_items.insert(ArrayKey::String(word("HTTP_X_REAL_IP")), (true, get_non_empty_string()));
-                known_items.insert(ArrayKey::String(word("HTTP_X_FORWARDED_FOR")), (true, get_non_empty_string()));
+                .insert(ArrayKey::String(word("HTTP_X_FORWARDED_PROTO")), (true, get_string()));
+                known_items.insert(ArrayKey::String(word("HTTP_CLIENT_IP")), (true, get_string()));
+                known_items.insert(ArrayKey::String(word("HTTP_X_REAL_IP")), (true, get_string()));
+                known_items.insert(ArrayKey::String(word("HTTP_X_FORWARDED_FOR")), (true, get_string()));
             known_items
-                .insert(ArrayKey::String(word("HTTP_CF_CONNECTING_IP")), (true, get_non_empty_string()));
-                known_items.insert(ArrayKey::String(word("HTTP_CF_IPCOUNTRY")), (true, get_non_empty_string()));
-                known_items.insert(ArrayKey::String(word("HTTP_CF_VISITOR")), (true, get_non_empty_string()));
-                known_items.insert(ArrayKey::String(word("HTTP_CDN_LOOP")), (true, get_non_empty_string()));
+                .insert(ArrayKey::String(word("HTTP_CF_CONNECTING_IP")), (true, get_string()));
+                known_items.insert(ArrayKey::String(word("HTTP_CF_IPCOUNTRY")), (true, get_string()));
+                known_items.insert(ArrayKey::String(word("HTTP_CF_VISITOR")), (true, get_string()));
+                known_items.insert(ArrayKey::String(word("HTTP_CDN_LOOP")), (true, get_string()));
             // Common Sec-Fetch headers
-            known_items.insert(ArrayKey::String(word("HTTP_DNT")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("HTTP_SEC_FETCH_DEST")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("HTTP_SEC_FETCH_USER")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("HTTP_SEC_FETCH_MODE")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("HTTP_SEC_FETCH_SITE")), (true, get_non_empty_string()));
+            known_items.insert(ArrayKey::String(word("HTTP_DNT")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("HTTP_SEC_FETCH_DEST")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("HTTP_SEC_FETCH_USER")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("HTTP_SEC_FETCH_MODE")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("HTTP_SEC_FETCH_SITE")), (true, get_string()));
             known_items
-                .insert(ArrayKey::String(word("HTTP_SEC_CH_UA_PLATFORM")), (true, get_non_empty_string()));
+                .insert(ArrayKey::String(word("HTTP_SEC_CH_UA_PLATFORM")), (true, get_string()));
             known_items
-                .insert(ArrayKey::String(word("HTTP_SEC_CH_UA_MOBILE")), (true, get_non_empty_string()));
-                known_items.insert(ArrayKey::String(word("HTTP_SEC_CH_UA")), (true, get_non_empty_string()));
+                .insert(ArrayKey::String(word("HTTP_SEC_CH_UA_MOBILE")), (true, get_string()));
+                known_items.insert(ArrayKey::String(word("HTTP_SEC_CH_UA")), (true, get_string()));
 
             // Common framework and application variables (e.g., Symfony, PHPUnit, Laravel)
             known_items.insert(ArrayKey::String(word("APP_DEBUG")), (true, get_string()));
@@ -226,9 +226,9 @@ std::thread_local! {
             let mut known_items = BTreeMap::new();
 
             // Standard environment variables
-            known_items.insert(ArrayKey::String(word("PATH")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("HOME")), (true, get_non_empty_string()));
-            known_items.insert(ArrayKey::String(word("USER")), (true, get_non_empty_string()));
+            known_items.insert(ArrayKey::String(word("PATH")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("HOME")), (true, get_string()));
+            known_items.insert(ArrayKey::String(word("USER")), (true, get_string()));
             known_items.insert(ArrayKey::String(word("SHELL")), (true, get_non_empty_string()));
 
             // Common framework and application variables (e.g., Symfony, PHPUnit, Laravel)
