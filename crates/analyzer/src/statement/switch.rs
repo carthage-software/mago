@@ -55,6 +55,8 @@ use crate::utils::expression::get_root_expression_id;
 use crate::utils::misc::check_for_paradox;
 use crate::utils::symbol_existence::extract_function_constant_existence;
 
+const SATURATED_CASE_LIMIT: usize = 200;
+
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for Switch<'arena> {
     fn analyze<'ctx, A>(
         &'ast self,
@@ -672,7 +674,8 @@ where
             vec![]
         };
 
-        let mut entry_clauses = if !self.negated_clauses.is_empty() && self.negated_clauses.len() < 50 {
+        let mut entry_clauses = if !self.negated_clauses.is_empty() && self.negated_clauses.len() < SATURATED_CASE_LIMIT
+        {
             mago_algebra::saturate_shared_clauses(
                 original_block_context.clauses.iter().cloned().chain(self.negated_clauses.iter().cloned().map(Rc::new)),
                 &self.context.settings.algebra_thresholds(),
@@ -702,7 +705,7 @@ where
 
             entry_clauses.extend(case_clauses.iter().cloned().map(Rc::new));
 
-            if entry_clauses.len() < 50 {
+            if entry_clauses.len() < SATURATED_CASE_LIMIT {
                 mago_algebra::saturate_shared_clauses(entry_clauses, &self.context.settings.algebra_thresholds())
             } else {
                 entry_clauses

@@ -4116,6 +4116,7 @@ test_case!(array_literal_unknown_key_overwrites);
 test_case!(generic_spread_may_overwrite_known_keys);
 test_case!(spread_of_shape_union);
 test_case!(sealed_list_plus_sealed_list);
+test_case!(long_switch_keeps_earlier_cases);
 
 #[test]
 #[cfg_attr(miri, ignore)]
