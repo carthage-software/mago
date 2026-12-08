@@ -795,6 +795,7 @@ fn adjust_array_type_for_missing_key(
         return;
     };
 
+    let base_possibly_undefined = existing_type.possibly_undefined();
     existing_type.types.to_mut().retain_mut(|base_atomic_type| {
         match base_atomic_type {
             TAtomic::Array(TArray::Keyed(TKeyedArray { known_items, parameters, .. })) => {
@@ -846,7 +847,7 @@ fn adjust_array_type_for_missing_key(
                 changed_var_ids,
                 &wrap_atomic(base_atomic_type.clone()),
                 codebase,
-                false,
+                base_possibly_undefined,
             );
         }
 
