@@ -4114,6 +4114,7 @@ test_case!(sealed_list_against_ranged_rest_keys);
 test_case!(template_array_key_fits_native_array);
 test_case!(array_literal_unknown_key_overwrites);
 test_case!(generic_spread_may_overwrite_known_keys);
+test_case!(spread_of_shape_union);
 
 #[test]
 #[cfg_attr(miri, ignore)]

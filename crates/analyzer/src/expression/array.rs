@@ -616,6 +616,92 @@ where
     Ok(())
 }
 
+/// A union of shapes (or of list shapes) is spread as one shape: PHP spreads one member, so a key
+/// not every member holds is optional and each key holds what any member gives it.
+fn merge_spread_members<A>(context: &Context<'_, '_, A>, spread_type: &TUnion) -> Option<TUnion>
+where
+    A: Arena,
+{
+    if spread_type.types.len() < 2 {
+        return None;
+    }
+
+    let combine = |left: &TUnion, right: &TUnion| {
+        combine_union_types(left, right, context.codebase, context.settings.combiner_options())
+    };
+
+    if spread_type
+        .types
+        .iter()
+        .all(|atomic| matches!(atomic, TAtomic::Array(TArray::Keyed(keyed)) if keyed.parameters.is_none()))
+    {
+        let mut merged: BTreeMap<ArrayKey, (bool, TUnion)> = BTreeMap::new();
+        for (member, atomic) in spread_type.types.iter().enumerate() {
+            let TAtomic::Array(TArray::Keyed(keyed)) = atomic else {
+                return None;
+            };
+
+            let items = keyed.known_items.as_deref();
+            for (key, (optional, value)) in merged.iter_mut() {
+                if items.is_none_or(|items| !items.contains_key(key)) {
+                    *optional = true;
+                }
+
+                if let Some((item_optional, item_value)) = items.and_then(|items| items.get(key)) {
+                    *optional |= *item_optional;
+                    *value = combine(value, item_value);
+                }
+            }
+
+            for (key, (item_optional, item_value)) in items.into_iter().flatten() {
+                merged.entry(*key).or_insert_with(|| (*item_optional || member > 0, item_value.clone()));
+            }
+        }
+
+        let mut keyed = TKeyedArray::new();
+        keyed.non_empty = merged.values().any(|(optional, _)| !optional);
+        keyed.known_items = (!merged.is_empty()).then(|| merged.into());
+
+        return Some(TUnion::from_atomic(TAtomic::Array(TArray::Keyed(keyed))));
+    }
+
+    if spread_type
+        .types
+        .iter()
+        .all(|atomic| matches!(atomic, TAtomic::Array(TArray::List(list)) if list.element_type.is_never()))
+    {
+        let mut merged: BTreeMap<usize, (bool, TUnion)> = BTreeMap::new();
+        for (member, atomic) in spread_type.types.iter().enumerate() {
+            let TAtomic::Array(TArray::List(list)) = atomic else {
+                return None;
+            };
+
+            let elements = list.known_elements.as_deref();
+            for (index, (optional, value)) in merged.iter_mut() {
+                match elements.and_then(|elements| elements.get(index)) {
+                    Some((element_optional, element_value)) => {
+                        *optional |= *element_optional;
+                        *value = combine(value, element_value);
+                    }
+                    None => *optional = true,
+                }
+            }
+
+            for (index, (element_optional, element_value)) in elements.into_iter().flatten() {
+                merged.entry(*index).or_insert_with(|| (*element_optional || member > 0, element_value.clone()));
+            }
+        }
+
+        let mut list = TList::new(Arc::new(get_never()));
+        list.non_empty = merged.values().any(|(optional, _)| !optional);
+        list.known_elements = (!merged.is_empty()).then(|| merged.into());
+
+        return Some(TUnion::from_atomic(TAtomic::Array(TArray::List(list))));
+    }
+
+    None
+}
+
 fn handle_variadic_array_element<'arena, A>(
     context: &mut Context<'_, 'arena, A>,
     array_creation_info: &mut ArrayCreationInfo,
@@ -639,6 +725,9 @@ fn handle_variadic_array_element<'arena, A>(
     {
         array_creation_info.unkeyed_minimum_count += 1;
     }
+
+    let merged_members = merge_spread_members(context, variadic_array_element_type);
+    let variadic_array_element_type = merged_members.as_ref().unwrap_or(variadic_array_element_type);
 
     let spread_atomics: Vec<&TAtomic> = variadic_array_element_type
         .types
