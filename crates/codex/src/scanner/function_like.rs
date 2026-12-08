@@ -46,6 +46,7 @@ use crate::scanner::Context;
 use crate::scanner::assertion_inference::infer_assertions_from_block_body;
 use crate::scanner::assertion_inference::infer_assertions_from_expression_body;
 use crate::scanner::attribute::scan_attribute_lists;
+use crate::scanner::bound_names_itself;
 use crate::scanner::docblock::apply_function_like_metadata_flag;
 use crate::scanner::docblock::assertion_subject_word;
 use crate::scanner::docblock::find_most_trusted_tag;
@@ -458,7 +459,11 @@ fn scan_function_like_docblock<A>(
             };
 
             let template_name = word(template.name.value);
-            let placeholder = type_context.get_template_definitions_mut().remove(&template_name);
+            let placeholder = if bound_names_itself(template) {
+                type_context.get_template_definitions_mut().remove(&template_name)
+            } else {
+                type_context.get_template_definitions_mut().get(&template_name).cloned()
+            };
             let bound = match &template.bound {
                 Some(bound) if resolve_bounds => {
                     builder::get_union_from_type(bound.r#type, scope, &type_context, classname).ok()
@@ -487,7 +492,9 @@ fn scan_function_like_docblock<A>(
         };
 
         let template_name = word(template.name.value);
-        type_context.get_template_definitions_mut().remove(&template_name);
+        if bound_names_itself(template) {
+            type_context.get_template_definitions_mut().remove(&template_name);
+        }
         let template_as_type = if let Some(bound) = &template.bound {
             match builder::get_union_from_type(bound.r#type, scope, &type_context, classname) {
                 Ok(tunion) => tunion,

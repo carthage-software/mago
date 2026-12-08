@@ -474,6 +474,14 @@ pub fn is_contained_by(
     if let TAtomic::GenericParameter(container_generic) = container_type_part
         && let TAtomic::GenericParameter(input_generic) = input_type_part
     {
+        if input_generic.parameter_name == container_generic.parameter_name
+            && input_generic.defining_entity == container_generic.defining_entity
+            && input_generic.intersection_types.is_none()
+            && container_generic.intersection_types.is_none()
+        {
+            return true;
+        }
+
         return union_comparator::is_contained_by(
             codebase,
             &input_generic.constraint,

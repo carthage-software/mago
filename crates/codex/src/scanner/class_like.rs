@@ -53,6 +53,7 @@ use crate::scanner::Context;
 use crate::scanner::TemplateConstraintList;
 use crate::scanner::attribute::get_attribute_flags;
 use crate::scanner::attribute::scan_attribute_lists;
+use crate::scanner::bound_names_itself;
 use crate::scanner::class_like_constant::scan_class_like_constants;
 use crate::scanner::docblock::apply_class_like_metadata_flag;
 use crate::scanner::docblock::parse_docblock;
@@ -481,7 +482,11 @@ where
                 };
 
                 let template_name = word(template.name.value);
-                let placeholder = type_context.get_template_definitions_mut().remove(&template_name);
+                let placeholder = if bound_names_itself(template) {
+                    type_context.get_template_definitions_mut().remove(&template_name)
+                } else {
+                    type_context.get_template_definitions_mut().get(&template_name).cloned()
+                };
                 let bound = match &template.bound {
                     Some(bound) if resolve_bounds => {
                         builder::get_union_from_type(bound.r#type, scope, &type_context, Some(original_name)).ok()
@@ -510,7 +515,9 @@ where
             };
 
             let template_name = word(template.name.value);
-            type_context.get_template_definitions_mut().remove(&template_name);
+            if bound_names_itself(template) {
+                type_context.get_template_definitions_mut().remove(&template_name);
+            }
             let template_as_type = if let Some(bound) = &template.bound {
                 match builder::get_union_from_type(bound.r#type, scope, &type_context, Some(original_name)) {
                     Ok(tunion) => tunion,

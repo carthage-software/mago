@@ -148,7 +148,11 @@ where
 
     let mut replacements = None;
     for (i, (argument, (template_name, template))) in arguments.iter().zip(&metadata.template_types).enumerate() {
+        let argument_is_the_template = matches!(argument.types.as_ref(), [TAtomic::GenericParameter(parameter)]
+            if parameter.parameter_name == *template_name && parameter.defining_entity == template.defining_entity);
+
         if template.constraint.is_mixed()
+            || argument_is_the_template
             || argument.from_template_fallback()
             || named.variances.as_ref().and_then(|variances| variances.get(i)).is_some_and(|v| v.is_bivariant())
         {
