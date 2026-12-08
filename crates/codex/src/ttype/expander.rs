@@ -66,6 +66,28 @@ thread_local! {
     /// being expanded. Used to break cycles like `const int b = self::b;` where the inferred
     /// type of a constant is a reference to itself.
     static EXPANDING_CONSTANTS: RefCell<HashSet<(Word, Word), FixedState>> = const { RefCell::new(HashSet::with_hasher(FixedState::with_seed(0))) };
+
+    /// Thread-local set for tracking `properties-of` types being expanded, so a property typed with the
+    /// `properties-of` of its own class does not expand forever.
+    static EXPANDING_PROPERTIES_OF: RefCell<HashSet<Word, FixedState>> = const { RefCell::new(HashSet::with_hasher(FixedState::with_seed(0))) };
+}
+
+/// RAII guard for `properties-of` expansion cycle detection.
+struct PropertiesOfExpansionGuard {
+    id: Word,
+}
+
+impl PropertiesOfExpansionGuard {
+    #[must_use]
+    fn try_new(id: Word) -> Option<Self> {
+        EXPANDING_PROPERTIES_OF.with(|set| set.borrow_mut().insert(id)).then_some(Self { id })
+    }
+}
+
+impl Drop for PropertiesOfExpansionGuard {
+    fn drop(&mut self) {
+        EXPANDING_PROPERTIES_OF.with(|set| set.borrow_mut().remove(&self.id));
+    }
 }
 
 /// RAII guard to ensure alias expansion state is properly cleaned up.
@@ -1518,13 +1540,18 @@ fn expand_properties_of(
     codebase: &CodebaseMetadata,
     options: &TypeExpansionOptions,
 ) -> Vec<TAtomic> {
+    let unexpanded = TAtomic::Derived(TDerived::PropertiesOf(properties_of.clone()));
+    let Some(_guard) = PropertiesOfExpansionGuard::try_new(unexpanded.get_id()) else {
+        return vec![unexpanded];
+    };
+
     let mut target_type = properties_of.get_target_type().clone();
     expand_union(codebase, &mut target_type, options);
 
     let Some(mut keyed_array) =
         TPropertiesOf::get_properties_of_targets(&target_type.types, codebase, properties_of.visibility(), false)
     else {
-        return vec![TAtomic::Derived(TDerived::PropertiesOf(properties_of.clone()))];
+        return vec![unexpanded];
     };
 
     let mut skip_keyed_array = false;
