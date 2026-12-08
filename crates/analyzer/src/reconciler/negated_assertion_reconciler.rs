@@ -34,7 +34,10 @@ use crate::reconciler::Context;
 use crate::reconciler::assertion_reconciler::can_iterate_as;
 use crate::reconciler::assertion_reconciler::intersect_atomic_with_atomic;
 use crate::reconciler::map_generic_constraint;
+use crate::reconciler::simple_assertion_reconciler::get_callable_array_shape;
 use crate::reconciler::simple_negated_assertion_reconciler;
+use crate::reconciler::simple_negated_assertion_reconciler::get_callable_object;
+use crate::reconciler::simple_negated_assertion_reconciler::get_callable_string;
 use crate::reconciler::trigger_issue_for_impossible;
 use crate::utils::php_emulation::strings_loosely_equal;
 
@@ -329,6 +332,20 @@ fn subtract_complex_type<A>(
                 }
 
                 acceptable_types.push(existing_atomic);
+            }
+            (TAtomic::Callable(callable), TAtomic::Array(_))
+                if !callable.is_closure()
+                    && atomic_comparator::is_contained_by(
+                        context.codebase,
+                        &get_callable_array_shape(),
+                        assertion_type,
+                        false,
+                        &mut ComparisonResult::new(),
+                    ) =>
+            {
+                *can_be_disjunct = true;
+                acceptable_types.push(get_callable_string(&existing_atomic));
+                acceptable_types.push(get_callable_object(&existing_atomic));
             }
             (TAtomic::Scalar(TScalar::String(existing_string)), TAtomic::Callable(assertion_callable)) => {
                 if let TCallable::Alias(FunctionLikeIdentifier::Function(callable_name)) = assertion_callable

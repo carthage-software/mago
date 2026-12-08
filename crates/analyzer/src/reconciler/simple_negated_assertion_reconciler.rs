@@ -738,7 +738,10 @@ where
             did_remove_type = true;
             acceptable_types.push(get_callable_array(&atomic));
             acceptable_types.push(get_callable_object(&atomic));
-        } else if atomic.is_any_string() {
+        } else if atomic.is_any_string()
+            || matches!(&atomic, TAtomic::Derived(TDerived::Intersection(intersection))
+                if intersection.get_base_type().types.iter().all(TAtomic::is_any_string))
+        {
             did_remove_type = true;
 
             if is_equality {
@@ -1971,7 +1974,7 @@ fn combinations_are_equal(first_combination: &[TAtomic], second_combination: &[T
         && first_combination.iter().zip(second_combination.iter()).all(|(a, b)| a == b)
 }
 
-fn get_callable_string(callable: &TAtomic) -> TAtomic {
+pub(super) fn get_callable_string(callable: &TAtomic) -> TAtomic {
     let mut intersection =
         TDerivedIntersection::new(TUnion::from_atomic(TAtomic::Scalar(TScalar::String(TString::callable()))));
     intersection.add_intersection_type(callable.clone());
@@ -1979,7 +1982,7 @@ fn get_callable_string(callable: &TAtomic) -> TAtomic {
     TAtomic::Derived(TDerived::Intersection(intersection))
 }
 
-fn get_callable_object(callable: &TAtomic) -> TAtomic {
+pub(super) fn get_callable_object(callable: &TAtomic) -> TAtomic {
     let mut object = TAtomic::Object(TObject::new_has_method(word("__invoke")));
     object.add_intersection_type(callable.clone());
 
