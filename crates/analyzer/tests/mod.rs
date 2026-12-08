@@ -4099,6 +4099,7 @@ test_case!(non_empty_shape_with_one_possible_key);
 test_case!(non_empty_shape_survives_combination);
 test_case!(loose_array_equality_does_not_narrow_items);
 test_case!(loose_equality_with_template_uses_bound);
+test_case!(template_intersected_with_object_is_not_null);
 
 #[test]
 #[cfg_attr(miri, ignore)]

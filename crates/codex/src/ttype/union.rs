@@ -655,7 +655,14 @@ impl TUnion {
         self.types.iter().any(|t| match t {
             TAtomic::Null | TAtomic::Void => true,
             TAtomic::Mixed(mixed) => !mixed.is_non_null(),
-            TAtomic::GenericParameter(parameter) => parameter.constraint.has_nullish(),
+            TAtomic::GenericParameter(parameter) => {
+                parameter.constraint.has_nullish()
+                    && parameter.intersection_types.as_ref().is_none_or(|types| {
+                        types.iter().all(|intersected| {
+                            matches!(intersected, TAtomic::Mixed(_) | TAtomic::GenericParameter(_) | TAtomic::Null)
+                        })
+                    })
+            }
             _ => false,
         }) && !self.types.is_empty()
     }
