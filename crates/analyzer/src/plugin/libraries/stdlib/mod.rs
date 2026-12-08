@@ -56,6 +56,7 @@ impl Plugin for StdlibPlugin {
         registry.register_function_provider(array::ArrayMapProvider);
         registry.register_function_provider(array::ArrayMergeProvider);
         registry.register_function_provider(array::ArrayMergeRecursiveProvider);
+        registry.register_function_provider(array::ArrayDiffKeyProvider);
         registry.register_function_provider(array::ArrayReplaceProvider);
         registry.register_function_provider(array::ArrayPadProvider);
         registry.register_function_provider(array::CompactProvider);
