@@ -15,7 +15,7 @@ class Base
     /**
      * @param list<int> $values
      */
-    public function sum($values): int
+    public function sum(array $values): int
     {
         return 0;
     }

@@ -12,6 +12,7 @@ use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::expander::expand_union;
+use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_never;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::visibility::Visibility;
@@ -277,6 +278,20 @@ pub fn validate_method_signature_compatibility(
         let Some(child_param) = child_param_for(index) else {
             continue;
         };
+
+        if parent_param.type_declaration_metadata.is_none()
+            && !parent_method.flags.is_built_in()
+            && let Some(child_declaration) = &child_param.type_declaration_metadata
+            && !child_declaration.type_union.is_mixed()
+        {
+            issues.push(SignatureCompatibilityIssue::IncompatibleParameterType {
+                parameter_index: index,
+                child_type: child_declaration.type_union.get_id(),
+                parent_type: get_mixed().get_id(),
+            });
+
+            return issues;
+        }
 
         let parent_param_type = match (&parent_param.type_metadata, &parent_param.type_declaration_metadata) {
             (Some(docblock), Some(native))

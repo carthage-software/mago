@@ -8,7 +8,7 @@ interface Readable
      * @param int $offset Position to read from
      * @return string The data read
      */
-    public function read( $offset);
+    public function read(int $offset);
 }
 
 interface Writable
