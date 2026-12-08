@@ -105,6 +105,7 @@ namespace {
             string $actor = '',
             mixed $details = null,
             string $name = '',
+            #[Mago\AvailableSince(80500)] string $lang = '',
         ): void {}
 
         public function addSoapHeader(SoapHeader $header): void {}
@@ -133,6 +134,9 @@ namespace {
 
         public ?string $_name;
 
+        #[Mago\AvailableSince(80500)]
+        public string $lang = '';
+
         public function __construct(
             array|string|null $code,
             string $string,
@@ -140,6 +144,7 @@ namespace {
             mixed $details = null,
             ?string $name = null,
             mixed $headerFault = null,
+            #[Mago\AvailableSince(80500)] string $lang = '',
         ) {}
 
         public function __toString(): string {}
@@ -169,7 +174,7 @@ namespace {
         public function __construct(
             string $namespace,
             string $name,
-            mixed $data,
+            mixed $data = null,
             bool $mustUnderstand = false,
             string|int|null $actor = null,
         ) {}
