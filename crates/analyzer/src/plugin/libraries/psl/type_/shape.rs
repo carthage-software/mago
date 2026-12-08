@@ -61,15 +61,16 @@ impl FunctionReturnTypeProvider for ShapeProvider {
             return None;
         };
 
-        let allows_unknown_elements = if let Some(argument) = invocation.get_argument(1, &[b"allow_unknown_fields"]) {
-            context
-                .get_expression_type(argument)
-                .and_then(|union| union.get_single_bool())
-                .filter(|boolean| !boolean.is_general())
-                .map(mago_codex::ttype::atomic::scalar::bool::TBool::is_true)?
-        } else {
-            false // default to false if not provided
-        };
+        let allows_unknown_elements =
+            if let Some(argument) = invocation.get_argument(1, &[b"allow_unknown_fields", b"allowUnknownFields"]) {
+                context
+                    .get_expression_type(argument)
+                    .and_then(|union| union.get_single_bool())
+                    .filter(|boolean| !boolean.is_general())
+                    .map(mago_codex::ttype::atomic::scalar::bool::TBool::is_true)?
+            } else {
+                false // default to false if not provided
+            };
 
         match argument_array {
             TArray::List(list) => {
@@ -95,8 +96,10 @@ impl FunctionReturnTypeProvider for ShapeProvider {
                         } else {
                             Arc::new(get_never())
                         },
-                        known_count: Some(known_elements.len()),
-                        non_empty: !known_elements.is_empty(),
+                        known_count: (!allows_unknown_elements
+                            && known_elements.values().all(|(optional, _)| !optional))
+                        .then_some(known_elements.len()),
+                        non_empty: known_elements.values().any(|(optional, _)| !optional),
                         known_elements: Some(known_elements.into()),
                     })))]),
                 )))))
@@ -124,7 +127,7 @@ impl FunctionReturnTypeProvider for ShapeProvider {
                         } else {
                             None
                         },
-                        non_empty: !known_items.is_empty(),
+                        non_empty: known_items.values().any(|(optional, _)| !optional),
                         known_items: Some(known_items.into()),
                         known_non_list: false,
                     })))]),
