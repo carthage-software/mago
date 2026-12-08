@@ -541,6 +541,14 @@ pub fn uses_variable_as_offset(id: &[u8], variable: &[u8]) -> bool {
         })
 }
 
+/// Whether an id such as `$a[$h->pos]` reads a property of `variable` (`$h`) inside an offset, so it names another
+/// element once that property changes.
+pub fn uses_property_as_offset(id: &[u8], variable: &[u8]) -> bool {
+    memchr::memchr_iter(b'[', id).any(|bracket| {
+        id[bracket + 1..].strip_prefix(variable).is_some_and(|rest| rest.starts_with(b"->") || rest.starts_with(b"?->"))
+    })
+}
+
 pub fn get_index_id<'ast, 'arena>(
     expression: &'ast Expression<'arena>,
     this_class_name: Option<Word>,

@@ -93,6 +93,7 @@ use crate::utils::expression::expression_is_nullsafe;
 use crate::utils::expression::get_access_base_expressions;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_non_nullsafe_expression_id;
+use crate::utils::expression::uses_property_as_offset;
 use crate::utils::expression::uses_variable_as_offset;
 use crate::utils::misc::unwrap_expression;
 
@@ -1228,6 +1229,7 @@ fn forget_closure_captured_properties(
             bytes
                 .strip_prefix(captured.as_bytes())
                 .is_some_and(|rest| rest.starts_with(b"->") || rest.starts_with(b"?->"))
+                || uses_property_as_offset(bytes, captured.as_bytes())
         })
     };
 
@@ -1333,6 +1335,21 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
         block_context.definitely_uninitialized_property_ids.clear();
     }
 
+    let clears_this_narrowing = |var_id: Word| {
+        let bytes = var_id.as_bytes();
+        if bytes.starts_with(b"$this->") && !preserves_this_property(var_id) {
+            return true;
+        }
+
+        memchr::memmem::find_iter(bytes, b"[$this->").any(|start| {
+            let name = &bytes[start + 8..];
+            let end =
+                name.iter().position(|byte| !(byte.is_ascii_alphanumeric() || *byte == b'_')).unwrap_or(name.len());
+
+            !preserves_this_property(concat_word!(b"$this->", &name[..end]))
+        })
+    };
+
     let mut resource_ids = WordSet::default();
     block_context.locals.retain(|var_id, current_type| {
         if references_method_call_key(*var_id) {
@@ -1357,7 +1374,7 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
             *current_type = Rc::new(widened);
         }
 
-        if clears_this && var_id.as_bytes().starts_with(b"$this->") && !preserves_this_property(*var_id) {
+        if clears_this && clears_this_narrowing(*var_id) {
             return false;
         }
         if call_may_write_static_property(*var_id) {
@@ -1381,9 +1398,7 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
             references_method_call_key(var_id)
                 || (!clause.wedge
                     && (resource_ids.contains(&var_id)
-                        || (clears_this
-                            && var_id.as_bytes().starts_with(b"$this->")
-                            && !preserves_this_property(var_id))
+                        || (clears_this && clears_this_narrowing(var_id))
                         || call_may_write_static_property(var_id)
                         || is_superglobal_index_key(var_id)
                         || is_superglobal_name(var_id.as_bytes())))

@@ -422,15 +422,25 @@ where
             unsafe { *target_expression_id.as_ref().unwrap_unchecked() },
             destructuring,
         ),
-        Expression::Access(Access::Property(property_access)) => property_assignment::analyze(
-            context,
-            block_context,
-            artifacts,
-            property_access,
-            &source_type,
-            source_expression.map(mago_span::HasSpan::span),
-            property_write_kind,
-        )?,
+        Expression::Access(Access::Property(property_access)) => {
+            if source_expression.is_none()
+                && let Some(target_expression_id) = target_expression_id
+            {
+                let existing_type =
+                    block_context.locals.get(&target_expression_id).cloned().unwrap_or_else(|| Rc::new(get_mixed()));
+                block_context.remove_descendants(context, target_expression_id, &existing_type, Some(&source_type));
+            }
+
+            property_assignment::analyze(
+                context,
+                block_context,
+                artifacts,
+                property_access,
+                &source_type,
+                source_expression.map(mago_span::HasSpan::span),
+                property_write_kind,
+            )?
+        }
         Expression::Access(Access::StaticProperty(property_access)) => static_property_assignment::analyze(
             context,
             block_context,
