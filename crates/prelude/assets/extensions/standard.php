@@ -1628,8 +1628,8 @@ function implode(array|string $separator, ?array $array = null): string {}
 function join(array|string $separator, ?array $array = null): string {}
 
 /**
- * @param string|array<string>|int $locales
- * @param string|array<string> ...$rest
+ * @param string|array<string>|int|null $locales
+ * @param string|array<string>|null ...$rest
  */
 function setlocale(int $category, string|int|array $locales, string|array ...$rest): string|false {}
 
