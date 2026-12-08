@@ -262,8 +262,11 @@ pub fn reconcile_keyed_types<'ctx, A>(
             let mut orred_type: Option<TUnion> = None;
 
             for assertion in new_type_part_parts {
+                // An offset or property read from its parent here may carry the parent's narrowing
+                // that this very assertion implied (`!empty($q['a'])` narrows `$q` to have `'a'`).
                 let mut report_this_assertion = can_report_issues
                     && new_type_part_parts.len() == 1
+                    && (did_type_exist || !matches!(assertion, Assertion::IsIsset | Assertion::IsEqualIsset))
                     && referenced_var_ids.contains(key)
                     && active_new_types.get(key).is_some_and(|active_new_type| active_new_type.contains(&i));
 
