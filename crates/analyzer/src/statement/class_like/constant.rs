@@ -16,16 +16,22 @@ use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::ArrowFunction;
+use mago_syntax::cst::Binary;
+use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::ClassConstantAccess;
 use mago_syntax::cst::ClassLikeConstant;
 use mago_syntax::cst::ClassLikeConstantItem;
 use mago_syntax::cst::ClassLikeConstantSelector;
 use mago_syntax::cst::ClassLikeMember;
 use mago_syntax::cst::Closure;
+use mago_syntax::cst::Conditional;
 use mago_syntax::cst::EnumCase;
 use mago_syntax::cst::EnumCaseItem;
 use mago_syntax::cst::Expression;
+use mago_syntax::cst::Literal;
 use mago_syntax::cst::LocalIdentifier;
+use mago_syntax::utils::condition::is_falsy;
+use mago_syntax::utils::condition::is_truthy;
 use mago_syntax::walker::MutWalker;
 use mago_word::Word;
 use mago_word::word;
@@ -180,6 +186,55 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for ClassConstantAccesses<'ast, '
     fn walk_closure(&mut self, _: &'ast Closure<'arena>, _: &mut ()) {}
 
     fn walk_arrow_function(&mut self, _: &'ast ArrowFunction<'arena>, _: &mut ()) {}
+
+    fn walk_conditional(&mut self, conditional: &'ast Conditional<'arena>, context: &mut ()) {
+        self.walk_expression(conditional.condition, context);
+
+        let truthiness = constant_truthiness(conditional.condition);
+        if truthiness != Some(false)
+            && let Some(then) = conditional.then
+        {
+            self.walk_expression(then, context);
+        }
+
+        if truthiness != Some(true) {
+            self.walk_expression(conditional.r#else, context);
+        }
+    }
+
+    fn walk_binary(&mut self, binary: &'ast Binary<'arena>, context: &mut ()) {
+        self.walk_expression(binary.lhs, context);
+
+        let skips_rhs = match binary.operator {
+            BinaryOperator::And(_) | BinaryOperator::LowAnd(_) => constant_truthiness(binary.lhs) == Some(false),
+            BinaryOperator::Or(_) | BinaryOperator::LowOr(_) => constant_truthiness(binary.lhs) == Some(true),
+            BinaryOperator::NullCoalesce(_) => {
+                matches!(binary.lhs.unparenthesized(), Expression::Literal(literal) if !matches!(literal, Literal::Null(_)))
+            }
+            _ => false,
+        };
+
+        if !skips_rhs {
+            self.walk_expression(binary.rhs, context);
+        }
+    }
+}
+
+/// Whether PHP always reads a constant expression as true or as false.
+fn constant_truthiness(expression: &Expression<'_>) -> Option<bool> {
+    if is_truthy(expression) {
+        return Some(true);
+    }
+
+    if is_falsy(expression) {
+        return Some(false);
+    }
+
+    match expression.unparenthesized() {
+        Expression::Literal(Literal::Integer(integer)) => integer.value.map(|value| value != 0),
+        Expression::Literal(Literal::String(string)) => string.value.map(|value| !matches!(value, b"" | b"0")),
+        _ => None,
+    }
 }
 
 type Member<'ctx> = (&'ctx ClassLikeMetadata, Word);
