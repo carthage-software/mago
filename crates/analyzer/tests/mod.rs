@@ -4169,6 +4169,7 @@ test_case!(first_class_callable_nested_static_return);
 test_case!(inherited_constructor_binds_nested_template);
 test_case!(mixin_argument_nests_class_template);
 test_case!(mixin_keeps_receiver_projection);
+test_case!(star_receiver_returned_generic_keeps_projection);
 
 #[test]
 #[cfg_attr(miri, ignore)]
