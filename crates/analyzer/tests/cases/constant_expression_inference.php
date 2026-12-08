@@ -34,6 +34,7 @@ function const_expr_takes_int(int $i): int
 
 function const_expr_check(): string
 {
+    // @mago-expect analysis:redundant-comparison,redundant-condition
     if (ConstExpr::MIN === -1) {
         echo 'min';
     }

@@ -39,6 +39,8 @@ use crate::identifier::function_like::FunctionLikeIdentifier;
 use crate::metadata::class_like_constant::ClassLikeConstantMetadata;
 use crate::metadata::constant::ConstantMetadata;
 use crate::scanner::Context;
+use crate::ttype::TType;
+use crate::ttype::TypeRef;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::array::TArray;
 use crate::ttype::atomic::array::key::ArrayKey;
@@ -396,7 +398,9 @@ where
                 }
                 UnaryPrefixOperator::Negation(_) => {
                     Some(if let Some(operand_value) = operand_type.get_single_literal_int_value() {
-                        get_literal_int(operand_value.wrapping_neg())
+                        operand_value
+                            .checked_neg()
+                            .map_or_else(|| get_literal_float(-(operand_value as f64)), get_literal_int)
                     } else if let Some(operand_value) = operand_type.get_single_literal_float_value() {
                         TUnion::from_single(Cow::Owned(TAtomic::Scalar(TScalar::Float(TFloat::literal(
                             -operand_value,
@@ -717,6 +721,10 @@ where
                 && enclosing_class.is_some_and(|class_name| class_name_str.eq_ignore_ascii_case(class_name.as_bytes()))
                 && let Some(constant) = class_constants.get(&word(identifier.value))
                 && let Some(inferred_type) = &constant.inferred_type
+                && !inferred_type
+                    .get_all_child_nodes()
+                    .iter()
+                    .any(|node| matches!(node, TypeRef::Atomic(TAtomic::Reference(_))))
             {
                 return Some(inferred_type.clone());
             }
