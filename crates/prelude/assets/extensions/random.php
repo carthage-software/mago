@@ -40,6 +40,8 @@ namespace {
 }
 
 namespace Random\Engine {
+    use Mago;
+
     use const MT_RAND_MT19937;
 
     #[Mago\AvailableSince(80200)]
@@ -157,7 +159,7 @@ namespace Random {
     #[Mago\AvailableSince(80200)]
     class RandomException extends Exception {}
 
-    #[Mago\AvailableSince(80200)]
+    #[Mago\AvailableSince(80300)]
     enum IntervalBoundary implements \UnitEnum
     {
         public string $name;
