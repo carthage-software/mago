@@ -2879,15 +2879,22 @@ where
 
         if_types.insert(var_name, vec![orred_types]);
 
-        if is_identity
-            && let Some(other_value_var_name) = other_value_var_name
+        if let Some(other_value_var_name) = other_value_var_name
             && let Some(var_type) = var_type
             && !var_type.is_mixed()
             && var_type.is_single()
             && var_type != other_value_type
             && !has_single_value(other_value_type.get_single())
         {
-            if_types.insert(other_value_var_name, vec![vec![Assertion::IsIdentical(var_type.get_single().clone())]]);
+            let var_atomic = var_type.get_single().clone();
+            if_types.insert(
+                other_value_var_name,
+                vec![vec![if is_identity {
+                    Assertion::IsIdentical(var_atomic)
+                } else {
+                    Assertion::IsEqual(var_atomic)
+                }]],
+            );
         }
     } else if let Some(other_value_var_name) = other_value_var_name
         && let Some(var_type) = var_type

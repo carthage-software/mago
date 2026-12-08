@@ -4148,6 +4148,7 @@ test_case!(array_shift_pop_known_items);
 test_case!(get_debug_type_unknown_names);
 test_case!(isset_always_set_argument);
 test_case!(is_callable_on_arrays_that_cannot_be_callable);
+test_case!(loose_equality_with_int_narrows_string_to_numeric);
 
 #[test]
 #[cfg_attr(miri, ignore)]

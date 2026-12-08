@@ -1551,8 +1551,12 @@ where
             TAtomic::Scalar(TScalar::Float(TFloat::Float)) if is_loose_equality => {
                 acceptable_types.push(existing_var_atomic_type.clone());
             }
-            TAtomic::Scalar(TScalar::String(TString { literal: None, .. })) if is_loose_equality => {
-                acceptable_types.push(existing_var_atomic_type.clone());
+            TAtomic::Scalar(TScalar::String(string)) if is_loose_equality && !string.is_known_literal() => {
+                acceptable_types.push(if context.settings.version < PHPVersion::PHP80 {
+                    existing_var_atomic_type.clone()
+                } else {
+                    TAtomic::Scalar(TScalar::String(string.as_numeric(true)))
+                });
             }
             TAtomic::Scalar(TScalar::Bool(TBool { value: None })) if is_loose_equality => {
                 acceptable_types.push(existing_var_atomic_type.clone());
@@ -1918,8 +1922,12 @@ where
             TAtomic::Scalar(TScalar::Integer(TInteger::Unspecified)) if is_loose_equality => {
                 acceptable_types.push(existing_var_atomic_type.clone());
             }
-            TAtomic::Scalar(TScalar::String(TString { literal: None, .. })) if is_loose_equality => {
-                acceptable_types.push(existing_var_atomic_type.clone());
+            TAtomic::Scalar(TScalar::String(string)) if is_loose_equality && !string.is_known_literal() => {
+                acceptable_types.push(if context.settings.version < PHPVersion::PHP80 {
+                    existing_var_atomic_type.clone()
+                } else {
+                    TAtomic::Scalar(TScalar::String(string.as_numeric(true)))
+                });
             }
             TAtomic::Scalar(TScalar::Bool(TBool { value: None })) if is_loose_equality => {
                 acceptable_types.push(existing_var_atomic_type.clone());
