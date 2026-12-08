@@ -2855,6 +2855,13 @@ where
         return vec![];
     };
 
+    let loosely_compares_arrays = !is_identity
+        && (other_value_type.types.iter().any(TAtomic::is_array)
+            || var_type.is_some_and(|var_type| var_type.types.iter().any(TAtomic::is_array)));
+    if loosely_compares_arrays {
+        return vec![];
+    }
+
     if other_value_type.is_single() {
         let other_value_atomic = other_value_type.get_single().clone();
 
