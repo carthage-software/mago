@@ -4179,6 +4179,7 @@ test_case!(array_column_keeps_non_empty_rows);
 test_case!(offset_keyed_by_written_property_is_forgotten);
 test_case!(imported_function_never_falls_back_to_global);
 test_case!(self_reference_in_untaken_constant_branch);
+test_case!(assertion_on_unknown_parameter, expected_issue_counts = [("invalid-assertion-tag", 2)]);
 
 #[test]
 #[cfg_attr(miri, ignore)]

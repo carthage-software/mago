@@ -1,6 +1,7 @@
 use mago_allocator::Arena;
 use mago_names::scope::NamespaceScope;
 use mago_phpdoc_syntax::cst::AssertPattern;
+use mago_phpdoc_syntax::cst::AssertSubject;
 use mago_phpdoc_syntax::cst::AssertTagValue;
 use mago_phpdoc_syntax::cst::Element;
 use mago_phpdoc_syntax::cst::TagValue;
@@ -835,6 +836,29 @@ fn scan_function_like_docblock<A>(
         else {
             continue;
         };
+
+        let mut subject_root = &assertion_tag.subject;
+        while let AssertSubject::Method { object, .. } | AssertSubject::Property { object, .. } = subject_root {
+            subject_root = object;
+        }
+
+        if let AssertSubject::Parameter { variable } = subject_root
+            && (variable.value != b"$this" || matches!(metadata.kind, FunctionLikeKind::Function))
+            && metadata.get_parameter(word(variable.value)).is_none()
+        {
+            metadata.issues.push(
+                Issue::error("The assertion names an unknown parameter.")
+                    .with_code(ScanningIssueKind::InvalidAssertionTag)
+                    .with_annotation(
+                        Annotation::primary(assertion_tag.span())
+                            .with_message(format!("Parameter `{variable}` does not exist")),
+                    )
+                    .with_note("An assertion can only describe a parameter, a property or method of one, or `$this` in a method.")
+                    .with_help("Check for typos or ensure this parameter exists in the function signature."),
+            );
+
+            continue;
+        }
 
         let assertion_subject = assertion_subject_word(&assertion_tag.subject);
         let assertions = parse_assertions_from_tag(assertion_tag, classname, &type_context, scope, metadata);
