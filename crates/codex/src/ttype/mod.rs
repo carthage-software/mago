@@ -15,6 +15,7 @@ use crate::ttype::atomic::array::list::TList;
 use crate::ttype::atomic::generic::TGenericParameter;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::object::named::TNamedObject;
+use crate::ttype::atomic::reference::TReference;
 use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use crate::ttype::atomic::scalar::class_like_string::TClassLikeStringKind;
@@ -1346,18 +1347,7 @@ fn intersect_atomic_types(
         let mut result = narrower.clone();
 
         if narrower.can_be_intersected() && wider.can_be_intersected() {
-            let mut wider_clone = wider.clone();
-            if let Some(types) = wider_clone.get_intersection_types_mut() {
-                types.clear();
-            }
-
-            for part in
-                std::iter::once(wider_clone).chain(wider.get_intersection_types().into_iter().flatten().cloned())
-            {
-                if part != *narrower && !result.get_intersection_types().is_some_and(|types| types.contains(&part)) {
-                    result.add_intersection_type(part);
-                }
-            }
+            add_intersection_parts(&mut result, wider);
         }
         return Some(result);
     }
@@ -1444,18 +1434,38 @@ fn intersect_atomic_types(
         }
 
         let mut result = type_1.clone();
-        result.add_intersection_type(type_2.clone());
-        if let Some(intersections) = type_2.get_intersection_types() {
-            for i in intersections {
-                result.add_intersection_type(i.clone());
-            }
-        }
+        add_intersection_parts(&mut result, type_2);
 
         *intersection_performed = true;
         return Some(result);
     }
 
     None
+}
+
+/// Adds `other` and its intersected types to `result`, skipping any `result` already has.
+fn add_intersection_parts(result: &mut TAtomic, other: &TAtomic) {
+    let without_intersections = |atomic: &TAtomic| {
+        let mut atomic = atomic.clone();
+        match &mut atomic {
+            TAtomic::Object(TObject::Named(named)) => named.intersection_types = None,
+            TAtomic::GenericParameter(parameter) => parameter.intersection_types = None,
+            TAtomic::Iterable(iterable) => iterable.intersection_types = None,
+            TAtomic::Reference(TReference::Symbol { intersection_types, .. }) => *intersection_types = None,
+            _ => {}
+        }
+
+        atomic
+    };
+
+    let main = without_intersections(result);
+    for part in std::iter::once(without_intersections(other))
+        .chain(other.get_intersection_types().into_iter().flatten().cloned())
+    {
+        if part != main && !result.get_intersection_types().is_some_and(|types| types.contains(&part)) {
+            result.add_intersection_type(part);
+        }
+    }
 }
 
 #[must_use]
