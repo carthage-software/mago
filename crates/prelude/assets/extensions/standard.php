@@ -3378,6 +3378,23 @@ function socket_set_timeout($stream, int $seconds, int $microseconds = 0): bool 
 
 /**
  * @param resource $stream
+ *
+ * @return array{
+ *   timed_out?: bool,
+ *   blocked?: bool,
+ *   eof?: bool,
+ *   unread_bytes: int,
+ *   stream_type: string,
+ *   wrapper_type?: string,
+ *   wrapper_data?: mixed,
+ *   mode: string,
+ *   seekable: bool,
+ *   uri?: string,
+ *   crypto?: array{cipher_bits: int, cipher_name: string, cipher_version: string, protocol: string},
+ *   mediatype?: string,
+ *   charset?: string,
+ *   base64?: bool,
+ * }
  */
 function socket_get_status($stream): array {}
 
@@ -4072,6 +4089,12 @@ function array_key_last(array $array): string|int|null {}
 function array_last(array $array): mixed {}
 
 /**
+ * @template V
+ *
+ * @param object|array<array-key, V> $array
+ *
+ * @return ($array is object ? mixed : (V|false))
+ *
  * @pure
  */
 function pos(object|array $array): mixed {}
@@ -4084,13 +4107,9 @@ function pos(object|array $array): mixed {}
 function sizeof(Countable|array $value, int $mode = COUNT_NORMAL): int {}
 
 /**
- * @template K as array-key
- * @template V
- *
- * @param K $key
- * @param array<K, V> $array
+ * @pure
  */
-function key_exists($key, array $array): bool {}
+function key_exists(string|int|float|bool $key, array $array): bool {}
 
 /**
  * @assert truthy $assertion
