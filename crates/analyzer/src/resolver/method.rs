@@ -25,6 +25,7 @@ use mago_codex::ttype::get_specialized_template_type;
 use mago_codex::ttype::template::GenericTemplate;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
+use mago_codex::ttype::template::variance::Variance;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -1464,15 +1465,43 @@ fn specialize_mixin_object(
             .collect(),
     );
 
+    // A projected carrier argument (`Many<*>`, `Many<covariant Post>`) projects the mixin argument
+    // that is its template: `*` reads as the template's bound, and neither takes writes.
+    let projection = |parameter: &TUnion| -> Option<(TUnion, Variance)> {
+        let TAtomic::GenericParameter(generic) = parameter.get_single() else {
+            return None;
+        };
+
+        if generic.defining_entity != GenericParent::ClassLike(carrier_metadata.name) {
+            return None;
+        }
+
+        let offset = carrier_metadata.template_types.get_index_of(&generic.parameter_name)?;
+        match carrier.get_variance(offset)? {
+            Variance::Bivariant => Some(((*generic.constraint).clone(), Variance::Covariant)),
+            Variance::Covariant => Some((carrier_parameters.get(offset)?.clone(), Variance::Covariant)),
+            Variance::Contravariant => Some((carrier_parameters.get(offset)?.clone(), Variance::Contravariant)),
+            Variance::Invariant => None,
+        }
+    };
+
+    let mut variances = Vec::with_capacity(parameters.len());
     let mut named = named.clone();
     named.type_parameters = Some(
         parameters
             .iter()
             .map(|parameter| {
                 if !parameter.is_generic_parameter() {
+                    variances.push(Variance::Invariant);
                     return inferred_type_replacer::replace(parameter, &nested_replacements, codebase);
                 }
 
+                if let Some((projected, variance)) = projection(parameter) {
+                    variances.push(variance);
+                    return projected;
+                }
+
+                variances.push(Variance::Invariant);
                 super::class_template_type_collector::resolve_template_parameter(
                     codebase,
                     parameter,
@@ -1483,6 +1512,10 @@ fn specialize_mixin_object(
             })
             .collect(),
     );
+
+    if variances.iter().any(|variance| !variance.is_invariant()) {
+        named.variances = Some(Box::new(variances));
+    }
 
     Some(TObject::Named(named))
 }
