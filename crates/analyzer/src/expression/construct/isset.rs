@@ -13,6 +13,7 @@ use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::IssetConstruct;
+use mago_syntax::cst::Variable;
 use mago_word::Word;
 use mago_word::WordSet;
 
@@ -21,6 +22,7 @@ use crate::artifacts::AnalysisArtifacts;
 use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
+use crate::context::block_flags::BlockContextFlags;
 use crate::error::AnalysisError;
 use crate::reconciler::reconcile_keyed_types;
 use crate::utils::docblock::docblock_variant;
@@ -59,6 +61,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for IssetConstruct<'arena> {
             let was_inside_coalesce = block_context.flags.inside_coalesce();
             block_context.flags.set_inside_isset(true);
             block_context.flags.set_inside_coalesce(false);
+            if matches!(value, Expression::Variable(Variable::Indirect(_) | Variable::Nested(_))) {
+                block_context.flags.insert(BlockContextFlags::QUIET_VARIABLE_NAME);
+            }
+
             value.analyze(context, block_context, artifacts)?;
             block_context.flags.set_inside_isset(was_inside_isset);
             block_context.flags.set_inside_coalesce(was_inside_coalesce);

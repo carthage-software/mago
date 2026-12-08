@@ -29,6 +29,8 @@ impl BlockContextFlags {
     /// Set while analyzing the left side of `??`, which reads magic properties through `__get` without `__isset`.
     pub const INSIDE_COALESCE: u32 = 1 << 20;
     pub const HAS_EXTRACTED_VARIABLES: u32 = 1 << 21;
+    /// Set by `isset()` and `empty()` for a bare `${$name}` operand, whose name PHP reads without warning.
+    pub const QUIET_VARIABLE_NAME: u32 = 1 << 22;
 
     #[inline]
     pub const fn new() -> Self {
