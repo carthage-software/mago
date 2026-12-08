@@ -2011,7 +2011,10 @@ where
             for assertions in assertions.values() {
                 for assertion in assertions {
                     if let Some(asserted_type) = assertion.get_type() {
-                        check_template_arguments(context, TypeRef::Atomic(asserted_type), span);
+                        check_type_metadata(
+                            context,
+                            &TypeMetadata::from_docblock(TUnion::from_atomic(asserted_type.clone()), span),
+                        );
                     }
                 }
             }
