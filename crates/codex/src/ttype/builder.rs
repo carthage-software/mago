@@ -102,6 +102,67 @@ pub fn reject_unresolvable_tag_variable(
     Ok(())
 }
 
+/// Builds a union type node with an explicit work stack instead of recursion.
+///
+/// A long `A|B|C|...` parses into a chain of nested binary unions, so recursing
+/// once per member overflows the stack well below the parser's nesting limit.
+fn get_union_from_union_type(
+    ttype: &Type<'_>,
+    scope: &NamespaceScope,
+    type_context: &TypeResolutionContext,
+    classname: Option<Word>,
+) -> Result<TUnion, TypeError> {
+    enum Task<'node, 'arena> {
+        Build(&'node Type<'arena>),
+        Nullable(&'node Type<'arena>),
+        AsNullable,
+        Join,
+    }
+
+    let mut pending = vec![Task::Build(ttype)];
+    let mut built: Vec<TUnion> = vec![];
+    while let Some(task) = pending.pop() {
+        match task {
+            Task::Build(Type::Union(UnionType { left, right, .. })) if matches!(**left, Type::Null(_)) => {
+                pending.push(Task::Nullable(right));
+            }
+            Task::Build(Type::Union(UnionType { left, right, .. })) if matches!(**right, Type::Null(_)) => {
+                pending.push(Task::Nullable(left));
+            }
+            Task::Build(Type::Union(union_type)) => {
+                pending.push(Task::Join);
+                pending.push(Task::Build(union_type.right));
+                pending.push(Task::Build(union_type.left));
+            }
+            Task::Build(inner) => built.push(get_union_from_type(inner, scope, type_context, classname)?),
+            Task::Nullable(inner @ Type::Union(_)) => {
+                pending.push(Task::AsNullable);
+                pending.push(Task::Build(inner));
+            }
+            Task::Nullable(inner) => built.push(get_nullable_union_from_type(inner, scope, type_context, classname)?),
+            Task::AsNullable => {
+                let Some(inner) = built.pop() else { unreachable!("a nullable union builds its operand first") };
+                built.push(inner.as_nullable());
+            }
+            Task::Join => {
+                let (Some(right), Some(left)) = (built.pop(), built.pop()) else {
+                    unreachable!("a union builds both operands first")
+                };
+
+                let mut combined_types = Vec::with_capacity(left.types.len() + right.types.len());
+                combined_types.extend(left.types.into_owned());
+                combined_types.extend(right.types.into_owned());
+
+                built.push(TUnion::from_vec(combined_types));
+            }
+        }
+    }
+
+    let Some(union) = built.pop() else { unreachable!("the root union is built last") };
+
+    Ok(union)
+}
+
 /// Converts a parsed `PHPDoc` type node into a semantic `TUnion` type representation,
 /// resolving names, templates, and keywords into their semantic counterparts.
 ///
@@ -139,22 +200,7 @@ pub fn get_union_from_type(
         Type::Nullable(nullable_type) => {
             get_nullable_union_from_type(nullable_type.inner, scope, type_context, classname)?
         }
-        Type::Union(UnionType { left, right, .. }) if matches!(**left, Type::Null(_)) => {
-            get_nullable_union_from_type(right, scope, type_context, classname)?
-        }
-        Type::Union(UnionType { left, right, .. }) if matches!(**right, Type::Null(_)) => {
-            get_nullable_union_from_type(left, scope, type_context, classname)?
-        }
-        Type::Union(union_type) => {
-            let left = get_union_from_type(union_type.left, scope, type_context, classname)?;
-            let right = get_union_from_type(union_type.right, scope, type_context, classname)?;
-
-            let mut combined_types = Vec::with_capacity(left.types.len() + right.types.len());
-            combined_types.extend(left.types.into_owned());
-            combined_types.extend(right.types.into_owned());
-
-            TUnion::from_vec(combined_types)
-        }
+        Type::Union(_) => get_union_from_union_type(ttype, scope, type_context, classname)?,
         Type::Intersection(intersection) => {
             let object_and_callable = (matches!(intersection.left, Type::Object(_))
                 && matches!(intersection.right, Type::Callable(_)))
