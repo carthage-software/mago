@@ -735,6 +735,9 @@ where
     for operand_atomic_type in &with_generic_bounds(operand_type) {
         match operand_atomic_type {
             TAtomic::Scalar(scalar) => match scalar {
+                TScalar::Integer(TInteger::Literal(i64::MAX)) => {
+                    possibilities.push(TAtomic::Scalar(TScalar::literal_float(i64::MAX as f64 + 1.0)));
+                }
                 TScalar::Integer(int_scalar) => {
                     let resulting_integer = int_scalar.add(TInteger::literal(1));
 
@@ -1001,6 +1004,9 @@ where
         match operand_atomic_type {
             TAtomic::Scalar(scalar) => {
                 match scalar {
+                    TScalar::Integer(TInteger::Literal(i64::MIN)) => {
+                        possibilities.push(TAtomic::Scalar(TScalar::literal_float(i64::MIN as f64 - 1.0)));
+                    }
                     TScalar::Integer(int_scalar) => {
                         if block_context.flags.inside_loop()
                             && !assigned_earlier_in_this_pass(operand, block_context, operation_span)
