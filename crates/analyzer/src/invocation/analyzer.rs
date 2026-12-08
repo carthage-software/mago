@@ -863,7 +863,11 @@ where
                 .checked_sub(1)
                 .and_then(|idx| invocation.target.get_parameter(idx))
                 .is_some_and(|parameter| parameter.is_variadic())
-                && !invocation.target.get_function_like_metadata().is_some_and(|metadata| metadata.flags.is_built_in());
+                && (!invocation
+                    .target
+                    .get_function_like_metadata()
+                    .is_some_and(|metadata| metadata.flags.is_built_in())
+                    || forwards_named_arguments(&invocation.target));
 
             if has_variadic_parameter {
                 let variadic_parameter = invocation.target.get_parameter(invocation.target.parameter_count() - 1);
@@ -2111,7 +2115,10 @@ fn validate_keyed_array_elements<'ctx, 'arena, A>(
                 .checked_sub(1)
                 .and_then(|idx| invocation_target.get_parameter(idx))
                 .is_some_and(|parameter| parameter.is_variadic())
-                && !invocation_target.get_function_like_metadata().is_some_and(|metadata| metadata.flags.is_built_in());
+                && (!invocation_target
+                    .get_function_like_metadata()
+                    .is_some_and(|metadata| metadata.flags.is_built_in())
+                    || forwards_named_arguments(invocation_target));
 
             if !has_variadic_parameter {
                 context.collector.report_with_code(
@@ -2371,5 +2378,27 @@ fn drop_accumulator_parameter_hints(base_parameter_type: &TUnion, parameter_type
                 *parameter = parameter.clone().with_type_signature(None);
             }
         }
+    }
+}
+
+/// Whether the target is a native that passes the named arguments its variadic collects on to the code it calls.
+fn forwards_named_arguments(target: &InvocationTarget<'_>) -> bool {
+    match target.get_function_like_identifier() {
+        Some(FunctionLikeIdentifier::Function(name)) => {
+            name.as_bytes().eq_ignore_ascii_case(b"call_user_func")
+                || name.as_bytes().eq_ignore_ascii_case(b"forward_static_call")
+        }
+        Some(FunctionLikeIdentifier::Method(class_name, method_name)) => {
+            let is = |class: &[u8], method: &[u8]| {
+                class_name.as_bytes().eq_ignore_ascii_case(class) && method_name.as_bytes().eq_ignore_ascii_case(method)
+            };
+
+            is(b"ReflectionClass", b"newInstance")
+                || is(b"ReflectionMethod", b"invoke")
+                || is(b"ReflectionFunction", b"invoke")
+                || is(b"Fiber", b"start")
+                || is(b"Closure", b"call")
+        }
+        _ => false,
     }
 }

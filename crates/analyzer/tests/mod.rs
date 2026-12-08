@@ -4073,6 +4073,7 @@ test_case!(instanceof_trait_is_always_false);
 test_case!(override_adding_native_parameter_type_over_untyped);
 test_case!(property_write_forgets_aliased_object_property);
 test_case!(array_slice_renumbers_int_keys_and_date_create_now);
+test_case!(natives_forward_named_arguments);
 
 #[test]
 #[cfg_attr(miri, ignore)]
