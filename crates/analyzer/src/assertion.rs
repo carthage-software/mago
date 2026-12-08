@@ -603,15 +603,19 @@ where
                     };
 
                     let object_type = resolved.get_object_type(assertion_context.codebase);
+                    let assertion =
+                        if resolved.fqcn.is_some() && (resolved.is_from_literal_class_string() || resolved.is_final) {
+                            Assertion::IsType
+                        } else {
+                            Assertion::IsIdentical
+                        };
 
                     if allow_string {
-                        assertions.push(Assertion::IsType(TAtomic::Scalar(TScalar::class_string_of_type(
-                            object_type.clone(),
-                        ))));
+                        assertions.push(assertion(TAtomic::Scalar(TScalar::class_string_of_type(object_type.clone()))));
                     }
 
                     if !(allow_string && subject_is_string_only) {
-                        assertions.push(Assertion::IsType(object_type));
+                        assertions.push(assertion(object_type));
                     }
                 }
 

@@ -4077,6 +4077,7 @@ test_case!(natives_forward_named_arguments);
 test_case!(filter_var_with_unknown_flags_may_return_null_or_array);
 test_case!(truthy_check_drops_empty_shape_from_union);
 test_case!(exact_count_narrows_optional_shape_keys);
+test_case!(negated_is_a_with_class_string_keeps_subject);
 
 #[test]
 #[cfg_attr(miri, ignore)]
