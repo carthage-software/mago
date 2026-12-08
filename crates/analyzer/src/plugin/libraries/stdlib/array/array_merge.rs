@@ -89,8 +89,24 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
                     return None;
                 }
 
+                let mut value_type = value_type;
                 if argument_type.get_single().is_non_empty_list() || argument_type.get_single().is_non_empty_array() {
                     any_argument_non_empty = true;
+                } else if let TAtomic::Array(TArray::Keyed(keyed)) = &mut value_type.types.to_mut()[0] {
+                    keyed.non_empty = false;
+                    if let Some(items) = keyed.known_items.as_mut() {
+                        for (optional, _) in Arc::make_mut(items).values_mut() {
+                            *optional = true;
+                        }
+                    }
+                } else if let TAtomic::Array(TArray::List(list)) = &mut value_type.types.to_mut()[0] {
+                    list.non_empty = false;
+                    list.known_count = None;
+                    if let Some(elements) = list.known_elements.as_mut() {
+                        for (optional, _) in Arc::make_mut(elements).values_mut() {
+                            *optional = true;
+                        }
+                    }
                 }
 
                 Cow::Owned(value_type)

@@ -4106,6 +4106,7 @@ test_case!(named_variadic_of_builtin);
 test_case!(falsy_keyword_in_asserted_union);
 test_case!(constant_array_with_implicit_keys);
 test_case!(scalar_widening_keeps_string_refinement);
+test_case!(array_merge_possibly_empty_spread);
 
 #[test]
 #[cfg_attr(miri, ignore)]
