@@ -1049,7 +1049,6 @@ fn infer_templates_from_input_and_container_types<A>(
             TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Generic {
                 parameter_name,
                 defining_entity,
-                constraint: class_string_constraint,
                 ..
             })) => {
                 let should_add_bound = !options.infer_only_if_new
@@ -1069,7 +1068,25 @@ fn infer_templates_from_input_and_container_types<A>(
                 let has_generic_parameter =
                     lower_bound_type.types.iter().any(|t| matches!(t, TAtomic::GenericParameter(_)));
 
-                let constraint_union = wrap_atomic(class_string_constraint.as_ref().clone());
+                // `class-string<T>` with `T of I|B` is one arm per bound member: the argument
+                // may spread over all of them (`class-string<A>|class-string<B>`).
+                let constraint_union = TUnion::from_vec(
+                    container_type
+                        .types
+                        .iter()
+                        .filter_map(|atomic| match atomic {
+                            TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Generic {
+                                parameter_name: name,
+                                defining_entity: entity,
+                                constraint,
+                                ..
+                            })) if name == parameter_name && entity == defining_entity => {
+                                Some(constraint.as_ref().clone())
+                            }
+                            _ => None,
+                        })
+                        .collect(),
+                );
                 if !has_generic_parameter
                     && !union_comparator::is_contained_by(
                         context.codebase,
