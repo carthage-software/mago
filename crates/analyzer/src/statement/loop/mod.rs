@@ -603,7 +603,7 @@ where
         continue_context = loop_context.clone();
 
         artifacts.set_loop_scope(loop_scope.clone());
-        for (condition_offset, pre_condition) in pre_conditions.iter().enumerate() {
+        for (condition_offset, pre_condition) in pre_conditions.iter().enumerate().filter(|_| !is_do) {
             let Some(clauses) = pre_condition_clauses.get_mut(condition_offset) else {
                 continue;
             };
@@ -621,8 +621,8 @@ where
             )?;
         }
 
-        pre_conditions_applied = true;
-        if !pre_conditions.is_empty() {
+        pre_conditions_applied = !is_do;
+        if !pre_conditions.is_empty() && !is_do {
             // SAFETY: `artifacts.loop_scope` is set to `Some(loop_scope)` immediately before entering
             // this branch (it was placed there for the pre-condition analysis), so taking it now is sound.
             loop_scope = unsafe { artifacts.take_loop_scope_unchecked() };
@@ -634,6 +634,32 @@ where
         }
 
         analyze_statements(statements, context, &mut continue_context, artifacts)?;
+
+        // A do-while condition runs after the body, so it sees what the body narrowed.
+        if is_do && continue_context.flags.has_returned() {
+            pre_conditions_applied = true;
+        } else if is_do {
+            for (condition_offset, pre_condition) in pre_conditions.iter().enumerate() {
+                let Some(clauses) = pre_condition_clauses.get_mut(condition_offset) else {
+                    continue;
+                };
+
+                apply_pre_condition_to_loop_context(
+                    context,
+                    pre_condition,
+                    clauses,
+                    &mut continue_context,
+                    loop_parent_context,
+                    artifacts,
+                    is_do,
+                    !pre_conditions_applied,
+                    condition_offset + 1 == pre_conditions.len(),
+                )?;
+            }
+
+            pre_conditions_applied = true;
+        }
+
         loop_scope = unsafe {
             // SAFETY: we know the loop scope will remain in the context.
             artifacts.take_loop_scope_unchecked()
@@ -641,11 +667,13 @@ where
 
         update_loop_scope_contexts(&loop_scope, loop_context, &mut continue_context, loop_parent_context, context);
 
-        loop_context.flags.set_inside_loop_expressions(true);
-        for post_expression in post_expressions {
-            post_expression.analyze(context, loop_context, artifacts)?;
+        if !continue_context.flags.has_returned() {
+            let mut post_context = continue_context.clone();
+            post_context.flags.set_inside_loop_expressions(true);
+            for post_expression in post_expressions {
+                post_expression.analyze(context, &mut post_context, artifacts)?;
+            }
         }
-        loop_context.flags.set_inside_loop_expressions(true);
     } else {
         let original_parent_context = loop_parent_context.clone();
 
