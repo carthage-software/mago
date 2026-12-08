@@ -22,6 +22,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::unary::cast_type_to_string;
+use crate::resolver::class_name::report_deprecated_class_reference;
 use crate::resolver::class_name::report_non_existent_class_like;
 use crate::resolver::class_name::resolve_classnames_from_expression;
 use crate::resolver::property::PropertyResolutionResult;
@@ -47,6 +48,7 @@ where
     let mut result = PropertyResolutionResult::default();
 
     let classnames = resolve_classnames_from_expression(context, block_context, artifacts, class_expression, false)?;
+    report_deprecated_class_reference(context, block_context, class_expression);
     if let Some(class_type) = artifacts.get_expression_type(class_expression)
         && class_type.is_nullable()
     {

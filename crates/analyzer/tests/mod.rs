@@ -4088,6 +4088,7 @@ test_case!(power_of_int_range);
 test_case!(concat_stringable_template);
 test_case!(instanceof_unknown_class_keeps_declared_type);
 test_case!(first_class_callable_of_deprecated);
+test_case!(deprecated_class_static_access);
 
 #[test]
 #[cfg_attr(miri, ignore)]

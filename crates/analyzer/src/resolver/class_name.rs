@@ -651,3 +651,34 @@ where
             .with_help(format!("Ensure the `{classname}` is defined in the codebase.")),
     );
 }
+
+pub fn report_deprecated_class_reference<A>(
+    context: &mut Context<'_, '_, A>,
+    block_context: &BlockContext<'_>,
+    class_expression: &Expression<'_>,
+) where
+    A: Arena,
+{
+    let Expression::Identifier(name_node) = class_expression.unparenthesized() else {
+        return;
+    };
+
+    let Some(metadata) = context.codebase.get_class_like(context.resolved_names.get(name_node)) else {
+        return;
+    };
+
+    if !metadata.flags.is_deprecated()
+        || block_context.is_enclosing_scope_deprecated()
+        || block_context.scope.get_class_like_name().is_some_and(|self_id| self_id == metadata.original_name)
+    {
+        return;
+    }
+
+    let name = metadata.original_name;
+    context.collector.report_with_code(
+        IssueCode::DeprecatedClass,
+        Issue::warning(format!("Class `{name}` is deprecated and should no longer be used."))
+            .with_annotation(Annotation::primary(name_node.span()).with_message("Reference to deprecated class"))
+            .with_help("Consult the documentation for this class to find its replacement or an alternative approach."),
+    );
+}

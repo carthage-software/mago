@@ -34,6 +34,7 @@ use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::resolver::class_name::ResolutionOrigin;
 use crate::resolver::class_name::ResolvedClassname;
+use crate::resolver::class_name::report_deprecated_class_reference;
 use crate::resolver::class_name::resolve_classnames_from_expression;
 use crate::resolver::selector::ResolvedSelector;
 use crate::resolver::selector::resolve_constant_selector;
@@ -77,6 +78,10 @@ where
     // 1. Resolve all possible class names from the expression.
     let classnames =
         resolve_classnames_from_expression(context, block_context, artifacts, class_expr, class_expr_is_analyzed)?;
+    if !matches!(constant_selector, ClassLikeConstantSelector::Identifier(identifier) if identifier.value.eq_ignore_ascii_case(b"class"))
+    {
+        report_deprecated_class_reference(context, block_context, class_expr);
+    }
 
     // 2. Resolve all possible constant names from the selector.
     let selectors = resolve_constant_selector(context, block_context, artifacts, constant_selector)?;

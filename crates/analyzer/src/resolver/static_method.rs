@@ -32,6 +32,7 @@ use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::resolver::class_name::ResolutionOrigin;
 use crate::resolver::class_name::ResolvedClassname;
+use crate::resolver::class_name::report_deprecated_class_reference;
 use crate::resolver::class_name::resolve_classnames_from_expression;
 use crate::resolver::method::MethodResolutionResult;
 use crate::resolver::method::ResolvedMethod;
@@ -69,6 +70,7 @@ where
     let mut result = MethodResolutionResult::default();
 
     let class_resolutions = resolve_classnames_from_expression(context, block_context, artifacts, class_expr, false)?;
+    report_deprecated_class_reference(context, block_context, class_expr);
     if let Some(class_type) = artifacts.get_expression_type(class_expr)
         && class_type.is_nullable()
     {
