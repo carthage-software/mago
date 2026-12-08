@@ -4104,6 +4104,7 @@ test_case!(callable_object_intersected_with_interface);
 test_case!(destructuring_key_is_evaluated_once);
 test_case!(named_variadic_of_builtin);
 test_case!(falsy_keyword_in_asserted_union);
+test_case!(constant_array_with_implicit_keys);
 
 #[test]
 #[cfg_attr(miri, ignore)]

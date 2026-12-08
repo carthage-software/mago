@@ -849,9 +849,33 @@ where
         {
             let mut known_items = BTreeMap::new();
             let mut unknown_key_values = Vec::new();
+            let mut next_free_key = (context.php_version < PHPVersion::PHP83).then_some(0i64);
+            let mut keys_lost = false;
             for element in elements {
-                let ArrayElement::KeyValue(element) = element else {
-                    return None;
+                let element = match element {
+                    ArrayElement::KeyValue(element) => element,
+                    ArrayElement::Value(element) => {
+                        let value_type = infer_with_constant_sources(
+                            context,
+                            scope,
+                            element.value,
+                            enclosing_class,
+                            constants,
+                            class_constants,
+                        )
+                        .unwrap_or_else(get_mixed);
+
+                        if keys_lost {
+                            unknown_key_values.push(value_type);
+                        } else {
+                            let key = next_free_key.unwrap_or(0);
+                            known_items.insert(ArrayKey::Integer(key), (false, value_type));
+                            next_free_key = Some(key.checked_add(1)?);
+                        }
+
+                        continue;
+                    }
+                    _ => return None,
                 };
 
                 let value_type = infer_with_constant_sources(
@@ -887,8 +911,17 @@ where
                     })
                 }) else {
                     unknown_key_values.push(value_type);
+                    keys_lost = true;
                     continue;
                 };
+
+                match key_type {
+                    ArrayKey::Integer(key) if next_free_key.is_none_or(|next| key >= next) => {
+                        next_free_key = Some(key.checked_add(1)?);
+                    }
+                    ArrayKey::ClassLikeConstant { .. } => keys_lost = true,
+                    _ => {}
+                }
 
                 known_items.insert(key_type, (false, value_type));
 
@@ -994,7 +1027,7 @@ fn is_list_array_expression(expression: &Expression) -> bool {
 fn is_keyed_array_expression(expression: &Expression) -> bool {
     match expression {
         Expression::Array(Array { elements, .. }) | Expression::LegacyArray(LegacyArray { elements, .. }) => {
-            elements.iter().all(|element| matches!(element, ArrayElement::KeyValue(_)))
+            elements.iter().all(|element| matches!(element, ArrayElement::KeyValue(_) | ArrayElement::Value(_)))
         }
         _ => false,
     }
