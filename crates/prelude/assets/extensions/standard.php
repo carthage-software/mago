@@ -2342,7 +2342,7 @@ function microtime(bool $as_float = false): string|float {}
 
 /**
  * @return ($as_float is true ? float : (
- *   $ast_float is false ? array{sec: int, usec: int, minuteswest: int, dsttime: int} : array{sec: int, usec: int, minuteswest: int, dsttime: int}|float
+ *   $as_float is false ? array{sec: int, usec: int, minuteswest: int, dsttime: int} : array{sec: int, usec: int, minuteswest: int, dsttime: int}|float
  * ))
  */
 function gettimeofday(bool $as_float = false): array|float {}
@@ -2554,7 +2554,7 @@ function array_is_list(array $array): bool {}
 /**
  * @assert-if-true iterable $value
  *
- * @return ($values is iterable ? true : false)
+ * @return ($value is iterable ? true : false)
  *
  * @pure
  */
