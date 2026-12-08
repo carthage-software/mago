@@ -3950,18 +3950,18 @@ function array_diff_key(array $array, array ...$arrays): array {}
 function array_diff_assoc(array $array, array ...$arrays): array {}
 
 /**
- * @param array<numeric> $array
+ * @param array<numeric|bool|null|GMP> $array
  *
- * @return ($array is array<int> ? int : ($array is array<float> ? float : int|float))
+ * @return ($array is array<int|bool|null> ? int : ($array is array<float> ? float : int|float))
  *
  * @pure
  */
 function array_sum(array $array): int|float {}
 
 /**
- * @param array<int|float|bool> $array
+ * @param array<numeric|bool|null|GMP> $array
  *
- * @return ($array is array<true> ? 1 : ($array is array<bool> ? 0|1 : ($array is array<int> ? int : ($array is array<float> ? float : int|float))))
+ * @return ($array is array<true> ? 1 : ($array is array<bool> ? 0|1 : ($array is array<int|bool|null> ? int : ($array is array<float> ? float : int|float))))
  *
  * @pure
  */

@@ -4062,6 +4062,10 @@ test_case!(join_is_declared_as_implode);
 test_case!(class_constant_arithmetic_on_earlier_constants);
 test_case!(type_check_of_coalesced_offset_keeps_else_branch);
 test_case!(properties_of_cycle_expands_once);
+test_case!(get_class_methods_returns_non_falsy_names);
+test_case!(pdo_error_info_may_hold_null);
+test_case!(array_object_exchange_array_takes_object_or_array);
+test_case!(array_sum_and_product_take_bool_null_and_numeric_strings);
 
 #[test]
 #[cfg_attr(miri, ignore)]

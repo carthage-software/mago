@@ -951,7 +951,7 @@ function get_object_vars(object $object): array {}
 
 /**
  * @param object|class-string $object_or_class
- * @return list<non-empty-string>
+ * @return list<non-falsy-string>
  *
  * @pure
  */

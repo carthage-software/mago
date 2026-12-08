@@ -464,7 +464,7 @@ namespace {
         public function errorCode(): ?string {}
 
         /**
-         * @return array{0: string, 1: int, 2: string}
+         * @return array{0: string, 1: int|null, 2: string|null}
          */
         #[TentativeType]
         public function errorInfo(): array {}
@@ -693,7 +693,7 @@ namespace {
         public function errorCode(): ?string {}
 
         /**
-         * @return array{0: string, 1: int, 2: string}
+         * @return array{0: string, 1: int|null, 2: string|null}
          */
         #[TentativeType]
         public function errorInfo(): array {}

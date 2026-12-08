@@ -956,11 +956,9 @@ class ArrayObject implements IteratorAggregate, ArrayAccess, Serializable, Count
     public function getIterator() {}
 
     /**
-     * @param mixed $array
-     *
      * @return array
      */
-    public function exchangeArray($array) {}
+    public function exchangeArray(object|array $array) {}
 
     /**
      * @param class-string<ArrayIterator> $iteratorClass
