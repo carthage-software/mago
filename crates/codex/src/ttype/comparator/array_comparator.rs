@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use crate::metadata::CodebaseMetadata;
 use crate::ttype::atomic::TAtomic;
@@ -9,6 +10,7 @@ use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::int::TInteger;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
+use crate::ttype::get_arraykey;
 use crate::ttype::get_never;
 use crate::ttype::union::TUnion;
 use crate::ttype::wrap_atomic;
@@ -232,7 +234,7 @@ pub(crate) fn is_array_contained_by_array(
     if let (Some(input_key_type), Some(container_key_type)) = (input_key_type, container_key_type)
         && !union_comparator::is_contained_by(
             codebase,
-            &input_key_type,
+            &as_array_key_type(&input_key_type),
             &container_key_type,
             false,
             input_key_type.ignore_falsable_issues(),
@@ -251,6 +253,28 @@ pub(crate) fn is_array_contained_by_array(
             inside_assertion,
             atomic_comparison_result,
         )
+}
+
+/// A template used as an array key can only hold array keys, whatever its declared bound.
+fn as_array_key_type(key_type: &TUnion) -> Cow<'_, TUnion> {
+    if !key_type
+        .types
+        .iter()
+        .any(|atomic| matches!(atomic, TAtomic::GenericParameter(parameter) if parameter.constraint.is_mixed()))
+    {
+        return Cow::Borrowed(key_type);
+    }
+
+    let mut key_type = key_type.clone();
+    for atomic in key_type.types.to_mut() {
+        if let TAtomic::GenericParameter(parameter) = atomic
+            && parameter.constraint.is_mixed()
+        {
+            parameter.constraint = Arc::new(get_arraykey());
+        }
+    }
+
+    Cow::Owned(key_type)
 }
 
 fn entry_is_contained_by(
