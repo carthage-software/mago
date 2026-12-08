@@ -37,6 +37,7 @@ function isset_arguments_nested(array $matrix, ?string $row, ?string $column): i
 
 function isset_arguments_restore(?int $value): ?int
 {
+    // @mago-expect analysis:redundant-isset-check
     $known = isset($value, $value);
 
     return $known ? $value : null;

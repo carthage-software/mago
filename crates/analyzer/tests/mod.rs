@@ -4146,6 +4146,7 @@ test_case!(gmp_constructor_before_php82, {
 });
 test_case!(array_shift_pop_known_items);
 test_case!(get_debug_type_unknown_names);
+test_case!(isset_always_set_argument);
 
 #[test]
 #[cfg_attr(miri, ignore)]

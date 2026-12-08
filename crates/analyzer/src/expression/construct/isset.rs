@@ -3,6 +3,7 @@ use std::rc::Rc;
 use mago_algebra::AssertionMap;
 use mago_allocator::Arena;
 use mago_codex::assertion::Assertion;
+use mago_codex::ttype::TType;
 use mago_codex::ttype::get_bool;
 use mago_codex::ttype::get_false;
 use mago_codex::ttype::get_true;
@@ -22,6 +23,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::reconciler::reconcile_keyed_types;
+use crate::utils::docblock::docblock_variant;
 use crate::utils::expression::get_block_expression_id;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for IssetConstruct<'arena> {
@@ -39,6 +41,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for IssetConstruct<'arena> {
         let mut from_docblock = false;
         let mut set_context: Option<BlockContext<'ctx>> = None;
         let mut replaced_locals: Vec<(Word, Option<Rc<TUnion>>)> = Vec::new();
+        let mut always_set: Vec<(&Expression<'arena>, Word, bool)> = Vec::new();
         for (index, value) in self.values.iter().enumerate() {
             if !is_valid_isset_expression(value) {
                 context.collector.report_with_code(
@@ -71,6 +74,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for IssetConstruct<'arena> {
                     || value_type.can_be_null()
                 {
                     all_definitely_set = false;
+                } else if self.values.len() > 1 {
+                    always_set.push((value, value_type.get_id(), value_type.from_docblock()));
                 }
             } else {
                 all_definitely_set = false;
@@ -109,6 +114,23 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for IssetConstruct<'arena> {
                 Some(previous) => block_context.locals.insert(id, previous),
                 None => block_context.locals.remove(&id),
             };
+        }
+
+        if !all_definitely_set && !any_definitely_unset {
+            for (value, value_type, from_docblock) in always_set {
+                let (code, issue) = docblock_variant(
+                    IssueCode::RedundantIssetCheck,
+                    Issue::warning("Redundant `isset()` argument: it is always set.")
+                        .with_annotation(
+                            Annotation::primary(value.span())
+                                .with_message(format!("This is `{value_type}`, which is never null")),
+                        )
+                        .with_help("Remove this argument from `isset()`."),
+                    from_docblock,
+                );
+
+                context.collector.report_with_code(code, issue);
+            }
         }
 
         let result_type = if any_definitely_unset {
