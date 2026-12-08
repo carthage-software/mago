@@ -1101,6 +1101,7 @@ function get_resources(?string $type = null): array {}
  *
  * @return T
  */
+#[Mago\AvailableSince(80500)]
 function clone(object $object, array $withProperties = []): object {}
 
 function exit(string|int $status = 0): never {}
