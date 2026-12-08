@@ -516,6 +516,31 @@ final class Test
         .run();
     }
 
+    #[test]
+    fn deprecated_constant_message_names_the_constant_that_was_found() {
+        TestCase::new(
+            "deprecated_constant_message_names_the_constant_that_was_found",
+            "<?php
+
+namespace {
+    /** @deprecated */
+    const OLD = 1;
+}
+
+namespace App {
+    /** @deprecated */
+    const LEGACY = 2;
+
+    echo OLD;
+    echo LEGACY;
+}
+",
+        )
+        .expect_issues(vec![IssueCode::DeprecatedConstant, IssueCode::DeprecatedConstant])
+        .expect_messages(vec!["Using deprecated constant: `OLD`.", "Using deprecated constant: `App\\LEGACY`."])
+        .run();
+    }
+
     #[macro_export]
     macro_rules! test_analysis {
         (name = $test_name:ident, code = $code_str:expr $(,)?) => {
