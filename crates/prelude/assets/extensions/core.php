@@ -957,9 +957,9 @@ function get_object_vars(object $object): array {}
  */
 function get_class_methods(object|string $object_or_class): array {}
 
-function trigger_error(string $message, int $error_level = E_USER_NOTICE) {}
+function trigger_error(string $message, int $error_level = E_USER_NOTICE): true {}
 
-function user_error(string $message, int $error_level = E_USER_NOTICE) {}
+function user_error(string $message, int $error_level = E_USER_NOTICE): true {}
 
 /**
  * @return callable|null
