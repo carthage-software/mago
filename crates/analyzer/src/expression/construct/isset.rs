@@ -1,12 +1,19 @@
+use std::rc::Rc;
+
+use mago_algebra::AssertionMap;
 use mago_allocator::Arena;
+use mago_codex::assertion::Assertion;
 use mago_codex::ttype::get_bool;
 use mago_codex::ttype::get_false;
 use mago_codex::ttype::get_true;
+use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::IssetConstruct;
+use mago_word::Word;
+use mago_word::WordSet;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
@@ -14,6 +21,8 @@ use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::reconciler::reconcile_keyed_types;
+use crate::utils::expression::get_block_expression_id;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for IssetConstruct<'arena> {
     fn analyze<'ctx, A>(
@@ -28,7 +37,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for IssetConstruct<'arena> {
         let mut all_definitely_set = true;
         let mut any_definitely_unset = false;
         let mut from_docblock = false;
-        for value in &self.values {
+        let mut set_context: Option<BlockContext<'ctx>> = None;
+        let mut replaced_locals: Vec<(Word, Option<Rc<TUnion>>)> = Vec::new();
+        for (index, value) in self.values.iter().enumerate() {
             if !is_valid_isset_expression(value) {
                 context.collector.report_with_code(
                     IssueCode::InvalidIssetExpression,
@@ -64,6 +75,40 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for IssetConstruct<'arena> {
             } else {
                 all_definitely_set = false;
             }
+
+            if index + 1 < self.values.len()
+                && let Some(value_id) = get_block_expression_id(value, context, block_context)
+            {
+                let set_context = set_context.get_or_insert_with(|| block_context.clone());
+                let mut changed_ids = WordSet::default();
+                reconcile_keyed_types(
+                    context,
+                    &AssertionMap::from_iter([(value_id, vec![vec![Assertion::IsIsset]])]),
+                    AssertionMap::default(),
+                    set_context,
+                    &mut changed_ids,
+                    &WordSet::default(),
+                    &value.span(),
+                    false,
+                    false,
+                );
+
+                for changed_id in changed_ids {
+                    if let Some(set_type) = set_context.locals.get(&changed_id) {
+                        let previous = block_context.locals.insert(changed_id, Rc::clone(set_type));
+                        if !replaced_locals.iter().any(|(id, _)| *id == changed_id) {
+                            replaced_locals.push((changed_id, previous));
+                        }
+                    }
+                }
+            }
+        }
+
+        for (id, previous) in replaced_locals {
+            match previous {
+                Some(previous) => block_context.locals.insert(id, previous),
+                None => block_context.locals.remove(&id),
+            };
         }
 
         let result_type = if any_definitely_unset {
