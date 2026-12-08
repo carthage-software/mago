@@ -4149,6 +4149,7 @@ test_case!(get_debug_type_unknown_names);
 test_case!(isset_always_set_argument);
 test_case!(is_callable_on_arrays_that_cannot_be_callable);
 test_case!(loose_equality_with_int_narrows_string_to_numeric);
+test_case!(array_write_at_unbounded_template_offset);
 
 #[test]
 #[cfg_attr(miri, ignore)]

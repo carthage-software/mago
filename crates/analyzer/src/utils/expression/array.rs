@@ -526,7 +526,8 @@ where
     }
 
     if in_assignment
-        && index_type.is_mixed()
+        && index_type.types.iter().all(|atomic| matches!(atomic, TAtomic::Mixed(_)) || atomic.is_templated_as_mixed())
+        && !index_type.types.is_empty()
         && has_valid_expected_index
         && (array_like_type.has_array() || array_like_type.is_null() || array_like_type.is_mixed())
     {
