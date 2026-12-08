@@ -4131,6 +4131,7 @@ test_case!(by_reference_foreach_with_break_writes_back);
 test_case!(redis_matches_phpredis_six);
 test_case!(array_merge_of_shape_union);
 test_case!(shape_split_against_shape_union);
+test_case!(array_map_over_shape_union);
 
 #[test]
 #[cfg_attr(miri, ignore)]

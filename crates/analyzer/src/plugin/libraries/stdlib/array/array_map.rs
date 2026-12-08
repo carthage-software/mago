@@ -112,7 +112,6 @@ impl FunctionReturnTypeProvider for ArrayMapProvider {
         let raw_return_type = declared_return_type.or(inferred_return_type)?.clone();
 
         let array_type = context.get_expression_type(array_arg)?;
-        let array = array_type.get_single_array()?;
 
         let codebase = context.codebase();
         // Only a declared return type can reference the callback's parameter.
@@ -156,7 +155,8 @@ impl FunctionReturnTypeProvider for ArrayMapProvider {
             inferred_type_replacer::replace(&return_type, &own_bounds, codebase)
         };
 
-        match array {
+        let map_array = |array: &TArray| match array {
+            _ if array.is_empty() => Some(TAtomic::Array(array.clone())),
             TArray::Keyed(keyed) if keyed.has_known_items() => {
                 let known_items = keyed.get_known_items()?;
                 let new_items: BTreeMap<_, _> = known_items
@@ -170,7 +170,7 @@ impl FunctionReturnTypeProvider for ArrayMapProvider {
                     result = result.with_parameters(Arc::clone(key_type), Arc::new(resolve_for(value_type)));
                 }
 
-                Some(wrap_atomic(TAtomic::Array(TArray::Keyed(result))))
+                Some(TAtomic::Array(TArray::Keyed(result)))
             }
             TArray::List(list) if list.known_elements.is_some() => {
                 let known_elements = list.known_elements.as_deref()?;
@@ -190,10 +190,21 @@ impl FunctionReturnTypeProvider for ArrayMapProvider {
                     non_empty: list.non_empty,
                 };
 
-                Some(wrap_atomic(TAtomic::Array(TArray::List(result))))
+                Some(TAtomic::Array(TArray::List(result)))
             }
             _ => None,
-        }
+        };
+
+        let mapped = array_type
+            .types
+            .iter()
+            .map(|atomic| match atomic {
+                TAtomic::Array(array) => map_array(array),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?;
+
+        Some(TUnion::from_vec(mapped))
     }
 }
 
