@@ -1614,11 +1614,8 @@ fn retain_unchanged_branch_clauses(
 fn get_definitely_evaluated_ored_expressions<'ast, 'arena>(
     expression: &'ast Expression<'arena>,
 ) -> Vec<&'ast Expression<'arena>> {
-    if let Expression::Binary(Binary {
-        lhs,
-        operator: BinaryOperator::Or(_) | BinaryOperator::LowOr(_) | BinaryOperator::LowXor(_),
-        rhs,
-    }) = expression
+    if let Expression::Binary(Binary { lhs, operator: BinaryOperator::Or(_) | BinaryOperator::LowOr(_), rhs }) =
+        expression
     {
         return get_definitely_evaluated_ored_expressions(lhs)
             .into_iter()

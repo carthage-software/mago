@@ -267,6 +267,37 @@ where
             );
         }
 
+        if matches!(binary.operator, BinaryOperator::LowXor(_)) {
+            let left = get_base_formula(
+                conditional_object_id,
+                binary.lhs.span(),
+                binary.lhs,
+                assertion_context,
+                artifacts,
+                algebra_thresholds,
+                formula_size_threshold,
+            )?;
+            let right = get_base_formula(
+                conditional_object_id,
+                binary.rhs.span(),
+                binary.rhs,
+                assertion_context,
+                artifacts,
+                algebra_thresholds,
+                formula_size_threshold,
+            )?;
+            let neither_false = disjoin_clauses(
+                negate_formula(&left, algebra_thresholds)?,
+                negate_formula(&right, algebra_thresholds)?,
+                conditional_object_id,
+                algebra_thresholds,
+            );
+            let mut clauses = disjoin_clauses(left, right, conditional_object_id, algebra_thresholds);
+            clauses.extend(neither_false);
+
+            return (clauses.len() <= usize::from(formula_size_threshold)).then_some(clauses);
+        }
+
         if let BinaryOperator::Identical(_) | BinaryOperator::NotIdentical(_) | BinaryOperator::Equal(_) =
             binary.operator
         {
