@@ -47,6 +47,7 @@ use crate::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use crate::ttype::atomic::scalar::int::TInteger;
 use crate::ttype::atomic::scalar::string::TString;
 use crate::ttype::atomic::scalar::string::TStringLiteral;
+use crate::ttype::builder::open_shape_from_intersection;
 use crate::ttype::combiner;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
@@ -506,6 +507,11 @@ fn expand_derived_intersection(
             for additional in expanded_intersection.types.as_ref() {
                 if let Some(string) = base.intersect_strings(additional) {
                     next_results.push(string);
+                    continue;
+                }
+
+                if let Some(open_shape) = open_shape_from_intersection(&base, additional) {
+                    next_results.push(open_shape);
                     continue;
                 }
 

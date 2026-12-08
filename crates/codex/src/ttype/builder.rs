@@ -685,7 +685,7 @@ fn intersect_unions(left: TUnion, right: TUnion, ttype: &Type<'_>) -> Result<TUn
 }
 
 /// `array{a: T}&array<K, V>` is the older spelling of the open shape `array{a: T, ...<K, V>}`.
-fn open_shape_from_intersection(left: &TAtomic, right: &TAtomic) -> Option<TAtomic> {
+pub(crate) fn open_shape_from_intersection(left: &TAtomic, right: &TAtomic) -> Option<TAtomic> {
     let (TAtomic::Array(TArray::Keyed(left)), TAtomic::Array(TArray::Keyed(right))) = (left, right) else {
         return None;
     };
@@ -700,8 +700,28 @@ fn open_shape_from_intersection(left: &TAtomic, right: &TAtomic) -> Option<TAtom
         return None;
     }
 
+    let parameters = generic.parameters.clone()?;
+    let key_types = parameters.0.types.as_ref();
+    let takes = |int: bool| {
+        key_types.iter().any(|key| match key {
+            TAtomic::Scalar(TScalar::Integer(_)) => int,
+            TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_)) => !int,
+            _ => true,
+        })
+    };
+
+    if shape.known_items.as_ref().is_some_and(|items| {
+        items.keys().any(|key| match key {
+            ArrayKey::Integer(_) => !takes(true),
+            ArrayKey::String(_) => !takes(false),
+            _ => false,
+        })
+    }) {
+        return None;
+    }
+
     let mut open_shape = shape.clone();
-    open_shape.parameters = Some(generic.parameters.clone()?);
+    open_shape.parameters = Some(parameters);
     open_shape.non_empty |= generic.non_empty;
 
     Some(TAtomic::Array(TArray::Keyed(open_shape)))
@@ -713,6 +733,7 @@ fn create_deferred_intersection(atomic: TAtomic) -> Option<TAtomic> {
         TAtomic::Variable(_)
             | TAtomic::Conditional(_)
             | TAtomic::Alias(_)
+            | TAtomic::Reference(TReference::Member { .. })
             | TAtomic::Derived(
                 TDerived::IndexAccess(_)
                     | TDerived::ValueOf(_)
