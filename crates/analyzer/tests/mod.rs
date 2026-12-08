@@ -4095,6 +4095,7 @@ test_case!(isset_after_offset_read_is_not_redundant);
 test_case!(negated_nested_isset_keeps_parent_optional);
 test_case!(destructuring_partly_scalar_source);
 test_case!(psl_shape_with_only_optional_fields);
+test_case!(non_empty_shape_with_one_possible_key);
 
 #[test]
 #[cfg_attr(miri, ignore)]

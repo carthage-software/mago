@@ -1063,8 +1063,11 @@ where
         *has_valid_expected_index = true;
         *has_matching_array_key = true;
 
+        let only_possible_key = keyed_array.non_empty
+            && keyed_array.parameters.is_none()
+            && known_items.iter().all(|(key, (_, value))| *key == array_key || value.is_never());
         let mut expression_type = actual_value;
-        if actual_possibly_undefined {
+        if actual_possibly_undefined && !only_possible_key {
             *has_possibly_undefined = true;
             expression_type.set_possibly_undefined(true, None);
             let suppress_for_generic = context.settings.allow_possibly_undefined_array_keys && has_value_parameter;
