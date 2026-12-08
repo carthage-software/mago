@@ -955,26 +955,45 @@ where
     match (first_list.known_elements.as_deref(), second_list.known_elements.as_deref()) {
         (Some(first_list_known_elements), Some(second_list_known_elements)) => {
             let mut second_list_known_elements = second_list_known_elements.clone();
+            let mut absent_from = None;
 
             for (second_key, second_value) in &mut second_list_known_elements {
-                if let Some(first_value) = first_list_known_elements.get(second_key) {
+                let value = if let Some(first_value) = first_list_known_elements.get(second_key) {
                     second_value.0 = second_value.0 && first_value.0;
-                    second_value.1 = intersect_union_with_union(context, &first_value.1, &second_value.1)?;
-                } else if !first_list.element_type.is_never() {
-                    second_value.1 = intersect_union_with_union(context, &first_list.element_type, &second_value.1)?;
+                    intersect_union_with_union(context, &first_value.1, &second_value.1)
+                } else if first_list.element_type.is_never() {
+                    None
                 } else {
-                    // if the second list entry key is always defined, the intersection is impossible
-                    if !second_value.0 {
-                        return None;
+                    intersect_union_with_union(context, &first_list.element_type, &second_value.1)
+                };
+
+                match value {
+                    Some(value) => second_value.1 = value,
+                    None if second_value.0 => {
+                        absent_from = Some(*second_key);
+                        break;
                     }
+                    None => return None,
                 }
             }
 
+            if let Some(absent_from) = absent_from {
+                if second_list_known_elements.range(absent_from..).any(|(_, (optional, _))| !optional) {
+                    return None;
+                }
+
+                second_list_known_elements.split_off(&absent_from);
+            }
+
             if let Some(element_type) = element_type {
+                let non_empty = first_list.non_empty
+                    || second_list.non_empty
+                    || second_list_known_elements.values().any(|(optional, _)| !optional);
+
                 return Some(TAtomic::Array(TArray::List(TList {
                     known_elements: Some(second_list_known_elements.into()),
-                    element_type: Arc::new(element_type),
-                    non_empty: true,
+                    element_type: Arc::new(if absent_from.is_some() { get_never() } else { element_type }),
+                    non_empty,
                     known_count: None,
                 })));
             }
@@ -1065,21 +1084,25 @@ where
             let mut intersected_items = BTreeMap::new();
 
             for (second_key, second_value) in second_known_items.iter() {
-                if let Some(first_value) = first_known_items.get(second_key) {
-                    intersected_items.insert(
-                        *second_key,
-                        (
-                            second_value.0 && first_value.0,
-                            intersect_union_with_union(context, &first_value.1, &second_value.1)?,
-                        ),
-                    );
+                let (optional, value) = if let Some(first_value) = first_known_items.get(second_key) {
+                    (
+                        second_value.0 && first_value.0,
+                        intersect_union_with_union(context, &first_value.1, &second_value.1),
+                    )
                 } else if let Some(first_parameters) = &first_keyed_array.parameters {
-                    intersected_items.insert(
-                        *second_key,
-                        (second_value.0, intersect_union_with_union(context, &first_parameters.1, &second_value.1)?),
-                    );
-                } else if !second_value.0 {
+                    (second_value.0, intersect_union_with_union(context, &first_parameters.1, &second_value.1))
+                } else if second_value.0 {
+                    continue;
+                } else {
                     return None;
+                };
+
+                match value {
+                    Some(value) => {
+                        intersected_items.insert(*second_key, (optional, value));
+                    }
+                    None if optional => {}
+                    None => return None,
                 }
             }
 
