@@ -749,6 +749,7 @@ fn adjust_array_type(
                     || base_atomic_type.is_string()
                     || base_atomic_type.is_generic_parameter()
                     || matches!(base_atomic_type, TAtomic::Variable(_))
+                    || (matches!(base_atomic_type, TAtomic::Null) && result_type.has_null())
                 {
                     compatible_types.push(base_atomic_type);
                 }
@@ -1561,6 +1562,13 @@ where
                         }
                     } else if has_isset && existing_key_type_part.is_mixed() {
                         return Some(get_mixed());
+                    } else if matches!(existing_key_type_part, TAtomic::Null)
+                        && !has_isset
+                        && !has_inverted_isset
+                        && !has_inverted_key_exists
+                    {
+                        // An offset of null reads null.
+                        new_base_type_candidate = get_null();
                     } else {
                         continue;
                     }
