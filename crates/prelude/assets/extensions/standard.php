@@ -267,6 +267,7 @@ const FILE_NO_DEFAULT_CONTEXT = 16;
  */
 const FILE_TEXT = 0;
 
+#[Deprecated(since: '8.1', message: 'as the constant has no effect')]
 const FILE_BINARY = 0;
 
 const FNM_NOESCAPE = 2;
@@ -474,14 +475,19 @@ const COUNT_NORMAL = 0;
 
 const COUNT_RECURSIVE = 1;
 
+#[Deprecated(since: '8.3', message: 'as assert_options() is deprecated')]
 const ASSERT_ACTIVE = 1;
 
+#[Deprecated(since: '8.3', message: 'as assert_options() is deprecated')]
 const ASSERT_CALLBACK = 2;
 
+#[Deprecated(since: '8.3', message: 'as assert_options() is deprecated')]
 const ASSERT_BAIL = 3;
 
+#[Deprecated(since: '8.3', message: 'as assert_options() is deprecated')]
 const ASSERT_WARNING = 4;
 
+#[Deprecated(since: '8.3', message: 'as assert_options() is deprecated')]
 const ASSERT_EXCEPTION = 5;
 
 const STREAM_USE_PATH = 1;
@@ -702,6 +708,7 @@ const STREAM_CRYPTO_STATUS_WANT_WRITE = 2;
 
 const MT_RAND_MT19937 = 0;
 
+#[Deprecated(since: '8.3', message: 'as it uses a biased non-standard variant of Mt19937')]
 const MT_RAND_PHP = 1;
 
 const LOG_EMERG = 0;
@@ -1083,6 +1090,7 @@ function time_sleep_until(float $timestamp): bool {}
 /**
  * @return false|array{tm_sec: int, tm_min: int, tm_hour: int, tm_mday: int, tm_mon: int, tm_year: int, tm_wday: int, tm_yday: int, unparsed: string}
  */
+#[Deprecated(since: '8.2', message: 'use date_parse_from_format() (for locale-independent parsing), or IntlDateFormatter::parse() (for locale-dependent parsing) instead')]
 function strptime(string $timestamp, string $format): array|false {}
 
 function flush(): void {}
