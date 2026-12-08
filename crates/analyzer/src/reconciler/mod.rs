@@ -39,6 +39,7 @@ use mago_codex::ttype::get_string;
 use mago_codex::ttype::intersect_union_types;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
+use mago_codex::visibility::Visibility;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::Span;
@@ -243,6 +244,17 @@ pub fn reconcile_keyed_types<'ctx, A>(
             })
         } else {
             before_adjustment
+        };
+
+        let before_adjustment = match before_adjustment {
+            Some(existing)
+                if did_type_exist
+                    && existing.has_null()
+                    && reads_non_null_property(context, block_context, key_str) =>
+            {
+                Some(Rc::new(existing.to_non_nullable()))
+            }
+            before_adjustment => before_adjustment,
         };
 
         let mut result_type = before_adjustment.as_deref().map(Cow::Borrowed);
@@ -1944,6 +1956,54 @@ where
 /// Whether what is known of `$object->property` still holds after `$object` was narrowed: it is the same object, so
 /// narrowing it to a subtype keeps the property, unless the classes declare the property differently or its type
 /// names a template the narrowing may bind.
+/// Whether `$a->b` reads a property that is never null now that `$a` is not null: a narrowing
+/// remembered while `$a` could be null may hold a null that only a null `$a` gave.
+fn reads_non_null_property<A>(context: &Context<'_, '_, A>, block_context: &BlockContext<'_>, key: &[u8]) -> bool
+where
+    A: Arena,
+{
+    let Some(position) = memchr::memmem::rfind(key, b"->") else {
+        return false;
+    };
+
+    let name = &key[position + 2..];
+    if name.is_empty() || !name.iter().all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_') {
+        return false;
+    }
+
+    let Some(parent_type) = block_context.locals.get(&word(&key[..position])) else {
+        return false;
+    };
+
+    let never_null = |union: &TUnion| !union.has_nullish() && !union.has_template_types();
+    !parent_type.types.is_empty()
+        && parent_type.types.iter().all(|atomic| match atomic {
+            TAtomic::Object(TObject::Named(named)) => {
+                let property_name = concat_word!(b"$", name);
+
+                !context
+                    .codebase
+                    .get_class_like(named.name.as_bytes())
+                    .is_some_and(|class| class.magic_property_ids.contains_key(&property_name))
+                    && context
+                        .codebase
+                        .get_declaring_property(named.name.as_bytes(), property_name.as_bytes())
+                        .is_some_and(|property| {
+                            property.read_visibility == Visibility::Public
+                                && property
+                                    .type_metadata
+                                    .as_ref()
+                                    .is_some_and(|type_metadata| never_null(&type_metadata.type_union))
+                        })
+            }
+            TAtomic::Object(TObject::WithProperties(shape)) => shape
+                .known_properties
+                .get(&word(name))
+                .is_some_and(|(optional, property_type)| !optional && never_null(property_type)),
+            _ => false,
+        })
+}
+
 pub(crate) fn narrowing_keeps_property(
     codebase: &CodebaseMetadata,
     before: Option<&TUnion>,
