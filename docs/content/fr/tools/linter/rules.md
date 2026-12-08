@@ -11368,6 +11368,8 @@ be `break` instead.
 
 In PHP, `continue` inside a `switch` behaves the same as `break`, but
 using `continue` is misleading because it suggests continuing a loop.
+This also covers `continue N` when its target is a `switch`, which PHP
+warns about.
 
 <hr class="rule__separator">
 

@@ -66,6 +66,8 @@ impl LintRule for SwitchContinueToBreakRule {
 
                 In PHP, `continue` inside a `switch` behaves the same as `break`, but
                 using `continue` is misleading because it suggests continuing a loop.
+                This also covers `continue N` when its target is a `switch`, which PHP
+                warns about.
             "},
             good_example: indoc! {r"
                 <?php
@@ -111,7 +113,7 @@ impl LintRule for SwitchContinueToBreakRule {
         };
 
         for case in switch.body.cases() {
-            for r#continue in find_switch_continues_in_statements(case.statements()) {
+            for r#continue in find_switch_continues_in_statements(case.statements(), 1) {
                 let issue =
                     Issue::new(self.cfg.level(), "Use `break` instead of `continue` inside a `switch` statement")
                         .with_code(self.meta.code)
@@ -133,87 +135,94 @@ impl LintRule for SwitchContinueToBreakRule {
 #[inline]
 fn find_switch_continues_in_statements<'ast, 'arena>(
     statements: &'ast [Statement<'arena>],
+    depth: u64,
 ) -> Vec<&'ast Continue<'arena>> {
     let mut continues = vec![];
 
     for statement in statements {
-        continues.extend(find_switch_continues_in_statement(statement));
+        continues.extend(find_switch_continues_in_statement(statement, depth));
     }
 
     continues
 }
 
 #[inline]
-fn find_switch_continues_in_statement<'ast, 'arena>(statement: &'ast Statement<'arena>) -> Vec<&'ast Continue<'arena>> {
+fn find_switch_continues_in_statement<'ast, 'arena>(
+    statement: &'ast Statement<'arena>,
+    depth: u64,
+) -> Vec<&'ast Continue<'arena>> {
     match statement {
-        Statement::Namespace(namespace) => find_switch_continues_in_statements(namespace.statements().as_slice()),
-        Statement::Block(block) => find_switch_continues_in_statements(block.statements.as_slice()),
+        Statement::Namespace(namespace) => {
+            find_switch_continues_in_statements(namespace.statements().as_slice(), depth)
+        }
+        Statement::Block(block) => find_switch_continues_in_statements(block.statements.as_slice(), depth),
         Statement::Declare(declare) => match &declare.body {
-            DeclareBody::Statement(statement) => find_switch_continues_in_statement(statement),
-            DeclareBody::ColonDelimited(body) => find_switch_continues_in_statements(body.statements.as_slice()),
+            DeclareBody::Statement(statement) => find_switch_continues_in_statement(statement, depth),
+            DeclareBody::ColonDelimited(body) => find_switch_continues_in_statements(body.statements.as_slice(), depth),
         },
         Statement::Try(r#try) => {
-            let mut continues = find_switch_continues_in_statements(r#try.block.statements.as_slice());
+            let mut continues = find_switch_continues_in_statements(r#try.block.statements.as_slice(), depth);
 
             for catch_clause in &r#try.catch_clauses {
-                continues.extend(find_switch_continues_in_statements(catch_clause.block.statements.as_slice()));
+                continues.extend(find_switch_continues_in_statements(catch_clause.block.statements.as_slice(), depth));
             }
 
             if let Some(finally_clause) = &r#try.finally_clause {
-                continues.extend(find_switch_continues_in_statements(finally_clause.block.statements.as_slice()));
+                continues
+                    .extend(find_switch_continues_in_statements(finally_clause.block.statements.as_slice(), depth));
             }
 
             continues
         }
         Statement::If(r#if) => match &r#if.body {
             IfBody::Statement(body) => {
-                let mut continues = find_switch_continues_in_statement(body.statement);
+                let mut continues = find_switch_continues_in_statement(body.statement, depth);
 
                 for else_if_clause in &body.else_if_clauses {
-                    continues.extend(find_switch_continues_in_statement(else_if_clause.statement));
+                    continues.extend(find_switch_continues_in_statement(else_if_clause.statement, depth));
                 }
 
                 if let Some(else_clause) = &body.else_clause {
-                    continues.extend(find_switch_continues_in_statement(else_clause.statement));
+                    continues.extend(find_switch_continues_in_statement(else_clause.statement, depth));
                 }
 
                 continues
             }
             IfBody::ColonDelimited(body) => {
-                let mut continues = find_switch_continues_in_statements(body.statements.as_slice());
+                let mut continues = find_switch_continues_in_statements(body.statements.as_slice(), depth);
 
                 for else_if_clause in &body.else_if_clauses {
-                    continues.extend(find_switch_continues_in_statements(else_if_clause.statements.as_slice()));
+                    continues.extend(find_switch_continues_in_statements(else_if_clause.statements.as_slice(), depth));
                 }
 
                 if let Some(else_clause) = &body.else_clause {
-                    continues.extend(find_switch_continues_in_statements(else_clause.statements.as_slice()));
+                    continues.extend(find_switch_continues_in_statements(else_clause.statements.as_slice(), depth));
                 }
 
                 continues
             }
         },
-        Statement::Continue(r#continue) if continue_targets_switch(r#continue) => vec![r#continue],
-        Statement::Foreach(_)
-        | Statement::For(_)
-        | Statement::While(_)
-        | Statement::DoWhile(_)
-        | Statement::Switch(_)
-        | Statement::Function(_)
-        | Statement::Class(_)
-        | Statement::Interface(_)
-        | Statement::Trait(_)
-        | Statement::Enum(_) => vec![],
+        Statement::Continue(r#continue) if continue_level(r#continue) == Some(depth) => vec![r#continue],
+        Statement::Foreach(foreach) => find_switch_continues_in_statements(foreach.body.statements(), depth + 1),
+        Statement::For(r#for) => find_switch_continues_in_statements(r#for.body.statements(), depth + 1),
+        Statement::While(r#while) => find_switch_continues_in_statements(r#while.body.statements(), depth + 1),
+        Statement::DoWhile(do_while) => find_switch_continues_in_statement(do_while.statement, depth + 1),
+        Statement::Switch(switch) => switch
+            .body
+            .cases()
+            .iter()
+            .flat_map(|case| find_switch_continues_in_statements(case.statements(), depth + 1))
+            .collect(),
         _ => vec![],
     }
 }
 
 #[inline]
-fn continue_targets_switch(r#continue: &Continue<'_>) -> bool {
+fn continue_level(r#continue: &Continue<'_>) -> Option<u64> {
     match r#continue.level {
-        None => true,
-        Some(Expression::Literal(Literal::Integer(literal))) => literal.value == Some(1),
-        Some(_) => false,
+        None => Some(1),
+        Some(Expression::Literal(Literal::Integer(literal))) => literal.value,
+        Some(_) => None,
     }
 }
 
@@ -297,6 +306,58 @@ mod tests {
                         continue;
                     }
                     break;
+            }
+        "}
+    }
+
+    test_lint_failure! {
+        name = continue_2_targeting_outer_switch_is_bad,
+        rule = SwitchContinueToBreakRule,
+        code = indoc! {r"
+            <?php
+
+            switch ($value) {
+                case 1:
+                    switch ($other) {
+                        case 2:
+                            continue 2;
+                    }
+                    break;
+            }
+        "}
+    }
+
+    test_lint_failure! {
+        name = continue_2_from_loop_inside_switch_is_bad,
+        rule = SwitchContinueToBreakRule,
+        code = indoc! {r"
+            <?php
+
+            switch ($value) {
+                case 1:
+                    foreach ($items as $item) {
+                        continue 2;
+                    }
+                    break;
+            }
+        "}
+    }
+
+    test_lint_success! {
+        name = continue_3_past_switches_to_loop_is_ok,
+        rule = SwitchContinueToBreakRule,
+        code = indoc! {r"
+            <?php
+
+            foreach ($items as $item) {
+                switch ($value) {
+                    case 1:
+                        switch ($other) {
+                            case 2:
+                                continue 3;
+                        }
+                        break;
+                }
             }
         "}
     }
