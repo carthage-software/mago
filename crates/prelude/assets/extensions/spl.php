@@ -2184,6 +2184,9 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
     public function seek(int $offset): void {}
 }
 
+/**
+ * @implements Iterator<array<array-key, mixed>, array<array-key, mixed>>
+ */
 class MultipleIterator implements Iterator
 {
     public const MIT_NEED_ANY = 0;

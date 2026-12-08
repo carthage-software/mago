@@ -30,6 +30,8 @@ function hash_equals(string $known_string, string $user_string): bool {}
 function hash_file(string $algo, string $filename, bool $binary = false, array $options = []): string|false {}
 
 /**
+ * @return non-empty-string
+ *
  * @pure
  */
 function hash_hmac(string $algo, string $data, string $key, bool $binary = false): string {}
@@ -87,6 +89,8 @@ function hash_hmac_algos(): array {}
 /**
  * @param int<1, max> $iterations
  * @param int<0, max> $length
+ *
+ * @return non-empty-string
  *
  * @pure
  */

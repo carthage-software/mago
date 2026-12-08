@@ -2097,7 +2097,7 @@ function floor(int|float $num): float {}
 /**
  * @pure
  */
-function round(int|float $num, int $precision = 0, RoundingMode|int $mode = 0): float {}
+function round(int|float $num, int $precision = 0, RoundingMode|int $mode = PHP_ROUND_HALF_UP): float {}
 
 /**
  * @pure
