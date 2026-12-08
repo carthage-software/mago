@@ -153,3 +153,95 @@ pub(crate) fn is_readonly_property_chain(
             _ => false,
         })
 }
+
+/// Collects the variables whose object a closure body may change: a property written through
+/// them, a method called on them, or the variable itself passed to a call.
+#[must_use]
+pub fn get_variables_with_mutated_objects<'arena>(node: mago_syntax::cst::Node<'_, 'arena>) -> HashSet<&'arena [u8]> {
+    let mut scanner = MutatedObjectScanner::default();
+    match node {
+        mago_syntax::cst::Node::Expression(expression) => scanner.walk_expression(expression, &mut ()),
+        mago_syntax::cst::Node::Block(block) => scanner.walk_block(block, &mut ()),
+        _ => {}
+    }
+
+    scanner.variables
+}
+
+#[derive(Default)]
+struct MutatedObjectScanner<'arena> {
+    variables: HashSet<&'arena [u8]>,
+}
+
+impl<'arena> MutatedObjectScanner<'arena> {
+    fn insert_property_root(&mut self, mut expression: &Expression<'arena>) {
+        let mut through_property = false;
+        loop {
+            expression = match expression {
+                Expression::Access(mago_syntax::cst::Access::Property(access)) => {
+                    through_property = true;
+                    access.object
+                }
+                Expression::Access(mago_syntax::cst::Access::NullSafeProperty(access)) => {
+                    through_property = true;
+                    access.object
+                }
+                Expression::ArrayAccess(access) => access.array,
+                Expression::ArrayAppend(append) => append.array,
+                Expression::Parenthesized(parenthesized) => parenthesized.expression,
+                Expression::Variable(mago_syntax::cst::Variable::Direct(variable)) => {
+                    if through_property {
+                        self.variables.insert(variable.name);
+                    }
+
+                    return;
+                }
+                _ => return,
+            };
+        }
+    }
+}
+
+impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for MutatedObjectScanner<'arena> {
+    fn walk_in_assignment(&mut self, assignment: &'ast mago_syntax::cst::Assignment<'arena>, (): &mut ()) {
+        self.insert_property_root(assignment.lhs);
+    }
+
+    fn walk_in_unary_prefix(&mut self, operation: &'ast mago_syntax::cst::UnaryPrefix<'arena>, (): &mut ()) {
+        if operation.operator.is_increment_or_decrement() {
+            self.insert_property_root(operation.operand);
+        }
+    }
+
+    fn walk_in_unary_postfix(&mut self, operation: &'ast mago_syntax::cst::UnaryPostfix<'arena>, (): &mut ()) {
+        self.insert_property_root(operation.operand);
+    }
+
+    fn walk_in_unset(&mut self, unset: &'ast mago_syntax::cst::Unset<'arena>, (): &mut ()) {
+        for value in unset.values.iter() {
+            self.insert_property_root(value);
+        }
+    }
+
+    fn walk_in_method_call(&mut self, call: &'ast mago_syntax::cst::MethodCall<'arena>, (): &mut ()) {
+        if let Expression::Variable(mago_syntax::cst::Variable::Direct(variable)) = call.object {
+            self.variables.insert(variable.name);
+        }
+    }
+
+    fn walk_in_positional_argument(
+        &mut self,
+        argument: &'ast mago_syntax::cst::PositionalArgument<'arena>,
+        (): &mut (),
+    ) {
+        if let Expression::Variable(mago_syntax::cst::Variable::Direct(variable)) = argument.value {
+            self.variables.insert(variable.name);
+        }
+    }
+
+    fn walk_in_named_argument(&mut self, argument: &'ast mago_syntax::cst::NamedArgument<'arena>, (): &mut ()) {
+        if let Expression::Variable(mago_syntax::cst::Variable::Direct(variable)) = argument.value {
+            self.variables.insert(variable.name);
+        }
+    }
+}

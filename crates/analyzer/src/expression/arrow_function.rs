@@ -6,6 +6,7 @@ use mago_bytes::BytesDisplay;
 use mago_codex::context::ScopeContext;
 use mago_span::HasSpan;
 use mago_syntax::cst::ArrowFunction;
+use mago_syntax::cst::Node;
 use mago_word::word;
 
 use crate::analyzable::Analyzable;
@@ -21,6 +22,7 @@ use crate::statement::function_like::analyze_function_like;
 use crate::statement::function_like::resolve_closure_like_type;
 use crate::statement::function_like::unused_parameter;
 use crate::utils::expression::variable::get_variables_referenced_in_expression;
+use crate::utils::expression::variable::get_variables_with_mutated_objects;
 use crate::utils::expression::variable::is_readonly_property_chain;
 use crate::utils::missing_type_hints;
 
@@ -77,6 +79,11 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
         let variables = get_variables_referenced_in_expression(self.expression, true);
         let params = self.parameter_list.parameters.iter().map(|param| param.variable.name).collect::<HashSet<_>>();
 
+        let mutated_objects = get_variables_with_mutated_objects(Node::Expression(self.expression));
+        if self.r#static.is_none() && mutated_objects.contains(b"$this".as_slice()) {
+            block_context.closure_captured_variables.insert(word(b"$this"));
+        }
+
         for (variable, _) in variables {
             if variable == b"$this" || params.contains(&variable) {
                 continue;
@@ -89,6 +96,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
             }
 
             block_context.add_conditionally_referenced_variable(variable);
+            if mutated_objects.contains(variable) {
+                block_context.closure_captured_variables.insert(variable_atom);
+            }
 
             if let Some(existing_type) = block_context.locals.get(&variable_atom).cloned() {
                 inner_block_context.locals.insert(variable_atom, existing_type);

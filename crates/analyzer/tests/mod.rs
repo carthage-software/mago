@@ -4090,6 +4090,7 @@ test_case!(instanceof_unknown_class_keeps_declared_type);
 test_case!(first_class_callable_of_deprecated);
 test_case!(deprecated_class_static_access);
 test_case!(assertion_of_missing_class);
+test_case!(closure_writes_forget_captured_properties);
 
 #[test]
 #[cfg_attr(miri, ignore)]

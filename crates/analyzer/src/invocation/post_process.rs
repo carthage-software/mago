@@ -76,6 +76,7 @@ use crate::formula::get_formula;
 use crate::formula::negate_or_synthesize;
 use crate::invocation::Invocation;
 use crate::invocation::InvocationArgumentsSource;
+use crate::invocation::InvocationTarget;
 use crate::invocation::MethodInvocationKind;
 use crate::invocation::arguments::is_argument_mutated_by_reference;
 use crate::invocation::arguments::is_argument_referenceable;
@@ -108,6 +109,7 @@ pub fn post_invocation_process<'ctx, 'arena, A>(
 where
     A: Arena,
 {
+    forget_closure_captured_properties(block_context, artifacts, invoication);
     clear_object_property_narrowings(context, block_context, invoication, this_variable);
     update_by_reference_argument_types(context, block_context, artifacts, invoication, template_result, parameters)?;
 
@@ -1190,6 +1192,54 @@ fn record_by_reference_mutation_in_loop(artifacts: &mut AnalysisArtifacts, varia
 /// remove all narrowed property types for all local object variables when any argument
 /// is an object type. We also clear any clauses that reference property accesses to prevent
 /// stale narrowing from influencing subsequent assertion resolution.
+fn forget_closure_captured_properties(
+    block_context: &mut BlockContext<'_>,
+    artifacts: &AnalysisArtifacts,
+    invocation: &Invocation<'_, '_, '_>,
+) {
+    if block_context.closure_captured_variables.is_empty() {
+        return;
+    }
+
+    let runs_closure = matches!(invocation.target, InvocationTarget::Callable { .. })
+        || matches!(invocation.target.get_function_like_identifier(), Some(FunctionLikeIdentifier::Closure(_)))
+        || (0..invocation.arguments_source.argument_count()).any(|offset| {
+            invocation
+                .arguments_source
+                .get_argument(offset)
+                .and_then(|argument| argument.value())
+                .and_then(|value| artifacts.get_expression_type(value))
+                .is_some_and(|argument_type| {
+                    argument_type.types.iter().any(|atomic| {
+                        atomic.is_callable()
+                            || matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.name.as_bytes().eq_ignore_ascii_case(b"Closure"))
+                    })
+                })
+        });
+
+    if !runs_closure {
+        return;
+    }
+
+    let captured = &block_context.closure_captured_variables;
+    let is_captured_property = |variable_id: Word| {
+        let bytes = variable_id.as_bytes();
+        captured.iter().any(|captured| {
+            bytes
+                .strip_prefix(captured.as_bytes())
+                .is_some_and(|rest| rest.starts_with(b"->") || rest.starts_with(b"?->"))
+        })
+    };
+
+    let forgotten: Vec<Word> = block_context.locals.keys().copied().filter(|key| is_captured_property(*key)).collect();
+    let references_forgotten = |clause: &Rc<Clause>| clause.possibilities.keys().copied().any(is_captured_property);
+    block_context.clauses.retain(|clause| !references_forgotten(clause));
+    block_context.reconciled_expression_clauses.retain(|clause| !references_forgotten(clause));
+    for key in forgotten {
+        block_context.locals.remove(&key);
+    }
+}
+
 fn clear_object_property_narrowings<'ctx, 'arena, A>(
     context: &Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,

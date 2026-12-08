@@ -23,6 +23,7 @@ use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::Closure;
+use mago_syntax::cst::Node;
 use mago_word::word;
 
 use crate::analyzable::Analyzable;
@@ -38,6 +39,7 @@ use crate::statement::function_like::FunctionLikeBody;
 use crate::statement::function_like::analyze_function_like;
 use crate::statement::function_like::resolve_closure_like_type;
 use crate::statement::function_like::unused_parameter;
+use crate::utils::expression::variable::get_variables_with_mutated_objects;
 use crate::utils::expression::variable::is_readonly_property_chain;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for Closure<'arena> {
@@ -99,6 +101,11 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Closure<'arena> {
             }
         }
 
+        let mutated_objects = get_variables_with_mutated_objects(Node::Block(&self.body));
+        if self.r#static.is_none() && mutated_objects.contains(b"$this".as_slice()) {
+            block_context.closure_captured_variables.insert(word(b"$this"));
+        }
+
         let mut variable_spans = HashMap::default();
         if let Some(use_clause) = self.use_clause.as_ref() {
             for use_variable in &use_clause.variables {
@@ -115,6 +122,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Closure<'arena> {
                     use_variable.variable.analyze(context, block_context, artifacts)?;
                     block_context.flags.set_inside_general_use(was_inside_general_use);
                     block_context.flags.set_inside_variable_reference(was_inside_variable_reference);
+                }
+
+                if mutated_objects.contains(variable_bytes) {
+                    block_context.closure_captured_variables.insert(word(variable_bytes));
                 }
 
                 let variable_span = use_variable.variable.span;
