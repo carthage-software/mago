@@ -716,10 +716,44 @@ fn handle_variadic_array_element<'arena, A>(
                         }
                     }
 
-                    if let Some((parameter_key, _)) = &keyed_data.parameters {
+                    if let Some((parameter_key, parameter_value)) = &keyed_data.parameters {
                         array_creation_info.can_create_objectlike = false;
                         if parameter_key.has_int() || parameter_key.has_array_key() || parameter_key.is_mixed() {
                             array_creation_info.known_int_offset = false;
+                        }
+
+                        let key_bound = TUnion::from_vec(
+                            parameter_key
+                                .types
+                                .iter()
+                                .flat_map(|atomic| match atomic {
+                                    TAtomic::GenericParameter(parameter) => parameter.constraint.types.to_vec(),
+                                    atomic => vec![atomic.clone()],
+                                })
+                                .collect(),
+                        );
+
+                        for (property_key, (_, property_type)) in &mut array_creation_info.property_types {
+                            let ArrayKey::String(string_key) = property_key else {
+                                continue;
+                            };
+
+                            if union_comparator::can_expression_types_be_identical(
+                                context.codebase,
+                                &TUnion::from_atomic(TAtomic::Scalar(TScalar::String(TString::known_literal(
+                                    *string_key,
+                                )))),
+                                &key_bound,
+                                false,
+                                false,
+                            ) {
+                                *property_type = combine_union_types(
+                                    property_type,
+                                    parameter_value,
+                                    context.codebase,
+                                    context.settings.combiner_options(),
+                                );
+                            }
                         }
                     }
 
