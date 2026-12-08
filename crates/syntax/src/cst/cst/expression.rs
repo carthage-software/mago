@@ -127,8 +127,15 @@ impl<'arena> Expression<'arena> {
             Self::Parenthesized(expression) => expression.expression.is_constant(version, initialization),
             Self::Access(access) => match access {
                 Access::ClassConstant(ClassConstantAccess { class, constant, .. }) => {
-                    matches!(constant, ClassLikeConstantSelector::Identifier(_))
-                        && class.is_constant(version, initialization)
+                    class.is_constant(version, initialization)
+                        && match constant {
+                            ClassLikeConstantSelector::Identifier(_) => true,
+                            ClassLikeConstantSelector::Expression(selector) => {
+                                version.is_supported(Feature::DynamicClassConstantAccess)
+                                    && selector.expression.is_constant(version, initialization)
+                            }
+                            ClassLikeConstantSelector::Missing(_) => false,
+                        }
                 }
                 Access::Property(PropertyAccess { object, property, .. }) => {
                     matches!(property, ClassLikeMemberSelector::Identifier(_))
