@@ -200,21 +200,40 @@ fn analyze_string_concat_operand<'arena, A>(
 
         match operand_atomic_type {
             TAtomic::GenericParameter(parameter) => {
+                let is_stringable_object = |atom: &TAtomic| matches!(atom, TAtomic::Object(object) if object.get_name().is_some_and(|name| context.codebase.method_exists(name.as_bytes(), b"__toString")));
                 let constraint = parameter.constraint.as_ref();
-                let constraint_is_concatenable = !constraint.types.is_empty()
-                    && constraint.types.iter().all(|atom| match atom {
-                        TAtomic::Scalar(scalar) => {
-                            scalar.is_any_string()
-                                || scalar.is_int()
-                                || scalar.is_float()
-                                || scalar.is_array_key()
-                                || scalar.is_numeric()
-                        }
-                        _ => false,
-                    });
+                let stringable_through_intersection =
+                    parameter.intersection_types.as_ref().is_some_and(|types| types.iter().any(is_stringable_object));
+                let constraint_is_concatenable = stringable_through_intersection
+                    || !constraint.types.is_empty()
+                        && constraint.types.iter().all(|atom| match atom {
+                            TAtomic::Scalar(scalar) => {
+                                scalar.is_any_string()
+                                    || scalar.is_int()
+                                    || scalar.is_float()
+                                    || scalar.is_array_key()
+                                    || scalar.is_numeric()
+                            }
+                            _ => is_stringable_object(atom),
+                        });
 
                 if constraint_is_concatenable {
                     current_atomic_is_valid = true;
+
+                    if stringable_through_intersection || constraint.types.iter().any(is_stringable_object) {
+                        context.collector.report_with_code(
+                            IssueCode::ImplicitToStringCast,
+                            Issue::warning(format!(
+                                "Implicit conversion to `string` for {side} operand via `{}::__toString()`.",
+                                parameter.parameter_name
+                            ))
+                            .with_annotation(Annotation::primary(operand.span()).with_message(format!(
+                                "Template `{}` implicitly converted using `__toString()`",
+                                parameter.parameter_name
+                            )))
+                            .with_help("Cast the value explicitly with `(string)` to make the conversion visible."),
+                        );
+                    }
                 } else if parameter.constraint.is_mixed() {
                     if !reported_invalid_issue {
                         context.collector.report_with_code(
