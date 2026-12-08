@@ -2863,7 +2863,13 @@ where
     }
 
     if other_value_type.is_single() {
-        let other_value_atomic = other_value_type.get_single().clone();
+        let mut other_value_atomic = other_value_type.get_single().clone();
+        if !is_identity
+            && let TAtomic::GenericParameter(parameter) = &other_value_atomic
+            && parameter.constraint.is_single()
+        {
+            other_value_atomic = parameter.constraint.get_single().clone();
+        }
 
         let orred_types = if is_identity {
             vec![Assertion::IsIdentical(other_value_atomic)]

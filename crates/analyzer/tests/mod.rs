@@ -4098,6 +4098,7 @@ test_case!(psl_shape_with_only_optional_fields);
 test_case!(non_empty_shape_with_one_possible_key);
 test_case!(non_empty_shape_survives_combination);
 test_case!(loose_array_equality_does_not_narrow_items);
+test_case!(loose_equality_with_template_uses_bound);
 
 #[test]
 #[cfg_attr(miri, ignore)]
