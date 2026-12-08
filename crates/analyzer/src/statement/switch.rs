@@ -17,6 +17,7 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::Access;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Statement;
 use mago_syntax::cst::Switch;
@@ -53,6 +54,7 @@ use crate::statement::analyze_statements;
 use crate::utils::expression::get_expression_id;
 use crate::utils::expression::get_root_expression_id;
 use crate::utils::misc::check_for_paradox;
+use crate::utils::misc::unwrap_expression;
 use crate::utils::symbol_existence::extract_function_constant_existence;
 
 const SATURATED_CASE_LIMIT: usize = 200;
@@ -464,7 +466,17 @@ where
 
         if let Some(case_condition) = switch_case.expression() {
             let mut condition_context = None;
-            if original_subject_type.is_true() && !self.negated_clauses.is_empty() {
+            let reads_variables = !matches!(
+                unwrap_expression(case_condition),
+                Expression::Literal(_)
+                    | Expression::ConstantAccess(_)
+                    | Expression::Access(Access::ClassConstant(_))
+                    | Expression::MagicConstant(_)
+            );
+            if !self.negated_clauses.is_empty()
+                && (original_subject_type.is_true()
+                    || (reads_variables && self.negated_clauses.len() < SATURATED_CASE_LIMIT))
+            {
                 let mut negated_context = self.block_context.clone();
                 let (assertions, active_assertions) = mago_algebra::find_satisfying_assignments_iter(
                     self.negated_clauses.iter(),
