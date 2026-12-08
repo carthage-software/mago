@@ -15,7 +15,6 @@ use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::mixed::TMixed;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
-use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner::combine;
@@ -430,12 +429,15 @@ where
                 if let Some(item_key_value) = item_key_value {
                     array_creation_info.property_types.insert(item_key_value, (false, value_type.clone()));
                 } else {
-                    let key_is_finite = key_type.types.iter().all(|atomic| {
-                        matches!(atomic, TAtomic::Scalar(TScalar::Integer(TInteger::Literal(_) | TInteger::Range(..))))
-                            || atomic.get_literal_string_value().is_some()
-                    });
+                    if !item_is_list_item {
+                        if key_type
+                            .types
+                            .iter()
+                            .any(|atomic| atomic.is_int() || atomic.is_array_key() || atomic.is_mixed())
+                        {
+                            array_creation_info.known_int_offset = false;
+                        }
 
-                    if !item_is_list_item && key_is_finite {
                         for (property_key, (_, property_type)) in &mut array_creation_info.property_types {
                             let property_key_type = match property_key {
                                 ArrayKey::Integer(integer) => get_literal_int(*integer),
