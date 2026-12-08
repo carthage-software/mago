@@ -9,6 +9,7 @@ class Redis
     public const REDIS_ZSET = 4;
     public const REDIS_HASH = 5;
     public const REDIS_STREAM = 6;
+    public const REDIS_VECTORSET = 7;
     public const ATOMIC = 0;
     public const MULTI = 1;
     public const PIPELINE = 2;
@@ -16,12 +17,12 @@ class Redis
     public const OPT_PREFIX = 2;
     public const OPT_READ_TIMEOUT = 3;
     public const OPT_SCAN = 4;
-    public const OPT_SLAVE_FAILOVER = 5;
     public const OPT_TCP_KEEPALIVE = 6;
     public const OPT_COMPRESSION = 7;
     public const OPT_REPLY_LITERAL = 8;
     public const OPT_COMPRESSION_LEVEL = 9;
     public const OPT_NULL_MULTIBULK_AS_NULL = 10;
+    public const OPT_PACK_IGNORE_NUMBERS = 15;
     public const OPT_MAX_RETRIES = 11;
     public const OPT_BACKOFF_ALGORITHM = 12;
     public const OPT_BACKOFF_BASE = 13;
@@ -31,10 +32,12 @@ class Redis
     public const SERIALIZER_IGBINARY = 2;
     public const SERIALIZER_MSGPACK = 3;
     public const SERIALIZER_JSON = 4;
+    public const SERIALIZER_PHPSER = 5;
     public const COMPRESSION_NONE = 0;
     public const COMPRESSION_LZF = 1;
     public const COMPRESSION_ZSTD = 2;
     public const COMPRESSION_ZSTD_DEFAULT = 3;
+    public const COMPRESSION_ZSTD_MIN = -131072;
     public const COMPRESSION_ZSTD_MAX = 22;
     public const COMPRESSION_LZ4 = 3;
     public const SCAN_RETRY = 1;
@@ -53,7 +56,7 @@ class Redis
     public const BACKOFF_ALGORITHM_EQUAL_JITTER = 3;
     public const BACKOFF_ALGORITHM_DECORRELATED_JITTER = 1;
 
-    public function __construct(?array $options = null) {}
+    public function __construct(#[\SensitiveParameter] ?array $options = null) {}
 
     public function __destruct() {}
 
@@ -69,17 +72,21 @@ class Redis
 
     public function _pack(mixed $value): string {}
 
+    public function _digest(mixed $value): string {}
+
     public function _unpack(string $value): mixed {}
 
     public function acl(string $subcmd, string ...$args): mixed {}
 
     public function append(string $key, mixed $value): Redis|int|false {}
 
-    public function auth(mixed $credentials): Redis|bool {}
+    public function auth(#[\SensitiveParameter] mixed $credentials): Redis|bool {}
 
     public function bgSave(): Redis|bool {}
 
     public function bgrewriteaof(): Redis|bool {}
+
+    public function waitaof(int $numlocal, int $numreplicas, int $timeout): Redis|array|false {}
 
     public function bitcount(string $key, int $start = 0, int $end = -1, bool $bybit = false): Redis|int|false {}
 
@@ -93,17 +100,26 @@ class Redis
         bool $bybit = false,
     ): Redis|int|false {}
 
+    public function bitrangeintarray(string $key, int $start, int $end, ?array $options = null): Redis|array|false {}
+
+    public function bless(
+        string $command,
+        string|int|null $key = null,
+        ?string $directive = null,
+        ?array $options = null,
+    ): mixed {}
+
     public function blPop(
         string|array $key_or_keys,
         string|float|int $timeout_or_key,
         mixed ...$extra_args,
-    ): Redis|array|null|false {}
+    ): Redis|array|false|null {}
 
     public function brPop(
         string|array $key_or_keys,
         string|float|int $timeout_or_key,
         mixed ...$extra_args,
-    ): Redis|array|null|false {}
+    ): Redis|array|false|null {}
 
     public function brpoplpush(string $src, string $dst, int|float $timeout): Redis|string|false {}
 
@@ -111,13 +127,29 @@ class Redis
 
     public function bzPopMin(string|array $key, string|int $timeout_or_key, mixed ...$extra_args): Redis|array|false {}
 
+    public function bzmpop(float $timeout, array $keys, string $from, int $count = 1): Redis|array|false|null {}
+
+    public function zmpop(array $keys, string $from, int $count = 1): Redis|array|false|null {}
+
+    public function blmpop(float $timeout, array $keys, string $from, int $count = 1): Redis|array|false|null {}
+
+    public function lmpop(array $keys, string $from, int $count = 1): Redis|array|false|null {}
+
     public function clearLastError(): bool {}
 
     public function client(string $opt, mixed ...$args): mixed {}
 
     public function close(): bool {}
 
-    public function command(string $opt = null, string|array $arg = null): mixed {}
+    public function reconnect(): bool {}
+
+    public function command(?string $opt = null, mixed ...$args): mixed {}
+
+    public function config(
+        string $operation,
+        array|string|null $key_or_settings = null,
+        ?string $value = null,
+    ): mixed {}
 
     public function connect(
         string $host,
@@ -126,6 +158,7 @@ class Redis
         ?string $persistent_id = null,
         int $retry_interval = 0,
         float $read_timeout = 0,
+        #[\SensitiveParameter]
         ?array $context = null,
     ): bool {}
 
@@ -141,6 +174,13 @@ class Redis
 
     public function del(array|string $key, string ...$other_keys): Redis|int|false {}
 
+    public function delex(string $key, ?array $options = null): Redis|int|false {}
+
+    public function delifeq(string $key, mixed $value): Redis|int|false {}
+
+    /**
+     * @deprecated
+     */
     public function delete(array|string $key, string ...$other_keys): Redis|int|false {}
 
     public function discard(): Redis|bool {}
@@ -153,9 +193,9 @@ class Redis
 
     public function eval_ro(string $script_sha, array $args = [], int $num_keys = 0): mixed {}
 
-    public function evalsha(string $script_sha, array $args = [], int $num_keys = 0): mixed {}
+    public function evalsha(string $sha1, array $args = [], int $num_keys = 0): mixed {}
 
-    public function evalsha_ro(string $script_sha, array $args = [], int $num_keys = 0): mixed {}
+    public function evalsha_ro(string $sha1, array $args = [], int $num_keys = 0): mixed {}
 
     public function exec(): Redis|array|false {}
 
@@ -165,25 +205,100 @@ class Redis
 
     public function expireAt(string $key, int $timestamp, ?string $mode = null): Redis|bool {}
 
-    public function expiretime(string $key): Redis|int|false {}
-
     public function failover(?array $to = null, bool $abort = false, int $timeout = 0): Redis|bool {}
 
-    public function flushAll(?bool $async = null): Redis|bool {}
+    public function expiretime(string $key): Redis|int|false {}
 
-    public function flushDB(?bool $async = null): Redis|bool {}
+    public function pexpiretime(string $key): Redis|int|false {}
+
+    public function fcall(string $fn, array $keys = [], array $args = []): mixed {}
+
+    public function fcall_ro(string $fn, array $keys = [], array $args = []): mixed {}
+
+    public function flushAll(?bool $sync = null): Redis|bool {}
+
+    public function flushDB(?bool $sync = null): Redis|bool {}
+
+    public function function(string $operation, mixed ...$args): Redis|bool|string|array {}
+
+    public function geoadd(
+        string $key,
+        float $lng,
+        float $lat,
+        string $member,
+        mixed ...$other_triples_and_options,
+    ): Redis|int|false {}
+
+    public function geodist(string $key, string $src, string $dst, ?string $unit = null): Redis|float|false {}
+
+    public function geohash(string $key, string $member, string ...$other_members): Redis|array|false {}
+
+    public function geopos(string $key, string $member, string ...$other_members): Redis|array|false {}
+
+    public function georadius(
+        string $key,
+        float $lng,
+        float $lat,
+        float $radius,
+        string $unit,
+        ?array $options = [],
+    ): mixed {}
+
+    public function georadius_ro(
+        string $key,
+        float $lng,
+        float $lat,
+        float $radius,
+        string $unit,
+        ?array $options = [],
+    ): mixed {}
+
+    public function georadiusbymember(
+        string $key,
+        string $member,
+        float $radius,
+        string $unit,
+        ?array $options = [],
+    ): mixed {}
+
+    public function georadiusbymember_ro(
+        string $key,
+        string $member,
+        float $radius,
+        string $unit,
+        ?array $options = [],
+    ): mixed {}
+
+    public function geosearch(
+        string $key,
+        array|string $position,
+        array|int|float $shape,
+        string $unit,
+        ?array $options = [],
+    ): array {}
+
+    public function geosearchstore(
+        string $dst,
+        string $src,
+        array|string $position,
+        array|int|float $shape,
+        string $unit,
+        ?array $options = [],
+    ): Redis|array|int|false {}
 
     public function get(string $key): mixed {}
+
+    public function getWithMeta(string $key): Redis|array|false {}
 
     public function getAuth(): mixed {}
 
     public function getBit(string $key, int $idx): Redis|int|false {}
 
+    public function getEx(string $key, array $options = []): Redis|string|bool {}
+
     public function getDBNum(): int {}
 
     public function getDel(string $key): Redis|string|bool {}
-
-    public function getEx(string $key, ?array $options = null): Redis|string|bool {}
 
     public function getHost(): string {}
 
@@ -197,23 +312,33 @@ class Redis
 
     public function getPort(): int {}
 
+    public function serverName(): string|false {}
+
+    public function serverVersion(): string|false {}
+
     public function getRange(string $key, int $start, int $end): Redis|string|false {}
+
+    public function lcs(string $key1, string $key2, ?array $options = null): Redis|string|array|int|false {}
 
     public function getReadTimeout(): float {}
 
-    public function getSet(string $key, mixed $value): Redis|string|false {}
+    public function getset(string $key, mixed $value): Redis|string|false {}
 
     public function getTimeout(): float|false {}
 
     public function getTransferredBytes(): array {}
 
+    public function clearTransferredBytes(): void {}
+
     public function hDel(string $key, string $field, string ...$other_fields): Redis|int|false {}
 
     public function hExists(string $key, string $field): Redis|bool {}
 
-    public function hGet(string $key, string $field): mixed {}
+    public function hGet(string $key, string $member): mixed {}
 
     public function hGetAll(string $key): Redis|array|false {}
+
+    public function hGetWithMeta(string $key, string $member): mixed {}
 
     public function hIncrBy(string $key, string $field, int $value): Redis|int|false {}
 
@@ -223,9 +348,24 @@ class Redis
 
     public function hLen(string $key): Redis|int|false {}
 
-    public function hMGet(string $key, array $fields): Redis|array|false {}
+    public function hMget(string $key, array $fields): Redis|array|false {}
 
-    public function hMSet(string $key, array $fieldvals): Redis|bool {}
+    public function hgetex(string $key, array $fields, string|array|null $expiry = null): Redis|array|false {}
+
+    public function hsetex(string $key, array $fields, ?array $expiry = null): Redis|int|false {}
+
+    public function hgetdel(string $key, array $fields): Redis|array|false {}
+
+    public function himport(
+        string $op,
+        ?string $hash = null,
+        ?string $fieldset = null,
+        array $fields = [],
+    ): Redis|bool|int {}
+
+    public function hMset(string $key, array $fieldvals): Redis|bool {}
+
+    public function hRandField(string $key, ?array $options = null): Redis|string|array|false {}
 
     public function hSet(string $key, mixed ...$fields_and_vals): Redis|int|false {}
 
@@ -235,47 +375,114 @@ class Redis
 
     public function hVals(string $key): Redis|array|false {}
 
+    public function hexpire(string $key, int $ttl, array $fields, ?string $mode = null): Redis|array|false {}
+
+    public function hpexpire(string $key, int $ttl, array $fields, ?string $mode = null): Redis|array|false {}
+
+    public function hexpireat(string $key, int $time, array $fields, ?string $mode = null): Redis|array|false {}
+
+    public function hpexpireat(string $key, int $mstime, array $fields, ?string $mode = null): Redis|array|false {}
+
+    public function httl(string $key, array $fields): Redis|array|false {}
+
+    public function hpttl(string $key, array $fields): Redis|array|false {}
+
+    public function hexpiretime(string $key, array $fields): Redis|array|false {}
+
+    public function hpexpiretime(string $key, array $fields): Redis|array|false {}
+
+    public function hpersist(string $key, array $fields): Redis|array|false {}
+
+    /**
+     * @param-out int|string $iterator
+     */
+    public function hscan(
+        string $key,
+        int|string|null &$iterator,
+        ?string $pattern = null,
+        int $count = 0,
+    ): Redis|array|bool {}
+
+    public function expiremember(string $key, string $field, int $ttl, ?string $unit = null): Redis|int|false {}
+
+    public function expirememberat(string $key, string $field, int $timestamp): Redis|int|false {}
+
     public function incr(string $key, int $by = 1): Redis|int|false {}
 
     public function incrBy(string $key, int $value): Redis|int|false {}
 
     public function incrByFloat(string $key, float $value): Redis|float|false {}
 
+    public function incrEx(string $key, int|float|null $value = null, ?array $options = null): Redis|array|false {}
+
     public function info(string ...$sections): Redis|array|false {}
 
     public function isConnected(): bool {}
 
-    public function keys(string $pattern): Redis|array|false {}
+    /**
+     * @return Redis|list<string>|false
+     */
+    public function keys(string $pattern) {}
 
-    public function lGet(string $key, int $index): mixed {}
-
-    public function lIndex(string $key, int $index): mixed {}
-
-    public function lInsert(string $key, string $pos, mixed $pivot, mixed $value): Redis|int|false {}
+    /**
+     * @return Redis|int|false
+     */
+    public function lInsert(string $key, string $pos, mixed $pivot, mixed $value) {}
 
     public function lLen(string $key): Redis|int|false {}
 
     public function lMove(string $src, string $dst, string $wherefrom, string $whereto): Redis|string|false {}
 
+    public function lmovem(
+        string $src,
+        string $dst,
+        string $wherefrom,
+        string $whereto,
+        ?array $options = null,
+    ): Redis|array|false {}
+
+    public function blmovem(
+        string $src,
+        string $dst,
+        string $wherefrom,
+        string $whereto,
+        float $timeout,
+        ?array $options = null,
+    ): Redis|array|false {}
+
+    public function blmove(
+        string $src,
+        string $dst,
+        string $wherefrom,
+        string $whereto,
+        float $timeout,
+    ): Redis|string|false {}
+
     public function lPop(string $key, int $count = 0): Redis|bool|string|array {}
 
-    public function lPos(string $key, mixed $value, ?array $options = null): Redis|null|bool|int|array {}
+    public function lPos(string $key, mixed $value, ?array $options = null): Redis|bool|int|array|null {}
 
     public function lPush(string $key, mixed ...$elements): Redis|int|false {}
 
+    public function rPush(string $key, mixed ...$elements): Redis|int|false {}
+
     public function lPushx(string $key, mixed $value): Redis|int|false {}
 
-    public function lRange(string $key, int $start, int $end): Redis|array|false {}
-
-    public function lRem(string $key, mixed $value, int $count = 0): Redis|int|false {}
+    public function rPushx(string $key, mixed $value): Redis|int|false {}
 
     public function lSet(string $key, int $index, mixed $value): Redis|bool {}
 
-    public function lTrim(string $key, int $start, int $end): Redis|bool {}
-
     public function lastSave(): int {}
 
-    public function mget(array $keys): Redis|array {}
+    public function lindex(string $key, int $index): mixed {}
+
+    public function lrange(string $key, int $start, int $end): Redis|array|false {}
+
+    public function lrem(string $key, mixed $value, int $count = 0): Redis|int|false {}
+
+    public function ltrim(string $key, int $start, int $end): Redis|bool {}
+
+    public function mget(array $keys): Redis|array|false {}
 
     public function migrate(
         string $host,
@@ -285,6 +492,7 @@ class Redis
         int $timeout,
         bool $copy = false,
         bool $replace = false,
+        #[\SensitiveParameter]
         mixed $credentials = null,
     ): Redis|bool {}
 
@@ -292,12 +500,17 @@ class Redis
 
     public function mset(array $key_values): Redis|bool {}
 
+    public function msetex(array $key_vals, int|float|array|null $expiry = null): Redis|int|false {}
+
     public function msetnx(array $key_values): Redis|bool {}
 
-    public function multi(int $value = Redis::MULTI): Redis|bool {}
+    public function multi(int $value = Redis::MULTI): bool|Redis {}
 
-    public function object(string $subcommand, string $key = ''): mixed {}
+    public function object(string $subcommand, string $key): Redis|int|string|false {}
 
+    /**
+     * @deprecated
+     */
     public function open(
         string $host,
         int $port = 6379,
@@ -305,6 +518,7 @@ class Redis
         ?string $persistent_id = null,
         int $retry_interval = 0,
         float $read_timeout = 0,
+        #[\SensitiveParameter]
         ?array $context = null,
     ): bool {}
 
@@ -315,27 +529,29 @@ class Redis
         ?string $persistent_id = null,
         int $retry_interval = 0,
         float $read_timeout = 0,
+        #[\SensitiveParameter]
         ?array $context = null,
     ): bool {}
 
     public function persist(string $key): Redis|bool {}
 
-    public function pexpire(string $key, int $timeout, ?string $mode = null): Redis|bool {}
+    public function pexpire(string $key, int $timeout, ?string $mode = null): bool {}
 
     public function pexpireAt(string $key, int $timestamp, ?string $mode = null): Redis|bool {}
 
-    public function pexpiretime(string $key): Redis|int|false {}
-
     public function pfadd(string $key, array $elements): Redis|int {}
 
-    public function pfcount(string $key): Redis|int|false {}
+    public function pfcount(array|string $key_or_keys): Redis|int|false {}
 
     public function pfmerge(string $dst, array $srckeys): Redis|bool {}
 
     public function ping(?string $message = null): Redis|string|bool {}
 
-    public function pipeline(): Redis|bool {}
+    public function pipeline(): bool|Redis {}
 
+    /**
+     * @deprecated
+     */
     public function popen(
         string $host,
         int $port = 6379,
@@ -343,6 +559,7 @@ class Redis
         ?string $persistent_id = null,
         int $retry_interval = 0,
         float $read_timeout = 0,
+        #[\SensitiveParameter]
         ?array $context = null,
     ): bool {}
 
@@ -360,17 +577,11 @@ class Redis
 
     public function rPop(string $key, int $count = 0): Redis|array|string|bool {}
 
-    public function rpoplpush(string $srckey, string $dstkey): Redis|string|false {}
-
-    public function rPush(string $key, mixed ...$elements): Redis|int|false {}
-
-    public function rPushx(string $key, mixed $value): Redis|int|false {}
-
     public function randomKey(): Redis|string|false {}
 
     public function rawcommand(string $command, mixed ...$args): mixed {}
 
-    public function rename(string $key_src, string $key_dst): Redis|bool {}
+    public function rename(string $old_name, string $new_name): Redis|bool {}
 
     public function renameNx(string $key_src, string $key_dst): Redis|bool {}
 
@@ -380,9 +591,11 @@ class Redis
 
     public function role(): mixed {}
 
+    public function rpoplpush(string $srckey, string $dstkey): Redis|string|false {}
+
     public function sAdd(string $key, mixed $value, mixed ...$other_values): Redis|int|false {}
 
-    public function sAddArray(string $key, array $values): Redis|int|false {}
+    public function sAddArray(string $key, array $values): int {}
 
     public function sDiff(string $key, string ...$other_keys): Redis|array|false {}
 
@@ -390,7 +603,13 @@ class Redis
 
     public function sInter(array|string $key, string ...$other_keys): Redis|array|false {}
 
-    public function sInterStore(array|string $dst, string ...$other_keys): Redis|int|false {}
+    public function sintercard(array $keys, int $limit = -1): Redis|int|false {}
+
+    public function sunioncard(array $keys, ?array $options = null): Redis|int|false {}
+
+    public function sdiffcard(array $keys, ?array $options = null): Redis|int|false {}
+
+    public function sInterStore(array|string $key, string ...$other_keys): Redis|int|false {}
 
     public function sMembers(string $key): Redis|array|false {}
 
@@ -400,9 +619,7 @@ class Redis
 
     public function sPop(string $key, int $count = 0): Redis|string|array|false {}
 
-    public function sRandMember(string $key, int $count = 0): Redis|string|array|false {}
-
-    public function sRem(string $key, mixed $value, mixed ...$other_values): Redis|int|false {}
+    public function sRandMember(string $key, int $count = 0): mixed {}
 
     public function sUnion(string $key, string ...$other_keys): Redis|array|false {}
 
@@ -411,9 +628,14 @@ class Redis
     public function save(): Redis|bool {}
 
     /**
-     * @param-out int $iterator
+     * @param-out int|string $iterator
      */
-    public function scan(?int &$iterator, ?string $pattern = null, int $count = 0, ?string $type = null): array|false {}
+    public function scan(
+        int|string|null &$iterator,
+        ?string $pattern = null,
+        int $count = 0,
+        ?string $type = null,
+    ): array|false {}
 
     public function scard(string $key): Redis|int|false {}
 
@@ -425,24 +647,37 @@ class Redis
 
     public function setBit(string $key, int $idx, bool $value): Redis|int|false {}
 
-    public function setOption(int $option, mixed $value): bool {}
-
     public function setRange(string $key, int $index, string $value): Redis|int|false {}
 
-    public function setex(string $key, int $expire, mixed $value): Redis|bool {}
+    public function setOption(int $option, mixed $value): bool {}
+
+    /**
+     * @return Redis|bool
+     */
+    public function setex(string $key, int $expire, mixed $value) {}
 
     public function setnx(string $key, mixed $value): Redis|bool {}
 
-    public function sintercard(array $keys, int $limit = -1): Redis|int|false {}
-
     public function sismember(string $key, mixed $value): Redis|bool {}
 
+    /**
+     * @deprecated
+     */
     public function slaveof(?string $host = null, int $port = 6379): Redis|bool {}
 
-    public function slowlog(string $mode, int $option = 0): mixed {}
+    public function replicaof(?string $host = null, int $port = 6379): Redis|bool {}
+
+    public function touch(array|string $key_or_array, string ...$more_keys): Redis|int|false {}
+
+    public function slowlog(string $operation, int $length = 0): mixed {}
 
     public function sort(string $key, ?array $options = null): mixed {}
 
+    public function sort_ro(string $key, ?array $options = null): mixed {}
+
+    /**
+     * @deprecated
+     */
     public function sortAsc(
         string $key,
         ?string $pattern = null,
@@ -452,6 +687,9 @@ class Redis
         ?string $store = null,
     ): array {}
 
+    /**
+     * @deprecated
+     */
     public function sortAscAlpha(
         string $key,
         ?string $pattern = null,
@@ -461,6 +699,9 @@ class Redis
         ?string $store = null,
     ): array {}
 
+    /**
+     * @deprecated
+     */
     public function sortDesc(
         string $key,
         ?string $pattern = null,
@@ -470,6 +711,9 @@ class Redis
         ?string $store = null,
     ): array {}
 
+    /**
+     * @deprecated
+     */
     public function sortDescAlpha(
         string $key,
         ?string $pattern = null,
@@ -479,16 +723,27 @@ class Redis
         ?string $store = null,
     ): array {}
 
-    public function sort_ro(string $key, ?array $options = null): mixed {}
+    public function srem(string $key, mixed $value, mixed ...$other_values): Redis|int|false {}
 
     /**
-     * @param-out int $iterator
+     * @param-out int|string $iterator
      */
-    public function sscan(string $key, ?int &$iterator, ?string $pattern = null, int $count = 0): array|false {}
+    public function sscan(
+        string $key,
+        int|string|null &$iterator,
+        ?string $pattern = null,
+        int $count = 0,
+    ): array|false {}
+
+    public function ssubscribe(array $channels, callable $cb): bool {}
 
     public function strlen(string $key): Redis|int|false {}
 
     public function subscribe(array $channels, callable $cb): bool {}
+
+    public function sunsubscribe(array $channels): Redis|array|bool {}
+
+    public function swapdb(int $src, int $dst): Redis|bool {}
 
     public function time(): Redis|array {}
 
@@ -502,11 +757,13 @@ class Redis
 
     public function unwatch(): Redis|bool {}
 
+    public function watch(array|string $key, string ...$other_keys): Redis|bool {}
+
     public function wait(int $numreplicas, int $timeout): int|false {}
 
-    public function watch(string|array $key, string ...$other_keys): Redis|bool {}
+    public function xack(string $key, string $group, array $ids): int|false {}
 
-    public function xack(string $key, string $group, array $ids): Redis|int|false {}
+    public function xackdel(string $key, string $group, array $ids, ?string $mode = null): Redis|array|false {}
 
     public function xadd(
         string $key,
@@ -525,7 +782,7 @@ class Redis
         string $start,
         int $count = -1,
         bool $justid = false,
-    ): Redis|array|bool {}
+    ): Redis|bool|array {}
 
     public function xclaim(
         string $key,
@@ -533,10 +790,12 @@ class Redis
         string $consumer,
         int $min_idle,
         array $ids,
-        array $options = [],
-    ): Redis|array|false {}
+        ?array $options = null,
+    ): Redis|array|bool {}
 
     public function xdel(string $key, array $ids): Redis|int|false {}
+
+    public function xdelex(string $key, array $ids, ?string $mode = null): Redis|array|false {}
 
     public function xgroup(
         string $operation,
@@ -572,14 +831,41 @@ class Redis
         int $block = 1,
     ): Redis|array|bool {}
 
-    public function xrevrange(string $key, string $start, string $end, int $count = -1): Redis|array|bool {}
+    public function xrevrange(string $key, string $end, string $start, int $count = -1): Redis|array|bool {}
 
-    public function xsetid(
+    public function vadd(string $key, array $values, mixed $element, ?array $options = null): Redis|int|false {}
+
+    public function vsim(string $key, mixed $member, ?array $options = null): Redis|array|false {}
+
+    public function vcard(string $key): Redis|int|false {}
+
+    public function vdim(string $key): Redis|int|false {}
+
+    public function vinfo(string $key): Redis|array|false {}
+
+    public function vismember(string $key, mixed $member): Redis|bool {}
+
+    public function vemb(string $key, mixed $member, bool $raw = false): Redis|array|false {}
+
+    public function vrandmember(string $key, int $count = 0): Redis|array|string|false {}
+
+    public function vrange(string $key, string $min, string $max, int $count = -1): Redis|array|false {}
+
+    public function vrem(string $key, mixed $member): Redis|int|false {}
+
+    public function vsetattr(string $key, mixed $member, array|string $attributes): Redis|int|false {}
+
+    public function vgetattr(string $key, mixed $member, bool $decode = true): Redis|array|string|false {}
+
+    public function vlinks(string $key, mixed $member, bool $withscores = false): Redis|array|false {}
+
+    public function gcra(
         string $key,
-        string $id,
-        ?int $entries_added = null,
-        ?string $max_deleted_id = null,
-    ): Redis|bool {}
+        int $maxBurst,
+        int $requestsPerPeriod,
+        int $period,
+        int $tokens = 0,
+    ): Redis|array|false {}
 
     public function xtrim(
         string $key,
@@ -597,19 +883,24 @@ class Redis
 
     public function zCard(string $key): Redis|int|false {}
 
-    public function zCount(string $key, string $start, string $end): Redis|int|false {}
+    public function zCount(string $key, int|string $start, int|string $end): Redis|int|false {}
 
     public function zIncrBy(string $key, float $value, mixed $member): Redis|float|false {}
 
     public function zLexCount(string $key, string $min, string $max): Redis|int|false {}
 
-    public function zMscore(string $key, string $member, string ...$other_members): Redis|array|false {}
+    public function zMscore(string $key, mixed $member, mixed ...$other_members): Redis|array|false {}
 
-    public function zPopMax(string $key, int $count = null): Redis|array|false {}
+    public function zPopMax(string $key, ?int $count = null): Redis|array|false {}
 
-    public function zPopMin(string $key, int $count = null): Redis|array|false {}
+    public function zPopMin(string $key, ?int $count = null): Redis|array|false {}
 
-    public function zRange(string $key, mixed $start, mixed $end, array|bool|null $options = null): Redis|array|false {}
+    public function zRange(
+        string $key,
+        string|int $start,
+        string|int $end,
+        array|bool|null $options = null,
+    ): Redis|array|false {}
 
     public function zRangeByLex(
         string $key,
@@ -621,7 +912,7 @@ class Redis
 
     public function zRangeByScore(string $key, string $start, string $end, array $options = []): Redis|array|false {}
 
-    public function zRangeStore(
+    public function zrangestore(
         string $dstkey,
         string $srckey,
         string $start,
@@ -633,7 +924,7 @@ class Redis
 
     public function zRank(string $key, mixed $member): Redis|int|false {}
 
-    public function zRem(string $key, mixed $member, mixed ...$other_members): Redis|int|false {}
+    public function zRem(mixed $key, mixed $member, mixed ...$other_members): Redis|int|false {}
 
     public function zRemRangeByLex(string $key, string $min, string $max): Redis|int|false {}
 
@@ -641,7 +932,7 @@ class Redis
 
     public function zRemRangeByScore(string $key, string $start, string $end): Redis|int|false {}
 
-    public function zRevRange(string $key, int $start, int $end, ?array $options = null): Redis|array|false {}
+    public function zRevRange(string $key, int $start, int $end, mixed $scores = null): Redis|array|false {}
 
     public function zRevRangeByLex(
         string $key,
@@ -651,18 +942,18 @@ class Redis
         int $count = -1,
     ): Redis|array|false {}
 
-    public function zRevRangeByScore(string $key, string $start, string $end, array $options = []): Redis|array|false {}
+    public function zRevRangeByScore(
+        string $key,
+        string $max,
+        string $min,
+        array|bool $options = [],
+    ): Redis|array|false {}
 
     public function zRevRank(string $key, mixed $member): Redis|int|false {}
 
-    /**
-     * @param-out int $iterator
-     */
-    public function zscan(string $key, ?int &$iterator, ?string $pattern = null, int $count = 0): Redis|array|false {}
-
     public function zScore(string $key, mixed $member): Redis|float|false {}
 
-    public function zdiff(array $keys, array $options = null): Redis|array|false {}
+    public function zdiff(array $keys, ?array $options = null): Redis|array|false {}
 
     public function zdiffstore(string $dst, array $keys): Redis|int|false {}
 
@@ -677,6 +968,16 @@ class Redis
         ?string $aggregate = null,
     ): Redis|int|false {}
 
+    /**
+     * @param-out int|string $iterator
+     */
+    public function zscan(
+        string $key,
+        int|string|null &$iterator,
+        ?string $pattern = null,
+        int $count = 0,
+    ): Redis|array|false {}
+
     public function zunion(array $keys, ?array $weights = null, ?array $options = null): Redis|array|false {}
 
     public function zunionstore(
@@ -685,6 +986,8 @@ class Redis
         ?array $weights = null,
         ?string $aggregate = null,
     ): Redis|int|false {}
+
+    public function digest(string $key): Redis|string|false {}
 }
 
 class RedisException extends Exception {}

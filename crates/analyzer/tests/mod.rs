@@ -4128,6 +4128,7 @@ test_case!(imagick_known_shapes);
 test_case!(nested_read_of_never_key_falls_back);
 test_case!(type_check_through_nullable_property_chain);
 test_case!(by_reference_foreach_with_break_writes_back);
+test_case!(redis_matches_phpredis_six);
 
 #[test]
 #[cfg_attr(miri, ignore)]
