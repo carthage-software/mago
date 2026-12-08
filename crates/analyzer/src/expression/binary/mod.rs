@@ -130,6 +130,15 @@ fn compute_instanceof_type<A>(
 where
     A: Arena,
 {
+    if let Expression::Identifier(identifier) = binary.rhs
+        && context
+            .codebase
+            .get_class_like(context.resolved_names.get(identifier))
+            .is_some_and(|metadata| metadata.kind.is_trait())
+    {
+        return get_false();
+    }
+
     let Some(lhs_type) = artifacts.get_rc_expression_type(binary.lhs) else {
         return get_bool();
     };
