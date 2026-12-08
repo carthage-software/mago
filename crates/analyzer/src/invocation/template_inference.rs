@@ -207,6 +207,27 @@ fn infer_templates_from_input_and_container_types<A>(
         return;
     }
 
+    // The callable part of an intersection (`Countable&callable(): T`) binds its templates too.
+    for container_atomic in container_type.types.iter() {
+        if let TAtomic::Object(TObject::Named(named)) = container_atomic
+            && let Some(intersections) = &named.intersection_types
+        {
+            for intersection in intersections.iter().filter(|atomic| matches!(atomic, TAtomic::Callable(_))) {
+                let callable = wrap_atomic(intersection.clone());
+                if callable.has_template_types() {
+                    infer_templates_from_input_and_container_types(
+                        context,
+                        &callable,
+                        input_type,
+                        template_result,
+                        options,
+                        violations,
+                    );
+                }
+            }
+        }
+    }
+
     let (generic_container_parts, concrete_container_parts) =
         container_type.types.iter().partition::<Vec<_>, _>(|t| match t {
             TAtomic::GenericParameter(_)
