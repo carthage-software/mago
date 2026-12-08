@@ -4155,6 +4155,7 @@ test_case!(variable_variable_name_read_under_isset);
 test_case!(paradox_in_long_or_of_ands);
 test_case!(compound_property_write_evaluates_object_once);
 test_case!(nested_property_narrowing_after_parent_not_null);
+test_case!(void_template_reads_as_null);
 
 #[test]
 #[cfg_attr(miri, ignore)]

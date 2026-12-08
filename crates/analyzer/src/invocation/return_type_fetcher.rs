@@ -145,7 +145,11 @@ where
     };
 
     let mut resulting_type = if let Some(return_type) = target_return_type {
-        resolve_invocation_type(context, invocation, template_result, parameters, return_type)
+        let declared_return_type = return_type.clone();
+        let mut resulting_type = resolve_invocation_type(context, invocation, template_result, parameters, return_type);
+        read_void_template_as_null(&declared_return_type, &mut resulting_type);
+
+        resulting_type
     } else if invocation.target.get_function_like_metadata().is_some_and(|metadata| metadata.flags.has_yield()) {
         wrap_atomic(TAtomic::Object(TObject::Named(TNamedObject::new(word("Generator")))))
     } else {
@@ -159,4 +163,18 @@ where
     }
 
     resulting_type.with_from_docblock(from_docblock)
+}
+
+/// A template bound to `void` (`Generator<..., void>::getReturn()`) gives the caller null.
+pub(crate) fn read_void_template_as_null(declared: &TUnion, resolved: &mut TUnion) {
+    let is_void = |atomic: &TAtomic| matches!(atomic, TAtomic::Void);
+    if declared.types.iter().any(is_void) || !resolved.types.iter().any(is_void) {
+        return;
+    }
+
+    for atomic in resolved.types.to_mut() {
+        if is_void(atomic) {
+            *atomic = TAtomic::Null;
+        }
+    }
 }

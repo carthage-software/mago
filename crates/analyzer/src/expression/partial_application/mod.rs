@@ -38,6 +38,7 @@ use crate::invocation::InvocationTargetParameter;
 use crate::invocation::MethodInvocationKind;
 use crate::invocation::post_process::display_callable_name;
 use crate::invocation::resolve_invocation_type;
+use crate::invocation::return_type_fetcher::read_void_template_as_null;
 use crate::resolver::method::MethodResolutionResult;
 
 pub mod function_partial_application;
@@ -115,7 +116,9 @@ where
     }
 
     if let Some(return_type) = signature.get_return_type_mut() {
+        let declared_return_type = return_type.clone();
         *return_type = inferred_type_replacer::replace(return_type, template_result, context.codebase);
+        read_void_template_as_null(&declared_return_type, return_type);
     }
 
     for constraint in Arc::make_mut(&mut signature.constraints).iter_mut() {
