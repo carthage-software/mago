@@ -156,7 +156,12 @@ where
     };
 
     if array_like_type.is_never() || index_type.is_never() {
-        return get_never();
+        let mut never = get_never();
+        if array_like_type.possibly_undefined() {
+            never.set_possibly_undefined(true, None);
+        }
+
+        return never;
     }
 
     let iterable_parts;
