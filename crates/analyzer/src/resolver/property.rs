@@ -117,10 +117,13 @@ where
 {
     let mut result = PropertyResolutionResult::default();
 
-    let was_inside_general_use = block_context.flags.inside_general_use();
-    block_context.flags.set_inside_general_use(true);
-    object_expression.analyze(context, block_context, artifacts)?;
-    block_context.flags.set_inside_general_use(was_inside_general_use);
+    // A compound write (`$o[$i++]->p .= 'x'`) has read the target already: PHP evaluates its object once.
+    if !for_assignment || artifacts.get_expression_type(object_expression).is_none() {
+        let was_inside_general_use = block_context.flags.inside_general_use();
+        block_context.flags.set_inside_general_use(true);
+        object_expression.analyze(context, block_context, artifacts)?;
+        block_context.flags.set_inside_general_use(was_inside_general_use);
+    }
 
     let selectors = resolve_member_selector(context, block_context, artifacts, property_selector, true)?;
 

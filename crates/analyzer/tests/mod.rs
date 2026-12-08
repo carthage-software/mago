@@ -4153,6 +4153,7 @@ test_case!(array_write_at_unbounded_template_offset);
 test_case!(in_array_intersection_without_repeats);
 test_case!(variable_variable_name_read_under_isset);
 test_case!(paradox_in_long_or_of_ands);
+test_case!(compound_property_write_evaluates_object_once);
 
 #[test]
 #[cfg_attr(miri, ignore)]
