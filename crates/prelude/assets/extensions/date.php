@@ -363,6 +363,7 @@ interface DateTimeInterface
 
     public function diff(DateTimeInterface $targetObject, bool $absolute = false): DateInterval;
 
+    #[Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup(): void;
 
     #[Mago\AvailableSince(80200)]
@@ -382,6 +383,7 @@ class DateTime implements DateTimeInterface
     #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void {}
 
+    #[Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup(): void {}
 
     public static function __set_state(array $array): DateTime {}
@@ -467,6 +469,7 @@ class DateTimeImmutable implements DateTimeInterface
     #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void {}
 
+    #[Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup(): void {}
 
     public static function __set_state(array $array): DateTimeImmutable {}
@@ -700,6 +703,7 @@ class DateTimeZone
     #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void {}
 
+    #[Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup(): void {}
 
     public static function __set_state(array $array): DateTimeZone {}
@@ -732,6 +736,7 @@ class DateInterval
     #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void {}
 
+    #[Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup(): void {}
 
     public static function __set_state(array $array): DateInterval {}
@@ -807,6 +812,7 @@ class DatePeriod implements IteratorAggregate
     #[Mago\AvailableSince(80200)]
     public function __unserialize(array $data): void {}
 
+    #[Deprecated(since: '8.5', message: 'this method is obsolete, as serialization hooks are provided by __unserialize() and __serialize()')]
     public function __wakeup(): void {}
 
     public static function __set_state(array $array): DatePeriod {}
