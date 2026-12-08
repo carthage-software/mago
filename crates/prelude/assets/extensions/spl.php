@@ -2074,6 +2074,7 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
      * @param O $object
      * @param V $info
      */
+    #[Deprecated(since: '8.5', message: 'use method SplObjectStorage::offsetSet() instead')]
     public function attach(object $object, mixed $info = null): void {}
 
     /**
@@ -2081,11 +2082,13 @@ class SplObjectStorage implements Countable, SeekableIterator, Serializable, Arr
      *
      * @return void
      */
+    #[Deprecated(since: '8.5', message: 'use method SplObjectStorage::offsetUnset() instead')]
     public function detach(object $object): void {}
 
     /**
      * @param O $object
      */
+    #[Deprecated(since: '8.5', message: 'use method SplObjectStorage::offsetExists() instead')]
     public function contains(object $object): bool {}
 
     /**
