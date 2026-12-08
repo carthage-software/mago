@@ -4,8 +4,10 @@ use std::sync::Arc;
 use mago_allocator::Arena;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
+use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_arraykey;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::union::TUnion;
@@ -238,10 +240,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
 
         let refined_entry = refined_entry.or_else(|| {
             let (iterator_id, value_id) = reference_entry?;
-            if loop_scope.final_actions.contains(ControlAction::Break)
-                || loop_scope.final_actions.contains(ControlAction::Continue)
-                || loop_scope.assignment_targets.iter().any(|target| var_has_root(*target, iterator_id))
-            {
+            if loop_scope.assignment_targets.iter().any(|target| var_has_root(*target, iterator_id)) {
                 return None;
             }
 
@@ -252,6 +251,23 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
 
             let mut value_type = (**value_type).clone();
             value_type.set_by_reference(false);
+
+            // An item a `break` or `continue` skips keeps its old type.
+            if loop_scope.final_actions.contains(ControlAction::Break)
+                || loop_scope.final_actions.contains(ControlAction::Continue)
+            {
+                let iterator_type = artifacts.get_expression_type(iterator)?;
+                let [TAtomic::Array(array)] = iterator_type.types.as_ref() else {
+                    return None;
+                };
+
+                value_type = combine_union_types(
+                    &value_type,
+                    &get_array_parameters(array, context.codebase).1,
+                    context.codebase,
+                    context.settings.combiner_options(),
+                );
+            }
 
             Some((iterator_id, Rc::new(value_type)))
         });
