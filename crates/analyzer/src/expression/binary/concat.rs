@@ -1,8 +1,8 @@
 use mago_allocator::Arena;
 use std::rc::Rc;
 
-use mago_word::concat_word;
 use mago_word::Word;
+use mago_word::concat_word;
 use mago_word::i64_word;
 use mago_word::word;
 
@@ -656,8 +656,8 @@ pub(crate) fn get_operand_strings(operand_type: &TUnion) -> Vec<TString> {
                 } else {
                     operand_strings.push(TString::general_with_props(
                         true,
-                        false,
-                        false,
+                        tint.is_positive() || tint.is_negative(),
+                        true,
                         false,
                         TStringCasing::Lowercase,
                     ));
