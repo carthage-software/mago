@@ -10,6 +10,7 @@ use mago_codex::misc::GenericParent;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::derived::TDerived;
@@ -685,7 +686,11 @@ where
         }
         (TAtomic::Array(TArray::Keyed(keyed)), TAtomic::Array(TArray::List(list)))
         | (TAtomic::Array(TArray::List(list)), TAtomic::Array(TArray::Keyed(keyed)))
-            if keyed.parameters.is_none() && keyed.known_items.is_some() =>
+            if keyed.known_items.is_some()
+                && keyed
+                    .parameters
+                    .as_ref()
+                    .is_none_or(|(key, _)| !key.has_int() && !key.has_array_key() && !key.has_mixed()) =>
         {
             let known_items = keyed.get_known_items()?;
 
@@ -693,6 +698,31 @@ where
                 TAtomic::Array(TArray::List(shape_list)) => intersect_list_arrays(context, &shape_list, list),
                 empty_array => Some(empty_array),
             };
+        }
+        (TAtomic::Array(TArray::Keyed(keyed)), TAtomic::Array(TArray::List(list)))
+        | (TAtomic::Array(TArray::List(list)), TAtomic::Array(TArray::Keyed(keyed)))
+            if let (Some(known_items), Some((_, rest_value))) =
+                (keyed.get_known_items(), keyed.parameters.as_ref()) =>
+        {
+            if known_items.iter().any(|(key, (optional, _))| !optional && !matches!(key, ArrayKey::Integer(_))) {
+                return None;
+            }
+
+            let values = known_items
+                .iter()
+                .filter(|(key, _)| matches!(key, ArrayKey::Integer(_)))
+                .flat_map(|(_, (_, value))| value.types.iter().cloned())
+                .chain(rest_value.types.iter().cloned())
+                .collect();
+            let value = TUnion::from_vec(combiner::combine(values, context.codebase, CombinerOptions::default()));
+            let element_type = intersect_union_with_union(context, &value, &list.element_type)?;
+
+            return Some(TAtomic::Array(TArray::List(TList {
+                element_type: Arc::new(element_type),
+                known_elements: None,
+                known_count: None,
+                non_empty: keyed.non_empty || list.non_empty,
+            })));
         }
         (TAtomic::Array(TArray::Keyed(keyed)), TAtomic::Array(TArray::List(list)))
         | (TAtomic::Array(TArray::List(list)), TAtomic::Array(TArray::Keyed(keyed)))

@@ -4190,6 +4190,10 @@ test_case!(method_exists_allows_newer_native_method_php85, {
     settings.version = mago_php_version::PHPVersion::PHP85;
     settings
 });
+test_case!(
+    array_is_list_of_open_shape_with_optional_keys,
+    expected_issue_counts = [("docblock-type-contradiction", 2)]
+);
 
 #[test]
 #[cfg_attr(miri, ignore)]
