@@ -4139,6 +4139,11 @@ test_case!(inferred_generator_return_type);
 test_case!(loop_conditions_after_assignment_free_body);
 test_case!(contravariant_template_use_site);
 test_case!(contravariant_template_declarations);
+test_case!(gmp_constructor_before_php82, {
+    let mut settings = default_test_settings();
+    settings.version = mago_php_version::PHPVersion::PHP81;
+    settings
+});
 
 #[test]
 #[cfg_attr(miri, ignore)]

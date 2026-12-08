@@ -312,7 +312,11 @@ where
 
     let mut template_result = TemplateResult::new(IndexMap::with_hasher(RandomState::default()), HashMap::default());
 
-    if let Some(constructor) = context.codebase.get_method_by_id(&constructor_declraing_id) {
+    if let Some(constructor) = context
+        .codebase
+        .get_method_by_id(&constructor_declraing_id)
+        .filter(|constructor| constructor.is_available_in_version(context.settings.version))
+    {
         has_inconsistent_constructor = has_inconsistent_constructor
             && !constructor.method_metadata.as_ref().is_some_and(|meta| meta.is_final || meta.is_abstract);
         constructor_span = Some(constructor.name_span.unwrap_or(constructor.span));
