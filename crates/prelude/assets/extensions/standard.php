@@ -1664,7 +1664,7 @@ function localeconv(): array {}
  * @template V
  *
  * @param array<K, V> $array
- * @param (callable(V, K): bool) $callback
+ * @param (callable(V, K): mixed) $callback
  *
  * @return V|null
  *
@@ -1678,7 +1678,7 @@ function array_find(array $array, callable $callback): mixed {}
  * @template V
  *
  * @param array<K, V> $array
- * @param (callable(V, K): bool) $callback
+ * @param (callable(V, K): mixed) $callback
  *
  * @return ($array is array{} ? null : K|null)
  *
@@ -1692,7 +1692,7 @@ function array_find_key(array $array, callable $callback): mixed {}
  * @template V
  *
  * @param array<K, V> $array
- * @param (callable(V, K): bool) $callback
+ * @param (callable(V, K): mixed) $callback
  *
  * @since 8.4
  */
@@ -1704,7 +1704,7 @@ function array_any(array $array, callable $callback): bool {}
  * @template V
  *
  * @param array<K, V> $array
- * @param (callable(V, K): bool) $callback
+ * @param (callable(V, K): mixed) $callback
  *
  * @since 8.4
  */

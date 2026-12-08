@@ -70,7 +70,7 @@ class CallbackFilterIterator extends FilterIterator implements OuterIterator
 {
     /**
      * @param TIterator $iterator
-     * @param (callable(V, K, TIterator): bool) $callback
+     * @param (callable(V, K, TIterator): mixed) $callback
      */
     public function __construct(Iterator $iterator, callable $callback) {}
 
@@ -101,7 +101,7 @@ class RecursiveCallbackFilterIterator extends CallbackFilterIterator implements 
 {
     /**
      * @param TIterator $iterator
-     * @param (callable(V, K, TIterator): bool) $callback
+     * @param (callable(V, K, TIterator): mixed) $callback
      */
     public function __construct(RecursiveIterator $iterator, callable $callback) {}
 
