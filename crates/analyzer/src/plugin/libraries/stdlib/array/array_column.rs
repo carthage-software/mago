@@ -78,13 +78,21 @@ impl FunctionReturnTypeProvider for ArrayColumnProvider {
         let index_key_argument = invocation.get_argument(2, &[b"index_key"]);
         let index_key_type = index_key_argument.and_then(|arg| context.get_expression_type(arg));
 
-        if let Some(result) = try_resolve_from_objects(&element_type, column_key_type, index_key_type, codebase) {
+        let non_empty = array.is_non_empty();
+        if let Some(result) =
+            try_resolve_from_objects(&element_type, column_key_type, index_key_type, codebase, non_empty)
+        {
             return Some(result);
         }
 
-        if let Some(result) =
-            try_resolve_from_keyed_array(context, &element_type, column_key_type, index_key_argument, index_key_type)
-        {
+        if let Some(result) = try_resolve_from_keyed_array(
+            context,
+            &element_type,
+            column_key_type,
+            index_key_argument,
+            index_key_type,
+            non_empty,
+        ) {
             return Some(result);
         }
 
@@ -98,6 +106,7 @@ fn try_resolve_from_objects(
     column_key_type: &TUnion,
     index_key_type: Option<&TUnion>,
     codebase: &CodebaseMetadata,
+    non_empty: bool,
 ) -> Option<TUnion> {
     let index_key_type = index_key_type.filter(|index_key_type| !index_key_type.is_null());
 
@@ -124,7 +133,7 @@ fn try_resolve_from_objects(
         }
     }
 
-    Some(build_result(column_type?, index_type))
+    Some(build_result(column_type?, index_type, non_empty && column_key_type.is_null()))
 }
 
 fn object_property_type(object: &TObject, property_name: &[u8], codebase: &CodebaseMetadata) -> Option<TUnion> {
@@ -156,6 +165,7 @@ fn try_resolve_from_keyed_array(
     column_key_type: &TUnion,
     index_key_argument: Option<&Expression<'_>>,
     index_key_type: Option<&TUnion>,
+    non_empty: bool,
 ) -> Option<TUnion> {
     if !element_type.is_single() {
         return None;
@@ -239,6 +249,10 @@ fn try_resolve_from_keyed_array(
         }
     }
 
+    let every_row_has_column = column_key_type.is_null()
+        || literal_array_key(column_key_type)
+            .is_some_and(|key| known_items.get(&key).is_some_and(|(optional, _)| !optional));
+
     let column_type = if column_key_type.is_null() {
         element_type.clone()
     } else if let Some(column_key) = literal_array_key(column_key_type) {
@@ -268,7 +282,7 @@ fn try_resolve_from_keyed_array(
             .map_or_else(get_arraykey, key_type_for_index)
     });
 
-    Some(build_result(column_type, index_type))
+    Some(build_result(column_type, index_type, non_empty && every_row_has_column))
 }
 
 fn literal_array_key(key_type: &TUnion) -> Option<ArrayKey> {
@@ -300,13 +314,15 @@ fn key_type_for_index(value_type: &TUnion) -> TUnion {
     )
 }
 
-fn build_result(column_type: TUnion, index_type: Option<TUnion>) -> TUnion {
+fn build_result(column_type: TUnion, index_type: Option<TUnion>, non_empty: bool) -> TUnion {
     if let Some(index_type) = index_type {
-        let keyed_array = TKeyedArray::new_with_parameters(Arc::new(index_type), Arc::new(column_type));
+        let keyed_array =
+            TKeyedArray::new_with_parameters(Arc::new(index_type), Arc::new(column_type)).with_non_empty(non_empty);
 
         TUnion::from_atomic(TAtomic::Array(TArray::Keyed(keyed_array)))
     } else {
-        let list = TList::new(Arc::new(column_type));
+        let mut list = TList::new(Arc::new(column_type));
+        list.non_empty = non_empty;
 
         TUnion::from_single(Cow::Owned(TAtomic::Array(TArray::List(list))))
     }

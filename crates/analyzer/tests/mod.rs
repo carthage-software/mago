@@ -4175,6 +4175,7 @@ test_case!(float_to_string_matches_php);
 test_case!(non_zero_int_concat_is_non_falsy);
 test_case!(soap_signatures_match_php);
 test_case!(basename_of_root_is_empty);
+test_case!(array_column_keeps_non_empty_rows);
 
 #[test]
 #[cfg_attr(miri, ignore)]
