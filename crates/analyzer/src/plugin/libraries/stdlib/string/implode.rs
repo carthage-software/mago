@@ -30,7 +30,7 @@ impl Provider for ImplodeProvider {
 
 impl FunctionReturnTypeProvider for ImplodeProvider {
     fn targets() -> FunctionTarget {
-        FunctionTarget::Exact(b"implode")
+        FunctionTarget::ExactMultiple(&[b"implode", b"join"])
     }
 
     fn get_return_type(
