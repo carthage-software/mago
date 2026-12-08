@@ -8,6 +8,7 @@ use foldhash::HashSet;
 use mago_algebra::AlgebraThresholds;
 use mago_algebra::clause::Clause;
 use mago_algebra::negate_formula;
+use mago_algebra::saturate_clauses;
 use mago_collector::Collector;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -75,7 +76,10 @@ pub fn check_for_paradox<A>(
         return;
     }
 
-    let Some(negated_formula_2) = negate_formula(formula_2, algebra_thresholds) else {
+    // An `||` of `&&`s expands to many redundant clauses; simplify them when that is too much to negate.
+    let Some(negated_formula_2) = negate_formula(formula_2, algebra_thresholds)
+        .or_else(|| negate_formula(&saturate_clauses(formula_2, algebra_thresholds), algebra_thresholds))
+    else {
         return;
     };
 

@@ -4152,6 +4152,7 @@ test_case!(loose_equality_with_int_narrows_string_to_numeric);
 test_case!(array_write_at_unbounded_template_offset);
 test_case!(in_array_intersection_without_repeats);
 test_case!(variable_variable_name_read_under_isset);
+test_case!(paradox_in_long_or_of_ands);
 
 #[test]
 #[cfg_attr(miri, ignore)]
