@@ -4120,6 +4120,7 @@ test_case!(long_switch_keeps_earlier_cases);
 test_case!(switch_case_expression_sees_earlier_cases);
 test_case!(xor_condition_narrows);
 test_case!(instanceof_keeps_template_arguments);
+test_case!(identity_with_iterable_keeps_object_arguments);
 
 #[test]
 #[cfg_attr(miri, ignore)]

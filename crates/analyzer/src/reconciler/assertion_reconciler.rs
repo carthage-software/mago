@@ -814,7 +814,17 @@ fn intersect_traversable_with_iterable(
             continue;
         };
 
-        let Some(index) = index else {
+        let refines_argument = object.get_type_parameters().is_none()
+            || mago_codex::ttype::comparator::union_comparator::is_contained_by(
+                codebase,
+                iterated_type,
+                existing_type,
+                false,
+                false,
+                false,
+                &mut ComparisonResult::new(),
+            );
+        let (Some(index), true) = (index, refines_argument) else {
             if !can_expression_types_be_identical(codebase, existing_type, iterated_type, true, false) {
                 return None;
             }
