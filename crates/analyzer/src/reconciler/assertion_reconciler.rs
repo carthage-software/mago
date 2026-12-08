@@ -222,7 +222,7 @@ where
             let mut variant_compatible = true;
             for (key, (new_is_optional, new_item_type)) in known_items.iter() {
                 if let Some((is_optional, existing_item_type)) = Arc::make_mut(&mut new_known_items).get_mut(key) {
-                    match intersect_union_types(new_item_type, existing_item_type, context.codebase) {
+                    match intersect_union_with_union(context, existing_item_type, new_item_type) {
                         Some(intersected) if !intersected.is_never() => {
                             *is_optional = *new_is_optional;
                             *existing_item_type = intersected;
@@ -282,7 +282,7 @@ where
             let mut variant_compatible = true;
             for (key, (new_is_optional, new_item_type)) in known_elements.iter() {
                 if let Some((is_optional, existing_item_type)) = Arc::make_mut(&mut new_known_elements).get_mut(key) {
-                    match intersect_union_types(new_item_type, existing_item_type, context.codebase) {
+                    match intersect_union_with_union(context, existing_item_type, new_item_type) {
                         Some(intersected) if !intersected.is_never() => {
                             *is_optional = *new_is_optional;
                             *existing_item_type = intersected;
