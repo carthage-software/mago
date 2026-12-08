@@ -63,6 +63,7 @@ use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::has_assignment;
 use crate::utils::expression::merge_conditional_locals;
 use crate::utils::misc::unwrap_expression;
+use crate::utils::symbol_existence::method_exists_key;
 use crate::visibility::check_method_visibility_by_id;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for MethodCall<'arena> {
@@ -363,16 +364,22 @@ where
             .get_method_by_id(&resolved_method.method_identifier)
             .expect("method metadata should exist for resolved method");
 
-        availability::check_method_availability(
-            context,
-            method_metadata,
-            &format_args!(
-                "{}::{}",
-                resolved_method.method_identifier.get_class_name(),
-                resolved_method.method_identifier.get_method_name(),
-            ),
-            span,
-        );
+        if method_metadata.is_available_in_version(context.settings.version)
+            || !block_context
+                .known_functions
+                .contains(&method_exists_key(resolved_method.method_identifier.get_method_name()))
+        {
+            availability::check_method_availability(
+                context,
+                method_metadata,
+                &format_args!(
+                    "{}::{}",
+                    resolved_method.method_identifier.get_class_name(),
+                    resolved_method.method_identifier.get_method_name(),
+                ),
+                span,
+            );
+        }
 
         let method_target_context = MethodTargetContext {
             invocation_kind: MethodInvocationKind::Instance,

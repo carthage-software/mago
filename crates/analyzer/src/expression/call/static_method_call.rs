@@ -27,6 +27,7 @@ use crate::plugin::ExpressionHookResult;
 use crate::plugin::context::HookContext;
 use crate::resolver::static_method::resolve_static_method_targets;
 use crate::utils::expression::expression_is_nullsafe;
+use crate::utils::symbol_existence::method_exists_key;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
     #[allow(clippy::expect_used)]
@@ -123,12 +124,18 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                 resolved_method.method_identifier.get_class_name(),
                 resolved_method.method_identifier.get_method_name(),
             );
-            crate::utils::availability::check_method_availability(
-                context,
-                method_metadata,
-                &method_display,
-                self.span(),
-            );
+            if method_metadata.is_available_in_version(context.settings.version)
+                || !block_context
+                    .known_functions
+                    .contains(&method_exists_key(resolved_method.method_identifier.get_method_name()))
+            {
+                crate::utils::availability::check_method_availability(
+                    context,
+                    method_metadata,
+                    &method_display,
+                    self.span(),
+                );
+            }
 
             let method_target_context = MethodTargetContext {
                 invocation_kind: MethodInvocationKind::Static,

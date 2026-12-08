@@ -10,11 +10,18 @@ use mago_syntax::cst::UnaryPrefixOperator;
 use mago_word::Word;
 use mago_word::ascii_lowercase_constant_name_word;
 use mago_word::ascii_lowercase_word;
+use mago_word::concat_word;
+use mago_word::word;
 
 use crate::artifacts::AnalysisArtifacts;
 use crate::context::block::BlockContext;
 
-/// Extracts `function_exists` and `defined` calls from a condition expression.
+/// The key a `method_exists()` check stores in `known_functions` for a method name; no function name starts with `::`.
+pub fn method_exists_key(method_name: Word) -> Word {
+    concat_word!(b"::", ascii_lowercase_word(method_name.as_bytes()).as_bytes())
+}
+
+/// Extracts `function_exists`, `method_exists` and `defined` calls from a condition expression.
 pub fn extract_function_constant_existence(
     expression: &Expression<'_>,
     artifacts: &AnalysisArtifacts,
@@ -50,6 +57,16 @@ pub fn extract_function_constant_existence(
                 b"defined" => {
                     if let Some(name) = get_first_literal_string_arg(argument_list, artifacts, true) {
                         block_context.known_constants.insert(name);
+                    }
+                }
+                b"method_exists" => {
+                    if let Some(name) = argument_list
+                        .arguments
+                        .get(1)
+                        .and_then(|argument| artifacts.get_expression_type(argument.value()))
+                        .and_then(|method_type| method_type.get_single_literal_string_value())
+                    {
+                        block_context.known_functions.insert(method_exists_key(word(name)));
                     }
                 }
                 _ => {}

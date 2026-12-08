@@ -4185,6 +4185,11 @@ test_case!(override_of_newer_native_method_php85, {
     settings.version = mago_php_version::PHPVersion::PHP85;
     settings
 });
+test_case!(method_exists_allows_newer_native_method_php85, {
+    let mut settings = default_test_settings();
+    settings.version = mago_php_version::PHPVersion::PHP85;
+    settings
+});
 
 #[test]
 #[cfg_attr(miri, ignore)]
