@@ -20,6 +20,7 @@ use mago_codex::ttype::atomic::mixed::TMixed;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
+use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_mixed_maybe_from_loop;
@@ -1049,6 +1050,42 @@ where
         }
         (TArray::List(left_list), TArray::Keyed(right_keyed)) => {
             return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(&list_as_keyed(left_list), right_keyed)))];
+        }
+        (TArray::List(left_list), TArray::List(right_list))
+            if left_list.element_type.is_never() && right_list.element_type.is_never() =>
+        {
+            let left_elements = left_list.known_elements.as_deref().cloned().unwrap_or_default();
+            let mut elements = left_elements.clone();
+            for (index, (right_optional, right_value)) in
+                right_list.known_elements.iter().flat_map(|elements| elements.iter())
+            {
+                match left_elements.get(index) {
+                    Some((false, _)) => {}
+                    Some((true, left_value)) => {
+                        elements.insert(
+                            *index,
+                            (
+                                *right_optional,
+                                combine_union_types(
+                                    left_value,
+                                    right_value,
+                                    context.codebase,
+                                    context.settings.combiner_options(),
+                                ),
+                            ),
+                        );
+                    }
+                    None => {
+                        elements.insert(*index, (*right_optional, right_value.clone()));
+                    }
+                }
+            }
+
+            let mut list = TList::new(Arc::new(get_never()));
+            list.non_empty = elements.values().any(|(optional, _)| !optional);
+            list.known_elements = (!elements.is_empty()).then(|| elements.into());
+
+            return vec![TAtomic::Array(TArray::List(list))];
         }
         (TArray::List(_), TArray::List(_)) => {}
     }
