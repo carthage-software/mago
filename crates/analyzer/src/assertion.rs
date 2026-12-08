@@ -561,6 +561,7 @@ where
                 ctype_assertion(TString::general_with_props(false, false, true, false, TStringCasing::Uppercase))
             }
             b"count" => Some((0, vec![Assertion::HasAtLeastCount(1)])),
+            b"strlen" | b"mb_strlen" => Some((0, vec![Assertion::StringLengthGreaterThanOrEqual(1)])),
             b"function_exists" => {
                 Some((0, vec![Assertion::IsType(TAtomic::Scalar(TScalar::String(TString::callable())))]))
             }

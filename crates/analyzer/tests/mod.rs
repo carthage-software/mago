@@ -4066,6 +4066,7 @@ test_case!(get_class_methods_returns_non_falsy_names);
 test_case!(pdo_error_info_may_hold_null);
 test_case!(array_object_exchange_array_takes_object_or_array);
 test_case!(array_sum_and_product_take_bool_null_and_numeric_strings);
+test_case!(strlen_condition_narrows_to_non_empty_string);
 
 #[test]
 #[cfg_attr(miri, ignore)]
