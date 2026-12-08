@@ -68,6 +68,20 @@ where
     block_context.flags.set_inside_isset(was_inside_isset);
     block_context.flags.set_inside_coalesce(was_inside_coalesce);
 
+    let lhs_is_never_defined = matches!(binary.lhs, Expression::Variable(Variable::Direct(variable))
+        if !block_context.locals.contains_key(&word(variable.name))
+            && !block_context.variables_possibly_in_scope.contains(&word(variable.name))
+            && !block_context.flags.has_extracted_variables()
+            && !block_context.flags.inside_loop()
+            && block_context.scope.get_function_like().is_some());
+    if lhs_is_never_defined {
+        binary.rhs.analyze(context, block_context, artifacts)?;
+        let rhs_type = artifacts.get_rc_expression_type(&binary.rhs).cloned().unwrap_or_else(|| Rc::new(get_mixed()));
+        artifacts.set_rc_expression_type(binary, rhs_type);
+
+        return Ok(());
+    }
+
     let lhs_type_option = artifacts.get_rc_expression_type(&binary.lhs);
 
     let Some(lhs_type) = lhs_type_option else {
