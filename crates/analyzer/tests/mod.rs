@@ -4180,6 +4180,11 @@ test_case!(offset_keyed_by_written_property_is_forgotten);
 test_case!(imported_function_never_falls_back_to_global);
 test_case!(self_reference_in_untaken_constant_branch);
 test_case!(assertion_on_unknown_parameter, expected_issue_counts = [("invalid-assertion-tag", 2)]);
+test_case!(override_of_newer_native_method_php85, {
+    let mut settings = default_test_settings();
+    settings.version = mago_php_version::PHPVersion::PHP85;
+    settings
+});
 
 #[test]
 #[cfg_attr(miri, ignore)]

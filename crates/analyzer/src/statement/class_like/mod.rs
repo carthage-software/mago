@@ -2602,6 +2602,10 @@ fn check_abstract_method_signatures<'ctx, A>(
                 continue;
             };
 
+            if !overridden_method.is_available_in_version(context.settings.version) {
+                continue;
+            }
+
             let Some(overridden_class) = context.codebase.get_class_like_by_name(declaring_class_name) else {
                 continue;
             };
