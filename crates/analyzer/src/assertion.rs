@@ -380,16 +380,12 @@ fn process_custom_assertions(expression_span: Span, artifacts: &AnalysisArtifact
         !assertion_set.is_empty()
     });
 
-    if let Some(if_false_assertions) = artifacts.if_false_assertions.get(&range) {
-        for (variable, assertion_set) in if_false_assertions {
-            for assertion_group in assertion_set {
-                if assertion_group.iter().any(Assertion::has_equality) {
-                    continue;
-                }
-
-                assertions.entry(*variable).or_default().extend(negate_assertion_set(vec![assertion_group.clone()]));
-            }
-        }
+    if let Some(if_false_assertions) = artifacts.if_false_assertions.get(&range)
+        && if_false_assertions.len() == 1
+        && let Some((variable, assertion_set)) = if_false_assertions.iter().next()
+        && !assertion_set.iter().flatten().any(Assertion::has_equality)
+    {
+        assertions.entry(*variable).or_default().extend(negate_assertion_set(assertion_set.clone()));
     }
 
     assertions

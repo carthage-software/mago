@@ -4081,6 +4081,7 @@ test_case!(negated_is_a_with_class_string_keeps_subject);
 test_case!(identical_shapes_drop_conflicting_optional_keys);
 test_case!(loop_counter_on_isset_offset_converges);
 test_case!(loop_born_counter_widens);
+test_case!(assert_if_false_on_two_variables_is_one_disjunction);
 
 #[test]
 #[cfg_attr(miri, ignore)]
