@@ -4194,6 +4194,7 @@ test_case!(
     array_is_list_of_open_shape_with_optional_keys,
     expected_issue_counts = [("docblock-type-contradiction", 2)]
 );
+test_case!(array_shift_pop_leave_known_list);
 
 #[test]
 #[cfg_attr(miri, ignore)]

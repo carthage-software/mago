@@ -1005,6 +1005,8 @@ where
 
             let mut new_type = if is_array_multisort(&invocation.target) {
                 multisorted(&argument_type, context.codebase)
+            } else if let Some(remaining) = remaining_after_shift_or_pop(&invocation.target, &argument_type) {
+                remaining
             } else {
                 parameter_ref
                     .get_out_type()
@@ -1109,6 +1111,56 @@ where
     }
 
     Ok(())
+}
+
+/// The list `array_shift()` or `array_pop()` leaves behind when the items at its ends are known and required.
+fn remaining_after_shift_or_pop(target: &InvocationTarget<'_>, argument_type: &TUnion) -> Option<TUnion> {
+    let Some(FunctionLikeIdentifier::Function(name)) = target.get_function_like_identifier() else {
+        return None;
+    };
+
+    let shifts = name.as_bytes().eq_ignore_ascii_case(b"array_shift");
+    if !shifts && !name.as_bytes().eq_ignore_ascii_case(b"array_pop") {
+        return None;
+    }
+
+    let TAtomic::Array(array) = argument_type.get_single() else {
+        return None;
+    };
+
+    if array.is_empty() {
+        return Some(get_empty_keyed_array());
+    }
+
+    let TArray::List(list) = array else {
+        return None;
+    };
+
+    let elements = list.known_elements.as_ref()?;
+    if elements.values().any(|(optional, _)| *optional) || (!shifts && !list.element_type.is_never()) {
+        return None;
+    }
+
+    let remaining: BTreeMap<usize, (bool, TUnion)> = if shifts {
+        elements.iter().skip(1).map(|(index, element)| (index - 1, element.clone())).collect()
+    } else {
+        elements
+            .iter()
+            .take(elements.len().saturating_sub(1))
+            .map(|(index, element)| (*index, element.clone()))
+            .collect()
+    };
+
+    if remaining.is_empty() && list.element_type.is_never() {
+        return Some(get_empty_keyed_array());
+    }
+
+    Some(TUnion::from_atomic(TAtomic::Array(TArray::List(TList {
+        element_type: Arc::clone(&list.element_type),
+        non_empty: !remaining.is_empty(),
+        known_elements: (!remaining.is_empty()).then(|| Arc::new(remaining)),
+        known_count: None,
+    }))))
 }
 
 fn multisorted(argument_type: &TUnion, codebase: &CodebaseMetadata) -> TUnion {
