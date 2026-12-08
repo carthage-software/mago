@@ -28,7 +28,8 @@ fn has_required_known_entry(array: &TArray) -> bool {
 fn key_and_value_types(array: &TArray) -> (Option<Cow<'_, TUnion>>, Cow<'_, TUnion>) {
     match array {
         TArray::List(list) => (
-            Some(Cow::Owned(wrap_atomic(TAtomic::Scalar(TScalar::Integer(TInteger::non_negative()))))),
+            (!list.element_type.is_never())
+                .then(|| Cow::Owned(wrap_atomic(TAtomic::Scalar(TScalar::Integer(TInteger::non_negative()))))),
             Cow::Borrowed(list.element_type.as_ref()),
         ),
         TArray::Keyed(keyed_array) => match &keyed_array.parameters {

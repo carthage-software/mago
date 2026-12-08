@@ -4110,6 +4110,7 @@ test_case!(array_merge_possibly_empty_spread);
 test_case!(array_replace_of_lists_is_list);
 test_case!(array_column_of_generic_rows);
 test_case!(array_diff_key_keeps_shapes_and_lists);
+test_case!(sealed_list_against_ranged_rest_keys);
 
 #[test]
 #[cfg_attr(miri, ignore)]
