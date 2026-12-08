@@ -604,7 +604,27 @@ where
             let first_name = first_object.get_name();
             let second_name = second_object.get_name();
             if first_name.as_bytes().eq_ignore_ascii_case(second_name.as_bytes()) {
-                return Some(first_type.clone());
+                let (Some(first_parameters), Some(second_parameters)) =
+                    (first_object.get_type_parameters(), second_object.get_type_parameters())
+                else {
+                    return Some(
+                        if second_object.get_type_parameters().is_some() { second_type } else { first_type }.clone(),
+                    );
+                };
+
+                if first_parameters.len() != second_parameters.len() {
+                    return Some(first_type.clone());
+                }
+
+                let parameters = first_parameters
+                    .iter()
+                    .zip(second_parameters)
+                    .map(|(first, second)| intersect_union_with_union(context, first, second))
+                    .collect::<Option<Vec<_>>>()?;
+
+                return Some(TAtomic::Object(TObject::Named(
+                    first_object.clone().with_type_parameters(Some(parameters)),
+                )));
             }
 
             if !context.codebase.class_like_exists(first_name.as_bytes())
