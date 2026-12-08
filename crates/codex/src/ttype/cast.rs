@@ -193,9 +193,10 @@ pub fn can_atomic_be_callable(atomic: &TAtomic, codebase: &CodebaseMetadata) -> 
     }
 
     match atomic {
-        TAtomic::Object(TObject::Any)
-        | TAtomic::Scalar(TScalar::String(_) | TScalar::Generic | TScalar::ArrayKey)
-        | TAtomic::Array(TArray::List(_) | TArray::Keyed(_)) => true,
+        TAtomic::Object(TObject::Any) | TAtomic::Scalar(TScalar::String(_) | TScalar::Generic | TScalar::ArrayKey) => {
+            true
+        }
+        TAtomic::Array(array) => can_array_be_callable(array),
         TAtomic::Object(TObject::Named(named_object)) => codebase.is_inheritable(named_object.get_name().as_bytes()),
         TAtomic::Reference(TReference::Symbol { .. }) => true,
         TAtomic::GenericParameter(generic_parameter) => {
@@ -206,6 +207,79 @@ pub fn can_atomic_be_callable(atomic: &TAtomic, codebase: &CodebaseMetadata) -> 
         }
         _ => false,
     }
+}
+
+/// Whether an array can be `[class-or-object, method]`: exactly the keys 0 and 1, an object or
+/// string at 0 and a string at 1.
+fn can_array_be_callable(array: &TArray) -> bool {
+    let (class_or_object, method) = match array {
+        TArray::List(list) => {
+            if list.known_count.is_some_and(|count| count != 2)
+                || list
+                    .known_elements
+                    .as_ref()
+                    .is_some_and(|elements| elements.range(2..).any(|(_, (optional, _))| !optional))
+            {
+                return false;
+            }
+
+            let item = |index: usize| {
+                list.known_elements
+                    .as_ref()
+                    .and_then(|elements| elements.get(&index))
+                    .map(|(_, item)| item)
+                    .or_else(|| (!list.element_type.is_never()).then_some(list.element_type.as_ref()))
+            };
+
+            (item(0), item(1))
+        }
+        TArray::Keyed(keyed) => {
+            if keyed.known_items.as_ref().is_some_and(|items| {
+                items.iter().any(|(key, (optional, _))| !optional && !matches!(key, ArrayKey::Integer(0 | 1)))
+            }) {
+                return false;
+            }
+
+            let value = keyed
+                .parameters
+                .as_ref()
+                .filter(|(key, _)| {
+                    !key.types
+                        .iter()
+                        .all(|key| matches!(key, TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_))))
+                })
+                .map(|(_, value)| value.as_ref());
+
+            let item = |index: i64| {
+                keyed
+                    .known_items
+                    .as_ref()
+                    .and_then(|items| items.get(&ArrayKey::Integer(index)))
+                    .map(|(_, item)| item)
+                    .or(value)
+            };
+
+            (item(0), item(1))
+        }
+    };
+
+    let can_hold = |item: Option<&TUnion>, object: bool| {
+        item.is_some_and(|item| {
+            item.types.iter().any(|atomic| {
+                !matches!(
+                    atomic,
+                    TAtomic::Null
+                        | TAtomic::Void
+                        | TAtomic::Never
+                        | TAtomic::Array(_)
+                        | TAtomic::Resource(_)
+                        | TAtomic::Scalar(TScalar::Bool(_) | TScalar::Integer(_) | TScalar::Float(_))
+                ) && (object || !matches!(atomic, TAtomic::Object(_)))
+            })
+        })
+    };
+
+    can_hold(class_or_object, true) && can_hold(method, false)
 }
 
 /// Strips the leading root namespace separator PHP allows in callable strings,
