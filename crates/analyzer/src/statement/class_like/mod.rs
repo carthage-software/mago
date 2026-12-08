@@ -1886,6 +1886,15 @@ fn check_template_parameters<'ctx, A>(
                 }
             }
 
+            check_extended_template_variance(
+                context,
+                class_like_metadata,
+                parent_metadata,
+                i,
+                &extended_type,
+                class_name_span,
+            );
+
             if parent_metadata.flags.has_consistent_templates() {
                 for extended_type_atomic in extended_type.types.as_ref() {
                     let extended_as_template = extended_type_atomic.get_generic_parameter_name();
@@ -2055,6 +2064,7 @@ fn check_template_variance_positions<'ctx, A>(
 
     let class_name = class_like_metadata.original_name;
     let own_entity = GenericParent::ClassLike(class_like_metadata.name);
+    let mut findings: Vec<(Word, Variance, Span)> = Vec::new();
 
     for method_name in &class_like_metadata.methods {
         let Some(method) =
@@ -2069,105 +2079,370 @@ fn check_template_variance_positions<'ctx, A>(
             continue;
         }
 
-        let positions = method
-            .parameters
-            .iter()
-            .filter_map(|parameter| Some((parameter.type_metadata.as_ref()?, parameter.span, true)))
-            .chain(method.return_type_metadata.as_ref().map(|return_type| (return_type, return_type.span, false)));
+        let method_entity = GenericParent::FunctionLike((class_like_metadata.name, *method_name));
+        let walker = TemplatePositionWalker {
+            codebase: context.codebase,
+            own_entity: &own_entity,
+            method_entity: Some(&method_entity),
+            covariant_templates: &covariant_templates,
+            contravariant_templates: &contravariant_templates,
+        };
 
-        for (type_metadata, span, is_input) in positions {
+        let mut positions: Vec<(&TypeMetadata, Variance)> = Vec::new();
+        for parameter in &method.parameters {
+            if let Some(type_metadata) = parameter.type_metadata.as_ref() {
+                let polarity =
+                    if parameter.flags.is_by_reference() { Variance::Invariant } else { Variance::Contravariant };
+                positions.push((type_metadata, polarity));
+            }
+
+            if let Some(out_type) = parameter.out_type.as_ref() {
+                positions.push((out_type, Variance::Covariant));
+            }
+        }
+
+        if let Some(return_type) = method.return_type_metadata.as_ref() {
+            positions.push((return_type, Variance::Covariant));
+        }
+
+        for (type_metadata, polarity) in positions {
             let mut misplaced = Vec::new();
-            collect_misplaced_templates(
-                context.codebase,
-                &type_metadata.type_union,
-                is_input,
-                &own_entity,
-                &covariant_templates,
-                &contravariant_templates,
-                &mut misplaced,
-            );
+            walker.walk(&type_metadata.type_union, TemplatePosition::new(polarity), 0, &mut misplaced);
+            findings.extend(misplaced.into_iter().map(|(name, polarity)| (name, polarity, type_metadata.span)));
+        }
 
-            for template_name in misplaced {
-                let (variance, tag, position) = if covariant_templates.contains(&template_name) {
-                    ("Covariant", "@template-covariant", "an input")
-                } else {
-                    ("Contravariant", "@template-contravariant", "an output")
-                };
-
-                context.collector.report_with_code(
-                    IssueCode::InvalidTemplateParameter,
-                    Issue::error(format!(
-                        "{variance} template parameter `{template_name}` cannot appear in {position} position."
-                    ))
-                    .with_annotation(
-                        Annotation::primary(span)
-                            .with_message(format!("`{template_name}` is declared with `{tag}` on `{class_name}`")),
-                    )
-                    .with_note("A method parameter is an input position and a return type an output position; a callable parameter inside either one flips it.")
-                    .with_help(format!(
-                        "Declare `{template_name}` as invariant (`@template`), or move it out of {position} position."
-                    )),
+        let assertion_span = method.name_span.unwrap_or(method.span);
+        for assertions in method
+            .assertions
+            .values()
+            .chain(method.if_true_assertions.values())
+            .chain(method.if_false_assertions.values())
+        {
+            for asserted_type in assertions.iter().filter_map(|assertion| assertion.get_type()) {
+                let mut misplaced = Vec::new();
+                walker.walk(
+                    &TUnion::from_atomic(asserted_type.clone()),
+                    TemplatePosition::new(Variance::Covariant),
+                    0,
+                    &mut misplaced,
                 );
+                findings.extend(misplaced.into_iter().map(|(name, polarity)| (name, polarity, assertion_span)));
             }
         }
     }
+
+    // Properties only constrain contravariant templates: covariant ones keep their former leniency.
+    if !contravariant_templates.is_empty() {
+        let walker = TemplatePositionWalker {
+            codebase: context.codebase,
+            own_entity: &own_entity,
+            method_entity: None,
+            covariant_templates: &[],
+            contravariant_templates: &contravariant_templates,
+        };
+
+        for property in class_like_metadata.properties.values() {
+            let Some(type_metadata) = property.type_metadata.as_ref().or(property.type_declaration_metadata.as_ref())
+            else {
+                continue;
+            };
+
+            let is_virtual = property.flags.is_virtual_property();
+            let has_hook = |name: &[u8]| property.hooks.keys().any(|hook| hook.as_bytes().eq_ignore_ascii_case(name));
+            let read_outside =
+                !matches!(property.read_visibility, Visibility::Private) && (!is_virtual || has_hook(b"get"));
+            let written_outside = !matches!(property.write_visibility, Visibility::Private)
+                && !property.flags.is_readonly()
+                && (!is_virtual || has_hook(b"set"));
+
+            let polarity = match (read_outside, written_outside) {
+                (true, true) => Variance::Invariant,
+                (true, false) => Variance::Covariant,
+                (false, true) => Variance::Contravariant,
+                (false, false) => continue,
+            };
+
+            let mut misplaced = Vec::new();
+            walker.walk(&type_metadata.type_union, TemplatePosition::new(polarity), 0, &mut misplaced);
+            let span = property.name_span.or(property.span).unwrap_or(type_metadata.span);
+            findings.extend(misplaced.into_iter().map(|(name, polarity)| (name, polarity, span)));
+        }
+    }
+
+    let mut reported = HashSet::default();
+    for (template_name, polarity, span) in findings {
+        if !reported.insert((template_name, span)) {
+            continue;
+        }
+
+        report_misplaced_template(context, class_name, &covariant_templates, template_name, polarity, span);
+    }
 }
 
-/// Collects the templates of the class that sit in a position their variance
-/// forbids: covariant ones in an input position, contravariant ones in an output
-/// position. A callable's parameters flip the position; arrays and iterables
-/// keep it. Generic objects are not entered: `compare(Option<T> $other)` in a
-/// covariant `Option<T>` is the accepted comparable pattern.
-fn collect_misplaced_templates(
-    codebase: &CodebaseMetadata,
-    union: &TUnion,
-    is_input: bool,
-    own_entity: &GenericParent,
-    covariant_templates: &[Word],
-    contravariant_templates: &[Word],
-    misplaced: &mut Vec<Word>,
-) {
-    let recurse = |union: &TUnion, is_input: bool, misplaced: &mut Vec<Word>| {
-        collect_misplaced_templates(
-            codebase,
-            union,
-            is_input,
-            own_entity,
-            covariant_templates,
-            contravariant_templates,
-            misplaced,
-        );
+/// A child's own variance-annotated template given to a parent's type parameter must keep its
+/// variance there: a contravariant one only in a contravariant parameter, a covariant one not in a
+/// contravariant parameter (the covariant one in an invariant parameter is reported on its own).
+fn check_extended_template_variance<A>(
+    context: &mut Context<'_, '_, A>,
+    class_like_metadata: &ClassLikeMetadata,
+    parent_metadata: &ClassLikeMetadata,
+    parent_index: usize,
+    extended_type: &TUnion,
+    span: Span,
+) where
+    A: Arena,
+{
+    use mago_codex::ttype::template::variance::Variance;
+
+    let mut covariant_templates: Vec<Word> = Vec::new();
+    let mut contravariant_templates: Vec<Word> = Vec::new();
+    for (index, (template_name, _)) in class_like_metadata.template_types.iter().enumerate() {
+        match class_like_metadata.template_variance.get(index) {
+            Some(Variance::Covariant) => covariant_templates.push(*template_name),
+            Some(Variance::Contravariant) => contravariant_templates.push(*template_name),
+            _ => {}
+        }
+    }
+
+    if covariant_templates.is_empty() && contravariant_templates.is_empty() {
+        return;
+    }
+
+    let parent_variance = parent_metadata.template_variance.get(parent_index).copied().unwrap_or(Variance::Invariant);
+    let position = match parent_variance {
+        Variance::Bivariant => return,
+        Variance::Invariant => TemplatePosition::new(Variance::Invariant).lenient(),
+        variance => TemplatePosition::new(variance),
     };
 
-    for atomic in union.types.as_ref() {
-        match atomic {
-            TAtomic::GenericParameter(generic) if &generic.defining_entity == own_entity => {
-                let forbidden = if is_input { covariant_templates } else { contravariant_templates };
-                if forbidden.contains(&generic.parameter_name) && !misplaced.contains(&generic.parameter_name) {
-                    misplaced.push(generic.parameter_name);
+    let own_entity = GenericParent::ClassLike(class_like_metadata.name);
+    let walker = TemplatePositionWalker {
+        codebase: context.codebase,
+        own_entity: &own_entity,
+        method_entity: None,
+        covariant_templates: &covariant_templates,
+        contravariant_templates: &contravariant_templates,
+    };
+
+    let mut misplaced = Vec::new();
+    walker.walk(extended_type, position, 0, &mut misplaced);
+
+    let class_name = class_like_metadata.original_name;
+    let parent_name = parent_metadata.original_name;
+    let parent_template = parent_metadata.template_types.get_index(parent_index).map(|(name, _)| *name);
+    for (template_name, polarity) in misplaced {
+        let (child_variance, child_tag) = if covariant_templates.contains(&template_name) {
+            ("covariant", "@template-covariant")
+        } else {
+            ("contravariant", "@template-contravariant")
+        };
+
+        let context_name = match polarity {
+            Variance::Covariant => "a covariant",
+            Variance::Contravariant => "a contravariant",
+            _ => "an invariant",
+        };
+
+        let mut issue = Issue::error(format!(
+            "Invalid template variance: the {child_variance} template `{template_name}` of `{class_name}` is used in {context_name} context."
+        ))
+        .with_annotation(Annotation::primary(span).with_message(format!("In the definition of `{class_name}`")))
+        .with_note(format!("`{template_name}` is declared with `{child_tag}`, but it reaches `{parent_name}` where a {child_variance} template cannot keep its variance."));
+
+        if let Some(parent_template) = parent_template {
+            issue = issue
+                .with_note(format!("`{parent_name}` declares its template `{parent_template}` as {parent_variance}."));
+        }
+
+        context.collector.report_with_code(
+            IssueCode::InvalidTemplateParameter,
+            issue.with_help(format!(
+                "Make `{template_name}` invariant (`@template`), or give `{parent_name}` a type argument of matching variance."
+            )),
+        );
+    }
+}
+
+fn report_misplaced_template<A>(
+    context: &mut Context<'_, '_, A>,
+    class_name: Word,
+    covariant_templates: &[Word],
+    template_name: Word,
+    polarity: mago_codex::ttype::template::variance::Variance,
+    span: Span,
+) where
+    A: Arena,
+{
+    use mago_codex::ttype::template::variance::Variance;
+
+    let (variance, tag) = if covariant_templates.contains(&template_name) {
+        ("Covariant", "@template-covariant")
+    } else {
+        ("Contravariant", "@template-contravariant")
+    };
+
+    let position = match polarity {
+        Variance::Covariant => "an output position",
+        Variance::Contravariant => "an input position",
+        _ => "a position that is both read and written",
+    };
+
+    context.collector.report_with_code(
+        IssueCode::InvalidTemplateParameter,
+        Issue::error(format!("{variance} template parameter `{template_name}` cannot appear in {position}."))
+            .with_annotation(
+                Annotation::primary(span)
+                    .with_message(format!("`{template_name}` is declared with `{tag}` on `{class_name}`")),
+            )
+            .with_note("A parameter is an input position and a return, a `@param-out`, an assertion or a property read from outside an output one; a by-reference parameter or a property written from outside is both.")
+            .with_note("A callable's parameters and a contravariant type argument flip the position; an invariant type argument makes it both.")
+            .with_help(format!("Declare `{template_name}` as invariant (`@template`), or move it out of {position}.")),
+    );
+}
+
+/// Where a type sits: `Covariant` is read (an output), `Contravariant` written (an input),
+/// `Invariant` both.
+#[derive(Clone, Copy)]
+struct TemplatePosition {
+    polarity: mago_codex::ttype::template::variance::Variance,
+    /// Covariant templates were never checked inside class-strings or through covariant and
+    /// invariant type arguments (`compare(Option<T> $other)` in a covariant `Option<T>` is the
+    /// accepted comparable pattern); only a contravariant type argument constrains them there.
+    lenient_covariant: bool,
+}
+
+impl TemplatePosition {
+    const fn new(polarity: mago_codex::ttype::template::variance::Variance) -> Self {
+        Self { polarity, lenient_covariant: false }
+    }
+
+    const fn with_polarity(self, polarity: mago_codex::ttype::template::variance::Variance) -> Self {
+        Self { polarity, ..self }
+    }
+
+    const fn lenient(self) -> Self {
+        Self { lenient_covariant: true, ..self }
+    }
+}
+
+struct TemplatePositionWalker<'walker> {
+    codebase: &'walker CodebaseMetadata,
+    own_entity: &'walker GenericParent,
+    method_entity: Option<&'walker GenericParent>,
+    covariant_templates: &'walker [Word],
+    contravariant_templates: &'walker [Word],
+}
+
+impl TemplatePositionWalker<'_> {
+    /// Collects the class's templates that sit where their variance forbids, with that position.
+    fn walk(
+        &self,
+        union: &TUnion,
+        position: TemplatePosition,
+        depth: usize,
+        misplaced: &mut Vec<(Word, mago_codex::ttype::template::variance::Variance)>,
+    ) {
+        use mago_codex::ttype::template::variance::Variance;
+
+        if depth > 16 {
+            return;
+        }
+
+        for atomic in union.types.as_ref() {
+            match atomic {
+                TAtomic::GenericParameter(generic) if &generic.defining_entity == self.own_entity => {
+                    self.check(generic.parameter_name, position, misplaced);
                 }
-            }
-            TAtomic::Array(array) => {
-                let (key, value) = get_array_parameters(array, codebase);
-                recurse(&key, is_input, misplaced);
-                recurse(&value, is_input, misplaced);
-            }
-            TAtomic::Iterable(iterable) => {
-                recurse(&iterable.key_type, is_input, misplaced);
-                recurse(&iterable.value_type, is_input, misplaced);
-            }
-            TAtomic::Callable(TCallable::Signature(signature)) => {
-                for parameter in signature.get_parameters() {
-                    if let Some(parameter_type) = parameter.get_type_signature() {
-                        recurse(parameter_type, !is_input, misplaced);
+                // A method template the caller picks at an input position must meet its bound
+                // there, so the bound takes that position.
+                TAtomic::GenericParameter(generic)
+                    if Some(&generic.defining_entity) == self.method_entity
+                        && matches!(position.polarity, Variance::Contravariant) =>
+                {
+                    self.walk(&generic.constraint, position, depth + 1, misplaced);
+                }
+                TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Generic {
+                    parameter_name,
+                    defining_entity,
+                    ..
+                })) if defining_entity == self.own_entity => {
+                    self.check(*parameter_name, position.lenient(), misplaced);
+                }
+                TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. })) => {
+                    self.walk(
+                        &TUnion::from_atomic(constraint.as_ref().clone()),
+                        position.lenient(),
+                        depth + 1,
+                        misplaced,
+                    );
+                }
+                TAtomic::Array(array) => {
+                    let (key, value) = get_array_parameters(array, self.codebase);
+                    self.walk(&key, position, depth + 1, misplaced);
+                    self.walk(&value, position, depth + 1, misplaced);
+                }
+                TAtomic::Iterable(iterable) => {
+                    self.walk(&iterable.key_type, position, depth + 1, misplaced);
+                    self.walk(&iterable.value_type, position, depth + 1, misplaced);
+                }
+                TAtomic::Callable(TCallable::Signature(signature)) => {
+                    for parameter in signature.get_parameters() {
+                        if let Some(parameter_type) = parameter.get_type_signature() {
+                            let flipped = position.with_polarity(position.polarity.flip());
+                            self.walk(parameter_type, flipped, depth + 1, misplaced);
+                        }
+                    }
+
+                    if let Some(return_type) = signature.get_return_type() {
+                        self.walk(return_type, position, depth + 1, misplaced);
                     }
                 }
+                TAtomic::Object(TObject::Named(named)) => {
+                    let Some(type_parameters) = named.get_type_parameters() else {
+                        continue;
+                    };
 
-                if let Some(return_type) = signature.get_return_type() {
-                    recurse(return_type, is_input, misplaced);
+                    let metadata = self.codebase.get_class_like_by_name(named.name);
+                    for (index, type_parameter) in type_parameters.iter().enumerate() {
+                        let slot_variance = named
+                            .get_variance(index)
+                            .filter(|variance| !variance.is_invariant())
+                            .or_else(|| metadata.and_then(|metadata| metadata.template_variance.get(index).copied()))
+                            .unwrap_or(Variance::Invariant);
+
+                        let argument_position = match slot_variance {
+                            Variance::Bivariant => continue,
+                            Variance::Covariant => position.lenient(),
+                            Variance::Contravariant => position.with_polarity(position.polarity.flip()),
+                            Variance::Invariant => position.with_polarity(Variance::Invariant).lenient(),
+                        };
+
+                        self.walk(type_parameter, argument_position, depth + 1, misplaced);
+                    }
                 }
+                _ => {}
             }
-            _ => {}
+        }
+    }
+
+    fn check(
+        &self,
+        template_name: Word,
+        position: TemplatePosition,
+        misplaced: &mut Vec<(Word, mago_codex::ttype::template::variance::Variance)>,
+    ) {
+        use mago_codex::ttype::template::variance::Variance;
+
+        let is_misplaced = if self.covariant_templates.contains(&template_name) {
+            !position.lenient_covariant && !matches!(position.polarity, Variance::Covariant)
+        } else if self.contravariant_templates.contains(&template_name) {
+            !matches!(position.polarity, Variance::Contravariant)
+        } else {
+            false
+        };
+
+        if is_misplaced && !misplaced.iter().any(|(name, _)| *name == template_name) {
+            misplaced.push((template_name, position.polarity));
         }
     }
 }

@@ -4138,6 +4138,7 @@ test_case!(self_bounded_template);
 test_case!(inferred_generator_return_type);
 test_case!(loop_conditions_after_assignment_free_body);
 test_case!(contravariant_template_use_site);
+test_case!(contravariant_template_declarations);
 
 #[test]
 #[cfg_attr(miri, ignore)]
