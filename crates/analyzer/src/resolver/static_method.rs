@@ -323,11 +323,14 @@ where
         }
     }
 
-    // If method not found, try to find in mixins
+    // If method not found, try to find in the mixins of the class or of a member of its intersection
     if resolved_methods.is_empty()
-        && let Some(fq_class_id) = first_class_id
-        && let Some(class_metadata) = context.codebase.get_class_like_by_name(fq_class_id)
-        && !class_metadata.mixins.is_empty()
+        && let Some((fq_class_id, class_metadata)) = classname
+            .fqcn
+            .into_iter()
+            .chain(classname.intersections.iter().filter_map(|intersection| intersection.fqcn))
+            .filter_map(|id| context.codebase.get_class_like_by_name(id).map(|metadata| (id, metadata)))
+            .find(|(_, metadata)| !metadata.mixins.is_empty())
     {
         let host = TObject::Named(TNamedObject::new(class_metadata.original_name));
         let mixin_methods = find_static_method_in_mixins(

@@ -4164,6 +4164,7 @@ test_case!(generic_array_intersected_with_shape, expected_issue_counts = [("inva
 test_case!(nested_offset_narrowing_keeps_null_parent);
 test_case!(assert_sealed_shape_on_shape_union);
 test_case!(class_string_union_binds_template_with_union_bound);
+test_case!(static_call_through_intersection_uses_mixin);
 
 #[test]
 #[cfg_attr(miri, ignore)]
