@@ -44,6 +44,7 @@ use mago_codex::ttype::get_keyed_array;
 use mago_codex::ttype::get_list;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_never;
+use mago_codex::ttype::get_null;
 use mago_codex::ttype::get_void;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
@@ -147,6 +148,15 @@ where
             for r in inner_artifacts.inferred_return_types {
                 return_type = Some(add_optional_union_type((*r).clone(), return_type.as_ref(), context.codebase));
             }
+
+            let end_is_reachable = !inner_has_returned || inner_artifacts.has_bare_return;
+            let return_type = match return_type {
+                Some(return_type) if end_is_reachable => {
+                    Some(add_optional_union_type(get_null(), Some(&return_type), context.codebase))
+                }
+                None if !end_is_reachable => Some(get_never()),
+                return_type => return_type,
+            };
 
             let generator = TNamedObject::new_with_type_parameters(
                 word("Generator"),
