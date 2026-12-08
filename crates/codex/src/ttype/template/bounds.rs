@@ -18,7 +18,11 @@ use crate::ttype::add_union_type;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::generic::TGenericParameter;
 use crate::ttype::combiner::CombinerOptions;
+use crate::ttype::comparator::ComparisonResult;
+use crate::ttype::comparator::union_comparator;
 use crate::ttype::get_mixed;
+use crate::ttype::get_never;
+use crate::ttype::intersect_union_types;
 use crate::ttype::template::TemplateBound;
 use crate::ttype::union::TUnion;
 
@@ -73,23 +77,65 @@ pub fn get_root_template_type(
 /// observed at the shallowest appearance depth, plus any equality bounds.
 #[must_use]
 pub fn get_most_specific_type_from_bounds(lower_bounds: &[TemplateBound], codebase: &CodebaseMetadata) -> TUnion {
-    let relevant_bounds = get_relevant_bounds(lower_bounds);
+    let (upper_bounds, lower_bounds): (Vec<&TemplateBound>, Vec<&TemplateBound>) =
+        lower_bounds.iter().partition(|bound| bound.is_upper);
 
-    if relevant_bounds.is_empty() {
-        return get_mixed();
+    let relevant_bounds = get_relevant_bound_refs(&lower_bounds);
+    let lower = relevant_bounds.split_first().map(|(first, rest)| {
+        rest.iter().fold(first.bound_type.clone(), |specific_type, bound| {
+            add_union_type(specific_type, &bound.bound_type, codebase, CombinerOptions::default())
+        })
+    });
+
+    let upper = upper_bounds.split_first().map(|(first, rest)| {
+        rest.iter()
+            .fold(first.bound_type.clone(), |narrowest, bound| narrowest_of(narrowest, &bound.bound_type, codebase))
+    });
+
+    match (lower, upper) {
+        (Some(lower), Some(upper)) => {
+            if union_comparator::is_contained_by(
+                codebase,
+                &lower,
+                &upper,
+                false,
+                false,
+                false,
+                &mut ComparisonResult::new(),
+            ) {
+                lower
+            } else {
+                upper
+            }
+        }
+        (Some(lower), None) => lower,
+        (None, Some(upper)) => upper,
+        (None, None) => get_mixed(),
     }
+}
 
-    if relevant_bounds.len() == 1 {
-        return relevant_bounds[0].bound_type.clone();
+/// The type both bounds allow: the narrower when one contains the other, else their intersection.
+#[must_use]
+pub fn narrowest_of(first: TUnion, second: &TUnion, codebase: &CodebaseMetadata) -> TUnion {
+    let contained = |input: &TUnion, container: &TUnion| {
+        union_comparator::is_contained_by(codebase, input, container, false, false, false, &mut ComparisonResult::new())
+    };
+
+    if contained(&first, second) {
+        first
+    } else if contained(second, &first) {
+        second.clone()
+    } else {
+        intersect_union_types(&first, second, codebase).unwrap_or_else(get_never)
     }
+}
 
-    let mut specific_type = relevant_bounds[0].bound_type.clone();
+fn get_relevant_bound_refs<'bound>(bounds: &[&'bound TemplateBound]) -> Vec<&'bound TemplateBound> {
+    let Some(shallowest_depth) = bounds.iter().map(|bound| bound.appearance_depth).min() else {
+        return vec![];
+    };
 
-    for bound in relevant_bounds {
-        specific_type = add_union_type(specific_type, &bound.bound_type, codebase, CombinerOptions::default());
-    }
-
-    specific_type
+    bounds.iter().copied().filter(|bound| bound.appearance_depth == shallowest_depth).collect()
 }
 
 /// Selects the bounds that should drive the template parameter's resolved type.

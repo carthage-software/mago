@@ -411,7 +411,26 @@ pub fn insert_bound_type(
 ) {
     let bounds = template_result.lower_bounds.entry(param_name).or_default().entry(*defining_entity).or_default();
 
-    let new_bound = TemplateBound { bound_type, appearance_depth: options.appearance_depth, argument_offset };
+    let new_bound =
+        TemplateBound { bound_type, appearance_depth: options.appearance_depth, argument_offset, is_upper: false };
+    if !bounds.contains(&new_bound) {
+        bounds.push(new_bound);
+    }
+}
+
+/// Records that the template is a subtype of `bound_type`, as for the `T` of a contravariant
+/// `Sink<T>` given a `Sink<int>`.
+pub fn insert_upper_bound_type(
+    template_result: &mut TemplateResult,
+    param_name: Word,
+    defining_entity: &GenericParent,
+    bound_type: TUnion,
+    appearance_depth: usize,
+    argument_offset: Option<usize>,
+) {
+    let bounds = template_result.lower_bounds.entry(param_name).or_default().entry(*defining_entity).or_default();
+
+    let new_bound = TemplateBound { bound_type, appearance_depth, argument_offset, is_upper: true };
     if !bounds.contains(&new_bound) {
         bounds.push(new_bound);
     }

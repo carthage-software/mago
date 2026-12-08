@@ -42,9 +42,12 @@ use mago_codex::ttype::get_iterable_parameters;
 use mago_codex::ttype::get_specialized_template_type;
 use mago_codex::ttype::template::GenericTemplate;
 use mago_codex::ttype::template::TemplateResult;
+use mago_codex::ttype::template::bounds::narrowest_of;
 use mago_codex::ttype::template::definition_type_replacer::DefinitionReplacementOptions;
 use mago_codex::ttype::template::definition_type_replacer::insert_bound_type;
+use mago_codex::ttype::template::definition_type_replacer::insert_upper_bound_type;
 use mago_codex::ttype::template::inferred_type_replacer;
+use mago_codex::ttype::template::variance::Variance;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
 use mago_reporting::Annotation;
@@ -59,12 +62,23 @@ pub struct InferenceOptions {
     pub infer_only_if_new: bool,
     pub argument_offset: Option<usize>,
     pub is_top_level: bool,
+    /// Contravariant inside an odd number of contravariant type arguments (`Sink<T>`): a template
+    /// met there gets an upper bound, since the argument's type there is a supertype of it.
+    pub polarity: Variance,
 }
 
 impl Default for InferenceOptions {
     fn default() -> Self {
-        Self { infer_only_if_new: false, argument_offset: None, is_top_level: true }
+        Self { infer_only_if_new: false, argument_offset: None, is_top_level: true, polarity: Variance::Covariant }
     }
+}
+
+/// An upper bound for a template, cut to the template's own bound: a `Sink<mixed>` given for a
+/// `Sink<T>` with `T of object` says `T` is at most `object`. `None` when they share nothing.
+fn upper_bound_within_constraint(codebase: &CodebaseMetadata, upper: TUnion, constraint: &TUnion) -> Option<TUnion> {
+    let narrowed = narrowest_of(upper, constraint, codebase);
+
+    (!narrowed.is_never()).then_some(narrowed)
 }
 
 #[derive(Debug)]
@@ -841,6 +855,17 @@ fn infer_templates_from_input_and_container_types<A>(
                         };
 
                         for (index, parameter_template_union) in container_params.iter().enumerate() {
+                            let slot_variance = container_obj
+                                .get_variance(index)
+                                .filter(|variance| !variance.is_invariant())
+                                .or_else(|| container_meta.template_variance.get(index).copied())
+                                .unwrap_or(Variance::Invariant);
+                            let slot_polarity = if matches!(slot_variance, Variance::Contravariant) {
+                                options.polarity.flip()
+                            } else {
+                                options.polarity
+                            };
+
                             let generic_parameters =
                                 parameter_template_union.types.iter().filter_map(|atomic| match atomic {
                                     TAtomic::GenericParameter(generic_parameter) => Some(generic_parameter),
@@ -854,6 +879,62 @@ fn infer_templates_from_input_and_container_types<A>(
                                 let Some((template_name, _)) = container_meta.template_types.get_index(index) else {
                                     continue;
                                 };
+
+                                if matches!(slot_polarity, Variance::Contravariant) {
+                                    let Some(upper_bound) = get_specialized_template_type(
+                                        context.codebase,
+                                        *template_name,
+                                        container_meta.name,
+                                        input_meta,
+                                        input_obj.get_type_parameters(),
+                                    ) else {
+                                        continue;
+                                    };
+
+                                    if is_bound_by_receiver(
+                                        template_result,
+                                        generic_parameter.parameter_name,
+                                        &generic_parameter.defining_entity,
+                                    ) || is_calling_scope_template(
+                                        context,
+                                        template_result,
+                                        generic_parameter.parameter_name,
+                                        &generic_parameter.defining_entity,
+                                    ) {
+                                        continue;
+                                    }
+
+                                    let constraint = expand_template_constraint(
+                                        context.codebase,
+                                        &generic_parameter.constraint,
+                                        resolve_self_class(&generic_parameter.defining_entity),
+                                    );
+
+                                    let Some(upper_bound) = upper_bound_within_constraint(
+                                        context.codebase,
+                                        upper_bound.clone(),
+                                        &constraint,
+                                    ) else {
+                                        violations.push(TemplateInferenceViolation {
+                                            template_name: *template_name,
+                                            inferred_bound: upper_bound,
+                                            constraint: constraint.into_owned(),
+                                        });
+
+                                        continue;
+                                    };
+
+                                    insert_upper_bound_type(
+                                        template_result,
+                                        generic_parameter.parameter_name,
+                                        &generic_parameter.defining_entity,
+                                        upper_bound,
+                                        usize::from(!top_level || generic_container_parts_len > 1),
+                                        options.argument_offset,
+                                    );
+
+                                    continue;
+                                }
 
                                 if let Some(inferred_bound) = get_specialized_template_type(
                                     context.codebase,
@@ -927,7 +1008,7 @@ fn infer_templates_from_input_and_container_types<A>(
                                 parameter_template_union,
                                 input_param_at_index,
                                 template_result,
-                                options,
+                                InferenceOptions { polarity: slot_polarity, ..options },
                                 violations,
                             );
                         }
@@ -1087,6 +1168,43 @@ fn infer_templates_from_input_and_container_types<A>(
         };
 
         let template_parameter_name = &container_generic.parameter_name;
+
+        if matches!(options.polarity, Variance::Contravariant) {
+            if is_bound_by_receiver(template_result, *template_parameter_name, &container_generic.defining_entity)
+                || is_calling_scope_template(
+                    context,
+                    template_result,
+                    *template_parameter_name,
+                    &container_generic.defining_entity,
+                )
+            {
+                continue;
+            }
+
+            let constraint = expand_template_constraint(
+                context.codebase,
+                &container_generic.constraint,
+                resolve_self_class(&container_generic.defining_entity),
+            );
+
+            match upper_bound_within_constraint(context.codebase, residual_input_type.clone(), &constraint) {
+                Some(upper_bound) => insert_upper_bound_type(
+                    template_result,
+                    *template_parameter_name,
+                    &container_generic.defining_entity,
+                    upper_bound,
+                    1,
+                    options.argument_offset,
+                ),
+                None => violations.push(TemplateInferenceViolation {
+                    template_name: *template_parameter_name,
+                    inferred_bound: residual_input_type.clone(),
+                    constraint: constraint.into_owned(),
+                }),
+            }
+
+            continue;
+        }
 
         let should_add_bound =
             !is_bound_by_receiver(template_result, *template_parameter_name, &container_generic.defining_entity)

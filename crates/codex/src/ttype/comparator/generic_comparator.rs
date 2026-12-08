@@ -3,6 +3,9 @@ use std::borrow::Cow;
 use mago_word::Word;
 
 use crate::metadata::CodebaseMetadata;
+use crate::misc::GenericParent;
+use crate::ttype::TType;
+use crate::ttype::TypeRef;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::object::named::TNamedObject;
@@ -83,6 +86,49 @@ pub(crate) fn is_contained_by(
             continue;
         }
 
+        if matches!(variance, Variance::Contravariant) {
+            let input_is_star = matches!(input_type_part, TAtomic::Object(TObject::Named(input_object))
+                if input_object.get_variance(parameter_offset).is_some_and(|variance| variance.is_bivariant()));
+
+            let fits = if container_type_parameter.from_template_fallback() {
+                true
+            } else if input_is_star {
+                // A `*` accepts one unknown type, which only surely takes `never`.
+                parameter_comparison_result.type_coerced = Some(true);
+                container_type_parameter.is_never()
+            } else if input_type_parameters.is_none()
+                && !input_is_container_class
+                && let Some(fits) = raw_input_fits_contravariant_parameter(
+                    codebase,
+                    input_metadata.name,
+                    &specialized_template_type,
+                    container_type_parameter,
+                )
+            {
+                fits
+            } else {
+                union_comparator::is_contained_by(
+                    codebase,
+                    container_type_parameter,
+                    &specialized_template_type,
+                    false,
+                    container_type_parameter.ignore_falsable_issues(),
+                    inside_assertion,
+                    &mut parameter_comparison_result,
+                )
+            };
+
+            if !fits {
+                update_failed_result_from_nested(atomic_comparison_result, &parameter_comparison_result);
+
+                if !parameter_comparison_result.type_coerced_from_as_mixed.unwrap_or(false) {
+                    all_parameters_match = false;
+                }
+            }
+
+            continue;
+        }
+
         let forward_inside_assertion = inside_assertion && !specialized_template_type.has_template_types();
         let forward_ok = union_comparator::is_contained_by(
             codebase,
@@ -95,20 +141,6 @@ pub(crate) fn is_contained_by(
         );
 
         if !forward_ok {
-            if matches!(variance, Variance::Contravariant)
-                && union_comparator::is_contained_by(
-                    codebase,
-                    container_type_parameter,
-                    &specialized_template_type,
-                    false,
-                    container_type_parameter.ignore_falsable_issues(),
-                    inside_assertion,
-                    &mut parameter_comparison_result,
-                )
-            {
-                continue;
-            }
-
             update_failed_result_from_nested(atomic_comparison_result, &parameter_comparison_result);
 
             // The `type_coerced_from_as_mixed` escape hatch lets a `mixed`
@@ -181,6 +213,63 @@ pub(crate) fn is_contained_by(
     }
 
     all_parameters_match
+}
+
+/// Whether a raw input (`Impl`, no type arguments) fits a contravariant parameter when its own
+/// argument names the input class's unbound templates (`@implements Sink<T|int>`): it does when
+/// the container's argument fits the arms that name none of them (`int`), as those arms are part
+/// of the argument whatever the templates are. A bare template whose bound takes the container's
+/// argument is the usual leniency for raw types. `None` when the argument names none of them.
+fn raw_input_fits_contravariant_parameter(
+    codebase: &CodebaseMetadata,
+    input_class: Word,
+    input_parameter: &TUnion,
+    container_parameter: &TUnion,
+) -> Option<bool> {
+    let own_entity = GenericParent::ClassLike(input_class);
+    let is_own_template = |atomic: &TAtomic| matches!(atomic, TAtomic::GenericParameter(parameter) if parameter.defining_entity == own_entity);
+    let names_own_template = |atomic: &TAtomic| {
+        is_own_template(atomic)
+            || atomic
+                .get_all_child_nodes()
+                .into_iter()
+                .any(|node| matches!(node, TypeRef::Atomic(atomic) if is_own_template(atomic)))
+    };
+
+    if !input_parameter.types.iter().any(names_own_template) {
+        return None;
+    }
+
+    let fixed_arms: Vec<TAtomic> =
+        input_parameter.types.iter().filter(|atomic| !names_own_template(atomic)).cloned().collect();
+    if !fixed_arms.is_empty()
+        && union_comparator::is_contained_by(
+            codebase,
+            container_parameter,
+            &TUnion::from_vec(fixed_arms),
+            false,
+            false,
+            false,
+            &mut ComparisonResult::new(),
+        )
+    {
+        return Some(true);
+    }
+
+    Some(input_parameter.types.iter().any(|atomic| match atomic {
+        TAtomic::GenericParameter(parameter) if parameter.defining_entity == own_entity => {
+            union_comparator::is_contained_by(
+                codebase,
+                container_parameter,
+                &parameter.constraint,
+                false,
+                false,
+                false,
+                &mut ComparisonResult::new(),
+            )
+        }
+        _ => false,
+    }))
 }
 
 fn widen_input_param(
