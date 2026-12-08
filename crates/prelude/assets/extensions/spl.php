@@ -2246,7 +2246,7 @@ function spl_autoload_extensions(?string $file_extensions = null): string {}
 function spl_autoload_register(?callable $callback = null, bool $throw = true, bool $prepend = false): bool {}
 
 /**
- * @param null|(callable(class-string): void) $callback
+ * @param (callable(class-string): void) $callback
  */
 function spl_autoload_unregister(callable $callback): bool {}
 
