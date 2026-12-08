@@ -1947,6 +1947,24 @@ where
                     has_non_redundant_assertion = true;
                 }
 
+                let asserts_set_value = !is_unconditional_assert
+                    && assertion_expression.is_some_and(is_coalesced_with_null)
+                    && !resolved_or_clause.is_empty()
+                    && resolved_or_clause.iter().all(|assertion| {
+                        matches!(
+                            assertion,
+                            Assertion::IsType(atomic) | Assertion::IsIdentical(atomic)
+                                if matches!(
+                                    atomic,
+                                    TAtomic::Scalar(_)
+                                        | TAtomic::Object(_)
+                                        | TAtomic::Array(_)
+                                        | TAtomic::Callable(_)
+                                        | TAtomic::Resource(_)
+                                )
+                        )
+                    });
+
                 if !resolved_or_clause.is_empty() {
                     let resolved_clause_is_conjunction = resolved_or_clause.iter().all(Assertion::is_negation);
 
@@ -1986,6 +2004,10 @@ where
                     } else {
                         add_and_clause(&mut new_variable_possibilities, &resolved_or_clause);
                     }
+                }
+
+                if asserts_set_value {
+                    add_and_assertion(&mut new_variable_possibilities, Assertion::IsIsset);
                 }
 
                 if !new_variable_possibilities.is_empty() {
@@ -2411,22 +2433,27 @@ where
     };
 
     // If an argument was found, resolve its expression ID.
-    let argument_id = get_block_expression_id(argument_expression, context, block_context);
-    let argument_id = match argument_id {
-        Some(id) => Some(id),
-        None => {
-            if let Expression::Binary(binary) = unwrap_expression(argument_expression)
-                && matches!(binary.operator, BinaryOperator::NullCoalesce(_))
-                && matches!(unwrap_expression(binary.rhs), Expression::Literal(Literal::Null(_)))
-            {
-                get_block_expression_id(binary.lhs, context, block_context)
-            } else {
-                None
-            }
-        }
-    };
+    let argument_id = get_block_expression_id(argument_expression, context, block_context).or_else(|| {
+        let Expression::Binary(binary) = unwrap_expression(argument_expression) else {
+            return None;
+        };
+
+        is_coalesced_with_null(argument_expression)
+            .then(|| get_block_expression_id(binary.lhs, context, block_context))
+            .flatten()
+    });
 
     (Some(argument_expression), argument_id)
+}
+
+/// Whether the expression is `$x ?? null`, which reads `$x` when it is set and null when it is not.
+fn is_coalesced_with_null(expression: &Expression<'_>) -> bool {
+    matches!(
+        unwrap_expression(expression),
+        Expression::Binary(binary)
+            if matches!(binary.operator, BinaryOperator::NullCoalesce(_))
+                && matches!(unwrap_expression(binary.rhs), Expression::Literal(Literal::Null(_)))
+    )
 }
 
 fn collect_plugin_throw_types<'ctx, 'arena, A>(
