@@ -1,3 +1,4 @@
+use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
@@ -7,6 +8,7 @@ use mago_codex::ttype::atomic::scalar::bool::TBool;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
+use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::get_mixed_keyed_array;
 use mago_codex::ttype::union::TUnion;
 
@@ -54,7 +56,30 @@ pub fn resolve_filter_return_type(
         None => FILTER_DEFAULT,
     };
 
-    let flags = get_flags(context, invocation, options_index);
+    let Some(flags) = get_flags(context, invocation, options_index) else {
+        let null_on_failure =
+            resolve_filter_flags(context, invocation, value_index, filter_value, FILTER_NULL_ON_FAILURE)?;
+        let plain = resolve_filter_flags(context, invocation, value_index, filter_value, 0)?;
+        let codebase = context.codebase();
+
+        return Some(add_union_type(
+            add_union_type(plain, &null_on_failure, codebase, CombinerOptions::default()),
+            &get_mixed_keyed_array(),
+            codebase,
+            CombinerOptions::default(),
+        ));
+    };
+
+    resolve_filter_flags(context, invocation, value_index, filter_value, flags)
+}
+
+fn resolve_filter_flags(
+    context: &ProviderContext<'_, '_, '_>,
+    invocation: &InvocationInfo<'_, '_, '_>,
+    value_index: Option<usize>,
+    filter_value: i64,
+    flags: i64,
+) -> Option<TUnion> {
     let null_on_failure = flags & FILTER_NULL_ON_FAILURE != 0;
     if flags & FILTER_FORCE_ARRAY != 0 {
         return Some(get_mixed_keyed_array());
@@ -120,30 +145,33 @@ fn get_flags(
     context: &ProviderContext<'_, '_, '_>,
     invocation: &InvocationInfo<'_, '_, '_>,
     options_index: usize,
-) -> i64 {
+) -> Option<i64> {
     let Some(options_type) =
         invocation.get_argument(options_index, &[b"options"]).and_then(|options| context.get_expression_type(options))
     else {
-        return 0;
+        return Some(0);
     };
 
     if let Some(flags) = options_type.get_single_literal_int_value() {
-        return flags;
+        return Some(flags);
     }
 
     let [TAtomic::Array(TArray::Keyed(options))] = options_type.types.as_ref() else {
-        return 0;
+        return None;
     };
 
-    options
-        .get_known_items()
-        .and_then(|items| {
-            items.iter().find_map(|(key, (_, value))| match key {
-                ArrayKey::String(name) if name.as_bytes() == b"flags" => value.get_single_literal_int_value(),
-                _ => None,
-            })
+    let flags = options.get_known_items().and_then(|items| {
+        items.iter().find_map(|(key, item)| match key {
+            ArrayKey::String(name) if name.as_bytes() == b"flags" => Some(item),
+            _ => None,
         })
-        .unwrap_or(0)
+    });
+
+    match flags {
+        Some((false, value)) => value.get_single_literal_int_value(),
+        Some((true, _)) => None,
+        None => options.parameters.is_none().then_some(0),
+    }
 }
 
 /// The failure type: `false` normally, `null` when `FILTER_NULL_ON_FAILURE` is set.
