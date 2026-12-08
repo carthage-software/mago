@@ -635,7 +635,15 @@ fn intersect_unions(left: TUnion, right: TUnion, ttype: &Type<'_>) -> Result<TUn
                 continue;
             }
 
-            let (mut intersection, intersected_type) = if left_type.can_be_intersected() {
+            let named_on_right = matches!(left_type, TAtomic::Object(TObject::HasMethod(_) | TObject::HasProperty(_)))
+                && matches!(
+                    right_type,
+                    TAtomic::Reference(TReference::Symbol { .. }) | TAtomic::Object(TObject::Named(_))
+                );
+
+            let (mut intersection, intersected_type) = if named_on_right {
+                (right_type.clone(), left_type.clone())
+            } else if left_type.can_be_intersected() {
                 if !right_type.can_be_intersected()
                     && let Some(deferred) = create_deferred_intersection(right_type.clone())
                 {
