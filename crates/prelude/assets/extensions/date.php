@@ -148,8 +148,14 @@ function localtime(?int $timestamp = null, bool $associative = false): array {}
  */
 function getdate(?int $timestamp = null): array {}
 
+/**
+ * @return ($datetime is 'now' ? DateTime : DateTime|false)
+ */
 function date_create(string $datetime = 'now', ?DateTimeZone $timezone = null): DateTime|false {}
 
+/**
+ * @return ($datetime is 'now' ? DateTimeImmutable : DateTimeImmutable|false)
+ */
 function date_create_immutable(string $datetime = 'now', ?DateTimeZone $timezone = null): DateTimeImmutable|false {}
 
 function date_create_from_format(string $format, string $datetime, ?DateTimeZone $timezone = null): DateTime|false {}
