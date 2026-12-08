@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::metadata::CodebaseMetadata;
@@ -36,7 +37,27 @@ pub fn is_contained_by(
     let container_has_template = container_type.has_template_or_static();
     let mut all_matched = true;
 
+    let container_arrays = container_type.types.iter().filter(|atomic| atomic.is_array()).count();
     for input_type_part in input_type.types.as_ref() {
+        if container_arrays > 1
+            && let Some(variants) = split_shape_variants(input_type_part)
+            && variants.iter().all(|variant| {
+                is_contained_by_atomic(
+                    codebase,
+                    &TUnion::from_atomic(variant.clone()),
+                    variant,
+                    container_type,
+                    container_has_template,
+                    ignore_null,
+                    ignore_false,
+                    inside_assertion,
+                    &mut ComparisonResult::new(),
+                )
+            })
+        {
+            continue;
+        }
+
         all_matched &= is_contained_by_atomic(
             codebase,
             input_type,
@@ -133,6 +154,96 @@ pub fn is_return_type_contained_by(
 ) -> bool {
     (input_type.is_void() && container_type.accepts_null())
         || is_contained_by(codebase, input_type, container_type, false, ignore_false, false, union_comparison_result)
+}
+
+/// Splits a sealed shape or list into the shapes it may be: each optional key present or absent,
+/// and a small union of literals at a key one literal at a time. `None` when there is nothing to
+/// split or the split grows past a few variants.
+fn split_shape_variants(atomic: &TAtomic) -> Option<Vec<TAtomic>> {
+    const MAXIMUM_VARIANTS: usize = 16;
+
+    let is_literal = |atomic: &TAtomic| {
+        atomic.get_literal_string_value().is_some()
+            || atomic.get_literal_int_value().is_some()
+            || atomic.is_true()
+            || atomic.is_false()
+            || atomic.is_null()
+    };
+
+    match atomic {
+        TAtomic::Array(TArray::Keyed(keyed)) if keyed.parameters.is_none() => {
+            let items = keyed.known_items.as_deref()?;
+            let mut variants = vec![BTreeMap::new()];
+            for (key, (optional, value)) in items {
+                let values: Vec<TUnion> = if value.types.len() > 1 && value.types.iter().all(is_literal) {
+                    value.types.iter().map(|atomic| TUnion::from_atomic(atomic.clone())).collect()
+                } else {
+                    vec![value.clone()]
+                };
+
+                let mut next = Vec::with_capacity(variants.len() * (values.len() + 1));
+                for variant in &variants {
+                    if *optional {
+                        next.push(variant.clone());
+                    }
+
+                    for value in &values {
+                        let mut variant = variant.clone();
+                        variant.insert(*key, (false, value.clone()));
+                        next.push(variant);
+                    }
+                }
+
+                if next.len() > MAXIMUM_VARIANTS {
+                    return None;
+                }
+
+                variants = next;
+            }
+
+            (variants.len() > 1).then(|| {
+                variants
+                    .into_iter()
+                    .map(|items| {
+                        TAtomic::Array(TArray::Keyed(TKeyedArray {
+                            non_empty: !items.is_empty(),
+                            known_items: (!items.is_empty()).then(|| items.into()),
+                            parameters: None,
+                            known_non_list: keyed.known_non_list,
+                        }))
+                    })
+                    .collect()
+            })
+        }
+        TAtomic::Array(TArray::List(list)) if list.element_type.is_never() => {
+            let elements = list.known_elements.as_deref()?;
+            let first_optional = elements.iter().find(|(_, (optional, _))| *optional).map(|(index, _)| *index)?;
+            if elements.len() - first_optional + 1 > MAXIMUM_VARIANTS {
+                return None;
+            }
+
+            Some(
+                (first_optional..=elements.len())
+                    .map(|length| {
+                        let mut variant = list.clone();
+                        variant.known_elements = Some(
+                            elements
+                                .iter()
+                                .filter(|(index, _)| **index < length)
+                                .map(|(index, (_, value))| (*index, (false, value.clone())))
+                                .collect::<BTreeMap<_, _>>()
+                                .into(),
+                        );
+                        variant.non_empty = length > 0;
+                        variant.known_count = Some(length);
+
+                        TAtomic::Array(TArray::List(variant))
+                    })
+                    .collect(),
+            )
+        }
+        _ => None,
+    }
 }
 
 #[inline]
