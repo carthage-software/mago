@@ -647,7 +647,7 @@ class RegexIterator extends FilterIterator
      * @param TIterator $iterator
      * @param string $pattern
      * @param RegexIterator::MATCH|RegexIterator::GET_MATCH|RegexIterator::ALL_MATCHES|RegexIterator::SPLIT|RegexIterator::REPLACE $mode
-     * @param 0|RegexIterator::USE_KEY $flags
+     * @param int $flags
      */
     public function __construct(
         Iterator $iterator,
@@ -707,7 +707,7 @@ class RecursiveRegexIterator extends RegexIterator implements RecursiveIterator
      * @param TIterator $iterator
      * @param string $pattern
      * @param RecursiveRegexIterator::MATCH|RecursiveRegexIterator::GET_MATCH|RecursiveRegexIterator::ALL_MATCHES|RecursiveRegexIterator::SPLIT|RecursiveRegexIterator::REPLACE $mode
-     * @param RecursiveRegexIterator::USE_KEY|0 $flags
+     * @param int $flags
      * @param int $pregFlags
      */
     public function __construct(
@@ -772,7 +772,7 @@ class RecursiveTreeIterator extends RecursiveIteratorIterator implements OuterIt
     /**
      * @param RecursiveIterator<K, V>|IteratorAggregate<K, V> $iterator
      * @param int $flags
-     * @param RecursiveTreeIterator::CATCH_GET_CHILD $cachingIteratorFlags
+     * @param 0|2|4|16|18|20|256|258|260|272|274|276 $cachingIteratorFlags
      * @param RecursiveTreeIterator::LEAVES_ONLY|RecursiveTreeIterator::SELF_FIRST|RecursiveTreeIterator::CHILD_FIRST $mode
      */
     public function __construct(
