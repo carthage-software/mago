@@ -4107,6 +4107,7 @@ test_case!(falsy_keyword_in_asserted_union);
 test_case!(constant_array_with_implicit_keys);
 test_case!(scalar_widening_keeps_string_refinement);
 test_case!(array_merge_possibly_empty_spread);
+test_case!(array_replace_of_lists_is_list);
 
 #[test]
 #[cfg_attr(miri, ignore)]

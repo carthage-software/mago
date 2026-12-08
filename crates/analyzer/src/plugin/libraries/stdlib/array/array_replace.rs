@@ -1,8 +1,13 @@
 //! `array_replace()` return type provider.
 
+use std::sync::Arc;
+
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
+use mago_codex::ttype::atomic::array::list::TList;
+use mago_codex::ttype::combiner::CombinerOptions;
+use mago_codex::ttype::combiner::combine;
 use mago_codex::ttype::union::TUnion;
 
 use crate::expression::binary::arithmetic::compose_keyed_plus;
@@ -35,6 +40,10 @@ impl FunctionReturnTypeProvider for ArrayReplaceProvider {
         context: &ProviderContext<'_, '_, '_>,
         invocation: &InvocationInfo<'_, '_, '_>,
     ) -> Option<TUnion> {
+        if let Some(list) = replace_lists(context, invocation) {
+            return Some(list);
+        }
+
         let mut replaced: Option<TKeyedArray> = None;
         for argument in invocation.arguments() {
             let argument_type = context.get_expression_type(argument.value()?)?;
@@ -54,4 +63,36 @@ impl FunctionReturnTypeProvider for ArrayReplaceProvider {
 
         Some(TUnion::from_atomic(TAtomic::Array(TArray::Keyed(replaced?))))
     }
+}
+
+/// Replacing a list with lists keeps the keys `0..n`, so the result is a list of every item type.
+fn replace_lists(context: &ProviderContext<'_, '_, '_>, invocation: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+    let mut element_types = Vec::new();
+    let mut non_empty = false;
+    for argument in invocation.arguments() {
+        let argument_type = context.get_expression_type(argument.value()?)?;
+        if argument.is_unpacked() || !argument_type.is_single() {
+            return None;
+        }
+
+        let TAtomic::Array(TArray::List(list)) = argument_type.get_single() else {
+            return None;
+        };
+
+        non_empty |= list.non_empty;
+        element_types.extend(list.element_type.types.iter().filter(|atomic| !atomic.is_never()).cloned());
+        for (_, element_type) in list.known_elements.iter().flat_map(|elements| elements.values()) {
+            element_types.extend(element_type.types.iter().cloned());
+        }
+    }
+
+    if element_types.is_empty() {
+        return None;
+    }
+
+    let element_type = combine(element_types, context.codebase(), CombinerOptions::default());
+    let mut list = TList::new(Arc::new(TUnion::from_vec(element_type)));
+    list.non_empty = non_empty;
+
+    Some(TUnion::from_atomic(TAtomic::Array(TArray::List(list))))
 }
