@@ -6,7 +6,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use mago_word::empty_word;
-use mago_word::f64_word;
 use mago_word::i64_word;
 use mago_word::word;
 
@@ -70,6 +69,7 @@ use crate::error::AnalysisError;
 use crate::expression::assignment::PropertyWriteKind;
 use crate::expression::assignment::assign_to_expression;
 use crate::expression::binary::arithmetic::report_fractional_float_operand;
+use crate::expression::binary::concat::php_float_string;
 use crate::expression::call::method_call::analyze_implicit_method_call;
 use crate::expression::operator_overloading::report_overloaded_operator_on_operand;
 use crate::resolver::method::retain_narrowest_returns;
@@ -1918,7 +1918,7 @@ where
                 }
                 TScalar::Float(float) => {
                     if let Some(value) = float.get_literal_value() {
-                        possibilities.push(TAtomic::Scalar(TScalar::literal_string(f64_word(value))));
+                        possibilities.push(TAtomic::Scalar(TScalar::literal_string(php_float_string(value))));
                     } else {
                         possibilities.push(TAtomic::Scalar(TScalar::numeric_string()));
                     }

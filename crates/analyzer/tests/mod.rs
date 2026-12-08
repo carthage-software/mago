@@ -4171,6 +4171,7 @@ test_case!(mixin_argument_nests_class_template);
 test_case!(mixin_keeps_receiver_projection);
 test_case!(star_receiver_returned_generic_keeps_projection);
 test_case!(template_in_callable_of_intersection);
+test_case!(float_to_string_matches_php);
 
 #[test]
 #[cfg_attr(miri, ignore)]

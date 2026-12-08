@@ -2,7 +2,7 @@ use mago_allocator::Arena;
 use std::rc::Rc;
 
 use mago_word::concat_word;
-use mago_word::f64_word;
+use mago_word::Word;
 use mago_word::i64_word;
 use mago_word::word;
 
@@ -564,6 +564,47 @@ fn concat_string_lists(left_strings: Vec<TString>, right_strings: &[TString], th
     result_strings
 }
 
+/// The text PHP gives a float converted to a string (`precision` = 14): `100`, `0.3`, `1.0E+15`, `-INF`, `NAN`.
+pub(crate) fn php_float_string(value: f64) -> Word {
+    if value.is_nan() {
+        return word("NAN");
+    }
+
+    if value.is_infinite() {
+        return word(if value > 0.0 { "INF" } else { "-INF" });
+    }
+
+    let sign = if value.is_sign_negative() { "-" } else { "" };
+    if value == 0.0 {
+        return word(if sign.is_empty() { "0" } else { "-0" });
+    }
+
+    let scientific = format!("{:.13e}", value.abs());
+    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
+    let exponent: i32 = exponent.parse().unwrap_or(0);
+    let digits = mantissa.replace('.', "");
+    let digits = digits.trim_end_matches('0');
+    let point = exponent + 1;
+
+    let text = if !(-3..=14).contains(&point) {
+        let (first, rest) = digits.split_at(1);
+        let rest = if rest.is_empty() { "0" } else { rest };
+        let exponent_sign = if exponent < 0 { '-' } else { '+' };
+
+        format!("{sign}{first}.{rest}E{exponent_sign}{}", exponent.unsigned_abs())
+    } else if point <= 0 {
+        format!("{sign}0.{}{digits}", "0".repeat(point.unsigned_abs() as usize))
+    } else if digits.len() <= point as usize {
+        format!("{sign}{digits}{}", "0".repeat(point as usize - digits.len()))
+    } else {
+        let (whole, fraction) = digits.split_at(point as usize);
+
+        format!("{sign}{whole}.{fraction}")
+    };
+
+    word(&text)
+}
+
 #[inline]
 pub(crate) fn get_operand_strings(operand_type: &TUnion) -> Vec<TString> {
     let mut operand_strings = vec![];
@@ -624,14 +665,14 @@ pub(crate) fn get_operand_strings(operand_type: &TUnion) -> Vec<TString> {
             }
             TScalar::Float(tfloat) => {
                 if let Some(v) = tfloat.get_literal_value() {
-                    operand_strings.push(TString::known_literal(f64_word(v)));
+                    operand_strings.push(TString::known_literal(php_float_string(v)));
                 } else {
                     operand_strings.push(TString::general_with_props(
+                        false,
+                        false,
                         true,
                         false,
-                        false,
-                        false,
-                        TStringCasing::Lowercase,
+                        TStringCasing::Unspecified,
                     ));
                 }
             }
