@@ -8354,7 +8354,9 @@ $parts = explode(' ', $sentence);
 <p>Detects the use of <code>continue</code> inside a <code>switch</code> statement, which should
 be <code>break</code> instead.</p>
 <p>In PHP, <code>continue</code> inside a <code>switch</code> behaves the same as <code>break</code>, but
-using <code>continue</code> is misleading because it suggests continuing a loop.</p>
+using <code>continue</code> is misleading because it suggests continuing a loop.
+This also covers <code>continue N</code> when its target is a <code>switch</code>, which PHP
+warns about.</p>
 <hr class="rule__separator">
 <div class="rule-examples">
 <div class="rule-example rule-example--bad">
