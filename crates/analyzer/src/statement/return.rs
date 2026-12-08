@@ -297,7 +297,12 @@ pub fn handle_return_value<'ctx, A>(
     }
 
     if let Some(return_value) = return_value {
-        if expected_return_type.is_mixed() {
+        if expected_return_type.is_mixed()
+            && !expected_return_type
+                .types
+                .iter()
+                .any(|atomic| matches!(atomic, TAtomic::Mixed(mixed) if !mixed.is_vanilla()))
+        {
             return;
         }
 
@@ -325,7 +330,9 @@ pub fn handle_return_value<'ctx, A>(
             return;
         }
 
-        if inferred_return_type.is_mixed() && !returns_declared_parameter_variable(return_value, &expected_return_type)
+        if inferred_return_type.is_mixed()
+            && !expected_return_type.is_mixed()
+            && !returns_declared_parameter_variable(return_value, &expected_return_type)
         {
             context.collector.report_with_code(
                 IssueCode::MixedReturnStatement,

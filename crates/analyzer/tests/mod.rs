@@ -4122,6 +4122,7 @@ test_case!(xor_condition_narrows);
 test_case!(instanceof_keeps_template_arguments);
 test_case!(identity_with_iterable_keeps_object_arguments);
 test_case!(assert_generic_narrows_arguments);
+test_case!(non_empty_mixed_return_is_checked);
 
 #[test]
 #[cfg_attr(miri, ignore)]
