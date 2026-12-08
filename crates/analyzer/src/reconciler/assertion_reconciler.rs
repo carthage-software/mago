@@ -20,6 +20,7 @@ use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::r#enum::TEnum;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::object::with_properties::TObjectWithProperties;
+use mago_codex::ttype::atomic::reference::TReference;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::bool::TBool;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
@@ -563,6 +564,12 @@ where
         ) => {
             return intersect_object_shapes(context, first_shape, second_shape);
         }
+        (reference @ TAtomic::Reference(TReference::Symbol { name, .. }), TAtomic::Object(TObject::Named(named)))
+        | (TAtomic::Object(TObject::Named(named)), reference @ TAtomic::Reference(TReference::Symbol { name, .. }))
+            if name.as_bytes().eq_ignore_ascii_case(named.get_name().as_bytes()) =>
+        {
+            return Some(reference.clone());
+        }
         (TAtomic::Object(TObject::Named(named_object)), shape @ TAtomic::Object(TObject::WithProperties(_)))
         | (shape @ TAtomic::Object(TObject::WithProperties(_)), TAtomic::Object(TObject::Named(named_object)))
             if named_object.name.as_bytes().eq_ignore_ascii_case(b"stdClass") =>
@@ -582,7 +589,16 @@ where
             return None;
         }
         (TAtomic::Object(TObject::Named(first_object)), TAtomic::Object(TObject::Named(second_object))) => {
-            if named_objects_can_intersect(context, first_object, second_object) {
+            let first_name = first_object.get_name();
+            let second_name = second_object.get_name();
+            if first_name.as_bytes().eq_ignore_ascii_case(second_name.as_bytes()) {
+                return Some(first_type.clone());
+            }
+
+            if !context.codebase.class_like_exists(first_name.as_bytes())
+                || !context.codebase.class_like_exists(second_name.as_bytes())
+                || named_objects_can_intersect(context, first_object, second_object)
+            {
                 let mut first_type = first_type.clone();
                 first_type.add_intersection_type(second_type.clone());
 
