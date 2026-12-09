@@ -155,12 +155,18 @@ fn parse_flags(bytes: &[u8], i: &mut usize) -> Option<(char, bool, bool)> {
     Some((pad_char, left_align, show_sign))
 }
 
+/// The widest field folded into a literal; wider ones are valid but not worth building.
+const MAXIMUM_FOLDED_WIDTH: usize = 4096;
+
+/// PHP truncates a float's precision to 53 digits, with a notice.
+const MAXIMUM_FLOAT_PRECISION: usize = 53;
+
 /// Parse a decimal number from `bytes` starting at `i`. Advances `i` past all digits.
 fn parse_number(bytes: &[u8], i: &mut usize) -> usize {
     let len = bytes.len();
     let mut n: usize = 0;
     while *i < len && bytes[*i].is_ascii_digit() {
-        n = n * 10 + (bytes[*i] - b'0') as usize;
+        n = n.saturating_mul(10).saturating_add((bytes[*i] - b'0') as usize);
         *i += 1;
     }
 
@@ -218,7 +224,9 @@ fn resolve_literal(
         let width = parse_number(bytes, &mut i);
         let precision = parse_precision(bytes, &mut i);
 
-        if i >= len {
+        // PHP throws for a width or precision past `i32::MAX`; a huge but valid width is not worth folding.
+        if i >= len || width > MAXIMUM_FOLDED_WIDTH || precision.is_some_and(|precision| precision > i32::MAX as usize)
+        {
             return None;
         }
 
@@ -229,6 +237,7 @@ fn resolve_literal(
         i += 1;
         arg_index += 1;
 
+        let mut padded = true;
         let needs_buf = width > 0 || specifier == b'e' || specifier == b'E';
         let target = if needs_buf {
             buf.clear();
@@ -259,9 +268,22 @@ fn resolve_literal(
                 let value = arg_type.get_single_literal_int_value()?;
                 let _ = write!(target, "{}", value as u64);
             }
-            b'f' | b'F' => {
+            b'f' | b'F' | b'e' | b'E' if get_float_value(arg_type).is_some_and(|value| !value.is_finite()) => {
+                // PHP prints these bare, whatever the width, precision and sign flag.
                 let value = get_float_value(arg_type)?;
-                let prec = precision.unwrap_or(6);
+                target.push_str(if value.is_nan() {
+                    "NaN"
+                } else if value > 0.0 {
+                    "INF"
+                } else {
+                    "-INF"
+                });
+                padded = false;
+            }
+            b'f' | b'F' => {
+                // PHP drops the sign of `-0.0` and caps the precision at 53 digits.
+                let value = get_float_value(arg_type)? + 0.0;
+                let prec = precision.unwrap_or(6).min(MAXIMUM_FLOAT_PRECISION);
                 if show_sign && value >= 0.0 {
                     target.push('+');
                 }
@@ -269,8 +291,8 @@ fn resolve_literal(
                 let _ = write!(target, "{value:.prec$}");
             }
             b'e' | b'E' => {
-                let value = get_float_value(arg_type)?;
-                let prec = precision.unwrap_or(6);
+                let value = get_float_value(arg_type)? + 0.0;
+                let prec = precision.unwrap_or(6).min(MAXIMUM_FLOAT_PRECISION);
                 if show_sign && value >= 0.0 {
                     target.push('+');
                 }
@@ -309,18 +331,30 @@ fn resolve_literal(
         }
 
         if needs_buf {
-            if width > 0 && buf.len() < width {
+            if padded && width > 0 && buf.len() < width {
                 let padding = width - buf.len();
                 if left_align {
                     result.push_str(&buf);
-                    for _ in 0..padding {
-                        result.push(' ');
-                    }
-                } else {
+                    let pad_char = if pad_char == '0' { ' ' } else { pad_char };
                     for _ in 0..padding {
                         result.push(pad_char);
                     }
-                    result.push_str(&buf);
+                } else {
+                    // Zeros go between a number's sign and its digits: `%05d` of -3 is `-0003`.
+                    let signed = pad_char == '0'
+                        && matches!(specifier, b'd' | b'e' | b'E' | b'f' | b'F')
+                        && buf.starts_with(['+', '-']);
+                    let digits = if signed {
+                        result.push_str(&buf[..1]);
+                        &buf[1..]
+                    } else {
+                        buf.as_str()
+                    };
+
+                    for _ in 0..padding {
+                        result.push(pad_char);
+                    }
+                    result.push_str(digits);
                 }
             } else {
                 result.push_str(&buf);

@@ -4212,6 +4212,7 @@ test_case!(strict_arithmetic_overflow_to_float, {
     settings.strict_arithmetic = true;
     settings
 });
+test_case!(sprintf_folding_matches_php);
 
 #[test]
 #[cfg_attr(miri, ignore)]
