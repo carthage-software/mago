@@ -87,10 +87,14 @@ impl Plugin for StdlibPlugin {
 
         registry.register_function_assertion_provider(array::ArrayAllAssertionProvider);
 
+        registry.register_function_throw_provider(json::JsonEncodeThrowProvider);
+        registry.register_function_throw_provider(json::JsonDecodeThrowProvider);
+
         registry.register_function_call_hook(cookie::SetCookieHook);
         registry.register_function_call_hook(session::SessionSetSaveHandlerHook);
         registry.register_function_call_hook(session::SessionSetCookieParamsHook);
         registry.register_function_call_hook(math::IntdivHook);
+        registry.register_function_call_hook(json::JsonArgumentHook);
         registry.register_function_call_hook(pcre::PregLiteralPatternHook);
 
         registry.register_method_provider(closure::ClosureFromCallableProvider);
