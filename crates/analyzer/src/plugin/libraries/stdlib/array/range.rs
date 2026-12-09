@@ -16,6 +16,7 @@ use crate::plugin::provider::Provider;
 use crate::plugin::provider::ProviderMeta;
 use crate::plugin::provider::function::FunctionReturnTypeProvider;
 use crate::plugin::provider::function::FunctionTarget;
+use crate::utils::php_emulation::str_is_numeric_bytes;
 
 static META: ProviderMeta =
     ProviderMeta::new("php::array::range", "range", "Returns non-empty-list with element type based on arguments");
@@ -60,7 +61,7 @@ impl FunctionReturnTypeProvider for RangeProvider {
         let start_atomic = start_type.get_single();
         let end_atomic = end_type.get_single();
 
-        let element_type = infer_range_element_type(start_atomic, end_atomic)?;
+        let element_type = infer_range_element_type(start_atomic, end_atomic, context.settings().version)?;
         let element_is_number = element_type.is_int() || element_type.is_float();
         let floats = TAtomic::Scalar(TScalar::Float(TFloat::Finite));
 
@@ -91,9 +92,9 @@ impl FunctionReturnTypeProvider for RangeProvider {
     }
 }
 
-fn infer_range_element_type(start: &TAtomic, end: &TAtomic) -> Option<TAtomic> {
-    let start_kind = classify(start);
-    let end_kind = classify(end);
+fn infer_range_element_type(start: &TAtomic, end: &TAtomic, version: PHPVersion) -> Option<TAtomic> {
+    let start_kind = classify(start, version);
+    let end_kind = classify(end, version);
 
     match (start_kind, end_kind) {
         (ArgKind::Int(start_val), ArgKind::Int(end_val)) => Some(int_element_type(start_val, end_val)),
@@ -126,12 +127,22 @@ enum ArgKind {
     Unknown,
 }
 
-fn classify(atomic: &TAtomic) -> ArgKind {
+fn classify(atomic: &TAtomic, version: PHPVersion) -> ArgKind {
     match atomic {
         TAtomic::Scalar(TScalar::Integer(int)) => ArgKind::Int(int.get_literal_value()),
         TAtomic::Scalar(TScalar::Float(float)) => ArgKind::Float(float.get_literal_value()),
         TAtomic::Scalar(TScalar::String(string)) => {
             if let Some(value) = string.get_known_literal_value() {
+                // PHP reads a numeric string as the number it holds: `range('10', '12')` gives ints. Since PHP
+                // 8.3 a single byte such as `'1'` is a character instead.
+                if str_is_numeric_bytes(value) && (value.len() > 1 || version < PHPVersion::PHP83) {
+                    let number = std::str::from_utf8(value).unwrap_or_default().trim();
+                    return number.parse::<i64>().map_or_else(
+                        |_| ArgKind::Float(number.parse::<f64>().ok()),
+                        |value| ArgKind::Int(Some(value)),
+                    );
+                }
+
                 if value.is_empty() { ArgKind::EmptyString } else { ArgKind::NonEmptyString }
             } else if string.is_non_empty() {
                 ArgKind::NonEmptyString
