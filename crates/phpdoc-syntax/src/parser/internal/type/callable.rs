@@ -32,7 +32,14 @@ where
 
         let mut entries = self.new_vec::<CallableTypeParameter<'arena>>();
         while !self.stream.is_at(TokenKind::RightParenthesis) {
-            let parameter_type = if self.stream.is_at(TokenKind::Ellipsis) { None } else { Some(self.parse_type()?) };
+            let parameter_type = if self.stream.is_at(TokenKind::Ellipsis)
+                || self.stream.is_at(TokenKind::Ampersand)
+                || self.stream.is_at(TokenKind::Variable)
+            {
+                None
+            } else {
+                Some(self.parse_type()?)
+            };
             let ampersand =
                 if self.stream.is_at(TokenKind::Ampersand) { Some(self.stream.consume_span()?) } else { None };
             let equals = if self.stream.is_at(TokenKind::Equals) { Some(self.stream.consume_span()?) } else { None };
