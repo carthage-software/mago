@@ -189,8 +189,9 @@ fn get_filter_return_type(filter: i64, null_on_failure: bool) -> Option<TUnion> 
             TAtomic::Scalar(TScalar::Bool(TBool::new(None))),
             failure_type(null_on_failure),
         ])),
+        // PHP rejects a value that parses to `INF` or `NAN`.
         FILTER_VALIDATE_FLOAT => {
-            Some(TUnion::from_vec(vec![TAtomic::Scalar(TScalar::Float(TFloat::Float)), failure_type(null_on_failure)]))
+            Some(TUnion::from_vec(vec![TAtomic::Scalar(TScalar::Float(TFloat::Finite)), failure_type(null_on_failure)]))
         }
         FILTER_VALIDATE_URL
         | FILTER_VALIDATE_EMAIL
