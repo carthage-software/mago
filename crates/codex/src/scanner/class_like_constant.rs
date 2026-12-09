@@ -7,11 +7,13 @@ use mago_span::HasSpan;
 use mago_syntax::cst::ClassLikeConstant;
 use mago_syntax::cst::ModifierSequenceExt;
 use mago_word::Word;
+use mago_word::WordMap;
 use mago_word::word;
 
 use crate::issue::ScanningIssueKind;
 use crate::metadata::class_like::ClassLikeMetadata;
 use crate::metadata::class_like_constant::ClassLikeConstantMetadata;
+use crate::metadata::constant::ConstantMetadata;
 use crate::metadata::flags::MetadataFlags;
 use crate::scanner::Context;
 use crate::scanner::attribute::scan_attribute_lists;
@@ -41,6 +43,7 @@ pub fn scan_class_like_constants<'arena, A>(
     type_context: &TypeResolutionContext,
     context: &mut Context<'_, 'arena, A>,
     scope: &NamespaceScope,
+    constants: Option<&WordMap<ConstantMetadata>>,
 ) -> Vec<ClassLikeConstantMetadata>
 where
     A: Arena,
@@ -85,8 +88,14 @@ where
             }
 
             meta.attributes.clone_from(&attributes);
-            meta.inferred_type =
-                infer_with_class_constants(context, scope, item.value, classname, &class_like_metadata.constants);
+            meta.inferred_type = infer_with_class_constants(
+                context,
+                scope,
+                item.value,
+                classname,
+                constants,
+                &class_like_metadata.constants,
+            );
 
             if let Some(
                 [

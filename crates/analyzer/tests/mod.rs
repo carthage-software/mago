@@ -4198,6 +4198,7 @@ test_case!(array_shift_pop_leave_known_list);
 test_case!(unpacking_into_array_unshift_keeps_string_keys);
 test_case!(string_key_write_into_list_keeps_items);
 test_case!(empty_array_survives_disjoint_shape_join);
+test_case!(class_constant_reads_earlier_global_constant);
 
 #[test]
 #[cfg_attr(miri, ignore)]

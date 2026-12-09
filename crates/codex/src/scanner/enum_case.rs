@@ -9,6 +9,7 @@ use mago_word::WordMap;
 use mago_word::word;
 
 use crate::metadata::class_like_constant::ClassLikeConstantMetadata;
+use crate::metadata::constant::ConstantMetadata;
 use crate::metadata::enum_case::EnumCaseMetadata;
 use crate::metadata::flags::MetadataFlags;
 use crate::scanner::Context;
@@ -25,6 +26,7 @@ pub fn scan_enum_case<'arena, A>(
     case: &'arena EnumCase<'arena>,
     context: &Context<'_, 'arena, A>,
     scope: &NamespaceScope,
+    constants: Option<&WordMap<ConstantMetadata>>,
     class_constants: &WordMap<ClassLikeConstantMetadata>,
 ) -> EnumCaseMetadata
 where
@@ -58,8 +60,9 @@ where
             let mut meta = EnumCaseMetadata::new(word(item.name.value), item.name.span, span, flags);
 
             meta.attributes = attributes;
-            meta.value_type = infer_with_class_constants(context, scope, item.value, Some(enum_name), class_constants)
-                .map(TUnion::get_single_owned);
+            meta.value_type =
+                infer_with_class_constants(context, scope, item.value, Some(enum_name), constants, class_constants)
+                    .map(TUnion::get_single_owned);
             meta.version_constraint = verdict.constraint;
 
             meta

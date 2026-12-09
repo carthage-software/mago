@@ -274,12 +274,13 @@ pub(super) fn infer_with_class_constants<'arena, A>(
     scope: &NamespaceScope,
     expression: &'arena Expression<'arena>,
     enclosing_class: Option<Word>,
+    constants: Option<&WordMap<ConstantMetadata>>,
     class_constants: &WordMap<ClassLikeConstantMetadata>,
 ) -> Option<TUnion>
 where
     A: Arena,
 {
-    infer_with_constant_sources(context, scope, expression, enclosing_class, None, Some(class_constants))
+    infer_with_constant_sources(context, scope, expression, enclosing_class, constants, Some(class_constants))
 }
 
 #[inline]
