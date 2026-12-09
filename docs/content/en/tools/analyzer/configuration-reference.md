@@ -366,7 +366,7 @@ The analyzer uses internal thresholds to balance depth against speed. Settings l
 | `string-combination-threshold` | `u16` | `128` | Maximum literal strings tracked before generalising to `string`. |
 | `integer-combination-threshold` | `u16` | `128` | Maximum literal integers tracked before generalising to `int`. |
 | `array-combination-threshold` | `u16` | `32` | Maximum sealed keyed-array shapes tracked individually before merging. |
-| `loop-assignment-depth-threshold` | `u8` | `1` | Maximum loop fixed-point iteration depth. `0` disables re-iteration. |
+| `loop-assignment-depth-threshold` | `u8` | `2` | Maximum loop fixed-point iteration depth. `0` disables re-iteration. |
 | `slow-file-warning-threshold-ms` | `u16` | `5000` | Warn when analysis of a source file takes longer than this many milliseconds. |
 
 `string-concat-combination-threshold` is still accepted as an alias for `string-combination-threshold`.
@@ -386,7 +386,7 @@ The analyzer turns type constraints into Conjunctive Normal Form (CNF) logical f
 - Formula size is the overall complexity ceiling before the analyzer falls back to simpler inference.
 - String / integer combination caps how many literal values are tracked before the analyzer widens to `string` or `int`. Without these, very large arrays or switch statements would push combine cost to O(n²).
 - Array combination caps how many distinct sealed keyed-array shapes are kept separate during type combination. When procedural code accumulates many slightly different shapes for the same variable across branches, the combiner keeps each one until this threshold is hit and merges them into a generalised shape. Increase it for code that depends on very precise per-key narrowing.
-- Loop assignment depth caps how many fixed-point iterations the loop analyzer runs over each loop body. With a chain of `N` loop-carried dependencies, up to `N` extra passes may be needed for types at the end of the chain to fully stabilise; each pass re-analyses the whole body. The default of `1` is enough for almost all real code. Raise it to `2` or `3` for codebases that need very precise narrowing of deep loop-carried chains. `0` disables re-iteration entirely, which is the fastest setting but may leave some self-dependent types wider than necessary.
+- Loop assignment depth caps how many fixed-point iterations the loop analyzer runs over each loop body. With a chain of `N` loop-carried dependencies, up to `N` extra passes may be needed for types at the end of the chain to fully stabilise; each pass re-analyses the whole body. The default of `2` is enough for almost all real code. Raise it to `3` or `4` for codebases that need very precise narrowing of deep loop-carried chains. A loop that holds or sits inside another loop gets one pass fewer, but never fewer than one, since passes multiply across nested loops. `0` disables re-iteration entirely, which is the fastest setting but may leave some self-dependent types wider than necessary.
 
 ### Examples
 

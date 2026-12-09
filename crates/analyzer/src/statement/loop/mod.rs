@@ -516,8 +516,12 @@ where
 {
     let always_enters_loop = Cell::new(always_enters_loop);
 
-    let (mut assignment_map, first_variable_id) = get_assignment_map(pre_conditions, &post_expressions, statements);
-    let assignment_depth_limit = context.settings.loop_assignment_depth_threshold as usize;
+    let (mut assignment_map, first_variable_id, contains_loop) =
+        get_assignment_map(pre_conditions, &post_expressions, statements);
+    let assignment_depth_limit = match context.settings.loop_assignment_depth_threshold as usize {
+        limit if limit > 1 && (contains_loop || loop_parent_context.flags.inside_loop()) => limit - 1,
+        limit => limit,
+    };
     let assignment_depth = if let Some(first_variable_id) = first_variable_id {
         get_assignment_map_depth(first_variable_id, &mut assignment_map, assignment_depth_limit)
     } else {

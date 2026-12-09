@@ -5,7 +5,10 @@ use mago_syntax::cst::ArgumentList;
 use mago_syntax::cst::ArrowFunction;
 use mago_syntax::cst::Assignment;
 use mago_syntax::cst::Closure;
+use mago_syntax::cst::DoWhile;
 use mago_syntax::cst::Expression;
+use mago_syntax::cst::For;
+use mago_syntax::cst::Foreach;
 use mago_syntax::cst::ForeachTarget;
 use mago_syntax::cst::MethodCall;
 use mago_syntax::cst::MethodPartialApplication;
@@ -14,6 +17,7 @@ use mago_syntax::cst::StaticItem;
 use mago_syntax::cst::UnaryPostfix;
 use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::Unset;
+use mago_syntax::cst::While;
 use mago_syntax::walker::MutWalker;
 use mago_word::Word;
 use mago_word::word;
@@ -24,7 +28,7 @@ pub fn get_assignment_map<'ast, 'arena>(
     pre_conditions: &[&'ast Expression<'arena>],
     post_expressions: &[&'ast Expression<'arena>],
     statements: &'ast [Statement<'arena>],
-) -> (BTreeMap<Word, BTreeSet<Word>>, Option<Word>) {
+) -> (BTreeMap<Word, BTreeSet<Word>>, Option<Word>, bool) {
     let mut walker = AssignmentMapWalker::default();
 
     for pre_condition in pre_conditions {
@@ -41,12 +45,13 @@ pub fn get_assignment_map<'ast, 'arena>(
 
     let first_variable_id = walker.assignment_map.first_key_value().map(|(key, _)| *key);
 
-    (walker.assignment_map, first_variable_id)
+    (walker.assignment_map, first_variable_id, walker.contains_loop)
 }
 
 #[derive(Debug, Clone, Default)]
 struct AssignmentMapWalker {
     assignment_map: BTreeMap<Word, BTreeSet<Word>>,
+    contains_loop: bool,
 }
 
 impl AssignmentMapWalker {
@@ -143,6 +148,22 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for AssignmentMapWalker {
                 self.assignment_map.entry(root_expression_id).or_default().insert(root_expression_id);
             }
         }
+    }
+
+    fn walk_in_foreach(&mut self, _foreach: &'ast Foreach<'arena>, _context: &mut ()) {
+        self.contains_loop = true;
+    }
+
+    fn walk_in_for(&mut self, _for: &'ast For<'arena>, _context: &mut ()) {
+        self.contains_loop = true;
+    }
+
+    fn walk_in_while(&mut self, _while: &'ast While<'arena>, _context: &mut ()) {
+        self.contains_loop = true;
+    }
+
+    fn walk_in_do_while(&mut self, _do_while: &'ast DoWhile<'arena>, _context: &mut ()) {
+        self.contains_loop = true;
     }
 
     // Prevent walking into closure and arrow function bodies

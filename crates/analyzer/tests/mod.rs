@@ -4263,6 +4263,7 @@ test_case!(strict_arithmetic_library_overflow, {
 test_case!(array_filter_callback_follows_the_mode);
 test_case!(array_filter_callback_with_an_unknown_mode);
 test_case!(issue_3078);
+test_case!(issue_3079);
 
 #[test]
 #[cfg_attr(miri, ignore)]

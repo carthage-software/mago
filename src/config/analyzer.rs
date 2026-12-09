@@ -429,15 +429,17 @@ pub struct PerformanceConfiguration {
     /// On large, complex loops the per-pass cost dominates file analysis
     /// time.
     ///
-    /// The default of `1` means each loop body is re-analysed at most once
+    /// The default of `2` means each loop body is re-analysed at most twice
     /// after the initial pass; enough to stabilise virtually all real-world
     /// code while keeping analysis cost bounded. Projects that require
     /// maximally precise narrowing of long loop-carried chains can raise
-    /// this value (typically to `2` or `3`) at the cost of significantly
-    /// slower analysis on complex files. Setting this to `0` disables
+    /// this value (typically to `3` or `4`) at the cost of significantly
+    /// slower analysis on complex files. A loop that holds or sits inside
+    /// another loop gets one pass fewer, but never fewer than one, since
+    /// passes multiply across nested loops. Setting this to `0` disables
     /// fixed-point iteration entirely.
     ///
-    /// Defaults to `1`.
+    /// Defaults to `2`.
     pub loop_assignment_depth_threshold: u8,
 
     /// Duration in milliseconds after which analysis of a source file is reported as slow.
