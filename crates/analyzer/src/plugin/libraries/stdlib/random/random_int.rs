@@ -46,6 +46,11 @@ impl FunctionReturnTypeProvider for RandomIntProvider {
         let minimum_value = min_argument_integer.get_minimum_value()?;
         let maximum_value = max_argument_integer.get_maximum_value();
 
+        // A maximum below the minimum throws.
+        if maximum_value.is_some_and(|maximum_value| maximum_value < minimum_value) {
+            return None;
+        }
+
         Some(get_int_range(Some(minimum_value), maximum_value))
     }
 }

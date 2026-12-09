@@ -4235,6 +4235,7 @@ test_case!(int_cast_of_out_of_range_floats);
 test_case!(scalar_conversion_functions);
 test_case!(float_kind_checks);
 test_case!(float_literal_identity_on_ints);
+test_case!(rand_with_inverted_bounds);
 test_case!(strict_arithmetic_bounded_loop_counters, {
     let mut settings = default_test_settings();
     settings.strict_arithmetic = true;

@@ -53,6 +53,20 @@ impl FunctionReturnTypeProvider for RandProvider {
         let minimum_value = min_argument_integer.get_minimum_value()?;
         let maximum_value = max_argument_integer.get_maximum_value();
 
+        if let Some(maximum_value) = maximum_value
+            && maximum_value < minimum_value
+        {
+            // `rand()` swaps bounds given in the wrong order; `mt_rand()` throws.
+            if !invocation.function_name().eq_ignore_ascii_case("rand") {
+                return None;
+            }
+
+            let lowest = max_argument_integer.get_minimum_value()?;
+            let highest = min_argument_integer.get_maximum_value()?;
+
+            return Some(get_int_range(Some(lowest.min(minimum_value)), Some(highest.max(maximum_value))));
+        }
+
         Some(get_int_range(Some(minimum_value), maximum_value))
     }
 }

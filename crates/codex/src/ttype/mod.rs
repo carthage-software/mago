@@ -431,7 +431,7 @@ pub fn get_finite_float() -> TUnion {
 #[must_use]
 pub fn get_int_range(from: Option<i64>, to: Option<i64>) -> TUnion {
     let atomic = match (from, to) {
-        (Some(from), Some(to)) => TAtomic::Scalar(TScalar::Integer(TInteger::Range(from, to))),
+        (Some(from), Some(to)) => TAtomic::Scalar(TScalar::Integer(TInteger::from_bounds(Some(from), Some(to)))),
         (Some(from), None) => {
             if 0 == from {
                 return get_non_negative_int();
