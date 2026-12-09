@@ -4207,6 +4207,11 @@ test_case!(condition_assignment_after_exiting_if);
 test_case!(elseif_condition_assignment_reaches_later_branches);
 test_case!(globals_array_write_widens_caller_variable);
 test_case!(float_finite_infinite_and_nan_subtypes);
+test_case!(strict_arithmetic_overflow_to_float, {
+    let mut settings = default_test_settings();
+    settings.strict_arithmetic = true;
+    settings
+});
 
 #[test]
 #[cfg_attr(miri, ignore)]

@@ -74,6 +74,12 @@ pub struct Settings {
     /// This check is disabled by default (`false`).
     pub check_throw_type_covariance: bool,
 
+    /// Treat int arithmetic that may overflow as possibly producing a float, as PHP does.
+    ///
+    /// `$int + 1` is then `int|finite-float`, since `PHP_INT_MAX + 1` is a float. Results that cannot overflow
+    /// stay `int`. This check is disabled by default (`false`).
+    pub strict_arithmetic: bool,
+
     /// Exceptions to ignore including all subclasses (hierarchy-aware).
     ///
     /// When an exception class is in this set, any exception of that class or any of its
@@ -437,6 +443,7 @@ impl Settings {
             check_throws: false,
             check_dead_catch: false,
             check_throw_type_covariance: false,
+            strict_arithmetic: false,
             unchecked_exceptions: WordSet::default(),
             unchecked_exception_classes: WordSet::default(),
             use_colors: true,

@@ -100,6 +100,7 @@ These flags toggle individual analyses. Defaults are tuned for everyday use; fli
 | `check-throws` | `false` | Report unhandled exceptions that are not caught or documented with `@throws`. |
 | `check-dead-catch` | `false` | Report catch clauses that match no known exception from their `try` block. Requires `check-throws`; undocumented code may still throw exceptions the analyzer cannot see. |
 | `check-throw-type-covariance` | `false` | Enforce covariant `@throws` contracts on overrides and implementations. A missing tag means `Throwable`; use `@throws void` for no exceptions. |
+| `strict-arithmetic` | `false` | Type int arithmetic that may overflow as possibly producing a float, as PHP does: `$int + 1` is `int\|finite-float` because `PHP_INT_MAX + 1` is a float. Results that cannot overflow, like `int<0, 100> + 1`, stay `int`. |
 | `check-missing-override` | `false` | Report missing `#[Override]` attributes on overriding methods (PHP 8.3+). |
 | `find-unused-parameters` | `false` | Report parameters that are never read. |
 | `strict-list-index-checks` | `false` | Require any integer used as a list index to be provably non-negative. |

@@ -458,12 +458,19 @@ where
                     continue;
                 }
 
-                let numeric_results = determine_numeric_result(
+                let mut numeric_results = determine_numeric_result(
                     &binary.operator,
                     left_atomic,
                     right_atomic,
                     block_context.flags.inside_loop(),
                 );
+
+                if context.settings.strict_arithmetic
+                    && let (TAtomic::Scalar(TScalar::Integer(left_int)), TAtomic::Scalar(TScalar::Integer(right_int))) =
+                        (left_atomic, right_atomic)
+                {
+                    add_overflow_float(&binary.operator, *left_int, *right_int, &mut numeric_results);
+                }
 
                 if numeric_results.iter().any(|a| matches!(a, TAtomic::Never)) {
                     invalid_pair = true;
@@ -879,6 +886,58 @@ fn string_bitwise_result(op: &BinaryOperator<'_>, left: &TAtomic, right: &TAtomi
 }
 
 /// `int + int`, `int - int` and `int * int` on bounded operands: a bound that leaves the int range is open.
+/// Adds the float an int `+`, `-`, `*` or `**` gives once it leaves the int range, when it may (an open bound is
+/// `PHP_INT_MIN` or `PHP_INT_MAX`): any finite float for `+`, `-` and `*`, any float for `**` (`10 ** 400` is `INF`).
+fn add_overflow_float(op: &BinaryOperator<'_>, left: TInteger, right: TInteger, results: &mut Vec<TAtomic>) {
+    if results.iter().any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Float(_)))) {
+        return;
+    }
+
+    let overflow = match op {
+        BinaryOperator::Addition(_) | BinaryOperator::Subtraction(_) | BinaryOperator::Multiplication(_) => {
+            let apply: fn(i128, i128) -> i128 = match op {
+                BinaryOperator::Addition(_) => |a, b| a + b,
+                BinaryOperator::Subtraction(_) => |a, b| a - b,
+                _ => |a, b| a * b,
+            };
+            let bounds = |integer: TInteger| {
+                let (minimum, maximum) = integer.get_bounds();
+                [i128::from(minimum.unwrap_or(i64::MIN)), i128::from(maximum.unwrap_or(i64::MAX))]
+            };
+
+            if let (Some(left), Some(right)) = (left.get_literal_value(), right.get_literal_value())
+                && let Err(_) = i64::try_from(apply(i128::from(left), i128::from(right)))
+            {
+                let value = match op {
+                    BinaryOperator::Addition(_) => left as f64 + right as f64,
+                    BinaryOperator::Subtraction(_) => left as f64 - right as f64,
+                    _ => left as f64 * right as f64,
+                };
+
+                *results = vec![TAtomic::Scalar(TScalar::literal_float(value))];
+
+                return;
+            }
+
+            bounds(left)
+                .into_iter()
+                .any(|left| bounds(right).into_iter().any(|right| i64::try_from(apply(left, right)).is_err()))
+                .then(|| TAtomic::Scalar(TScalar::finite_float()))
+        }
+        BinaryOperator::Exponentiation(_) => results
+            .iter()
+            .any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Integer(integer)) if integer.get_bounds().0.is_none() || integer.get_bounds().1.is_none()))
+            .then(|| TAtomic::Scalar(TScalar::float())),
+        _ => None,
+    };
+
+    if let Some(overflow) = overflow
+        && !results.contains(&overflow)
+    {
+        results.push(overflow);
+    }
+}
+
 fn integer_overflow_result(op: &BinaryOperator<'_>, left: TInteger, right: TInteger) -> Option<TInteger> {
     let apply: fn(i128, i128) -> i128 = match op {
         BinaryOperator::Addition(_) => |a, b| a + b,

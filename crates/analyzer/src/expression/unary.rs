@@ -235,7 +235,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                                     resulting_types.push(TAtomic::Scalar(TScalar::Integer(integer.negated())));
                                 }
 
-                                if only_php_int_min || integer.get_minimum_value() == Some(i64::MIN) {
+                                if only_php_int_min
+                                    || integer.get_minimum_value() == Some(i64::MIN)
+                                    || (context.settings.strict_arithmetic && integer.get_minimum_value().is_none())
+                                {
                                     resulting_types.push(TAtomic::Scalar(TScalar::literal_float(-(i64::MIN as f64))));
                                 }
                             }
@@ -746,6 +749,9 @@ where
                 }
                 TScalar::Integer(int_scalar) => {
                     let resulting_integer = int_scalar.add(TInteger::literal(1));
+                    if context.settings.strict_arithmetic && int_scalar.get_maximum_value().is_none() {
+                        possibilities.push(TAtomic::Scalar(TScalar::literal_float(i64::MAX as f64 + 1.0)));
+                    }
 
                     if block_context.flags.inside_loop()
                         && !assigned_earlier_in_this_pass(operand, block_context, operation_span)
@@ -1015,6 +1021,10 @@ where
                         possibilities.push(TAtomic::Scalar(TScalar::literal_float(i64::MIN as f64 - 1.0)));
                     }
                     TScalar::Integer(int_scalar) => {
+                        if context.settings.strict_arithmetic && int_scalar.get_minimum_value().is_none() {
+                            possibilities.push(TAtomic::Scalar(TScalar::literal_float(i64::MIN as f64 - 1.0)));
+                        }
+
                         if block_context.flags.inside_loop()
                             && !assigned_earlier_in_this_pass(operand, block_context, operation_span)
                         {

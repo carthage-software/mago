@@ -124,6 +124,9 @@ pub struct AnalyzerConfiguration {
     /// Whether to check covariance of declared `@throws` types on overrides and implementations.
     pub check_throw_type_covariance: bool,
 
+    /// Whether int arithmetic that may overflow is typed as possibly producing a float.
+    pub strict_arithmetic: bool,
+
     /// Exceptions to ignore including all subclasses (hierarchy-aware).
     ///
     /// When an exception class is listed here, any exception of that class or any of its
@@ -489,6 +492,7 @@ impl AnalyzerConfiguration {
             check_throws: self.check_throws,
             check_dead_catch: self.check_dead_catch,
             check_throw_type_covariance: self.check_throw_type_covariance,
+            strict_arithmetic: self.strict_arithmetic,
             unchecked_exceptions: self.unchecked_exceptions.iter().map(|s| mago_word::word(s.as_bytes())).collect(),
             unchecked_exception_classes: self
                 .unchecked_exception_classes
@@ -554,6 +558,7 @@ impl Default for AnalyzerConfiguration {
             check_throws: defaults.check_throws,
             check_dead_catch: defaults.check_dead_catch,
             check_throw_type_covariance: defaults.check_throw_type_covariance,
+            strict_arithmetic: defaults.strict_arithmetic,
             unchecked_exceptions: vec![],
             unchecked_exception_classes: vec![],
             check_missing_override: defaults.check_missing_override,
