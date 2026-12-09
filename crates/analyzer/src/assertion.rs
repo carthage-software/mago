@@ -215,21 +215,8 @@ where
                         }
                     }
 
-                    if let Expression::ArrayAccess(array_access) = value
-                        && matches!(unwrap_expression(array_access.index), Expression::Variable(_))
-                        && let Some(key_id) = assertion_context.get_expression_id(array_access.index)
-                        && let Some(array_type) = artifacts.get_expression_type(array_access.array)
-                        && array_type.types.as_ref().iter().all(|atomic| matches!(atomic, TAtomic::Array(_)))
-                        && let Some(input_key_type) = artifacts.get_expression_type(array_access.index)
-                        && input_key_type
-                            .types
-                            .as_ref()
-                            .iter()
-                            .all(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::String(_) | TScalar::Integer(_))))
-                        && let Some(key_type) =
-                            get_possible_array_key_argument_type(array_type, input_key_type, assertion_context.codebase)
-                    {
-                        if_types.entry(key_id).or_default().push(vec![Assertion::InArray(key_type)]);
+                    if let Some((key_id, assertion)) = get_existing_key_assertion(value, artifacts, assertion_context) {
+                        if_types.entry(key_id).or_default().push(vec![assertion]);
                     }
                 }
             }
@@ -2967,6 +2954,43 @@ where
     vec![]
 }
 
+/// For an access `$array[$key]` known to hold a value, narrows `$key` to the keys `$array` can have.
+fn get_existing_key_assertion<A>(
+    value: &Expression,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+) -> Option<(Word, Assertion)>
+where
+    A: Arena,
+{
+    let Expression::ArrayAccess(array_access) = unwrap_expression(value) else {
+        return None;
+    };
+
+    if !matches!(unwrap_expression(array_access.index), Expression::Variable(_)) {
+        return None;
+    }
+
+    let key_id = assertion_context.get_expression_id(array_access.index)?;
+    let array_type = artifacts.get_expression_type(array_access.array)?;
+    if !array_type.types.iter().all(|atomic| matches!(atomic, TAtomic::Array(_))) {
+        return None;
+    }
+
+    let input_key_type = artifacts.get_expression_type(array_access.index)?;
+    if !input_key_type
+        .types
+        .iter()
+        .all(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::String(_) | TScalar::Integer(_))))
+    {
+        return None;
+    }
+
+    let key_type = get_possible_array_key_argument_type(array_type, input_key_type, assertion_context.codebase)?;
+
+    Some((key_id, Assertion::InArray(key_type)))
+}
+
 fn get_typed_value_equality_assertions<A>(
     left: &Expression,
     is_identity: bool,
@@ -3066,6 +3090,17 @@ where
     {
         let comparison_id = Word::from(format!("*{}-{}", left.span().start.offset, right.span().end.offset).as_str());
         if_types.insert(comparison_id, vec![vec![Assertion::Truthy]]);
+    }
+
+    if is_identity && !other_value_type.has_nullish() {
+        let value = match typed_value_position {
+            OtherValuePosition::Right => left,
+            OtherValuePosition::Left => right,
+        };
+
+        if let Some((key_id, assertion)) = get_existing_key_assertion(value, artifacts, assertion_context) {
+            if_types.entry(key_id).or_default().push(vec![assertion]);
+        }
     }
 
     if if_types.is_empty() { vec![] } else { vec![if_types] }
