@@ -1085,6 +1085,10 @@ where
             }
             TAtomic::Mixed(_) => {
                 did_remove_type = true;
+                if existing_var_type.types.iter().any(|atomic| matches!(atomic, TAtomic::Array(_))) {
+                    continue;
+                }
+
                 match assertion_type {
                     Some(assertion_type) => acceptable_types.push(assertion_type.clone()),
                     None => acceptable_types.extend(get_mixed_keyed_array().types.iter().cloned()),
