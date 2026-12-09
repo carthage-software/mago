@@ -2024,7 +2024,9 @@ where
         }
     }
 
-    let (left_integer, right_integer) = get_comparison_literal_operand(artifacts, left, right, assertion_context);
+    let or_equal = matches!(operator, BinaryOperator::LessThanOrEqual(_));
+    let (left_integer, right_integer) =
+        get_comparison_literal_operand(artifacts, left, right, false, or_equal, assertion_context);
 
     if left_integer.is_none() && right_integer.is_none() {
         return vec![];
@@ -2251,7 +2253,9 @@ where
         }
     }
 
-    let (left_integer, right_integer) = get_comparison_literal_operand(artifacts, left, right, assertion_context);
+    let or_equal = matches!(operator, BinaryOperator::GreaterThanOrEqual(_));
+    let (left_integer, right_integer) =
+        get_comparison_literal_operand(artifacts, left, right, true, or_equal, assertion_context);
 
     if left_integer.is_none() && right_integer.is_none() {
         return vec![];
@@ -2575,21 +2579,82 @@ fn get_comparison_literal_operand<A>(
     artifacts: &AnalysisArtifacts,
     left: &Expression,
     right: &Expression,
+    left_is_greater: bool,
+    or_equal: bool,
     assertion_context: AssertionContext<'_, '_, A>,
 ) -> (Option<TInteger>, Option<TInteger>) {
-    let operand = |expression: &Expression| {
+    let operand = |expression: &Expression, variable: &Expression, variable_is_greater: bool| {
         let integer = artifacts.get_expression_type(expression).and_then(TUnion::get_single_int);
 
-        get_literal_integer_value(expression).or(match integer {
-            Some(_) if assertion_context.loop_condition => {
-                assertion_context.strict_arithmetic.then_some(TInteger::Unspecified)
-            }
-            Some(TInteger::Unspecified) => assertion_context.strict_arithmetic.then_some(TInteger::Unspecified),
-            integer => integer,
-        })
+        get_literal_integer_value(expression)
+            .or(match integer {
+                Some(_) if assertion_context.loop_condition => {
+                    assertion_context.strict_arithmetic.then_some(TInteger::Unspecified)
+                }
+                Some(TInteger::Unspecified) => assertion_context.strict_arithmetic.then_some(TInteger::Unspecified),
+                integer => integer,
+            })
+            .or_else(|| {
+                get_float_bound(
+                    artifacts,
+                    expression,
+                    variable,
+                    variable_is_greater != or_equal,
+                    assertion_context.loop_condition,
+                )
+            })
     };
 
-    (operand(left), operand(right))
+    (operand(left, right, !left_is_greater), operand(right, left, left_is_greater))
+}
+
+/// The int bound a finite float literal sets: `$n > 0.5` and `$n <= 0.5` hold for an int exactly when they hold for
+/// `floor(0.5)`, `$n >= 0.5` and `$n < 0.5` for `ceil(0.5)`.
+///
+/// A fractional bound is left out when the compared value holds a float literal, which it would misjudge, and
+/// between -1 and 0, where `null < -0.5` holds but `null < 0` does not.
+fn get_float_bound(
+    artifacts: &AnalysisArtifacts,
+    expression: &Expression,
+    variable: &Expression,
+    round_down: bool,
+    loop_condition: bool,
+) -> Option<TInteger> {
+    let value = match unwrap_expression(expression) {
+        Expression::Literal(Literal::Float(float)) => *float.value,
+        Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Negation(_), operand }) => {
+            let Expression::Literal(Literal::Float(float)) = unwrap_expression(operand) else {
+                return None;
+            };
+
+            -*float.value
+        }
+        _ if loop_condition => return None,
+        _ => match artifacts.get_expression_type(expression)?.types.as_ref() {
+            [TAtomic::Scalar(TScalar::Float(TFloat::Literal(value)))] => **value,
+            _ => return None,
+        },
+    };
+
+    if !value.is_finite() {
+        return None;
+    }
+
+    let bound = if round_down { value.floor() } else { value.ceil() };
+    if bound != value
+        && ((-1.0 < value && value < 0.0)
+            || artifacts.get_expression_type(variable).is_none_or(|variable_type| {
+                variable_type
+                    .types
+                    .iter()
+                    .any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Float(TFloat::Literal(_)))))
+            }))
+    {
+        return None;
+    }
+
+    let two_pow_63 = 2f64.powi(63);
+    (-two_pow_63..two_pow_63).contains(&bound).then_some(TInteger::Literal(bound as i64))
 }
 
 fn get_expression_integer_value(artifacts: &AnalysisArtifacts, expression: &Expression) -> Option<TInteger> {

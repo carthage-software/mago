@@ -4220,6 +4220,7 @@ test_case!(float_array_keys_become_ints, {
 });
 test_case!(modulo_by_php_int_min);
 test_case!(finite_float_loosely_equal_to_int);
+test_case!(float_literal_comparison_bounds);
 test_case!(strict_arithmetic_bounded_loop_counters, {
     let mut settings = default_test_settings();
     settings.strict_arithmetic = true;
