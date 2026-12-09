@@ -330,7 +330,7 @@ impl<'arena> DocblockLexer<'arena> {
 
         length = read_digits_of_base(&self.input, length, 10);
 
-        if remaining.get(length) == Some(&b'.') && remaining.get(length + 1).is_some_and(u8::is_ascii_digit) {
+        if remaining.get(length) == Some(&b'.') && remaining.get(length + 1) != Some(&b'.') {
             is_float = true;
             length = read_digits_of_base(&self.input, length + 1, 10);
         }

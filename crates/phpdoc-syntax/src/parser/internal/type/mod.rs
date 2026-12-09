@@ -489,7 +489,7 @@ mod tests {
         assert!(matches!(parse(&arena, b".1e+"), Type::LiteralFloat(_)));
         assert!(matches!(parse(&arena, b"1e"), Type::LiteralInt(_)));
         assert!(matches!(parse(&arena, b"1e+"), Type::LiteralInt(_)));
-        assert!(matches!(parse(&arena, b"3.e"), Type::LiteralInt(_)));
+        assert!(matches!(parse(&arena, b"3.e"), Type::LiteralFloat(_)));
 
         let _ = parse(&arena, b".1E.111.12E1ra");
     }

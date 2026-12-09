@@ -406,15 +406,15 @@ pub fn get_union_from_type(
         }
         Type::NanFloat(_) => TUnion::from_atomic(TAtomic::Scalar(TScalar::Float(TFloat::Nan))),
         Type::LiteralFloat(lit) => get_literal_float(*lit.value),
-        Type::LiteralInt(lit) => get_literal_int(lit.value as i64),
+        Type::LiteralInt(lit) => get_literal_number(lit.value, false),
         Type::LiteralString(lit) => get_literal_string(word(unescape_literal_string(lit.value, lit.raw))),
         Type::Negated(negated) => match negated.operand {
-            Type::LiteralInt(lit) => get_literal_int(-(lit.value as i64)),
+            Type::LiteralInt(lit) => get_literal_number(lit.value, true),
             Type::LiteralFloat(lit) => get_literal_float(-(*lit.value)),
             _ => return Err(TypeError::UnsupportedType(ttype.to_string(), ttype.span())),
         },
         Type::Posited(posited) => match posited.operand {
-            Type::LiteralInt(lit) => get_literal_int(lit.value as i64),
+            Type::LiteralInt(lit) => get_literal_number(lit.value, false),
             Type::LiteralFloat(lit) => get_literal_float(*lit.value),
             _ => return Err(TypeError::UnsupportedType(ttype.to_string(), ttype.span())),
         },
@@ -1319,4 +1319,16 @@ fn get_template_atomic(defining_entities: &[GenericTemplate], parameter_name: Wo
         defining_entity: *template_source,
         intersection_types: None,
     })
+}
+
+/// The type of an integer literal written in a docblock, negated when `negative`: an `int`, or a `float` once the
+/// value leaves the range of `int`, as PHP does.
+fn get_literal_number(value: u64, negative: bool) -> TUnion {
+    match (i64::try_from(value), negative) {
+        (Ok(value), false) => get_literal_int(value),
+        (Ok(value), true) => get_literal_int(-value),
+        (Err(_), true) if value == i64::MIN.unsigned_abs() => get_literal_int(i64::MIN),
+        (Err(_), true) => get_literal_float(-(value as f64)),
+        (Err(_), false) => get_literal_float(value as f64),
+    }
 }
