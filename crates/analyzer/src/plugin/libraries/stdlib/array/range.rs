@@ -8,6 +8,7 @@ use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::get_non_empty_list;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
+use mago_php_version::PHPVersion;
 
 use crate::plugin::context::InvocationInfo;
 use crate::plugin::context::ProviderContext;
@@ -60,8 +61,33 @@ impl FunctionReturnTypeProvider for RangeProvider {
         let end_atomic = end_type.get_single();
 
         let element_type = infer_range_element_type(start_atomic, end_atomic)?;
+        let element_is_number = element_type.is_int() || element_type.is_float();
+        let floats = TAtomic::Scalar(TScalar::Float(TFloat::Finite));
 
-        Some(get_non_empty_list(wrap_atomic(element_type)))
+        // Since PHP 8.3 a float step without a fraction counts as an int; before, any float step gives floats.
+        let integral_step_is_int = context.settings().version >= PHPVersion::PHP83;
+        let element_type = match invocation.get_argument(2, &[b"step"]) {
+            None => wrap_atomic(element_type),
+            Some(step) => match context.get_expression_type(step)?.types.as_ref() {
+                steps if steps.iter().all(TAtomic::is_int) => wrap_atomic(element_type),
+                [TAtomic::Scalar(TScalar::Float(TFloat::Literal(step)))]
+                    if integral_step_is_int && step.fract() == 0.0 =>
+                {
+                    wrap_atomic(element_type)
+                }
+                [TAtomic::Scalar(TScalar::Float(TFloat::Literal(_)))] if element_is_number => wrap_atomic(floats),
+                steps if element_is_number && steps.iter().all(|step| step.is_int() || step.is_float()) => {
+                    if integral_step_is_int {
+                        TUnion::from_vec(vec![element_type, floats])
+                    } else {
+                        wrap_atomic(floats)
+                    }
+                }
+                _ => return None,
+            },
+        };
+
+        Some(get_non_empty_list(element_type))
     }
 }
 
@@ -143,7 +169,7 @@ fn int_element_type(start: Option<i64>, end: Option<i64>) -> TAtomic {
     TAtomic::Scalar(TScalar::Integer(int))
 }
 
-/// Returns the most precise float type for a range with float arguments.
+/// A range with a float bound holds finite floats: PHP rejects `INF` and `NAN` bounds.
 fn float_element_type(_start: Option<f64>, _end: Option<f64>) -> TAtomic {
-    TAtomic::Scalar(TScalar::Float(TFloat::Float))
+    TAtomic::Scalar(TScalar::Float(TFloat::Finite))
 }
