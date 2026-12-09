@@ -87,6 +87,7 @@ use crate::ttype::get_true;
 use crate::ttype::get_void;
 use crate::ttype::union::TUnion;
 use crate::ttype::wrap_atomic;
+use crate::utils::php_integer_power;
 use crate::utils::str_is_numeric;
 
 /// Returns the type for a predefined literal constant, if known.
@@ -566,13 +567,22 @@ where
             };
 
             // A float operand, an inexact division or an int overflow gives the float PHP computes.
-            let float_result = number(&lhs).zip(number(&rhs)).and_then(|(lhs, rhs)| match operator {
-                BinaryOperator::Addition(_) => Some(lhs + rhs),
-                BinaryOperator::Subtraction(_) => Some(lhs - rhs),
-                BinaryOperator::Multiplication(_) => Some(lhs * rhs),
-                BinaryOperator::Division(_) if rhs != 0.0 => Some(lhs / rhs),
-                BinaryOperator::Exponentiation(_) => Some(lhs.powf(rhs)),
+            let integer_power = match (operator, literals) {
+                (BinaryOperator::Exponentiation(_), (Some(base), Some(exponent))) => {
+                    u64::try_from(exponent).ok().and_then(|exponent| php_integer_power(base, exponent).err())
+                }
                 _ => None,
+            };
+
+            let float_result = integer_power.or_else(|| {
+                number(&lhs).zip(number(&rhs)).and_then(|(lhs, rhs)| match operator {
+                    BinaryOperator::Addition(_) => Some(lhs + rhs),
+                    BinaryOperator::Subtraction(_) => Some(lhs - rhs),
+                    BinaryOperator::Multiplication(_) => Some(lhs * rhs),
+                    BinaryOperator::Division(_) if rhs != 0.0 => Some(lhs / rhs),
+                    BinaryOperator::Exponentiation(_) => Some(lhs.powf(rhs)),
+                    _ => None,
+                })
             });
 
             Some(match literal_result {

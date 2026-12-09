@@ -33,6 +33,7 @@ use mago_codex::ttype::shared::INT_ATOMIC;
 use mago_codex::ttype::shared::ONE_INT_ATOMIC;
 use mago_codex::ttype::shared::ZERO_INT_ATOMIC;
 use mago_codex::ttype::union::TUnion;
+use mago_codex::utils::php_integer_power;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -1012,7 +1013,13 @@ fn integer_overflow_result(op: &BinaryOperator<'_>, left: TInteger, right: TInte
 /// `int ** int` is a float when the exponent is negative or the result overflows.
 pub(crate) fn integer_power_result(base: TInteger, exponent: TInteger) -> Vec<TAtomic> {
     if let (Some(base), Some(exponent)) = (base.get_literal_value(), exponent.get_literal_value()) {
-        let value = (base as f64).powf(exponent as f64);
+        let value = match u64::try_from(exponent) {
+            Ok(exponent) => match php_integer_power(base, exponent) {
+                Ok(value) => return vec![TAtomic::Scalar(TScalar::literal_int(value))],
+                Err(value) => value,
+            },
+            Err(_) => (base as f64).powf(exponent as f64),
+        };
 
         return vec![if value.is_finite() {
             TAtomic::Scalar(TScalar::literal_float(value))

@@ -4243,6 +4243,7 @@ test_case!(switch_case_null_on_scalars);
 test_case!(bool_and_null_ordering);
 test_case!(casts_of_overflowing_strings);
 test_case!(string_loosely_equal_to_infinity);
+test_case!(integer_power_overflow_like_php);
 test_case!(strict_arithmetic_bounded_loop_counters, {
     let mut settings = default_test_settings();
     settings.strict_arithmetic = true;

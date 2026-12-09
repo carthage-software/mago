@@ -44,3 +44,34 @@ fn trim_ascii(input: &[u8]) -> &[u8] {
 
     &input[start..end]
 }
+
+/// `base ** exponent` for ints as PHP computes it: square and multiply in ints, then in floats from the first
+/// overflow, as php-src's `pow_function_base` does. `Err` holds the float result.
+///
+/// # Errors
+///
+/// Returns the float PHP gives when the result leaves the int range.
+pub fn php_integer_power(base: i64, exponent: u64) -> Result<i64, f64> {
+    if exponent == 0 {
+        return Ok(1);
+    }
+
+    let (mut result, mut square, mut remaining) = (1i64, base, exponent);
+    while remaining >= 1 {
+        if remaining % 2 == 1 {
+            remaining -= 1;
+            match result.checked_mul(square) {
+                Some(product) => result = product,
+                None => return Err(result as f64 * square as f64 * (square as f64).powf(remaining as f64)),
+            }
+        } else {
+            remaining /= 2;
+            match square.checked_mul(square) {
+                Some(product) => square = product,
+                None => return Err(result as f64 * (square as f64 * square as f64).powf(remaining as f64)),
+            }
+        }
+    }
+
+    Ok(result)
+}
