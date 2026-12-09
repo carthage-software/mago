@@ -14,6 +14,7 @@ use mago_names::ResolvedNames;
 use mago_span::HasSpan;
 use mago_syntax::cst::Access;
 use mago_syntax::cst::ArrayAccess;
+use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Call;
 use mago_syntax::cst::ClassConstantAccess;
 use mago_syntax::cst::ClassLikeConstantSelector;
@@ -530,11 +531,11 @@ where
         .collect()
 }
 
-/// Whether an id such as `$a[$i]` reads `variable` (`$i`) inside an offset, so it names another element once
-/// `variable` changes.
+/// Whether an id such as `$a[$i]` or `$a[1 + $i]` reads `variable` (`$i`) inside an offset, so it names another
+/// element once `variable` changes.
 pub fn uses_variable_as_offset(id: &[u8], variable: &[u8]) -> bool {
     variable.first() == Some(&b'$')
-        && memchr::memchr_iter(b'[', id).any(|bracket| {
+        && memchr::memchr2_iter(b'[', b' ', id).any(|bracket| {
             id[bracket + 1..]
                 .strip_prefix(variable)
                 .is_some_and(|rest| rest.first().is_none_or(|next| !(next.is_ascii_alphanumeric() || *next == b'_')))
@@ -567,8 +568,24 @@ pub fn get_index_id<'ast, 'arena>(
                 None => return get_expression_id(expression, this_class_name, resolved_names, codebase),
             }
         }
+        Expression::Binary(binary)
+            if matches!(binary.operator, BinaryOperator::Addition(_) | BinaryOperator::Subtraction(_))
+                && is_plain_offset_operand(binary.lhs)
+                && is_plain_offset_operand(binary.rhs) =>
+        {
+            let lhs = get_index_id(binary.lhs, this_class_name, resolved_names, codebase)?;
+            let rhs = get_index_id(binary.rhs, this_class_name, resolved_names, codebase)?;
+            let operator: &[u8] = if matches!(binary.operator, BinaryOperator::Addition(_)) { b" + " } else { b" - " };
+
+            concat_word!(lhs.as_bytes(), operator, rhs.as_bytes())
+        }
         _ => return get_expression_id(expression, this_class_name, resolved_names, codebase),
     })
+}
+
+/// Whether an operand of an arithmetic offset (`$a[$i + 1]`) is a plain variable or an int literal.
+fn is_plain_offset_operand(expression: &Expression<'_>) -> bool {
+    matches!(expression, Expression::Variable(Variable::Direct(_)) | Expression::Literal(Literal::Integer(_)))
 }
 
 fn get_class_constant_key(

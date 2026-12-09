@@ -4202,6 +4202,7 @@ test_case!(class_constant_reads_earlier_global_constant);
 test_case!(iterable_binds_array_or_traversable_templates);
 test_case!(string_offset_increment_and_assign_op);
 test_case!(isset_string_offset_keeps_unset_case);
+test_case!(arithmetic_offset_narrowing);
 
 #[test]
 #[cfg_attr(miri, ignore)]
