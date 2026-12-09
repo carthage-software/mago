@@ -73,6 +73,7 @@ where
     report_deprecated_class_reference(context, block_context, class_expr);
     if let Some(class_type) = artifacts.get_expression_type(class_expr)
         && class_type.is_nullable()
+        && !class_type.ignore_nullable_issues()
     {
         result.encountered_null = true;
     }

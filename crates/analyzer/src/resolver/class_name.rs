@@ -376,6 +376,11 @@ where
             for atomic in expression_type.map(|u| u.types.iter()).unwrap_or_default() {
                 if let Some(resolved_classname) = get_class_name_from_atomic(context.codebase, atomic) {
                     possible_types.push(resolved_classname);
+                } else if atomic.is_null()
+                    && expression_type.is_some_and(|expression_type| {
+                        expression_type.ignore_nullable_issues() && !expression_type.is_null()
+                    })
+                {
                 } else if atomic.is_null() && is_directly_nullsafe && !null_is_short_circuit {
                     context.collector.report_with_code(
                         IssueCode::PossiblyNullPropertyAccess,

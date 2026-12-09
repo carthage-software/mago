@@ -1231,7 +1231,9 @@ fn infer_templates_from_input_and_container_types<A>(
                 continue;
             }
 
-            TUnion::from_vec(unmatched)
+            let mut unmatched = TUnion::from_vec(unmatched);
+            unmatched.set_ignore_nullable_issues(input_type.ignore_nullable_issues());
+            unmatched
         };
 
         let template_parameter_name = &container_generic.parameter_name;
@@ -1298,12 +1300,14 @@ fn infer_templates_from_input_and_container_types<A>(
             resolve_self_class(&container_generic.defining_entity),
         );
 
+        let ignore_null = residual_input_type.ignore_nullable_issues() && !residual_input_type.is_null();
+
         if !expanded_constraint.has_template_types()
             && !union_comparator::is_contained_by(
                 context.codebase,
                 &residual_input_type,
                 &expanded_constraint,
-                false,
+                ignore_null,
                 false,
                 false,
                 &mut ComparisonResult::default(),
@@ -1353,7 +1357,7 @@ fn infer_templates_from_input_and_container_types<A>(
                     context.codebase,
                     &residual_input_type,
                     &resolved_template_type,
-                    false,
+                    ignore_null,
                     false,
                     false,
                     &mut ComparisonResult::default(),

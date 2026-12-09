@@ -755,6 +755,13 @@ fn handle_variadic_array_element<'arena, A>(
         .collect();
 
     for atomic_type in spread_atomics {
+        if atomic_type.is_null()
+            && variadic_array_element_type.ignore_nullable_issues()
+            && !variadic_array_element_type.is_null()
+        {
+            continue;
+        }
+
         let (key_type, value_type) = match atomic_type {
             TAtomic::Array(array_type) => match array_type {
                 TArray::Keyed(keyed_data) => {
