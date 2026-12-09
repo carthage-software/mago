@@ -460,12 +460,7 @@ where
                     continue;
                 }
 
-                let mut numeric_results = determine_numeric_result(
-                    &binary.operator,
-                    left_atomic,
-                    right_atomic,
-                    block_context.flags.inside_loop(),
-                );
+                let mut numeric_results = determine_numeric_result(&binary.operator, left_atomic, right_atomic);
 
                 if context.settings.strict_arithmetic
                     && let (TAtomic::Scalar(TScalar::Integer(left_int)), TAtomic::Scalar(TScalar::Integer(right_int))) =
@@ -713,23 +708,7 @@ where
     None
 }
 
-fn determine_numeric_result(op: &BinaryOperator<'_>, left: &TAtomic, right: &TAtomic, in_loop: bool) -> Vec<TAtomic> {
-    if in_loop
-        && (matches!(left, TAtomic::Scalar(TScalar::Integer(i)) if i.is_unspecified())
-            || matches!(right, TAtomic::Scalar(TScalar::Integer(i)) if i.is_unspecified()))
-    {
-        return match (left, right) {
-            (TAtomic::Scalar(TScalar::Integer(_)), TAtomic::Scalar(TScalar::Integer(_))) => match op {
-                BinaryOperator::Division(_) => vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::float())],
-                _ => vec![TAtomic::Scalar(TScalar::int())],
-            },
-            _ => match op {
-                BinaryOperator::Modulo(_) => vec![TAtomic::Scalar(TScalar::int())],
-                _ => vec![TAtomic::Scalar(TScalar::float())],
-            },
-        };
-    }
-
+fn determine_numeric_result(op: &BinaryOperator<'_>, left: &TAtomic, right: &TAtomic) -> Vec<TAtomic> {
     let is_bitwise_op = matches!(
         op,
         BinaryOperator::BitwiseAnd(_)
