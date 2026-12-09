@@ -16,6 +16,7 @@ pub mod session;
 pub mod spl;
 pub mod string;
 pub mod url;
+pub mod variable;
 
 use crate::plugin::Plugin;
 use crate::plugin::PluginMeta;
@@ -78,6 +79,9 @@ impl Plugin for StdlibPlugin {
         registry.register_function_provider(math::RoundingProvider);
         registry.register_function_provider(array::ArraySumProvider);
         registry.register_function_provider(array::ArrayProductProvider);
+        registry.register_function_provider(variable::FloatvalProvider);
+        registry.register_function_provider(variable::IntvalProvider);
+        registry.register_function_provider(variable::BoolvalProvider);
         registry.register_function_provider(array::RangeProvider);
         registry.register_function_provider(pcre::PregMatchPatternProvider);
 
