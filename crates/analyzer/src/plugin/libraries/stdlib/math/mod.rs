@@ -14,6 +14,7 @@ pub use pow::PowProvider;
 pub use rounding::RoundingProvider;
 
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::union::TUnion;
@@ -63,4 +64,34 @@ fn collect_integers(ty: &TUnion) -> Option<Vec<TInteger>> {
     }
 
     Some(integers)
+}
+
+/// The integer type of each element of an array whose elements are all known and present: `min()` and `max()` pick
+/// one of them.
+fn get_known_element_integers(ty: &TUnion) -> Option<Vec<TInteger>> {
+    let [TAtomic::Array(array)] = ty.types.as_ref() else {
+        return None;
+    };
+
+    let elements: Vec<&TUnion> = match array {
+        TArray::List(list) if list.element_type.is_never() => list
+            .known_elements
+            .as_deref()?
+            .values()
+            .map(|(optional, element)| (!optional).then_some(element))
+            .collect::<Option<_>>()?,
+        TArray::Keyed(keyed) if keyed.parameters.is_none() => keyed
+            .known_items
+            .as_deref()?
+            .values()
+            .map(|(optional, item)| (!optional).then_some(item))
+            .collect::<Option<_>>()?,
+        _ => return None,
+    };
+
+    if elements.is_empty() {
+        return None;
+    }
+
+    elements.into_iter().map(get_integer_from_type).collect()
 }

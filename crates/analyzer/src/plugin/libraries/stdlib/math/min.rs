@@ -9,6 +9,7 @@ use crate::plugin::context::InvocationInfo;
 use crate::plugin::context::ProviderContext;
 use crate::plugin::libraries::stdlib::math::collect_integers;
 use crate::plugin::libraries::stdlib::math::get_integer_from_type;
+use crate::plugin::libraries::stdlib::math::get_known_element_integers;
 use crate::plugin::provider::Provider;
 use crate::plugin::provider::ProviderMeta;
 use crate::plugin::provider::function::FunctionReturnTypeProvider;
@@ -49,6 +50,17 @@ impl FunctionReturnTypeProvider for MinProvider {
         let value = invocation.get_argument(0, &[b"value"])?;
         let value_type = context.get_expression_type(value)?;
 
+        if let Some(elements) = get_known_element_integers(value_type) {
+            let lower = elements
+                .iter()
+                .map(|element| element.get_bounds().0)
+                .collect::<Option<Vec<_>>>()
+                .and_then(|bounds| bounds.into_iter().min());
+            let upper = elements.iter().filter_map(|element| element.get_bounds().1).min();
+
+            return Some(TUnion::from_atomic(TAtomic::Scalar(TScalar::Integer(TInteger::from_bounds(lower, upper)))));
+        }
+
         let mut resulting_type = None;
         for atomic in value_type.types.iter() {
             let TAtomic::Array(array_type) = atomic else {
@@ -65,25 +77,15 @@ impl FunctionReturnTypeProvider for MinProvider {
         if let Some(known_resulting_type) = &resulting_type
             && let Some(integers) = collect_integers(known_resulting_type)
         {
-            let mut min_lb = integers[0].get_minimum_value();
-            let mut min_ub = integers[0].get_maximum_value();
-            for t in integers.iter().skip(1) {
-                let (lb, ub) = t.get_bounds();
-
-                match (min_lb, lb) {
-                    (Some(cur), Some(new)) => min_lb = Some(cur.min(new)),
-                    (_, None) => min_lb = None,
-                    _ => {}
-                }
-
-                match (min_ub, ub) {
-                    (Some(cur), Some(new)) => min_ub = Some(cur.min(new)),
-                    (None, Some(new)) => min_ub = Some(new),
-                    _ => {}
-                }
+            let mut lower = integers[0].get_minimum_value();
+            let mut upper = integers[0].get_maximum_value();
+            for integer in integers.iter().skip(1) {
+                let (lb, ub) = integer.get_bounds();
+                lower = lower.zip(lb).map(|(current, new)| current.min(new));
+                upper = upper.zip(ub).map(|(current, new)| current.max(new));
             }
 
-            return Some(TUnion::from_atomic(TAtomic::Scalar(TScalar::Integer(TInteger::from_bounds(min_lb, min_ub)))));
+            return Some(TUnion::from_atomic(TAtomic::Scalar(TScalar::Integer(TInteger::from_bounds(lower, upper)))));
         }
 
         resulting_type
