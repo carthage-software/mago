@@ -649,6 +649,10 @@ where
                 && inferred_type.is_nullable()
             {
                 inferred_type.to_non_nullable()
+            } else if parameter_metadata.get_type_metadata().is_none()
+                && parameter_metadata.get_default_type().is_some_and(|default_type| default_type.type_union.is_null())
+            {
+                inferred_type.as_nullable()
             } else {
                 inferred_type
             }
