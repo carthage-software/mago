@@ -3971,6 +3971,7 @@ test_case!(issue_2911);
 test_case!(issue_2935);
 test_case!(issue_2940);
 test_case!(issue_2944);
+test_case!(issue_2865_property_hook_throws);
 test_case!(intersection_with_unknown_parent);
 test_case!(issue_2952);
 test_case!(issue_2953, {

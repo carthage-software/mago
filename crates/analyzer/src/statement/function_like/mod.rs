@@ -16,6 +16,7 @@ use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::function_like::FunctionLikeMetadata;
 use mago_codex::metadata::parameter::FunctionLikeParameterMetadata;
+use mago_codex::metadata::property_hook::PropertyHookMetadata;
 use mago_codex::metadata::ttype::TypeMetadata;
 use mago_codex::misc::GenericParent;
 use mago_codex::ttype::TType;
@@ -1480,6 +1481,71 @@ fn check_thrown_types<'ctx, A>(
         .map(|thrown_type| TUnion::from_vec(thrown_type.types.iter().map(erase_throw_type_parameters).collect()))
         .collect::<Vec<_>>();
 
+    report_unhandled_thrown_types(
+        context,
+        block_context,
+        &expected_throw_types,
+        function_name,
+        function_kind,
+        function_like_metadata.span,
+    );
+}
+
+pub(crate) fn check_property_hook_thrown_types<'ctx, A>(
+    context: &mut Context<'ctx, '_, A>,
+    block_context: &BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+    hook_metadata: &PropertyHookMetadata,
+    class_name: Word,
+    property_name: Word,
+) where
+    A: Arena,
+{
+    if !context.settings.check_throws
+        || (block_context.possibly_thrown_exceptions.is_empty()
+            && block_context.possibly_thrown_generic_exceptions.is_empty())
+    {
+        return;
+    }
+
+    let calling_class = block_context.scope.get_class_like_name();
+    let expected_throw_types = hook_metadata
+        .thrown_types
+        .iter()
+        .map(|thrown_type| {
+            add_symbol_references(&thrown_type.type_union, &block_context.scope, artifacts);
+
+            let mut thrown_union = thrown_type.type_union.clone();
+            expander::expand_union(
+                context.codebase,
+                &mut thrown_union,
+                &TypeExpansionOptions {
+                    self_class: calling_class,
+                    static_class_type: calling_class.map_or(StaticClassType::None, StaticClassType::Name),
+                    ..Default::default()
+                },
+            );
+
+            TUnion::from_vec(thrown_union.types.iter().map(erase_throw_type_parameters).collect())
+        })
+        .collect::<Vec<_>>();
+
+    let hook_name = || word(format!("{class_name}::{property_name}::{}", hook_metadata.name));
+
+    report_unhandled_thrown_types(context, block_context, &expected_throw_types, hook_name, "hook", hook_metadata.span);
+}
+
+fn report_unhandled_thrown_types<'ctx, A, F>(
+    context: &mut Context<'ctx, '_, A>,
+    block_context: &BlockContext<'ctx>,
+    expected_throw_types: &[TUnion],
+    function_name: F,
+    function_kind: &str,
+    function_span: Span,
+) where
+    A: Arena,
+    F: FnOnce() -> Word,
+{
     let mut unhandled_thrown_exceptions = HashMap::<Word, Vec<Span>>::default();
 
     for (thrown_type, thrown_spans) in &block_context.possibly_thrown_exceptions {
@@ -1491,7 +1557,7 @@ fn check_thrown_types<'ctx, A>(
         let thrown_type_union = TUnion::from_atomic(TAtomic::Object(TObject::new_named(*thrown_type)));
 
         let mut is_expected = false;
-        for expected_type in &expected_throw_types {
+        for expected_type in expected_throw_types {
             if union_comparator::is_contained_by(
                 context.codebase,
                 &thrown_type_union,
@@ -1533,9 +1599,14 @@ fn check_thrown_types<'ctx, A>(
         }
     }
 
+    if unhandled_thrown_exceptions.is_empty() {
+        return;
+    }
+
+    let function_name = function_name();
+
     for (thrown_type, mut thrown_spans) in unhandled_thrown_exceptions {
-        let mut issue =
-            Issue::error(format!("Potentially unhandled exception `{thrown_type}` in `{}`.", function_name()));
+        let mut issue = Issue::error(format!("Potentially unhandled exception `{thrown_type}` in `{function_name}`."));
 
         // The spans come from a hash set, so sort them to report the throw sites
         // in source order; pragmas are matched against the first primary annotation.
@@ -1547,7 +1618,7 @@ fn check_thrown_types<'ctx, A>(
 
         issue = issue
             .with_annotation(
-                Annotation::secondary(function_like_metadata.span)
+                Annotation::secondary(function_span)
                     .with_message(format!("This {function_kind} does not declare that it throws `{thrown_type}`")),
             )
             .with_note(format!(

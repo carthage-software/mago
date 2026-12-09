@@ -540,6 +540,16 @@ pub fn populate_class_like_types(
                 );
             }
 
+            for thrown_type in &mut hook.thrown_types {
+                populate_union_type(
+                    &mut thrown_type.type_union,
+                    codebase_symbols,
+                    Some(&property_reference_source),
+                    symbol_references,
+                    force_repopulation,
+                );
+            }
+
             let Some(hook_parameter) = hook.parameter.as_mut() else {
                 continue;
             };
