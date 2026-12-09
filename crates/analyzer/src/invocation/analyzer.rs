@@ -850,6 +850,16 @@ where
                 filter_array_map_callback_type(&invocation.target, &mut base_parameter_type, arg_count);
             }
 
+            if analyzed_argument_types.get(2).is_none_or(|mode| {
+                mode.as_ref().is_some_and(|(mode_type, _)| mode_type.get_single_literal_int_value().is_some())
+            }) {
+                filter_array_filter_callback_type(
+                    &invocation.target,
+                    &mut base_parameter_type,
+                    &analyzed_argument_types,
+                );
+            }
+
             let final_parameter_type = resolve_parameter_type_for_invocation(
                 context,
                 invocation,

@@ -4259,6 +4259,8 @@ test_case!(strict_arithmetic_library_overflow, {
     settings.strict_arithmetic = true;
     settings
 });
+test_case!(array_filter_callback_follows_the_mode);
+test_case!(array_filter_callback_with_an_unknown_mode);
 
 #[test]
 #[cfg_attr(miri, ignore)]
