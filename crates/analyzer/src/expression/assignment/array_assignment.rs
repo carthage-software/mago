@@ -14,6 +14,7 @@ use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner;
@@ -863,6 +864,48 @@ where
                             collection_types.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
                                 known_items: Some(new_items.into()),
                                 parameters: None,
+                                non_empty: true,
+                                known_non_list: existing_array.known_non_list,
+                            })));
+
+                            extended_shape = true;
+                        } else if let Some((key_type, existing_value_type)) = &existing_array.parameters {
+                            let mut keys = vec![TAtomic::Scalar(TScalar::literal_int(0))];
+                            if let Some(max_known_key) = existing_array
+                                .known_items
+                                .as_deref()
+                                .and_then(|items| items.keys().filter_map(ArrayKey::get_integer).max())
+                                .filter(|key| *key < i64::MAX)
+                            {
+                                keys.push(TAtomic::Scalar(TScalar::literal_int(max_known_key + 1)));
+                            }
+
+                            keys.extend(key_type.types.iter().map(|key| match key {
+                                TAtomic::Scalar(TScalar::Integer(integer)) => {
+                                    let (from, to) = integer.get_bounds();
+                                    TAtomic::Scalar(TScalar::Integer(TInteger::from_bounds(
+                                        from,
+                                        to.map(|to| to.saturating_add(1)),
+                                    )))
+                                }
+                                key => key.clone(),
+                            }));
+
+                            collection_types.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
+                                known_items: existing_array.known_items.clone(),
+                                parameters: Some((
+                                    Arc::new(TUnion::from_vec(combiner::combine(
+                                        keys,
+                                        context.codebase,
+                                        context.settings.combiner_options(),
+                                    ))),
+                                    Arc::new(combine_union_types(
+                                        existing_value_type,
+                                        value_type,
+                                        context.codebase,
+                                        context.settings.combiner_options(),
+                                    )),
+                                )),
                                 non_empty: true,
                                 known_non_list: existing_array.known_non_list,
                             })));
