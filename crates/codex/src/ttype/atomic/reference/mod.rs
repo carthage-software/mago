@@ -16,8 +16,10 @@ pub enum TReferenceMemberSelector {
     Identifier(Word),
     /// A member that starts with a specific prefix, e.g., `Foo::bar*`.
     StartsWith(Word),
-    /// A member that ends with a specific suffix, e.g., `*::bar`.
+    /// A member that ends with a specific suffix, e.g., `Foo::*bar`.
     EndsWith(Word),
+    /// A member that contains a specific substring, e.g., `Foo::*bar*`.
+    Contains(Word),
 }
 
 impl TReferenceMemberSelector {
@@ -30,8 +32,14 @@ impl TReferenceMemberSelector {
             Self::Identifier(n) => *n == name,
             Self::StartsWith(prefix) => name.as_bytes().starts_with(prefix.as_bytes()),
             Self::EndsWith(suffix) => name.as_bytes().ends_with(suffix.as_bytes()),
+            Self::Contains(infix) => contains_bytes(name.as_bytes(), infix.as_bytes()),
         }
     }
+}
+
+#[inline]
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    needle.is_empty() || haystack.windows(needle.len()).any(|window| window == needle)
 }
 
 /// Selector variants usable for global-constant references.
@@ -191,6 +199,9 @@ impl TType for TReference {
                 }
                 TReferenceMemberSelector::EndsWith(member_name) => {
                     concat_word!(b"unknown-ref(", class_like_name, b"::*", member_name, b")")
+                }
+                TReferenceMemberSelector::Contains(member_name) => {
+                    concat_word!(b"unknown-ref(", class_like_name, b"::*", member_name, b"*)")
                 }
             },
             TReference::Global { selector } => match selector {

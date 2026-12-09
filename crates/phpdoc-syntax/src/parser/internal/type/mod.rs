@@ -225,11 +225,13 @@ mod tests {
 
     use mago_allocator::LocalArena;
     use mago_database::file::FileId;
+    use mago_span::HasSpan;
     use mago_span::Position;
     use mago_span::Span;
 
     use crate::cst::r#type::CallableTypeKind;
     use crate::cst::r#type::IntRangeType;
+    use crate::cst::r#type::MemberReferenceSelector;
     use crate::cst::r#type::ReferenceKind;
     use crate::cst::r#type::Type;
     use crate::error::ParseError;
@@ -448,6 +450,24 @@ mod tests {
         let arena = LocalArena::new();
         assert!(matches!(parse(&arena, b"Foo::BAR"), Type::MemberReference(_)));
         assert!(matches!(parse(&arena, b"Foo::*"), Type::MemberReference(_)));
+    }
+
+    #[test]
+    fn parses_member_reference_wildcard_selectors() {
+        let arena = LocalArena::new();
+
+        for input in [&b"self::FOO*"[..], b"self::*FOO", b"self::*FOO*", b"self::*"] {
+            let Type::MemberReference(reference) = parse(&arena, input) else {
+                panic!("expected a member reference for {}", String::from_utf8_lossy(input));
+            };
+            assert_eq!(reference.to_string().as_bytes(), input);
+            assert_eq!(reference.span().end.offset - reference.span().start.offset, input.len() as u32);
+        }
+
+        let Type::MemberReference(reference) = parse(&arena, b"self::*FOO*") else {
+            panic!("expected a member reference");
+        };
+        assert!(matches!(reference.member, MemberReferenceSelector::Contains(_, i, _) if i.value == b"FOO"));
     }
 
     #[test]

@@ -633,6 +633,7 @@ final class TypeCodec
             ReferenceSelectorKind::StartsWith => 3,
             ReferenceSelectorKind::EndsWith => 4,
             ReferenceSelectorKind::Fallback => 5,
+            ReferenceSelectorKind::Contains => 6,
         });
 
         if ($selector !== ReferenceSelectorKind::Wildcard) {
@@ -1163,6 +1164,7 @@ final class TypeCodec
             3 => [$reader->readBytes(), ReferenceSelectorKind::StartsWith, null],
             4 => [$reader->readBytes(), ReferenceSelectorKind::EndsWith, null],
             5 => [$reader->readBytes(), ReferenceSelectorKind::Fallback, $reader->readBytes()],
+            6 => [$reader->readBytes(), ReferenceSelectorKind::Contains, null],
             default => throw new ProtocolException("Unknown reference selector kind {$kind}."),
         };
     }

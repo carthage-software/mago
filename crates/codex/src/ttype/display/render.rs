@@ -379,6 +379,11 @@ impl Renderer<'_> {
                         output.push(b'*');
                         output.extend_from_slice(name.as_bytes());
                     }
+                    TReferenceMemberSelector::Contains(name) => {
+                        output.push(b'*');
+                        output.extend_from_slice(name.as_bytes());
+                        output.push(b'*');
+                    }
                 }
             }
             TReference::Global { selector } => {

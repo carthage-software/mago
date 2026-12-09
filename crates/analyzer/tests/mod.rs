@@ -1269,6 +1269,7 @@ test_case!(psl_array_filter_nullable);
 test_case!(psl_isset_optional_key);
 test_case!(psl_analysis_false_positives);
 test_case!(wildcard_type);
+test_case!(class_constant_contains_wildcard, expected_issue_counts = [("invalid-return-statement", 1)]);
 test_case!(psl_regressions);
 test_case!(docblock_parameter_narrowing);
 test_case!(new_and_template_type_utilities);
