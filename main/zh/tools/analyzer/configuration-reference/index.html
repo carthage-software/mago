@@ -884,7 +884,7 @@ check-throws = false
 <tr><td style="text-align: left"><code>string-combination-threshold</code></td><td style="text-align: left"><code>u16</code></td><td style="text-align: left"><code>128</code></td><td style="text-align: left">在泛化为 <code>string</code> 之前能跟踪的最大字面字符串数。</td></tr>
 <tr><td style="text-align: left"><code>integer-combination-threshold</code></td><td style="text-align: left"><code>u16</code></td><td style="text-align: left"><code>128</code></td><td style="text-align: left">在泛化为 <code>int</code> 之前能跟踪的最大字面整数数。</td></tr>
 <tr><td style="text-align: left"><code>array-combination-threshold</code></td><td style="text-align: left"><code>u16</code></td><td style="text-align: left"><code>32</code></td><td style="text-align: left">在合并之前能单独跟踪的最大封闭键控数组形状数。</td></tr>
-<tr><td style="text-align: left"><code>loop-assignment-depth-threshold</code></td><td style="text-align: left"><code>u8</code></td><td style="text-align: left"><code>1</code></td><td style="text-align: left">循环不动点迭代的最大深度。<code>0</code> 表示禁用重新迭代。</td></tr>
+<tr><td style="text-align: left"><code>loop-assignment-depth-threshold</code></td><td style="text-align: left"><code>u8</code></td><td style="text-align: left"><code>2</code></td><td style="text-align: left">循环不动点迭代的最大深度。<code>0</code> 表示禁用重新迭代。</td></tr>
 <tr><td style="text-align: left"><code>slow-file-warning-threshold-ms</code></td><td style="text-align: left"><code>u16</code></td><td style="text-align: left"><code>5000</code></td><td style="text-align: left">单个源文件的分析耗时超过此毫秒数时发出警告。</td></tr>
 </tbody></table>
 <p><code>string-concat-combination-threshold</code> 仍作为 <code>string-combination-threshold</code> 的别名被接受。</p>
@@ -900,7 +900,7 @@ check-throws = false
 <li>公式大小是分析器回退到更简单推断之前的整体复杂度上限。</li>
 <li>字符串/整数合并上限限制在分析器扩展到 <code>string</code> 或 <code>int</code> 之前可跟踪的字面值数量。没有它,非常大的数组或 switch 语句会把合并代价推到 O(n²)。</li>
 <li>数组合并上限限制在类型合并过程中保持分离的封闭键控数组形状数。当过程式代码在不同分支上为同一变量积累大量略有差异的形状时,合并器会一直保留每一种,直到达到此阈值,然后将它们合并为一个泛化形状。对依赖非常精确的逐键收窄的代码,可调高它。</li>
-<li>循环赋值深度上限限制循环分析器对每个循环主体运行多少次不动点迭代。当存在 <code>N</code> 个跨循环依赖链时,可能需要多达 <code>N</code> 次额外遍历,链末端的类型才能完全稳定;每次遍历都会重新分析整个主体。默认值 <code>1</code> 对几乎所有真实代码都足够。把它调到 <code>2</code> 或 <code>3</code> 适合需要对深度跨循环依赖链做非常精确收窄的代码库。<code>0</code> 表示完全禁用重新迭代,这是最快的设置,但可能让一些自依赖类型比所需更宽。</li>
+<li>循环赋值深度上限限制循环分析器对每个循环主体运行多少次不动点迭代。当存在 <code>N</code> 个跨循环依赖链时,可能需要多达 <code>N</code> 次额外遍历,链末端的类型才能完全稳定;每次遍历都会重新分析整个主体。默认值 <code>2</code> 对几乎所有真实代码都足够。把它调到 <code>3</code> 或 <code>4</code> 适合需要对深度跨循环依赖链做非常精确收窄的代码库。包含其他循环或位于其他循环内的循环会少一次遍历,但至少保留一次,因为嵌套循环的遍历次数会相乘。<code>0</code> 表示完全禁用重新迭代,这是最快的设置,但可能让一些自依赖类型比所需更宽。</li>
 </ul>
 <h3 id="what-each-threshold-controls">示例</h3>
 <p>快速分析,精度较低:</p>

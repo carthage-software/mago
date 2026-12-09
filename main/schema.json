@@ -1057,7 +1057,7 @@
           "string-combination-threshold": 128,
           "integer-combination-threshold": 128,
           "array-combination-threshold": 32,
-          "loop-assignment-depth-threshold": 1,
+          "loop-assignment-depth-threshold": 2,
           "slow-file-warning-threshold-ms": 5000
         }
       }
@@ -10015,7 +10015,7 @@
             "string-combination-threshold": 128,
             "integer-combination-threshold": 128,
             "array-combination-threshold": 32,
-            "loop-assignment-depth-threshold": 1,
+            "loop-assignment-depth-threshold": 2,
             "slow-file-warning-threshold-ms": 5000
           }
         }
@@ -10149,12 +10149,12 @@
           "default": 32
         },
         "loop-assignment-depth-threshold": {
-          "description": "Maximum depth of the loop assignment dependency graph that the\nfixed-point analyzer will explore when re-analysing loop bodies.\n\nThe analyzer uses fixed-point iteration to propagate widened types\nalong loop-carried dependency chains. A chain of length `N` can\nrequire up to `N` extra passes for the type at the end of the chain\nto fully stabilise, and each pass re-analyses the entire loop body.\nOn large, complex loops the per-pass cost dominates file analysis\ntime.\n\nThe default of `1` means each loop body is re-analysed at most once\nafter the initial pass; enough to stabilise virtually all real-world\ncode while keeping analysis cost bounded. Projects that require\nmaximally precise narrowing of long loop-carried chains can raise\nthis value (typically to `2` or `3`) at the cost of significantly\nslower analysis on complex files. Setting this to `0` disables\nfixed-point iteration entirely.\n\nDefaults to `1`.",
+          "description": "Maximum depth of the loop assignment dependency graph that the\nfixed-point analyzer will explore when re-analysing loop bodies.\n\nThe analyzer uses fixed-point iteration to propagate widened types\nalong loop-carried dependency chains. A chain of length `N` can\nrequire up to `N` extra passes for the type at the end of the chain\nto fully stabilise, and each pass re-analyses the entire loop body.\nOn large, complex loops the per-pass cost dominates file analysis\ntime.\n\nThe default of `2` means each loop body is re-analysed at most twice\nafter the initial pass; enough to stabilise virtually all real-world\ncode while keeping analysis cost bounded. Projects that require\nmaximally precise narrowing of long loop-carried chains can raise\nthis value (typically to `3` or `4`) at the cost of significantly\nslower analysis on complex files. A loop that holds or sits inside\nanother loop gets one pass fewer, but never fewer than one, since\npasses multiply across nested loops. Setting this to `0` disables\nfixed-point iteration entirely.\n\nDefaults to `2`.",
           "type": "integer",
           "format": "uint8",
           "minimum": 0,
           "maximum": 255,
-          "default": 1
+          "default": 2
         },
         "slow-file-warning-threshold-ms": {
           "description": "Duration in milliseconds after which analysis of a source file is reported as slow.\n\nThis only controls the warning threshold; it does not change analysis behavior.\n\nDefaults to `5000`.",
