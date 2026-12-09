@@ -57,7 +57,10 @@ pub fn string_to_int(input: &[u8]) -> i64 {
         return 0;
     };
 
-    number.parse::<i64>().unwrap_or_else(|_| number.parse::<f64>().map_or(0, |number| number as i64))
+    // Out of range saturates, but a number too large for a float, like `1e999`, gives 0.
+    number.parse::<i64>().unwrap_or_else(|_| {
+        number.parse::<f64>().map_or(0, |number| if number.is_finite() { number as i64 } else { 0 })
+    })
 }
 
 /// What `(float)` gives for a string, or `None` when it has no leading number (PHP gives `0.0`).

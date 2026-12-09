@@ -1497,7 +1497,7 @@ where
                         } else if operand_type
                             .types
                             .iter()
-                            .all(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Integer(_))))
+                            .all(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Integer(_)) | TAtomic::Null))
                         {
                             resulting_float_atomics.push(TAtomic::Scalar(TScalar::finite_float()));
                         } else {

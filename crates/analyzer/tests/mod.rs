@@ -4241,6 +4241,7 @@ test_case!(range_of_numeric_strings);
 test_case!(type_checks_on_special_floats);
 test_case!(switch_case_null_on_scalars);
 test_case!(bool_and_null_ordering);
+test_case!(casts_of_overflowing_strings);
 test_case!(strict_arithmetic_bounded_loop_counters, {
     let mut settings = default_test_settings();
     settings.strict_arithmetic = true;
