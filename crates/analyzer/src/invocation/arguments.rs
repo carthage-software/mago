@@ -442,6 +442,18 @@ pub fn verify_argument_type<'arena, A>(
                 } else if let Some(callable) = cast_atomic_to_callable(atomic, context.codebase, None) {
                     match callable.as_ref() {
                         TCallable::Alias(id) => get_signature_of_function_like_identifier(id, context.codebase)
+                            .filter(|_| {
+                                !atomic.is_object_type()
+                                    || is_contained_by(
+                                        context.codebase,
+                                        &TUnion::from_atomic(TAtomic::Callable(TCallable::Alias(*id))),
+                                        parameter_type,
+                                        false,
+                                        false,
+                                        false,
+                                        &mut ComparisonResult::new(),
+                                    )
+                            })
                             .is_some_and(|signature| {
                                 let required = signature
                                     .get_parameters()

@@ -4304,6 +4304,7 @@ test_case!(instanceof_on_iterable);
 test_case!(append_widens_general_array_keys);
 test_case!(docblock_number_literals);
 test_case!(variadic_callable_parameters);
+test_case!(invokable_object_signature_is_checked);
 test_case!(issue_3084);
 
 #[test]
