@@ -20,6 +20,7 @@ use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
+use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::mixed::TMixed;
@@ -259,6 +260,34 @@ fn infer_templates_from_input_and_container_types<A>(
         Cow::Owned(TUnion::from_vec(expand_generic_parameters_to_constraints(input_type)))
     } else {
         Cow::Borrowed(input_type)
+    };
+
+    let splits_iterable = input_type.types.iter().any(|atomic| matches!(atomic, TAtomic::Iterable(_)))
+        && !generic_container_parts
+            .iter()
+            .any(|atomic| matches!(atomic, TAtomic::Iterable(_) | TAtomic::GenericParameter(_)));
+    let input_type = if splits_iterable {
+        Cow::Owned(TUnion::from_vec(
+            input_type
+                .types
+                .iter()
+                .flat_map(|atomic| match atomic {
+                    TAtomic::Iterable(iterable) if iterable.intersection_types.is_none() => vec![
+                        TAtomic::Array(TArray::Keyed(TKeyedArray::new_with_parameters(
+                            Arc::clone(&iterable.key_type),
+                            Arc::clone(&iterable.value_type),
+                        ))),
+                        TAtomic::Object(TObject::Named(TNamedObject::new_with_type_parameters(
+                            word("Traversable"),
+                            Some(vec![(*iterable.key_type).clone(), (*iterable.value_type).clone()]),
+                        ))),
+                    ],
+                    atomic => vec![atomic.clone()],
+                })
+                .collect(),
+        ))
+    } else {
+        input_type
     };
 
     let residual_input_types = input_type
