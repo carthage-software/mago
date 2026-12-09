@@ -381,6 +381,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
             block_context.clauses = else_block_context.clauses;
             block_context.stable_method_call_assertions.clone_from(&else_block_context.stable_method_call_assertions);
             for (variable_id, variable_type) in else_block_context.locals {
+                if else_block_context.possibly_undefined_variable_ids.contains(&variable_id) {
+                    block_context.possibly_undefined_variable_ids.insert(variable_id);
+                }
+
                 block_context.locals.insert(variable_id, variable_type);
             }
 
