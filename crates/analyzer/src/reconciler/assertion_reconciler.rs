@@ -57,12 +57,15 @@ use mago_word::Word;
 use mago_word::word;
 
 use crate::context::Context;
+use crate::expression::binary::concat::php_float_string;
 use crate::reconciler::map_generic_constraint_or_else;
 use crate::reconciler::negated_assertion_reconciler;
 use crate::reconciler::simple_assertion_reconciler;
 use crate::reconciler::simple_assertion_reconciler::list_of_sealed_shape;
 use crate::reconciler::trigger_issue_for_impossible;
 use crate::utils::php_emulation::numeric_string_equals_int;
+use crate::utils::php_emulation::str_is_numeric_bytes;
+use crate::utils::php_emulation::string_to_float;
 
 pub fn reconcile<A>(
     context: &mut Context<'_, '_, A>,
@@ -2006,13 +2009,15 @@ where
                     None => did_remove_type = true,
                 }
             }
+            // A numeric string compares as a number, any other as the text of the float, so `'INF' == INF`.
             TAtomic::Scalar(TScalar::String(TString {
                 literal: Some(TStringLiteral::Value(string_value)), ..
             })) if is_loose_equality
-                && std::str::from_utf8(string_value.as_bytes())
-                    .ok()
-                    .and_then(|s| s.parse::<f64>().ok())
-                    .is_some_and(|f_val| (f_val - assertion_float_val).abs() < f64::EPSILON) =>
+                && if str_is_numeric_bytes(string_value.as_bytes()) {
+                    string_to_float(string_value.as_bytes()) == Some(assertion_float_val)
+                } else {
+                    string_value.as_bytes() == php_float_string(assertion_float_val).as_bytes()
+                } =>
             {
                 acceptable_types.push(existing_var_atomic_type.clone());
             }
@@ -2028,11 +2033,13 @@ where
                 acceptable_types.push(existing_var_atomic_type.clone());
             }
             TAtomic::Scalar(TScalar::String(string)) if is_loose_equality && !string.is_known_literal() => {
-                acceptable_types.push(if context.settings.version < PHPVersion::PHP80 {
-                    existing_var_atomic_type.clone()
-                } else {
-                    TAtomic::Scalar(TScalar::String(string.as_numeric(true)))
-                });
+                acceptable_types.push(
+                    if context.settings.version < PHPVersion::PHP80 || assertion_float_val.is_infinite() {
+                        existing_var_atomic_type.clone()
+                    } else {
+                        TAtomic::Scalar(TScalar::String(string.as_numeric(true)))
+                    },
+                );
             }
             TAtomic::Scalar(TScalar::Bool(TBool { value: None })) if is_loose_equality => {
                 acceptable_types.push(existing_var_atomic_type.clone());
