@@ -753,7 +753,7 @@ fn determine_numeric_result(op: &BinaryOperator<'_>, left: &TAtomic, right: &TAt
                         {
                             vec![TAtomic::Scalar(TScalar::literal_float(left as f64 / right as f64))]
                         } else {
-                            vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::float())]
+                            vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::finite_float())]
                         }
                     } else if matches!(op, BinaryOperator::Exponentiation(_)) {
                         integer_power_result(*left_int, *right_int)
@@ -809,7 +809,7 @@ fn determine_numeric_result(op: &BinaryOperator<'_>, left: &TAtomic, right: &TAt
                     }
                 }
 
-                vec![TAtomic::Scalar(TScalar::float())]
+                float_result(op, left, right)
             }
         },
         _ => match op {
@@ -818,6 +818,57 @@ fn determine_numeric_result(op: &BinaryOperator<'_>, left: &TAtomic, right: &TAt
                 vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::float())]
             }
         },
+    }
+}
+
+/// The floats an unfolded `left op right` can give. Finite operands give a finite result unless it may pass
+/// `PHP_FLOAT_MAX`, which gives `INF` or `-INF`; `NAN` needs an infinite operand.
+fn float_result(op: &BinaryOperator<'_>, left: &TAtomic, right: &TAtomic) -> Vec<TAtomic> {
+    // The largest magnitude of a finite operand, `None` when it may be any finite float.
+    let magnitude = |atomic: &TAtomic| match atomic {
+        TAtomic::Scalar(TScalar::Integer(_)) => Some(Some(2f64.powi(63))),
+        TAtomic::Scalar(TScalar::Float(TFloat::Literal(value))) => Some(Some(value.abs())),
+        TAtomic::Scalar(TScalar::Float(TFloat::Finite | TFloat::UnspecifiedLiteral)) => Some(None),
+        _ => None,
+    };
+
+    let (Some(left_magnitude), Some(right_magnitude)) = (magnitude(left), magnitude(right)) else {
+        return vec![TAtomic::Scalar(TScalar::float())];
+    };
+
+    let stays_finite = match op {
+        // Adding less than half the gap below `PHP_FLOAT_MAX` cannot round past it.
+        BinaryOperator::Addition(_) | BinaryOperator::Subtraction(_) => {
+            left_magnitude.zip(right_magnitude).is_some_and(|(left, right)| left + right <= f64::MAX)
+                || [left_magnitude, right_magnitude].into_iter().flatten().any(|magnitude| magnitude < 2f64.powi(970))
+        }
+        BinaryOperator::Multiplication(_) => match (left_magnitude, right_magnitude) {
+            (Some(left), Some(right)) => left * right <= f64::MAX,
+            (Some(factor), None) | (None, Some(factor)) => factor <= 1.0,
+            (None, None) => false,
+        },
+        // A zero divisor throws, so an int divisor is at least 1 in size.
+        BinaryOperator::Division(_) => {
+            let divisor = match right {
+                TAtomic::Scalar(TScalar::Integer(_)) => Some(1.0),
+                TAtomic::Scalar(TScalar::Float(TFloat::Literal(value))) => Some(value.abs()),
+                _ => None,
+            };
+
+            divisor.is_some_and(|divisor| {
+                divisor >= 1.0 || left_magnitude.is_some_and(|dividend| dividend / divisor <= f64::MAX)
+            })
+        }
+        // `(-8.0) ** 0.5` is `NAN`.
+        _ => return vec![TAtomic::Scalar(TScalar::float())],
+    };
+
+    if stays_finite {
+        vec![TAtomic::Scalar(TScalar::finite_float())]
+    } else {
+        [TFloat::Finite, TFloat::PositiveInfinite, TFloat::NegativeInfinite]
+            .map(|float| TAtomic::Scalar(TScalar::Float(float)))
+            .to_vec()
     }
 }
 
