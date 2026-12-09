@@ -774,6 +774,17 @@ where
     let mut conditionally_referenced_variable_ids = if_conditional_scope.conditionally_referenced_variable_ids;
     let assigned_in_conditional_variable_ids = if_conditional_scope.assigned_in_conditional_variable_ids;
 
+    let post_condition_context = if_conditional_scope.post_if_context;
+    for variable_id in &post_condition_context.possibly_undefined_variable_ids {
+        if !else_block_context.locals.contains_key(variable_id)
+            && let Some(variable_type) = post_condition_context.locals.get(variable_id)
+        {
+            else_block_context.locals.insert(*variable_id, Rc::clone(variable_type));
+            else_block_context.possibly_undefined_variable_ids.insert(*variable_id);
+            if_scope.possibly_defined_variable_types.entry(*variable_id).or_insert_with(|| Rc::clone(variable_type));
+        }
+    }
+
     let mut mixed_variables = vec![];
     for (variable_id, variable_type) in &else_if_block_context.locals {
         if variable_type.is_mixed() && outer_block_context.locals.contains_key(variable_id) {
