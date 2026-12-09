@@ -12,6 +12,7 @@ use mago_span::HasSpan;
 use mago_syntax::comments::docblock::PrecedingDocblocks;
 use mago_syntax::cst::Argument;
 use mago_syntax::cst::Call;
+use mago_syntax::cst::DeclareBody;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::ExpressionStatement;
 use mago_syntax::cst::FunctionCall;
@@ -123,9 +124,14 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Statement<'arena> {
         }
 
         let result = match self {
+            Statement::Declare(declare) => match &declare.body {
+                DeclareBody::Statement(statement) => statement.analyze(context, block_context, artifacts),
+                DeclareBody::ColonDelimited(body) => {
+                    analyze_statements(body.statements.as_slice(), context, block_context, artifacts)
+                }
+            },
             Statement::Inline(_)
             | Statement::OpeningTag(_)
-            | Statement::Declare(_)
             | Statement::Noop(_)
             | Statement::ClosingTag(_)
             | Statement::HaltCompiler(_) => {
