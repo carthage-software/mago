@@ -127,7 +127,16 @@ where
         );
     }
 
+    // `is_nan()` and `is_infinite()` check a kind of float, not a value, so they intersect below.
+    let checks_float_kind = matches!(
+        assertion,
+        Assertion::IsType(TAtomic::Scalar(TScalar::Float(
+            TFloat::Nan | TFloat::PositiveInfinite | TFloat::NegativeInfinite
+        )))
+    );
+
     if assertion.has_literal_value()
+        && !checks_float_kind
         && let Some(assertion_type) = assertion.get_type()
     {
         let old_var_type_atom = existing_var_type.get_id();

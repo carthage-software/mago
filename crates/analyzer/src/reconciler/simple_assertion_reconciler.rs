@@ -283,7 +283,13 @@ where
                     *bool,
                 ));
             }
-            TAtomic::Scalar(TScalar::Float(float)) if float.is_general() => {
+            TAtomic::Scalar(TScalar::Float(
+                float @ (TFloat::Float
+                | TFloat::Finite
+                | TFloat::Nan
+                | TFloat::PositiveInfinite
+                | TFloat::NegativeInfinite),
+            )) => {
                 return Some(intersect_float(
                     context,
                     assertion,
@@ -1515,8 +1521,16 @@ where
             _ if loosely_equals_any_scalar(assertion, atomic) => {
                 acceptable_types.push(atomic.clone());
             }
-            TAtomic::Scalar(TScalar::Float(_)) => {
-                acceptable_types.push(TAtomic::Scalar(TScalar::Float(*float)));
+            // Keep the narrower of the two floats: `is_float()` keeps a `finite-float`, `is_nan()` turns a `float`
+            // into `nan-float` and a `finite-float` into nothing.
+            TAtomic::Scalar(TScalar::Float(existing)) => {
+                if float.contains(*existing) {
+                    acceptable_types.push(atomic.clone());
+                } else if existing.contains(*float) {
+                    acceptable_types.push(TAtomic::Scalar(TScalar::Float(*float)));
+                } else {
+                    did_remove_type = true;
+                }
             }
             // `3 == 3.0` holds, and a float loosely equals a string such as `"INF"`.
             TAtomic::Scalar(TScalar::Integer(_) | TScalar::String(_)) if matches!(assertion, Assertion::IsEqual(_)) => {
