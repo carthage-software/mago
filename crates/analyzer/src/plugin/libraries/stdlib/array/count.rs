@@ -18,7 +18,7 @@ use crate::plugin::provider::function::FunctionReturnTypeProvider;
 use crate::plugin::provider::function::FunctionTarget;
 
 /// PHP 8.0's `HT_MAX_SIZE` on 64-bit builds (8.1 halved it): no array holds more elements.
-const MAXIMUM_ARRAY_SIZE: i64 = 1 << 31;
+pub const MAXIMUM_ARRAY_SIZE: i64 = 1 << 31;
 
 static META: ProviderMeta = ProviderMeta::new("php::array::count", "count", "Returns the known size of an array");
 

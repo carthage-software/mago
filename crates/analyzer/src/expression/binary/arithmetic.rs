@@ -956,10 +956,11 @@ fn add_overflow_float(op: &BinaryOperator<'_>, left: TInteger, right: TInteger, 
                 .any(|left| bounds(right).into_iter().any(|right| i64::try_from(apply(left, right)).is_err()))
                 .then(|| TAtomic::Scalar(TScalar::finite_float()))
         }
-        BinaryOperator::Exponentiation(_) => results
-            .iter()
-            .any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Integer(integer)) if integer.get_bounds().0.is_none() || integer.get_bounds().1.is_none()))
-            .then(|| TAtomic::Scalar(TScalar::float())),
+        BinaryOperator::Exponentiation(_) => {
+            add_power_overflow_float(results);
+
+            return;
+        }
         _ => None,
     };
 
@@ -967,6 +968,17 @@ fn add_overflow_float(op: &BinaryOperator<'_>, left: TInteger, right: TInteger, 
         && !results.contains(&overflow)
     {
         results.push(overflow);
+    }
+}
+
+/// Adds the float an int power gives once it leaves the int range, when it may (`10 ** 400` is `INF`).
+pub(crate) fn add_power_overflow_float(results: &mut Vec<TAtomic>) {
+    let open = results.iter().any(|atomic| {
+        matches!(atomic, TAtomic::Scalar(TScalar::Integer(integer)) if integer.get_bounds().0.is_none() || integer.get_bounds().1.is_none())
+    });
+
+    if open && !results.iter().any(TAtomic::is_float) {
+        results.push(TAtomic::Scalar(TScalar::float()));
     }
 }
 

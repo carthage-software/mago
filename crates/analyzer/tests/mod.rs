@@ -4236,6 +4236,11 @@ test_case!(strict_arithmetic_bounded_library_results, {
     settings.strict_arithmetic = true;
     settings
 });
+test_case!(strict_arithmetic_library_overflow, {
+    let mut settings = default_test_settings();
+    settings.strict_arithmetic = true;
+    settings
+});
 
 #[test]
 #[cfg_attr(miri, ignore)]
