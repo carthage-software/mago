@@ -12,5 +12,6 @@ function flow_switch_basic_narrow(int|string $v): string
             return $v;
     }
 
+    // @mago-expect analysis:unevaluated-code
     return '';
 }

@@ -104,6 +104,7 @@ where
     reachable_case_statements: Vec<bool>,
     seen_case_condition_types: Vec<(Rc<TUnion>, Span)>,
     has_default_case: bool,
+    has_always_matching_case: bool,
 }
 
 impl<'anlyz, 'ctx, 'arena, A> SwitchAnalyzer<'anlyz, 'ctx, 'arena, A>
@@ -140,6 +141,7 @@ where
             reachable_case_statements: vec![],
             seen_case_condition_types: vec![],
             has_default_case: false,
+            has_always_matching_case: false,
         }
     }
 
@@ -248,6 +250,7 @@ where
             all_options_exit &= fallthrough_exits;
         }
         let is_exhaustive = self.has_default_case
+            || self.has_always_matching_case
             || self.running_else_context.locals.get(&subject_id).is_some_and(|t| t.is_never())
             || root_subject_id
                 .as_ref()
@@ -578,30 +581,30 @@ where
                             .with_note("The switch subject's type has been fully exhausted by previous cases.")
                             .with_help("Remove this case or ensure that the switch subject's type can still match it."),
                     );
-                } else if !is_last
-                    && ((original_subject_type.is_true() && condition_type.is_always_truthy())
-                        || is_always_identical_to(condition_type.as_ref(), original_subject_type.as_ref()))
+                } else if (original_subject_type.is_true() && condition_type.is_always_truthy())
+                    || is_always_identical_to(condition_type.as_ref(), original_subject_type.as_ref())
                 {
                     result = Some(true);
+                    self.has_always_matching_case = true;
 
-                    self.context.collector.report_with_code(
-                        IssueCode::AlwaysMatchingSwitchCase,
-                        Issue::error("This switch case will always match, making subsequent cases unreachable.")
-                            .with_annotation(
-                                Annotation::primary(case_condition.span())
-                                    .with_message("This case will always match the subject."),
-                            )
-                            .with_annotation(
-                                Annotation::secondary(switch.expression.span()).with_message(format!(
+                    if !is_last {
+                        self.context.collector.report_with_code(
+                            IssueCode::AlwaysMatchingSwitchCase,
+                            Issue::error("This switch case will always match, making subsequent cases unreachable.")
+                                .with_annotation(
+                                    Annotation::primary(case_condition.span())
+                                        .with_message("This case will always match the subject."),
+                                )
+                                .with_annotation(Annotation::secondary(switch.expression.span()).with_message(format!(
                                     "Switch subject has type `{}`.",
                                     original_subject_type.get_id()
-                                )),
-                            )
-                            .with_note("All subsequent `case` and `default` statements are unreachable.")
-                            .with_help(
-                                "Remove this case or rearrange the switch cases to ensure that this case is last.",
-                            ),
-                    );
+                                )))
+                                .with_note("All subsequent `case` and `default` statements are unreachable.")
+                                .with_help(
+                                    "Remove this case or rearrange the switch cases to ensure that this case is last.",
+                                ),
+                        );
+                    }
                 }
             }
 
