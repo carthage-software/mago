@@ -48,6 +48,9 @@ function test_isset_and_is_string_on_property(Container $c): void
     }
 }
 
+/**
+ * @throws JsonException
+ */
 function main(): void
 {
     $a = '{"out": "123"}';
