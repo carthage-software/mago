@@ -1193,9 +1193,10 @@ where
                             last.value().is_some_and(|value| std::ptr::eq(value, argument_expression))
                         });
                     if is_last_argument
-                        && argument_value_type.types.iter().all(|atomic| {
-                            matches!(atomic, TAtomic::Array(TArray::List(list)) if list.known_elements.is_some() && list.element_type.is_never())
-                        })
+                        && (has_keyed_array_with_named_args
+                            || argument_value_type.types.iter().all(|atomic| {
+                                matches!(atomic, TAtomic::Array(TArray::List(list)) if list.known_elements.is_some() && list.element_type.is_never())
+                            }))
                     {
                         let target_name_str = invocation.target.guess_name(context);
 
