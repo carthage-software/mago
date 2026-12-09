@@ -676,6 +676,14 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                 None
             } else {
                 let mut completion_context = block_context.clone();
+                if self.catch_clauses.is_empty() {
+                    for variable_type in completion_context.locals.values_mut() {
+                        if variable_type.possibly_undefined_from_try() {
+                            Rc::make_mut(variable_type).set_possibly_undefined(false, Some(false));
+                        }
+                    }
+                }
+
                 completion_context.assigned_variable_ids = WordMap::default();
                 completion_context.possibly_assigned_variable_ids = WordSet::default();
                 completion_context.flags.set_has_returned(false);

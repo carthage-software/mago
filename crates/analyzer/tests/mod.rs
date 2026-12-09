@@ -4307,6 +4307,7 @@ test_case!(variadic_callable_parameters);
 test_case!(invokable_object_signature_is_checked);
 test_case!(switch_true_with_always_matching_last_case);
 test_case!(property_bound_by_reference_is_read);
+test_case!(finally_continues_from_normal_completion);
 test_case!(issue_3084);
 
 #[test]
