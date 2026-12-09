@@ -100,7 +100,7 @@ Ces indicateurs activent ou désactivent des analyses individuelles. Les valeurs
 | `check-throws` | `false` | Signale les exceptions non capturées qui ne sont ni interceptées ni documentées avec `@throws`. |
 | `check-dead-catch` | `false` | Signale les clauses `catch` qui ne correspondent à aucune exception connue du bloc `try`. Nécessite `check-throws` ; du code non documenté peut malgré tout lancer des exceptions invisibles pour l'analyseur. |
 | `check-throw-type-covariance` | `false` | Vérifie la covariance des contrats `@throws` dans les redéfinitions et implémentations. Sans annotation, le type est `Throwable`; utilisez `@throws void` pour indiquer l’absence d’exception. |
-| `strict-arithmetic` | `false` | Type l'arithmétique entière qui peut déborder comme pouvant produire un float, comme le fait PHP : `$int + 1` est `int\|finite-float`, car `PHP_INT_MAX + 1` est un float. Les résultats qui ne peuvent pas déborder, comme `int<0, 100> + 1`, restent `int`. |
+| `strict-arithmetic` | `false` | Type l'arithmétique entière qui peut déborder comme pouvant produire un float, comme le fait PHP : `$int + 1` est `int\|finite-float`, car `PHP_INT_MAX + 1` est un float. Les résultats qui ne peuvent pas déborder restent `int` : `int<0, 100> + 1`, `$i + 1` après `$i < $n`, et `count($array) + 1`, car tableaux et chaînes ont une taille maximale. |
 | `check-missing-override` | `false` | Signale les attributs `#[Override]` manquants sur les méthodes redéfinissantes (PHP 8.3+). |
 | `find-unused-parameters` | `false` | Signale les paramètres qui ne sont jamais lus. |
 | `strict-list-index-checks` | `false` | Exige que tout entier utilisé comme index de liste soit prouvé non négatif. |

@@ -83,7 +83,7 @@ glob 匹配会遵循 `[source.glob]` 下的项目级设置,因此像 `literal-se
 | `check-throws` | `false` | 报告未捕获且未使用 `@throws` 文档说明的异常。 |
 | `check-dead-catch` | `false` | 报告与 `try` 块中任何已知异常都不匹配的 `catch` 子句。需要启用 `check-throws`;未记录的代码仍可能抛出分析器无法发现的异常。 |
 | `check-throw-type-covariance` | `false` | 检查重写和实现方法的 `@throws` 契约协变性。缺少该标签时按 `Throwable` 处理；无异常时使用 `@throws void`。 |
-| `strict-arithmetic` | `false` | 将可能溢出的整数运算视为可能产生浮点数，与 PHP 一致：`$int + 1` 为 `int\|finite-float`，因为 `PHP_INT_MAX + 1` 是浮点数。不会溢出的结果（如 `int<0, 100> + 1`）仍为 `int`。 |
+| `strict-arithmetic` | `false` | 将可能溢出的整数运算视为可能产生浮点数，与 PHP 一致：`$int + 1` 为 `int\|finite-float`，因为 `PHP_INT_MAX + 1` 是浮点数。不会溢出的结果仍为 `int`：`int<0, 100> + 1`、`$i < $n` 之后的 `$i + 1`，以及 `count($array) + 1`，因为数组和字符串有大小上限。 |
 | `check-missing-override` | `false` | 报告重写方法上缺失的 `#[Override]` attribute(PHP 8.3+)。 |
 | `find-unused-parameters` | `false` | 报告从未被读取的参数。 |
 | `strict-list-index-checks` | `false` | 要求作为列表下标使用的整数必须可被证明非负。 |

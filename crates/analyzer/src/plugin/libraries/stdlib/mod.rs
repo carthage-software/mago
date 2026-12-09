@@ -39,6 +39,8 @@ impl Plugin for StdlibPlugin {
 
     fn register(&self, registry: &mut PluginRegistry) {
         registry.register_function_provider(string::StrlenProvider);
+        registry.register_function_provider(string::StringLengthProvider);
+        registry.register_function_provider(string::StringPositionProvider);
         registry.register_function_provider(string::ChangeCaseProvider);
         registry.register_function_provider(string::StrvalProvider);
         registry.register_function_provider(string::ImplodeProvider);
@@ -72,6 +74,7 @@ impl Plugin for StdlibPlugin {
         registry.register_function_provider(math::MaxProvider);
         registry.register_function_provider(math::AbsProvider);
         registry.register_function_provider(math::PowProvider);
+        registry.register_function_provider(math::IntdivProvider);
         registry.register_function_provider(array::RangeProvider);
         registry.register_function_provider(pcre::PregMatchPatternProvider);
 

@@ -37,8 +37,9 @@ impl FunctionReturnTypeProvider for RandProvider {
         context: &ProviderContext<'_, '_, '_>,
         invocation: &InvocationInfo<'_, '_, '_>,
     ) -> Option<TUnion> {
+        // With no bounds both shift a 32-bit Mersenne Twister output right by one.
         if invocation.has_no_arguments() {
-            return Some(get_int_range(Some(0), None));
+            return Some(get_int_range(Some(0), Some(i64::from(i32::MAX))));
         }
 
         let min_argument = invocation.get_argument(0, &[b"min"])?;

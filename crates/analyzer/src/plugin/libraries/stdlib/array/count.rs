@@ -17,6 +17,9 @@ use crate::plugin::provider::ProviderMeta;
 use crate::plugin::provider::function::FunctionReturnTypeProvider;
 use crate::plugin::provider::function::FunctionTarget;
 
+/// PHP 8.0's `HT_MAX_SIZE` on 64-bit builds (8.1 halved it): no array holds more elements.
+const MAXIMUM_ARRAY_SIZE: i64 = 1 << 31;
+
 static META: ProviderMeta = ProviderMeta::new("php::array::count", "count", "Returns the known size of an array");
 
 #[derive(Default)]
@@ -59,7 +62,7 @@ impl FunctionReturnTypeProvider for CountProvider {
         match maximum.map(i64::try_from) {
             Some(Ok(maximum)) if maximum == minimum => Some(get_literal_int(minimum)),
             Some(Ok(maximum)) => Some(get_int_range(Some(minimum), Some(maximum))),
-            _ => Some(get_int_range(Some(minimum), None)),
+            _ => Some(get_int_range(Some(minimum), context.settings().strict_arithmetic.then_some(MAXIMUM_ARRAY_SIZE))),
         }
     }
 }

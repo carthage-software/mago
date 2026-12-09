@@ -4225,6 +4225,11 @@ test_case!(strict_arithmetic_bounded_loop_counters, {
     settings.strict_arithmetic = true;
     settings
 });
+test_case!(strict_arithmetic_bounded_library_results, {
+    let mut settings = default_test_settings();
+    settings.strict_arithmetic = true;
+    settings
+});
 
 #[test]
 #[cfg_attr(miri, ignore)]

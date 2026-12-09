@@ -6,6 +6,7 @@ mod pow;
 
 pub use abs::AbsProvider;
 pub use intdiv::IntdivHook;
+pub use intdiv::IntdivProvider;
 pub use max::MaxProvider;
 pub use min::MinProvider;
 pub use pow::PowProvider;
