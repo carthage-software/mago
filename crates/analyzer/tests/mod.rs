@@ -4315,6 +4315,7 @@ test_case!(sprintf_positional_and_star_formats);
 test_case!(unpacked_string_keys_into_builtin_variadic);
 test_case!(closure_parameter_null_default_keeps_null);
 test_case!(docblock_callable_reference_parameters);
+test_case!(invariant_template_argument);
 test_case!(issue_3084);
 
 #[test]

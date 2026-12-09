@@ -33,6 +33,8 @@ where
             GenericParameterVariance::Covariant(Keyword::from_token(self.stream.consume()?, self.file_id()))
         } else if token.value.eq_ignore_ascii_case(b"contravariant") {
             GenericParameterVariance::Contravariant(Keyword::from_token(self.stream.consume()?, self.file_id()))
+        } else if token.value.eq_ignore_ascii_case(b"invariant") {
+            GenericParameterVariance::Invariant(Keyword::from_token(self.stream.consume()?, self.file_id()))
         } else {
             return Ok(None);
         };
