@@ -226,7 +226,6 @@ pub fn get_platform_constant_type(name: &[u8], php_version: PHPVersion) -> Optio
         b"STDIN" | b"STDOUT" | b"STDERR" => Some(get_open_resource()),
         b"INF" => Some(get_literal_float(f64::INFINITY)),
         b"NAN" => Some(get_literal_float(f64::NAN)),
-        b"PHP_FLOAT_EPSILON" => Some(get_float()),
         b"PHP_VERSION_ID" => Some(get_positive_int()),
         b"PHP_RELEASE_VERSION" | b"PHP_MINOR_VERSION" => Some(get_non_negative_int()),
         b"PHP_MAJOR_VERSION" => Some(TUnion::from_single(Cow::Borrowed(PHP_MAJOR_VERSION_ATOMIC))),
@@ -364,7 +363,9 @@ where
                 },
                 None => get_int_or_float(),
             }),
-            Literal::Float(_) => Some(get_float()),
+            Literal::Float(literal_float) => Some(TUnion::from_single(Cow::Owned(TAtomic::Scalar(TScalar::Float(
+                TFloat::literal(*literal_float.value),
+            ))))),
             Literal::True(_) => Some(get_true()),
             Literal::False(_) => Some(get_false()),
             Literal::Null(_) => Some(get_null()),
@@ -556,9 +557,30 @@ where
                 && rhs.as_ref().is_some_and(TUnion::is_int)
                 && !matches!(literals, (Some(_), Some(_)));
 
+            let number = |union: &Option<TUnion>| {
+                let union = union.as_ref()?;
+                union
+                    .get_single_literal_int_value()
+                    .map(|value| value as f64)
+                    .or_else(|| union.get_single_literal_float_value())
+            };
+
+            // A float operand, an inexact division or an int overflow gives the float PHP computes.
+            let float_result = number(&lhs).zip(number(&rhs)).and_then(|(lhs, rhs)| match operator {
+                BinaryOperator::Addition(_) => Some(lhs + rhs),
+                BinaryOperator::Subtraction(_) => Some(lhs - rhs),
+                BinaryOperator::Multiplication(_) => Some(lhs * rhs),
+                BinaryOperator::Division(_) if rhs != 0.0 => Some(lhs / rhs),
+                BinaryOperator::Exponentiation(_) => Some(lhs.powf(rhs)),
+                _ => None,
+            });
+
             Some(match literal_result {
                 Some(value) => get_literal_int(value),
                 None if matches!(operator, BinaryOperator::Modulo(_)) => get_int(),
+                None if let Some(value) = float_result => {
+                    TUnion::from_single(Cow::Owned(TAtomic::Scalar(TScalar::Float(TFloat::literal(value)))))
+                }
                 None if both_int
                     && matches!(
                         operator,
