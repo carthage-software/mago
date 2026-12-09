@@ -1604,8 +1604,15 @@ where
             {
                 acceptable_types.push(existing_var_atomic_type.clone());
             }
-            TAtomic::Scalar(TScalar::Float(TFloat::Float)) if is_loose_equality => {
-                acceptable_types.push(existing_var_atomic_type.clone());
+            TAtomic::Scalar(TScalar::Float(TFloat::Float | TFloat::Finite | TFloat::UnspecifiedLiteral))
+                if is_loose_equality =>
+            {
+                // PHP compares the int as a float: the float is that value, or either zero for `0`.
+                acceptable_types.push(if assertion_integer == 0 {
+                    existing_var_atomic_type.clone()
+                } else {
+                    TAtomic::Scalar(TScalar::literal_float(assertion_integer as f64))
+                });
             }
             TAtomic::Scalar(TScalar::String(string)) if is_loose_equality && !string.is_known_literal() => {
                 acceptable_types.push(if context.settings.version < PHPVersion::PHP80 {
