@@ -11,6 +11,8 @@ use mago_codex::ttype::TType;
 use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::callable::TCallable;
+use mago_codex::ttype::atomic::callable::TCallableSignature;
+use mago_codex::ttype::atomic::callable::parameter::TCallableParameter;
 use mago_codex::ttype::cast::cast_atomic_to_callable;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
@@ -450,12 +452,16 @@ pub fn verify_argument_type<'arena, A>(
                                 parameter_type.types.iter().all(|container| match container {
                                     TAtomic::Callable(TCallable::Signature(container_signature)) => {
                                         let parameters = container_signature.get_parameters();
-                                        parameters.last().is_some_and(|parameter| parameter.is_variadic())
-                                            || required
-                                                <= parameters
-                                                    .iter()
-                                                    .filter(|parameter| !parameter.has_default())
-                                                    .count()
+                                        let arity_fits =
+                                            parameters.last().is_some_and(|parameter| parameter.is_variadic())
+                                                || required
+                                                    <= parameters
+                                                        .iter()
+                                                        .filter(|parameter| !parameter.has_default())
+                                                        .count();
+
+                                        arity_fits
+                                            && variadic_accepts_remaining_parameters(context, &signature, parameters)
                                     }
                                     _ => true,
                                 })
@@ -636,4 +642,41 @@ where
     }
 
     (parameter_types, return_type)
+}
+
+/// Whether the variadic parameter a callable ends with, if any, accepts every parameter of `container_parameters`
+/// from its own position on: `sum(int ...$numbers)` cannot be called with `(int, string)`.
+fn variadic_accepts_remaining_parameters<A>(
+    context: &Context<'_, '_, A>,
+    signature: &TCallableSignature,
+    container_parameters: &[TCallableParameter],
+) -> bool
+where
+    A: Arena,
+{
+    let parameters = signature.get_parameters();
+    let Some(variadic_type) = parameters
+        .last()
+        .filter(|parameter| parameter.is_variadic())
+        .and_then(|parameter| parameter.get_type_signature())
+        .filter(|variadic_type| !variadic_type.has_template_types())
+    else {
+        return true;
+    };
+
+    container_parameters.iter().skip(parameters.len() - 1).filter_map(|parameter| parameter.get_type_signature()).all(
+        |container_type| {
+            container_type.is_mixed()
+                || container_type.has_template_types()
+                || is_contained_by(
+                    context.codebase,
+                    container_type,
+                    variadic_type,
+                    false,
+                    false,
+                    false,
+                    &mut ComparisonResult::new(),
+                )
+        },
+    )
 }
