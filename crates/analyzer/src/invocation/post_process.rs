@@ -1491,8 +1491,48 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
     let mut has_object_argument = false;
 
     if let Some(receiver) = receiver_variable.filter(|receiver| *receiver != b"$this") {
-        escaped_roots.push(word(receiver));
+        let receiver = word(receiver);
+        escaped_roots.push(receiver);
         has_object_argument = true;
+
+        if let Some(receiver_type) = block_context.locals.get(&receiver).filter(|t| t.has_object_type()) {
+            let roots: WordSet = block_context
+                .locals
+                .keys()
+                .filter(|key| is_property_or_index_key(**key))
+                .filter_map(|key| {
+                    let bytes = key.as_bytes();
+                    let end = bytes[1..].iter().position(|byte| !(byte.is_ascii_alphanumeric() || *byte == b'_'))?;
+                    Some(word(&bytes[..end + 1]))
+                })
+                .filter(|root| {
+                    root.as_bytes() != b"$this" && !is_descendant_of_any(receiver, &[*root]) && *root != receiver
+                })
+                .collect();
+
+            escaped_roots.extend(roots.into_iter().filter(|root| {
+                block_context.locals.get(root).is_some_and(|root_type| {
+                    root_type.has_object_type()
+                        && (is_contained_by(
+                            context.codebase,
+                            receiver_type,
+                            root_type,
+                            false,
+                            false,
+                            false,
+                            &mut ComparisonResult::default(),
+                        ) || is_contained_by(
+                            context.codebase,
+                            root_type,
+                            receiver_type,
+                            false,
+                            false,
+                            false,
+                            &mut ComparisonResult::default(),
+                        ))
+                })
+            }));
+        }
     }
 
     for argument in invocation.arguments_source.iter_arguments() {
