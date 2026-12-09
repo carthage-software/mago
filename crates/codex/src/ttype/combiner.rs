@@ -1619,6 +1619,9 @@ fn flush_sealed_keyed_arrays_into_combination(
             continue;
         };
 
+        let has_existing_entries = any_keyed
+            || !combination.keyed_array_entries.is_empty()
+            || combination.flags.contains(CombinationFlags::HAS_KEYED_ARRAY);
         any_keyed = true;
         let TKeyedArray { known_items, parameters, non_empty, known_non_list } = keyed;
 
@@ -1634,6 +1637,12 @@ fn flush_sealed_keyed_arrays_into_combination(
 
         if let Some(known_items) = known_items {
             let known_items = Arc::unwrap_or_clone(known_items);
+            for (entry_name, (entry_optional, _)) in &mut combination.keyed_array_entries {
+                if !known_items.contains_key(entry_name) {
+                    *entry_optional = true;
+                }
+            }
+
             for (candidate_item_name, (candidate_optional, candidate_item_type)) in known_items {
                 if let Some((existing_optional, existing_type)) =
                     combination.keyed_array_entries.get_mut(&candidate_item_name)
@@ -1659,7 +1668,7 @@ fn flush_sealed_keyed_arrays_into_combination(
                         );
                         None
                     } else {
-                        Some((true, candidate_item_type.clone()))
+                        Some((has_existing_entries || candidate_optional, candidate_item_type.clone()))
                     };
 
                     if let Some(entry) = inserted {
