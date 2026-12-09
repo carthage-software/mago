@@ -17,6 +17,7 @@ use crate::ttype::atomic::callable::TCallableSignature;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::object::named::TNamedObject;
 use crate::ttype::atomic::reference::TReference;
+use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::builder;
 use crate::ttype::error::TypeError;
 use crate::ttype::get_bool;
@@ -222,6 +223,143 @@ where
         variances: None,
         intersection_types: None,
     }))
+}
+
+/// Merges a `@return` type with the declared return type: nullability is kept as for any docblock, and so is every
+/// declared member the docblock says nothing about, so `@return iterable<object>` on `iterable|Output` still allows
+/// an `Output`.
+///
+/// A declared member is described by the docblock when it contains one of the docblock's members; a docblock member
+/// that no single declared member contains describes every declared member it may overlap, so `iterable<object>` on
+/// `array|Traversable` describes both.
+pub fn merge_return_type_with_native(docblock_type: TypeMetadata, real_type: Option<&TypeMetadata>) -> TypeMetadata {
+    let merged = merge_type_preserving_nullability(docblock_type, real_type);
+    let Some(real_type) = real_type else {
+        return merged;
+    };
+
+    let native = real_type.type_union.types.as_ref();
+    let documented = merged.type_union.types.as_ref();
+    if native.len() < 2 || documented.iter().any(|atomic| kind_of(atomic).is_none()) {
+        return merged;
+    }
+
+    let mut described = vec![false; native.len()];
+    for documented_atomic in documented {
+        let containing: Vec<usize> =
+            (0..native.len()).filter(|index| native_contains(&native[*index], documented_atomic)).collect();
+
+        if containing.is_empty() {
+            for (index, native_atomic) in native.iter().enumerate() {
+                described[index] |= native_overlaps(native_atomic, documented_atomic);
+            }
+        } else {
+            for index in containing {
+                described[index] = true;
+            }
+        }
+    }
+
+    let undescribed: Vec<TAtomic> = native
+        .iter()
+        .zip(described)
+        .filter(|(atomic, described)| !described && !atomic.is_null())
+        .map(|(atomic, _)| atomic.clone())
+        .collect();
+
+    if undescribed.is_empty() {
+        return merged;
+    }
+
+    merged.map_type_union(|mut union| {
+        union.types.to_mut().extend(undescribed);
+        union
+    })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Mixed,
+    Null,
+    Bool,
+    True,
+    False,
+    Int,
+    Float,
+    String,
+    AnyScalar,
+    Array,
+    Iterable,
+    Object,
+    Callable,
+    Resource,
+}
+
+fn kind_of(atomic: &TAtomic) -> Option<Kind> {
+    Some(match atomic {
+        TAtomic::Mixed(_) => Kind::Mixed,
+        TAtomic::Null => Kind::Null,
+        TAtomic::Scalar(TScalar::Bool(boolean)) if boolean.is_true() => Kind::True,
+        TAtomic::Scalar(TScalar::Bool(boolean)) if boolean.is_false() => Kind::False,
+        TAtomic::Scalar(TScalar::Bool(_)) => Kind::Bool,
+        TAtomic::Scalar(TScalar::Integer(_)) => Kind::Int,
+        TAtomic::Scalar(TScalar::Float(_)) => Kind::Float,
+        TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_)) => Kind::String,
+        TAtomic::Scalar(_) => Kind::AnyScalar,
+        TAtomic::Array(_) => Kind::Array,
+        TAtomic::Iterable(_) => Kind::Iterable,
+        TAtomic::Object(_) | TAtomic::Reference(TReference::Symbol { .. }) => Kind::Object,
+        TAtomic::Callable(_) => Kind::Callable,
+        TAtomic::Resource(_) => Kind::Resource,
+        _ => return None,
+    })
+}
+
+fn class_name(atomic: &TAtomic) -> Option<&[u8]> {
+    match atomic {
+        TAtomic::Reference(TReference::Symbol { name, .. }) => Some(name.as_bytes()),
+        TAtomic::Object(TObject::Named(named)) => Some(named.name.as_bytes()),
+        _ => None,
+    }
+}
+
+fn native_contains(native: &TAtomic, documented: &TAtomic) -> bool {
+    let (Some(native_kind), Some(documented_kind)) = (kind_of(native), kind_of(documented)) else {
+        return false;
+    };
+
+    match native_kind {
+        Kind::Mixed => true,
+        Kind::Bool => matches!(documented_kind, Kind::Bool | Kind::True | Kind::False),
+        Kind::Iterable => matches!(documented_kind, Kind::Iterable | Kind::Array),
+        Kind::Object => match class_name(native) {
+            Some(native_name) => {
+                class_name(documented).is_some_and(|documented_name| documented_name.eq_ignore_ascii_case(native_name))
+            }
+            None => documented_kind == Kind::Object,
+        },
+        _ => native_kind == documented_kind,
+    }
+}
+
+fn native_overlaps(native: &TAtomic, documented: &TAtomic) -> bool {
+    if native_contains(native, documented) {
+        return true;
+    }
+
+    let (Some(native_kind), Some(documented_kind)) = (kind_of(native), kind_of(documented)) else {
+        return true;
+    };
+
+    match (native_kind, documented_kind) {
+        (Kind::Bool | Kind::True | Kind::False | Kind::Int | Kind::Float | Kind::String, Kind::AnyScalar)
+        | (Kind::True | Kind::False, Kind::Bool)
+        | (Kind::Object, Kind::Object | Kind::Iterable | Kind::Callable)
+        | (Kind::Iterable, Kind::Object)
+        | (Kind::Callable, Kind::String | Kind::Array | Kind::Object)
+        | (Kind::String | Kind::Array, Kind::Callable) => true,
+        _ => false,
+    }
 }
 
 /// Merges a docblock type with a real type, preserving nullability from the real type.

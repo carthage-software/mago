@@ -61,6 +61,7 @@ use crate::scanner::parameter::scan_function_like_parameter;
 use crate::scanner::parameter::scan_function_like_parameter_with_constants;
 use crate::scanner::ttype::get_type_metadata_from_hint;
 use crate::scanner::ttype::get_type_metadata_from_type;
+use crate::scanner::ttype::merge_return_type_with_native;
 use crate::scanner::ttype::merge_type_preserving_nullability;
 use crate::scanner::typing_error_issue;
 use crate::scanner::version_claim::evaluate_version_attributes;
@@ -75,6 +76,7 @@ use crate::ttype::get_string;
 use crate::ttype::resolution::TypeResolutionContext;
 use crate::ttype::template::GenericTemplate;
 use crate::visibility::Visibility;
+use mago_database::file::FileType;
 
 #[inline]
 pub fn scan_method<'arena, A>(
@@ -732,7 +734,11 @@ fn scan_function_like_docblock<A>(
                     return_type_signature
                 } else {
                     let real_type = metadata.return_type_declaration_metadata.as_ref();
-                    merge_type_preserving_nullability(return_type_signature, real_type)
+                    if matches!(context.file.file_type, FileType::Host | FileType::Vendored) {
+                        merge_return_type_with_native(return_type_signature, real_type)
+                    } else {
+                        merge_type_preserving_nullability(return_type_signature, real_type)
+                    }
                 };
                 metadata.set_return_type_metadata(Some(return_type_signature));
             }
