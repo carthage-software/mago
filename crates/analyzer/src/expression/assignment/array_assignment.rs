@@ -562,7 +562,16 @@ where
 
                 match array {
                     TArray::List(list) => match array_key {
-                        ArrayKey::Integer(key_value) if key_value >= 0 => {
+                        ArrayKey::Integer(key_value)
+                            if key_value >= 0
+                                && (!list.element_type.is_never()
+                                    || key_value as usize
+                                        <= list
+                                            .known_elements
+                                            .as_deref()
+                                            .and_then(|elements| elements.keys().next_back())
+                                            .map_or(0, |last| last + 1)) =>
+                        {
                             *has_matching_item = true;
 
                             if let Some(known_elements) = list.known_elements.as_mut().map(Arc::make_mut) {

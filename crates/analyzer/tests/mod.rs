@@ -4318,6 +4318,7 @@ test_case!(docblock_callable_reference_parameters);
 test_case!(invariant_template_argument);
 test_case!(shape_intersection_respects_general_array_keys);
 test_case!(many_shapes_keep_shared_required_key);
+test_case!(sealed_list_write_past_end);
 test_case!(issue_3084);
 
 #[test]
