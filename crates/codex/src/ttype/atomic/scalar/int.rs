@@ -1145,7 +1145,8 @@ impl Rem for TInteger {
                         Unspecified
                     } else {
                         // Result is in the range (-|n|, |n|).
-                        Range(-(n.abs() - 1), n.abs() - 1)
+                        let bound = (n.unsigned_abs() - 1) as i64;
+                        Range(-bound, bound)
                     }
                 }
                 From(_) => {
@@ -1200,19 +1201,19 @@ impl Rem for TInteger {
                 }
             }
             (To(t), Literal(l)) => {
-                let abs_l = l.abs();
+                let bound = (l.unsigned_abs() - 1) as i64;
 
-                if t <= 0 { Range(-(abs_l - 1), 0) } else { Range(-(abs_l - 1), abs_l - 1) }
+                if t <= 0 { Range(-bound, 0) } else { Range(-bound, bound) }
             }
             (Range(f, t), Literal(l)) => {
-                let v = l.abs();
+                let bound = (l.unsigned_abs() - 1) as i64;
 
                 if f >= 0 {
-                    Range(0, (v - 1).min(t))
+                    Range(0, bound.min(t))
                 } else if t <= 0 {
-                    Range((-(v - 1)).max(f), 0)
+                    Range((-bound).max(f), 0)
                 } else {
-                    Range(-(v - 1), v - 1)
+                    Range(-bound, bound)
                 }
             }
             _ => Unspecified,

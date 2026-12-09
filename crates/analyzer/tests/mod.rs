@@ -4218,6 +4218,7 @@ test_case!(float_array_keys_become_ints, {
     settings.strict_arithmetic = true;
     settings
 });
+test_case!(modulo_by_php_int_min);
 
 #[test]
 #[cfg_attr(miri, ignore)]
