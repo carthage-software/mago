@@ -196,7 +196,7 @@ function mb_strimwidth(
 ): string {}
 
 /**
- * @param string|array<string> $string
+ * @param string|array $string
  * @param string|array<string>|null $from_encoding
  *
  * @return ($string is string ? string|false : array|false)
@@ -305,7 +305,7 @@ function mb_send_mail(
 function mb_get_info(string $type = 'all'): array|string|int|false|null {}
 
 /**
- * @param string|string[]|null $value
+ * @param string|array|null $value
  *
  * @pure
  */
