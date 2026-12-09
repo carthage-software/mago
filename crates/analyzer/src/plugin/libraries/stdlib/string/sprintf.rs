@@ -459,6 +459,16 @@ fn analyze_min_length(
             continue;
         }
 
+        let position_start = i;
+        let position = parse_number(bytes, &mut i);
+        let position = if i > position_start && i < len && bytes[i] == b'$' {
+            i += 1;
+            Some(position)
+        } else {
+            i = position_start;
+            None
+        };
+
         // Skip flags.
         loop {
             if i >= len {
@@ -477,8 +487,21 @@ fn analyze_min_length(
             }
         }
 
-        let width = parse_number(bytes, &mut i);
-        let precision = parse_precision(bytes, &mut i);
+        let width = if i < len && bytes[i] == b'*' {
+            i += 1;
+            arg_index += 1;
+            0
+        } else {
+            parse_number(bytes, &mut i)
+        };
+
+        let precision = if i + 1 < len && bytes[i] == b'.' && bytes[i + 1] == b'*' {
+            i += 2;
+            arg_index += 1;
+            Some(0)
+        } else {
+            parse_precision(bytes, &mut i)
+        };
 
         if i >= len {
             return min_len;
@@ -489,7 +512,7 @@ fn analyze_min_length(
 
         let specifier_min = match specifier {
             b's' => {
-                let mut from_arg = argument_string_min_length(context, invocation, arg_index);
+                let mut from_arg = argument_string_min_length(context, invocation, position.unwrap_or(arg_index));
                 if let Some(prec) = precision {
                     from_arg = from_arg.min(prec);
                 }
@@ -500,7 +523,10 @@ fn analyze_min_length(
             _ => 0,
         };
 
-        arg_index += 1;
+        if position.is_none() {
+            arg_index += 1;
+        }
+
         min_len += specifier_min.max(width);
     }
 
