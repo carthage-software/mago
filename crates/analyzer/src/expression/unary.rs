@@ -1519,16 +1519,6 @@ where
                                 );
                             }
                         } else {
-                            if !s.is_numeric {
-                                context.collector.report_with_code(
-                                    IssueCode::InvalidTypeCast,
-                                    Issue::warning(format!("Non numeric string of type `{}` implicitly cast to `float`.", s.get_id()))
-                                        .with_annotation(Annotation::primary(cast_expression.operand.span()).with_message("String cast to float"))
-                                        .with_note("PHP will attempt to parse a leading numeric value; otherwise, it results in `0.0`. This can be error-prone.")
-                                        .with_help("Ensure the string is numeric or use explicit parsing if a specific float value is expected."),
-                                );
-                            }
-
                             return get_float();
                         }
                     }

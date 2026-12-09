@@ -4230,6 +4230,7 @@ test_case!(float_constant_values);
 test_case!(numeric_strings_from_numbers);
 test_case!(json_encode_of_special_floats);
 test_case!(filter_validate_float_is_finite);
+test_case!(float_cast_of_string);
 test_case!(strict_arithmetic_bounded_loop_counters, {
     let mut settings = default_test_settings();
     settings.strict_arithmetic = true;
