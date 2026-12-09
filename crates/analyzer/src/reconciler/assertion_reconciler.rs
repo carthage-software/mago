@@ -1959,21 +1959,20 @@ where
     let literal_asserted_type = TAtomic::Scalar(TScalar::literal_float(assertion_float_val));
     let asserted_float = TFloat::literal(assertion_float_val);
 
-    if (existing_var_type.has_scalar() || existing_var_type.has_numeric() || existing_var_type.has_mixed())
-        && !existing_var_type.types.iter().any(|atomic| matches!(atomic, TAtomic::GenericParameter(_)))
-    {
-        return if is_loose_equality { existing_var_type.clone() } else { TUnion::from_atomic(literal_asserted_type) };
-    }
-
     let mut acceptable_types = Vec::new();
     let mut did_remove_type = false;
 
     for existing_var_atomic_type in existing_var_type.types.as_ref() {
         match existing_var_atomic_type {
+            TAtomic::Mixed(_) | TAtomic::Scalar(TScalar::Generic | TScalar::Numeric) => {
+                acceptable_types.push(if is_loose_equality {
+                    existing_var_atomic_type.clone()
+                } else {
+                    literal_asserted_type.clone()
+                });
+            }
             TAtomic::Scalar(TScalar::Float(existing_float))
-                if existing_float.get_literal_value().is_some_and(|existing_float| {
-                    existing_float == assertion_float_val || (existing_float - assertion_float_val).abs() < f64::EPSILON
-                }) =>
+                if existing_float.get_literal_value() == Some(assertion_float_val) =>
             {
                 if existing_var_type.is_single()
                     && let Some(k_str) = &key
@@ -1986,10 +1985,26 @@ where
             TAtomic::Scalar(TScalar::Float(existing_float)) if existing_float.contains(asserted_float) => {
                 acceptable_types.push(literal_asserted_type.clone());
             }
-            TAtomic::Scalar(TScalar::Integer(TInteger::Literal(existing_int)))
-                if is_loose_equality && (*existing_int as f64 - assertion_float_val).abs() < f64::EPSILON =>
-            {
-                acceptable_types.push(existing_var_atomic_type.clone());
+            // PHP compares the int as a float; below 2^53 one int matches an integral float.
+            TAtomic::Scalar(TScalar::Integer(existing_int)) if is_loose_equality => {
+                match existing_int.get_literal_value() {
+                    Some(value) if value as f64 == assertion_float_val => {
+                        acceptable_types.push(existing_var_atomic_type.clone());
+                    }
+                    Some(_) => did_remove_type = true,
+                    None if assertion_float_val.fract() == 0.0 && assertion_float_val.abs() <= 2f64.powi(53) => {
+                        let value = assertion_float_val as i64;
+                        if existing_int.contains(TInteger::Literal(value)) {
+                            acceptable_types.push(TAtomic::Scalar(TScalar::literal_int(value)));
+                        } else {
+                            did_remove_type = true;
+                        }
+                    }
+                    None if assertion_float_val.is_finite() && assertion_float_val.fract() == 0.0 => {
+                        acceptable_types.push(existing_var_atomic_type.clone());
+                    }
+                    None => did_remove_type = true,
+                }
             }
             TAtomic::Scalar(TScalar::String(TString {
                 literal: Some(TStringLiteral::Value(string_value)), ..
@@ -2010,9 +2025,6 @@ where
                 }
             }
             TAtomic::Null if is_loose_equality && (0.0 - assertion_float_val).abs() < f64::EPSILON => {
-                acceptable_types.push(existing_var_atomic_type.clone());
-            }
-            TAtomic::Scalar(TScalar::Integer(TInteger::Unspecified)) if is_loose_equality => {
                 acceptable_types.push(existing_var_atomic_type.clone());
             }
             TAtomic::Scalar(TScalar::String(string)) if is_loose_equality && !string.is_known_literal() => {

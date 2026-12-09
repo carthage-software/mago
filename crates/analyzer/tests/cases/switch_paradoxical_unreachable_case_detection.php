@@ -189,6 +189,7 @@ function test_distinct_integer_float_comparison(int $value): void
     switch ($value) {
         // @mago-expect analysis:never-matching-switch-case
         case 3.0:
+            // @mago-expect analysis:no-value
             echo $value;
             break;
     }
