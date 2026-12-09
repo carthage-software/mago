@@ -48,19 +48,35 @@ pub fn is_always_greater_than_or_equal(lhs: &TUnion, rhs: &TUnion) -> bool {
     is_always_greater_than(lhs, rhs) || is_always_identical_to(lhs, rhs)
 }
 
+/// Whether `lhs < rhs` always holds when either side is `null`, `true` or `false`, which PHP compares as bools,
+/// except that `null` comes before any non-empty string. `None` when neither side is one of them.
+fn bool_or_null_is_less_than(lhs: &TUnion, rhs: &TUnion) -> Option<bool> {
+    let above_null = |union: &TUnion| {
+        !union.types.is_empty()
+            && union.types.iter().all(|atomic| match atomic {
+                TAtomic::Scalar(TScalar::String(string)) => string.is_non_empty(),
+                atomic => atomic.is_truthy(),
+            })
+    };
+
+    if lhs.is_null() {
+        Some(above_null(rhs))
+    } else if rhs.is_null() || lhs.is_true() || rhs.is_false() {
+        Some(false)
+    } else if lhs.is_false() {
+        Some(rhs.is_always_truthy())
+    } else if rhs.is_true() {
+        Some(lhs.is_always_falsy())
+    } else {
+        None
+    }
+}
+
 /// Checks if the left-hand side type is always strictly less than the right-hand side type.
 /// Returns `false` if uncertain.
 pub fn is_always_less_than(lhs: &TUnion, rhs: &TUnion) -> bool {
-    if lhs.is_null() && !rhs.is_null() {
-        return true;
-    }
-
-    if lhs.is_false() && rhs.is_true() {
-        return true;
-    }
-
-    if lhs.is_false() && !rhs.is_null() && !rhs.is_false() {
-        return true;
+    if let Some(less) = bool_or_null_is_less_than(lhs, rhs) {
+        return less;
     }
 
     if let (Some(max_lhs), Some(min_rhs)) = (maximum_int(lhs), minimum_int(rhs)) {
@@ -88,16 +104,8 @@ pub fn is_always_less_than(lhs: &TUnion, rhs: &TUnion) -> bool {
 /// Checks if the left-hand side type is always strictly greater than the right-hand side type.
 /// Returns `false` if uncertain.
 pub fn is_always_greater_than(lhs: &TUnion, rhs: &TUnion) -> bool {
-    if !lhs.is_null() && rhs.is_null() {
-        return true;
-    }
-
-    if lhs.is_true() && rhs.is_false() {
-        return true;
-    }
-
-    if lhs.is_true() && !rhs.is_null() && !rhs.is_true() {
-        return true;
+    if let Some(greater) = bool_or_null_is_less_than(rhs, lhs) {
+        return greater;
     }
 
     if let (Some(min_lhs), Some(max_rhs)) = (minimum_int(lhs), maximum_int(rhs)) {
