@@ -170,6 +170,7 @@ pub fn reconcile_keyed_types<'ctx, A>(
         let mut has_count_check = false;
         let mut has_empty = false;
         let mut has_relational_comparison = false;
+        let mut has_type_check = false;
         let is_real = old_new_types.get(key).is_some_and(|v| v.eq(new_type_parts));
         let mut is_equality = is_real;
 
@@ -180,6 +181,7 @@ pub fn reconcile_keyed_types<'ctx, A>(
                 }
 
                 has_isset = has_isset || assertion.has_isset();
+                has_type_check = has_type_check || (!assertion.is_negation() && assertion.get_type().is_some());
                 has_truthy_or_falsy_or_empty = has_truthy_or_falsy_or_empty
                     || matches!(
                         assertion,
@@ -509,7 +511,7 @@ pub fn reconcile_keyed_types<'ctx, A>(
             );
         }
 
-        if !has_object_array_access {
+        if !has_object_array_access || has_type_check {
             if let Some(source_id) = block_context.class_string_sources.get(key).copied() {
                 let mut object_types = Vec::new();
                 let mut all_resolved = true;
