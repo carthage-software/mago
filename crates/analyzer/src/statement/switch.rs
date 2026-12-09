@@ -5,7 +5,12 @@ use foldhash::HashMap;
 use mago_algebra::AssertionMap;
 use mago_algebra::clause::Clause;
 use mago_allocator::Arena;
+use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::TType;
+use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::float::TFloat;
+use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combine_union_types_rc;
 use mago_codex::ttype::combiner::CombinerOptions;
@@ -508,13 +513,7 @@ where
                 }
 
                 if let Some(condition_type) = self.artifacts.get_rc_expression_type(previous_empty_case.expression)
-                    && !can_expression_types_be_identical(
-                        self.context.codebase,
-                        original_subject_type.as_ref(),
-                        condition_type.as_ref(),
-                        false,
-                        true,
-                    )
+                    && !case_can_match(self.context.codebase, original_subject_type.as_ref(), condition_type.as_ref())
                 {
                     report_never_matching_switch_case(
                         self.context,
@@ -551,13 +550,7 @@ where
                 && let Some(condition_type) = self.artifacts.get_rc_expression_type(case_condition)
             {
                 if (original_subject_type.is_true() && condition_type.is_always_falsy())
-                    || !can_expression_types_be_identical(
-                        self.context.codebase,
-                        original_subject_type.as_ref(),
-                        condition_type.as_ref(),
-                        false,
-                        true,
-                    )
+                    || !case_can_match(self.context.codebase, original_subject_type.as_ref(), condition_type.as_ref())
                 {
                     result = Some(false);
 
@@ -1204,6 +1197,26 @@ fn copy_condition_assignments<'ctx>(
     }
 
     assigned_variables
+}
+
+/// Whether `switch` can enter a case: the subject loosely equals the condition, where `null` also equals `0`,
+/// `0.0`, `''`, `false` and `[]`.
+fn case_can_match(codebase: &CodebaseMetadata, subject: &TUnion, condition: &TUnion) -> bool {
+    let loosely_null = |union: &TUnion| {
+        union.types.iter().any(|atomic| match atomic {
+            TAtomic::Null => true,
+            TAtomic::Scalar(TScalar::Integer(integer)) => integer.contains(TInteger::Literal(0)),
+            TAtomic::Scalar(TScalar::Float(float)) => float.contains(TFloat::literal(0.0)),
+            TAtomic::Scalar(TScalar::Bool(boolean)) => boolean.value != Some(true),
+            TAtomic::Scalar(TScalar::String(string)) => !string.is_non_empty(),
+            TAtomic::Array(array) => !array.is_non_empty(),
+            _ => false,
+        })
+    };
+
+    can_expression_types_be_identical(codebase, subject, condition, false, true)
+        || (subject.is_null() && loosely_null(condition))
+        || (condition.is_null() && loosely_null(subject))
 }
 
 fn report_never_matching_switch_case<A>(
