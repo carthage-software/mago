@@ -1320,6 +1320,11 @@ fn definite_arithmetic_runtime_error(op: &BinaryOperator<'_>, right: &TAtomic) -
 
             if zero { Some("Modulo by zero".to_string()) } else { None }
         }
+        BinaryOperator::Division(_) => {
+            let zero = matches!(right.get_literal_int_value(), Some(0)) || right.get_literal_float_value() == Some(0.0);
+
+            if zero { Some("Division by zero".to_string()) } else { None }
+        }
         BinaryOperator::LeftShift(_) | BinaryOperator::RightShift(_) => {
             let value = right
                 .get_literal_int_value()
