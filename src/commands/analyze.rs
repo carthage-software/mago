@@ -303,6 +303,7 @@ impl AnalyzeCommand {
         let external_analyzer = start_external_analyzer(
             &configuration.extension_hosts,
             configuration.php_version,
+            configuration.analyzer.strict_arithmetic,
             configuration.threads,
             &configuration.analyzer.plugins,
             configuration.analyzer.disable_default_plugins,
@@ -424,6 +425,7 @@ impl AnalyzeCommand {
             if let Some(external_analyzer) = initialize_external_analyzer(
                 &configuration.extension_hosts,
                 configuration.php_version,
+                configuration.analyzer.strict_arithmetic,
                 configuration.threads,
                 &configuration.analyzer.plugins,
                 configuration.analyzer.disable_default_plugins,

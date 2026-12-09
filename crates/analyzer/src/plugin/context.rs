@@ -33,6 +33,7 @@ use crate::context::block::BlockContext;
 use crate::invocation::Invocation;
 use crate::invocation::InvocationArgument;
 use crate::invocation::InvocationArgumentsSource;
+use crate::settings::Settings;
 
 pub struct ReportedIssue {
     pub code: IssueCode,
@@ -45,6 +46,7 @@ pub struct ProviderContext<'codebase, 'artifacts, 'block> {
     pub(crate) source_file: &'codebase File,
     pub(crate) artifacts: &'artifacts AnalysisArtifacts,
     pub(crate) block_context: &'block BlockContext<'codebase>,
+    pub(crate) settings: &'codebase Settings,
     pub(crate) reported_issues: RefCell<Vec<ReportedIssue>>,
 }
 
@@ -54,8 +56,14 @@ impl<'codebase, 'artifacts, 'block> ProviderContext<'codebase, 'artifacts, 'bloc
         source_file: &'codebase File,
         block_context: &'block BlockContext<'codebase>,
         artifacts: &'artifacts AnalysisArtifacts,
+        settings: &'codebase Settings,
     ) -> Self {
-        Self { codebase, source_file, artifacts, block_context, reported_issues: RefCell::new(Vec::new()) }
+        Self { codebase, source_file, artifacts, block_context, settings, reported_issues: RefCell::new(Vec::new()) }
+    }
+
+    /// The analyzer settings of this run, for providers whose answer depends on them (`strict_arithmetic`).
+    pub fn settings(&self) -> &'codebase Settings {
+        self.settings
     }
 
     pub fn report(&self, code: IssueCode, issue: Issue) {

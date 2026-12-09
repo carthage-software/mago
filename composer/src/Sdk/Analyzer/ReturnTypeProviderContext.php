@@ -9,6 +9,7 @@ use Mago\Sdk\PHPVersion;
 
 /**
  * @api
+ * @mago-expect lint:excessive-parameter-list
  */
 final class ReturnTypeProviderContext
 {
@@ -18,5 +19,9 @@ final class ReturnTypeProviderContext
         public readonly Invocation $invocation,
         public readonly TypeComparator $types,
         public readonly CancellationTokenInterface $cancellation,
+        /**
+         * Whether the user enabled `strict-arithmetic`: int arithmetic that may overflow then also gives a float.
+         */
+        public readonly bool $strictArithmetic = false,
     ) {}
 }

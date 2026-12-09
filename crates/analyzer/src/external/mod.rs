@@ -1688,10 +1688,12 @@ impl ExternalAnalyzer<WorkerPool> {
     pub fn initialize(
         pools: impl IntoIterator<Item = Arc<WorkerPool>>,
         php_version: PHPVersion,
+        strict_arithmetic: bool,
         enabled_plugins: &[String],
         disable_defaults: bool,
     ) -> Result<Self, ExternalAnalyzerError> {
-        let analyzer = Self::initialize_transports(pools, php_version, enabled_plugins, disable_defaults)?;
+        let analyzer =
+            Self::initialize_transports(pools, php_version, strict_arithmetic, enabled_plugins, disable_defaults)?;
         for backend in &analyzer.backends {
             if backend.registration.has_worker_reducer {
                 backend.transport.enable_worker_reduction();
@@ -3312,6 +3314,7 @@ where
     fn initialize_transports(
         transports: impl IntoIterator<Item = Arc<T>>,
         php_version: PHPVersion,
+        strict_arithmetic: bool,
         enabled_plugins: &[String],
         disable_defaults: bool,
     ) -> Result<Self, ExternalAnalyzerError> {
@@ -3324,7 +3327,7 @@ where
             "Initializing external analyzer registrations."
         );
 
-        let describe = protocol::encode_describe_request(php_version);
+        let describe = protocol::encode_describe_request(php_version, strict_arithmetic);
         let mut backends = Vec::new();
         let mut extensions = Vec::new();
         let mut initialization_stubs = Vec::new();
@@ -3886,7 +3889,7 @@ mod tests {
     #[test]
     fn registration_is_decoded_and_filtered() {
         let transport = Arc::new(TestTransport { requests: Mutex::new(Vec::new()) });
-        let analyzer = ExternalAnalyzer::initialize_transports([transport], PHPVersion::PHP85, &[], false)
+        let analyzer = ExternalAnalyzer::initialize_transports([transport], PHPVersion::PHP85, false, &[], false)
             .expect("registration should succeed");
 
         assert_eq!(analyzer.extensions().len(), 1);
@@ -3921,14 +3924,16 @@ mod tests {
     #[test]
     fn default_plugins_can_be_disabled_and_reenabled_by_alias() {
         let disabled_transport = Arc::new(TestTransport { requests: Mutex::new(Vec::new()) });
-        let disabled = ExternalAnalyzer::initialize_transports([disabled_transport], PHPVersion::PHP85, &[], true)
-            .expect("registration should succeed");
+        let disabled =
+            ExternalAnalyzer::initialize_transports([disabled_transport], PHPVersion::PHP85, false, &[], true)
+                .expect("registration should succeed");
         assert!(disabled.backends[0].registration.function_providers.is_empty());
 
         let enabled_transport = Arc::new(TestTransport { requests: Mutex::new(Vec::new()) });
         let enabled = ExternalAnalyzer::initialize_transports(
             [enabled_transport],
             PHPVersion::PHP85,
+            false,
             &["EXAMPLE".to_string()],
             true,
         )
@@ -3944,7 +3949,7 @@ mod tests {
             &["StD"],
         )));
 
-        let result = ExternalAnalyzer::initialize_transports([transport], PHPVersion::PHP85, &[], false);
+        let result = ExternalAnalyzer::initialize_transports([transport], PHPVersion::PHP85, false, &[], false);
 
         assert!(matches!(
             result,
@@ -3966,7 +3971,7 @@ mod tests {
             &["SHARED"],
         )));
 
-        let result = ExternalAnalyzer::initialize_transports([first, second], PHPVersion::PHP85, &[], false);
+        let result = ExternalAnalyzer::initialize_transports([first, second], PHPVersion::PHP85, false, &[], false);
 
         assert!(matches!(
             result,
@@ -3983,8 +3988,9 @@ mod tests {
             initialization_responses: vec![response.clone(), response],
         });
 
-        let analyzer = ExternalAnalyzer::initialize_transports([Arc::clone(&transport)], PHPVersion::PHP85, &[], false)
-            .expect("initialization should succeed");
+        let analyzer =
+            ExternalAnalyzer::initialize_transports([Arc::clone(&transport)], PHPVersion::PHP85, false, &[], false)
+                .expect("initialization should succeed");
 
         let files = analyzer.initialization_files();
         assert_eq!(*transport.broadcasts.lock().unwrap(), 2);
@@ -4005,7 +4011,7 @@ mod tests {
             ],
         });
 
-        let result = ExternalAnalyzer::initialize_transports([transport], PHPVersion::PHP85, &[], false);
+        let result = ExternalAnalyzer::initialize_transports([transport], PHPVersion::PHP85, false, &[], false);
 
         assert!(matches!(result, Err(ExternalAnalyzerError::InconsistentInitialization)));
     }
@@ -4014,8 +4020,9 @@ mod tests {
     fn disabled_plugins_are_not_initialized() {
         let transport =
             Arc::new(InitializationTransport { broadcasts: Mutex::new(0), initialization_responses: Vec::new() });
-        let analyzer = ExternalAnalyzer::initialize_transports([Arc::clone(&transport)], PHPVersion::PHP85, &[], true)
-            .expect("registration should succeed");
+        let analyzer =
+            ExternalAnalyzer::initialize_transports([Arc::clone(&transport)], PHPVersion::PHP85, false, &[], true)
+                .expect("registration should succeed");
 
         assert_eq!(*transport.broadcasts.lock().unwrap(), 1);
         assert!(analyzer.initialization_files().is_empty());

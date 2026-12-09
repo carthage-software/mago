@@ -95,6 +95,7 @@ pub(crate) fn warn_about_unregistered_rules(rules: &RulesSettings, external_lint
 pub(crate) fn initialize_external_analyzer(
     extension_hosts: &BTreeMap<String, ExtensionHostConfiguration>,
     php_version: PHPVersion,
+    strict_arithmetic: bool,
     mago_threads: usize,
     enabled_plugins: &[String],
     disable_defaults: bool,
@@ -149,7 +150,8 @@ pub(crate) fn initialize_external_analyzer(
         return Ok(None);
     }
 
-    let analyzer = ExternalAnalyzer::initialize(pools, php_version, enabled_plugins, disable_defaults)?;
+    let analyzer =
+        ExternalAnalyzer::initialize(pools, php_version, strict_arithmetic, enabled_plugins, disable_defaults)?;
     if let Some(start) = trace_start {
         tracing::trace!(
             extensions = analyzer.extensions().len(),
@@ -166,6 +168,7 @@ pub(crate) fn initialize_external_analyzer(
 pub(crate) fn start_external_analyzer(
     extension_hosts: &BTreeMap<String, ExtensionHostConfiguration>,
     php_version: PHPVersion,
+    strict_arithmetic: bool,
     mago_threads: usize,
     enabled_plugins: &[String],
     disable_defaults: bool,
@@ -190,6 +193,7 @@ pub(crate) fn start_external_analyzer(
             let analyzer = initialize_external_analyzer(
                 &extension_hosts,
                 php_version,
+                strict_arithmetic,
                 mago_threads,
                 &enabled_plugins,
                 disable_defaults,

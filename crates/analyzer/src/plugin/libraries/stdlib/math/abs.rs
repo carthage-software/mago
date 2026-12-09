@@ -59,7 +59,7 @@ impl FunctionReturnTypeProvider for AbsProvider {
             _ => TInteger::from_bounds(Some(0), None),
         };
 
-        if lb == Some(i64::MIN) {
+        if lb == Some(i64::MIN) || (lb.is_none() && context.settings().strict_arithmetic) {
             return Some(TUnion::from_vec(vec![
                 TAtomic::Scalar(TScalar::Integer(result)),
                 TAtomic::Scalar(TScalar::literal_float(-(i64::MIN as f64))),

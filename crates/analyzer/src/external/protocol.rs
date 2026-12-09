@@ -135,7 +135,7 @@ use crate::invocation::MethodTargetContext;
 
 pub const ANALYZER_PROTOCOL_MAGIC: [u8; 4] = *b"MANA";
 pub const ANALYZER_PROTOCOL_MAJOR: u16 = 2;
-pub const ANALYZER_PROTOCOL_MINOR: u16 = 3;
+pub const ANALYZER_PROTOCOL_MINOR: u16 = 4;
 
 const HEADER_LENGTH: usize = 12;
 const INITIAL_MESSAGE_CAPACITY: usize = 256;
@@ -315,9 +315,10 @@ pub(super) enum NestedRequestKind {
     SymbolReferenceQuery,
 }
 
-pub(super) fn encode_describe_request(php_version: PHPVersion) -> Vec<u8> {
+pub(super) fn encode_describe_request(php_version: PHPVersion, strict_arithmetic: bool) -> Vec<u8> {
     let mut writer = message_writer(DESCRIBE_REQUEST);
     writer.write_u32(php_version.to_version_id());
+    writer.write_u8(u8::from(strict_arithmetic));
     write_node_kind_table(&mut writer);
     writer.finish()
 }

@@ -55,3 +55,18 @@ function negate(int $value): int|float
 {
     return -$value;
 }
+
+/** @return non-negative-int|9223372036854775808.0 */
+function absolute(int $value): int|float
+{
+    return abs($value);
+}
+
+/**
+ * @param int<-5, 5> $value
+ * @return int<0, 5>
+ */
+function bounded_absolute(int $value): int
+{
+    return abs($value);
+}

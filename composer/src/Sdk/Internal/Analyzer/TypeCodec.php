@@ -298,6 +298,10 @@ final class TypeCodec
             FloatTypeKind::General => 1,
             FloatTypeKind::UnspecifiedLiteral => 2,
             FloatTypeKind::Literal => 3,
+            FloatTypeKind::Finite => 4,
+            FloatTypeKind::PositiveInfinite => 5,
+            FloatTypeKind::NegativeInfinite => 6,
+            FloatTypeKind::Nan => 7,
         });
 
         if ($type->kind === FloatTypeKind::Literal) {
@@ -892,6 +896,10 @@ final class TypeCodec
             1 => new FloatType(FloatTypeKind::General),
             2 => new FloatType(FloatTypeKind::UnspecifiedLiteral),
             3 => new FloatType(FloatTypeKind::Literal, $reader->readF64()),
+            4 => new FloatType(FloatTypeKind::Finite),
+            5 => new FloatType(FloatTypeKind::PositiveInfinite),
+            6 => new FloatType(FloatTypeKind::NegativeInfinite),
+            7 => new FloatType(FloatTypeKind::Nan),
             default => throw new ProtocolException("Unknown analyzer float type kind {$kind}."),
         };
     }

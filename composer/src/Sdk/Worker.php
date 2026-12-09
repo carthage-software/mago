@@ -172,6 +172,8 @@ final class Worker
 
     private PHPVersion $phpVersion;
 
+    private bool $strictArithmetic = false;
+
     private ?MetadataCache $metadataCache = null;
 
     private bool $analyzerPluginsRegistered = false;
@@ -802,7 +804,8 @@ final class Worker
 
         [$kind, $reader] = AnalyzerProtocol::readRequest($payload);
         if ($kind === AnalyzerProtocol::DESCRIBE_REQUEST) {
-            [$this->phpVersion, $this->nodeKinds] = AnalyzerProtocol::readDescribeRequest($reader);
+            [$this->phpVersion, $this->strictArithmetic, $this->nodeKinds] =
+                AnalyzerProtocol::readDescribeRequest($reader);
 
             return AnalyzerProtocol::writeDescribeResponse($this->extensions, $this->analyzerPlugins);
         }
@@ -1194,6 +1197,7 @@ final class Worker
             $request->invocation,
             $types,
             $cancellation,
+            $this->strictArithmetic,
         );
         foreach ($request->providerIndices as $providerIndex) {
             $registered = $providers[$providerIndex] ?? null;

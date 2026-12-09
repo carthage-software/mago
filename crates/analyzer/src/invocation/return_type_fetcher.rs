@@ -71,6 +71,7 @@ where
         context.source_file,
         block_context,
         artifacts,
+        context.settings,
         identifier,
         invocation,
         context.external_analysis_session,

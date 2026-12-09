@@ -147,7 +147,7 @@ final class Protocol
     private const TYPE_COMPARISON_BATCH_REQUEST = 16;
     private const MAGIC_U32 = 0x4D41_4E41;
     private const MAJOR = 2;
-    private const MINOR = 3;
+    private const MINOR = 4;
     private const VERSION_U32 = (self::MAJOR << 16) | self::MINOR;
     private const DESCRIBE_RESPONSE = 0x8001;
     private const RETURN_TYPE_RESPONSE = 0x8002;
@@ -173,15 +173,15 @@ final class Protocol
     private const MAXIMUM_ISSUE_NOTES = 0x0001_0000;
     private const MAXIMUM_ISSUE_ANNOTATIONS = 0x0001_0000;
     private const MAXIMUM_ISSUE_EDITS = 0x0001_0000;
-    private const RETURN_TYPE_REQUEST_HEADER = "MANA\x00\x02\x00\x03\x00\x02\x00\x00";
-    private const CALLABLE_SIGNATURE_REQUEST_HEADER = "MANA\x00\x02\x00\x03\x00\x0C\x00\x00";
-    private const ASSERTION_REQUEST_HEADER = "MANA\x00\x02\x00\x03\x00\x12\x00\x00";
-    private const THROW_TYPE_REQUEST_HEADER = "MANA\x00\x02\x00\x03\x00\x14\x00\x00";
-    private const EXPRESSION_THROW_TYPE_REQUEST_HEADER = "MANA\x00\x02\x00\x03\x00\x15\x00\x00";
-    private const UNHANDLED_RETURN_TYPE_RESPONSE = "MANA\x00\x02\x00\x03\x80\x02\x00\x00\x00";
-    private const UNHANDLED_CALLABLE_SIGNATURE_RESPONSE = "MANA\x00\x02\x00\x03\x80\x0C\x00\x00\x00";
-    private const UNHANDLED_ASSERTION_RESPONSE = "MANA\x00\x02\x00\x03\x80\x12\x00\x00\x00";
-    private const UNHANDLED_THROW_TYPE_RESPONSE = "MANA\x00\x02\x00\x03\x80\x14\x00\x00\x00";
+    private const RETURN_TYPE_REQUEST_HEADER = "MANA\x00\x02\x00\x04\x00\x02\x00\x00";
+    private const CALLABLE_SIGNATURE_REQUEST_HEADER = "MANA\x00\x02\x00\x04\x00\x0C\x00\x00";
+    private const ASSERTION_REQUEST_HEADER = "MANA\x00\x02\x00\x04\x00\x12\x00\x00";
+    private const THROW_TYPE_REQUEST_HEADER = "MANA\x00\x02\x00\x04\x00\x14\x00\x00";
+    private const EXPRESSION_THROW_TYPE_REQUEST_HEADER = "MANA\x00\x02\x00\x04\x00\x15\x00\x00";
+    private const UNHANDLED_RETURN_TYPE_RESPONSE = "MANA\x00\x02\x00\x04\x80\x02\x00\x00\x00";
+    private const UNHANDLED_CALLABLE_SIGNATURE_RESPONSE = "MANA\x00\x02\x00\x04\x80\x0C\x00\x00\x00";
+    private const UNHANDLED_ASSERTION_RESPONSE = "MANA\x00\x02\x00\x04\x80\x12\x00\x00\x00";
+    private const UNHANDLED_THROW_TYPE_RESPONSE = "MANA\x00\x02\x00\x04\x80\x14\x00\x00\x00";
     private const INVOCATION_FUNCTION = 1;
     private const INVOCATION_INSTANCE_METHOD = 2;
     private const INVOCATION_STATIC_METHOD = 3;
@@ -236,15 +236,16 @@ final class Protocol
     }
 
     /**
-     * @return array{PHPVersion, list<NodeKind>}
+     * @return array{PHPVersion, bool, list<NodeKind>}
      */
     public static function readDescribeRequest(PayloadReader $reader): array
     {
         $version = new PHPVersion($reader->readU32());
+        $strictArithmetic = $reader->readU8() !== 0;
         $kinds = SourceFileCodec::readNodeKinds($reader);
         $reader->finish();
 
-        return [$version, $kinds];
+        return [$version, $strictArithmetic, $kinds];
     }
 
     /** @return list<int<0, 65535>> */

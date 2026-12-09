@@ -83,6 +83,7 @@ use crate::plugin::provider::property::PropertyInitializationProvider;
 use crate::plugin::provider::throw::ExpressionThrowTypeProvider;
 use crate::plugin::provider::throw::FunctionThrowTypeProvider;
 use crate::plugin::provider::throw::MethodThrowTypeProvider;
+use crate::settings::Settings;
 
 pub struct ProviderResult {
     pub return_type: Option<TUnion>,
@@ -1373,6 +1374,7 @@ impl PluginRegistry {
         source_file: &'ctx File,
         block_context: &BlockContext<'ctx>,
         artifacts: &AnalysisArtifacts,
+        settings: &'ctx Settings,
         function_like: &FunctionLikeIdentifier,
         invocation: &Invocation<'ctx, '_, '_>,
         external_session: Option<&ExternalAnalysisSession>,
@@ -1383,6 +1385,7 @@ impl PluginRegistry {
                 source_file,
                 block_context,
                 artifacts,
+                settings,
                 name.as_bytes(),
                 invocation,
                 external_session,
@@ -1392,6 +1395,7 @@ impl PluginRegistry {
                 source_file,
                 block_context,
                 artifacts,
+                settings,
                 class_name.as_bytes(),
                 method_name.as_bytes(),
                 invocation,
@@ -1410,6 +1414,7 @@ impl PluginRegistry {
         source_file: &'ctx File,
         block_context: &BlockContext<'ctx>,
         artifacts: &AnalysisArtifacts,
+        settings: &'ctx Settings,
         function_name: &[u8],
         invocation: &Invocation<'ctx, '_, '_>,
         external_session: Option<&ExternalAnalysisSession>,
@@ -1418,7 +1423,7 @@ impl PluginRegistry {
         let mut all_issues = Vec::new();
 
         for idx in indices {
-            let provider_context = ProviderContext::new(codebase, source_file, block_context, artifacts);
+            let provider_context = ProviderContext::new(codebase, source_file, block_context, artifacts, settings);
             let invocation_info = InvocationInfo::new(invocation);
 
             if let Some(ty) = self.function_providers[idx].get_return_type(&provider_context, &invocation_info) {
@@ -1461,6 +1466,7 @@ impl PluginRegistry {
         source_file: &'ctx File,
         block_context: &BlockContext<'ctx>,
         artifacts: &AnalysisArtifacts,
+        settings: &'ctx Settings,
         class_name: &[u8],
         method_name: &[u8],
         invocation: &Invocation<'ctx, '_, '_>,
@@ -1470,7 +1476,7 @@ impl PluginRegistry {
         let mut all_issues = Vec::new();
 
         for idx in indices {
-            let provider_context = ProviderContext::new(codebase, source_file, block_context, artifacts);
+            let provider_context = ProviderContext::new(codebase, source_file, block_context, artifacts, settings);
             let invocation_info = InvocationInfo::new(invocation);
 
             if let Some(ty) =
@@ -1689,6 +1695,7 @@ impl PluginRegistry {
         source_file: &'ctx File,
         block_context: &BlockContext<'ctx>,
         artifacts: &AnalysisArtifacts,
+        settings: &'ctx Settings,
         function_like: &FunctionLikeIdentifier,
         invocation: &Invocation<'ctx, '_, '_>,
         external_session: Option<&ExternalAnalysisSession>,
@@ -1699,6 +1706,7 @@ impl PluginRegistry {
                 source_file,
                 block_context,
                 artifacts,
+                settings,
                 name.as_bytes(),
                 invocation,
                 external_session,
@@ -1708,6 +1716,7 @@ impl PluginRegistry {
                 source_file,
                 block_context,
                 artifacts,
+                settings,
                 class_name.as_bytes(),
                 method_name.as_bytes(),
                 invocation,
@@ -1726,6 +1735,7 @@ impl PluginRegistry {
         source_file: &'ctx File,
         block_context: &BlockContext<'ctx>,
         artifacts: &AnalysisArtifacts,
+        settings: &'ctx Settings,
         function_name: &[u8],
         invocation: &Invocation<'ctx, '_, '_>,
         external_session: Option<&ExternalAnalysisSession>,
@@ -1738,7 +1748,7 @@ impl PluginRegistry {
         let indices = self.get_function_assertion_provider_indices(function_name);
 
         for idx in indices {
-            let provider_context = ProviderContext::new(codebase, source_file, block_context, artifacts);
+            let provider_context = ProviderContext::new(codebase, source_file, block_context, artifacts, settings);
             let invocation_info = InvocationInfo::new(invocation);
 
             if let Some(assertions) =
@@ -1779,6 +1789,7 @@ impl PluginRegistry {
         source_file: &'ctx File,
         block_context: &BlockContext<'ctx>,
         artifacts: &AnalysisArtifacts,
+        settings: &'ctx Settings,
         class_name: &[u8],
         method_name: &[u8],
         invocation: &Invocation<'ctx, '_, '_>,
@@ -1792,7 +1803,7 @@ impl PluginRegistry {
         let indices = self.get_method_assertion_provider_indices(class_name, method_name);
 
         for idx in indices {
-            let provider_context = ProviderContext::new(codebase, source_file, block_context, artifacts);
+            let provider_context = ProviderContext::new(codebase, source_file, block_context, artifacts, settings);
             let invocation_info = InvocationInfo::new(invocation);
 
             if let Some(assertions) = self.method_assertion_providers[idx].get_assertions(
@@ -1897,12 +1908,13 @@ impl PluginRegistry {
         source_file: &'ctx File,
         block_context: &BlockContext<'ctx>,
         artifacts: &AnalysisArtifacts,
+        settings: &'ctx Settings,
         expression: &mago_syntax::cst::Expression<'_>,
     ) -> WordSet {
         let mut exceptions = WordSet::default();
 
         for provider in &self.expression_throw_providers {
-            let provider_context = ProviderContext::new(codebase, source_file, block_context, artifacts);
+            let provider_context = ProviderContext::new(codebase, source_file, block_context, artifacts, settings);
             exceptions.extend(provider.get_thrown_exceptions(&provider_context, expression));
         }
 
@@ -1939,6 +1951,7 @@ impl PluginRegistry {
         source_file: &'ctx File,
         block_context: &BlockContext<'ctx>,
         artifacts: &AnalysisArtifacts,
+        settings: &'ctx Settings,
         function_name: &[u8],
         invocation: &Invocation<'ctx, '_, '_>,
     ) -> WordSet {
@@ -1946,7 +1959,7 @@ impl PluginRegistry {
         let indices = self.get_function_throw_provider_indices(function_name);
 
         for idx in indices {
-            let provider_context = ProviderContext::new(codebase, source_file, block_context, artifacts);
+            let provider_context = ProviderContext::new(codebase, source_file, block_context, artifacts, settings);
             let invocation_info = InvocationInfo::new(invocation);
             exceptions
                 .extend(self.function_throw_providers[idx].get_thrown_exceptions(&provider_context, &invocation_info));
@@ -1963,6 +1976,7 @@ impl PluginRegistry {
         source_file: &'ctx File,
         block_context: &BlockContext<'ctx>,
         artifacts: &AnalysisArtifacts,
+        settings: &'ctx Settings,
         class_name: &[u8],
         method_name: &[u8],
         invocation: &Invocation<'ctx, '_, '_>,
@@ -1971,7 +1985,7 @@ impl PluginRegistry {
         let indices = self.get_method_throw_provider_indices(class_name, method_name);
 
         for idx in indices {
-            let provider_context = ProviderContext::new(codebase, source_file, block_context, artifacts);
+            let provider_context = ProviderContext::new(codebase, source_file, block_context, artifacts, settings);
             let invocation_info = InvocationInfo::new(invocation);
             exceptions.extend(self.method_throw_providers[idx].get_thrown_exceptions(
                 &provider_context,

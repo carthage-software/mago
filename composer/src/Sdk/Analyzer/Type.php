@@ -8,6 +8,8 @@ use Mago\Sdk\Analyzer\Type\AnyObjectType;
 use Mago\Sdk\Analyzer\Type\AtomicType;
 use Mago\Sdk\Analyzer\Type\ClassLikeStringType;
 use Mago\Sdk\Analyzer\Type\ClassLikeStringVariant;
+use Mago\Sdk\Analyzer\Type\FloatType;
+use Mago\Sdk\Analyzer\Type\FloatTypeKind;
 use Mago\Sdk\Analyzer\Type\IntegerType;
 use Mago\Sdk\Analyzer\Type\IntegerTypeKind;
 use Mago\Sdk\Analyzer\Type\KeyedArrayType;
@@ -139,6 +141,37 @@ final class Type
     public static function float(): self
     {
         return self::simple(self::FLOAT, 'float', new ScalarType(ScalarTypeKind::Float));
+    }
+
+    /**
+     * Any float but `INF`, `-INF` and `NAN`.
+     */
+    public static function finiteFloat(): self
+    {
+        return self::floatOfKind(FloatTypeKind::Finite, 'finite-float');
+    }
+
+    /**
+     * `INF` or `-INF`.
+     */
+    public static function infiniteFloat(): self
+    {
+        return self::union(self::positiveInfiniteFloat(), self::negativeInfiniteFloat());
+    }
+
+    public static function positiveInfiniteFloat(): self
+    {
+        return self::floatOfKind(FloatTypeKind::PositiveInfinite, 'positive-infinite-float');
+    }
+
+    public static function negativeInfiniteFloat(): self
+    {
+        return self::floatOfKind(FloatTypeKind::NegativeInfinite, 'negative-infinite-float');
+    }
+
+    public static function nanFloat(): self
+    {
+        return self::floatOfKind(FloatTypeKind::Nan, 'nan-float');
     }
 
     public static function string(): self
@@ -367,6 +400,16 @@ final class Type
     public function __toString(): string
     {
         return $this->description;
+    }
+
+    private static function floatOfKind(FloatTypeKind $kind, string $description): self
+    {
+        return new self(
+            '',
+            $description,
+            [new ScalarType(ScalarTypeKind::Float, new FloatType($kind))],
+            new TypeFlags(),
+        );
     }
 
     private static function simple(int $kind, string $description, AtomicType $atomicType): self
