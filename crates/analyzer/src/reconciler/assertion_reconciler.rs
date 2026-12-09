@@ -1226,7 +1226,11 @@ where
                         intersect_union_with_union(context, &first_value.1, &second_value.1),
                     )
                 } else if let Some(first_parameters) = &first_keyed_array.parameters {
-                    (second_value.0, intersect_union_with_union(context, &first_parameters.1, &second_value.1))
+                    (
+                        second_value.0,
+                        intersect_union_with_union(context, &second_key.to_union(), &first_parameters.0)
+                            .and_then(|_| intersect_union_with_union(context, &first_parameters.1, &second_value.1)),
+                    )
                 } else if second_value.0 {
                     continue;
                 } else {
@@ -1250,15 +1254,15 @@ where
             })))
         }
         (None, Some(second_known_items)) => {
-            let mut second_known_items = Arc::clone(second_known_items);
-
-            for second_value in Arc::make_mut(&mut second_known_items).values_mut() {
-                if let Some(first_parameters) = &first_keyed_array.parameters {
-                    second_value.1 = intersect_union_with_union(context, &second_value.1, &first_parameters.1)?;
-                } else if second_keyed_array.parameters.is_none() && !second_value.0 {
+            let second_known_items = match &first_keyed_array.parameters {
+                Some(first_parameters) => {
+                    Arc::new(intersect_items_with_parameters(context, second_known_items, first_parameters)?)
+                }
+                None if second_keyed_array.parameters.is_none() && second_known_items.values().any(|(o, _)| !o) => {
                     return None;
                 }
-            }
+                None => Arc::clone(second_known_items),
+            };
 
             Some(TAtomic::Array(TArray::Keyed(TKeyedArray {
                 known_items: Some(second_known_items),
@@ -1268,15 +1272,15 @@ where
             })))
         }
         (Some(first_known_items), None) => {
-            let mut first_known_items = Arc::clone(first_known_items);
-
-            for first_value in Arc::make_mut(&mut first_known_items).values_mut() {
-                if let Some(second_params) = &second_keyed_array.parameters {
-                    first_value.1 = intersect_union_with_union(context, &first_value.1, &second_params.1)?;
-                } else if first_keyed_array.parameters.is_none() && !first_value.0 {
+            let first_known_items = match &second_keyed_array.parameters {
+                Some(second_parameters) => {
+                    Arc::new(intersect_items_with_parameters(context, first_known_items, second_parameters)?)
+                }
+                None if first_keyed_array.parameters.is_none() && first_known_items.values().any(|(o, _)| !o) => {
                     return None;
                 }
-            }
+                None => Arc::clone(first_known_items),
+            };
 
             Some(TAtomic::Array(TArray::Keyed(TKeyedArray {
                 known_items: Some(first_known_items),
@@ -1292,6 +1296,33 @@ where
             known_non_list,
         }))),
     }
+}
+
+/// The known items of a shape that a general array with `parameters` can also hold: an item whose key or value the
+/// general array cannot have is dropped when optional, and makes the intersection empty when required.
+fn intersect_items_with_parameters<A>(
+    context: &mut Context<'_, '_, A>,
+    items: &BTreeMap<ArrayKey, (bool, TUnion)>,
+    parameters: &(Arc<TUnion>, Arc<TUnion>),
+) -> Option<BTreeMap<ArrayKey, (bool, TUnion)>>
+where
+    A: Arena,
+{
+    let mut intersected_items = BTreeMap::new();
+    for (key, (optional, value)) in items {
+        let value = intersect_union_with_union(context, &key.to_union(), &parameters.0)
+            .and_then(|_| intersect_union_with_union(context, value, &parameters.1));
+
+        match value {
+            Some(value) => {
+                intersected_items.insert(*key, (*optional, value));
+            }
+            None if *optional => {}
+            None => return None,
+        }
+    }
+
+    Some(intersected_items)
 }
 
 pub(crate) fn intersect_union_with_union<A>(
