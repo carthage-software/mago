@@ -1793,17 +1793,9 @@ where
                     }
                 },
                 TScalar::Integer(int_scalar) => TAtomic::Scalar(TScalar::Integer(*int_scalar)),
-                TScalar::Float(float_scalar) => match float_scalar {
-                    TFloat::Literal(f) => {
-                        if f.is_nan() {
-                            return get_int();
-                        }
-
-                        TAtomic::Scalar(TScalar::literal_int(f.0 as i64))
-                    }
-                    _ => {
-                        return get_int();
-                    }
+                TScalar::Float(float_scalar) => match float_scalar.to_int() {
+                    TInteger::Unspecified => return get_int(),
+                    integer => TAtomic::Scalar(TScalar::Integer(integer)),
                 },
                 TScalar::String(string_scalar) => match &string_scalar.literal {
                     Some(TStringLiteral::Value(string_literal)) => {
