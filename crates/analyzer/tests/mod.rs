@@ -4295,6 +4295,7 @@ test_case!(
 test_case!(ignored_nullable_return_template_result);
 test_case!(ignored_nullable_return_throw, expected_issue_counts = [("invalid-throw", 1)]);
 test_case!(ignored_nullable_return_yield_from, expected_issue_counts = [("yield-from-non-iterable", 1)]);
+test_case!(issue_3084);
 
 #[test]
 #[cfg_attr(miri, ignore)]

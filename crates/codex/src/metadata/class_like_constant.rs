@@ -5,10 +5,17 @@ use mago_span::HasSpan;
 use mago_span::Span;
 use mago_word::Word;
 
+use crate::metadata::CodebaseMetadata;
 use crate::metadata::attribute::AttributeMetadata;
 use crate::metadata::flags::MetadataFlags;
 use crate::metadata::ttype::TypeMetadata;
 use crate::metadata::version_constraint::VersionConstraint;
+use crate::ttype::comparator::ComparisonResult;
+use crate::ttype::comparator::union_comparator;
+use crate::ttype::expander::StaticClassType;
+use crate::ttype::expander::TypeExpansionOptions;
+use crate::ttype::expander::expand_union;
+use crate::ttype::intersect_union_types;
 use crate::ttype::union::TUnion;
 use crate::visibility::Visibility;
 
@@ -52,6 +59,45 @@ impl ClassLikeConstantMetadata {
         }
 
         self.type_declaration = Some(type_declaration);
+    }
+
+    /// Narrows a value of this constant, declared in `class`, to its native type, which PHP enforces.
+    #[must_use]
+    pub fn narrow_to_native_type(&self, value: TUnion, class: Word, codebase: &CodebaseMetadata) -> TUnion {
+        let Some(declaration) = &self.type_declaration else {
+            return value;
+        };
+
+        let mut declared = declaration.type_union.clone();
+        expand_union(
+            codebase,
+            &mut declared,
+            &TypeExpansionOptions {
+                self_class: Some(class),
+                static_class_type: StaticClassType::Name(class),
+                ..Default::default()
+            },
+        );
+
+        let contained = |input: &TUnion, container: &TUnion| {
+            union_comparator::is_contained_by(
+                codebase,
+                input,
+                container,
+                false,
+                false,
+                false,
+                &mut ComparisonResult::new(),
+            )
+        };
+
+        if contained(&value, &declared) {
+            value
+        } else if contained(&declared, &value) {
+            declared
+        } else {
+            intersect_union_types(&value, &declared, codebase).filter(|narrowed| !narrowed.is_never()).unwrap_or(value)
+        }
     }
 
     /// Returns `true` when this class constant is available in the given PHP

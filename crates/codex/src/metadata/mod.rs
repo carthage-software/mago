@@ -726,7 +726,7 @@ impl CodebaseMetadata {
             },
         );
 
-        constant_type
+        constant_meta.narrow_to_native_type(constant_type, class_meta.name, self)
     }
     // Inheritance Queries
 

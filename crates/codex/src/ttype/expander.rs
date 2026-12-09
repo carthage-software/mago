@@ -681,6 +681,7 @@ fn expand_member_reference(
                 continue;
             };
 
+            let start = new_return_type_parts.len();
             for inferred_atomic in inferred_type.types.iter() {
                 let mut inferred_atomic = inferred_atomic.clone();
                 let mut skip_inferred_type = false;
@@ -689,6 +690,12 @@ fn expand_member_reference(
                 if !skip_inferred_type {
                     new_return_type_parts.push(inferred_atomic);
                 }
+            }
+
+            if constant.type_declaration.is_some() && new_return_type_parts.len() > start {
+                let value = TUnion::from_vec(new_return_type_parts.split_off(start));
+                new_return_type_parts
+                    .extend(constant.narrow_to_native_type(value, class_like.name, codebase).types.into_owned());
             }
         } else if let Some(type_metadata) = constant.type_metadata.as_ref() {
             let mut constant_type = type_metadata.type_union.clone();
