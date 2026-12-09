@@ -14,10 +14,12 @@ use mago_span::Span;
 use mago_syntax::cst::ArrowFunction;
 use mago_syntax::cst::Block;
 use mago_syntax::cst::Closure;
+use mago_syntax::cst::Expression;
 use mago_syntax::cst::ForBody;
 use mago_syntax::cst::ForeachBody;
 use mago_syntax::cst::Function;
 use mago_syntax::cst::IfBody;
+use mago_syntax::cst::Literal;
 use mago_syntax::cst::Method;
 use mago_syntax::cst::MethodBody;
 use mago_syntax::cst::ModifierSequenceExt;
@@ -31,6 +33,7 @@ use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::WordSet;
 use mago_word::ascii_lowercase_word;
+use mago_word::concat_word;
 use mago_word::word;
 
 use crate::assertion::Assertion;
@@ -1158,6 +1161,17 @@ fn collect_globals_from_statement(statement: &Statement, globals: &mut WordSet) 
                 for statement in &finally.block.statements {
                     collect_globals_from_statement(statement, globals);
                 }
+            }
+        }
+        Statement::Expression(statement) => {
+            if let Expression::Assignment(assignment) = statement.expression
+                && let Expression::ArrayAccess(access) = assignment.lhs
+                && let Expression::Variable(Variable::Direct(base)) = access.array
+                && base.name == b"$GLOBALS"
+                && let Expression::Literal(Literal::String(key)) = access.index
+                && let Some(name) = key.value
+            {
+                globals.insert(concat_word!(b"$", name));
             }
         }
         _ => {}
