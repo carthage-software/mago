@@ -1146,7 +1146,7 @@ where
         );
 
         add_null = true;
-    } else if source_has_null {
+    } else if source_has_null && !array_type.ignore_nullable_issues() {
         let assigned_type_str = array_type.get_id();
 
         let mut issue = Issue::warning(format!("Destructuring a possibly null value of type `{assigned_type_str}`."));

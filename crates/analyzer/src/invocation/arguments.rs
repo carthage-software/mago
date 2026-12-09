@@ -529,6 +529,10 @@ where
     let mut reported_an_error = false;
 
     for atomic_type in argument_value_type.types.as_ref() {
+        if atomic_type.is_null() && argument_value_type.ignore_nullable_issues() && !argument_value_type.is_null() {
+            continue;
+        }
+
         if let Some(value_parameter) = get_iterable_value_parameter(atomic_type, context.codebase) {
             potential_element_types.push(value_parameter);
 

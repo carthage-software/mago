@@ -325,6 +325,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldFrom<'arena> {
                 (generator.0, generator.1)
             } else if let Some(parameters) = get_iterable_parameters(atomic, context.codebase) {
                 parameters
+            } else if atomic.is_null() && iterator_type.ignore_nullable_issues() && !iterator_type.is_null() {
+                continue;
             } else {
                 context.collector.report_with_code(
                     IssueCode::YieldFromNonIterable,

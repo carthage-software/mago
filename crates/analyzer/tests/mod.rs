@@ -4265,6 +4265,23 @@ test_case!(array_filter_callback_with_an_unknown_mode);
 test_case!(issue_3078);
 test_case!(issue_3079);
 test_case!(issue_3075);
+test_case!(
+    ignored_nullable_return_argument_unpacking,
+    expected_issue_counts = [("invalid-argument", 1), ("mixed-argument", 1)]
+);
+test_case!(ignored_nullable_return_array_spread, expected_issue_counts = [("invalid-array-element", 1)]);
+test_case!(ignored_nullable_return_comparison_operand);
+test_case!(ignored_nullable_return_destructuring_source);
+test_case!(ignored_nullable_return_property_access, expected_issue_counts = [("null-property-access", 1)]);
+test_case!(ignored_nullable_return_spaceship_operand);
+test_case!(ignored_nullable_return_static_access, expected_issue_counts = [("possibly-null-property-access", 1)]);
+test_case!(
+    ignored_nullable_return_template_constraint,
+    expected_issue_counts = [("template-constraint-violation", 1), ("null-argument", 1)]
+);
+test_case!(ignored_nullable_return_template_result);
+test_case!(ignored_nullable_return_throw, expected_issue_counts = [("invalid-throw", 1)]);
+test_case!(ignored_nullable_return_yield_from, expected_issue_counts = [("yield-from-non-iterable", 1)]);
 
 #[test]
 #[cfg_attr(miri, ignore)]

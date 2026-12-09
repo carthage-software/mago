@@ -163,6 +163,15 @@ where
             continue;
         }
 
+        if object_atomic.is_null()
+            && object_type.ignore_nullable_issues()
+            && !is_all_null
+            && !is_null_safe
+            && !block_context.flags.inside_isset()
+        {
+            continue;
+        }
+
         if object_atomic.is_null() || object_atomic.is_void() {
             result.encountered_null = true;
 

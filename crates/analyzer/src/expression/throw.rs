@@ -81,6 +81,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Throw<'arena> {
 
         if let Some(exception_type) = artifacts.get_expression_type(self.exception) {
             for exception_atomic in exception_type.types.as_ref() {
+                if exception_atomic.is_null() && exception_type.ignore_nullable_issues() && !exception_type.is_null() {
+                    continue;
+                }
+
                 for thrown_atomic in get_throw_type_atomics(exception_atomic) {
                     if thrown_atomic.extends_or_implements(context.codebase, b"Throwable") {
                         let object_names = get_throw_type_object_names(context.codebase, &thrown_atomic);
