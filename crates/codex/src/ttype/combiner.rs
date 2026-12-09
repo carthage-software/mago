@@ -912,9 +912,10 @@ fn scrape_type_properties(
                                 *is_optional = true;
                             }
 
-                            had_previous_keyed_array = false;
-                            combination.flags.remove(CombinationFlags::HAS_KEYED_ARRAY);
-                            combination.flags.remove(CombinationFlags::KEYED_ARRAY_KNOWN_NON_LIST);
+                            if !had_previous_keyed_array {
+                                combination.flags.remove(CombinationFlags::HAS_KEYED_ARRAY);
+                                combination.flags.remove(CombinationFlags::KEYED_ARRAY_KNOWN_NON_LIST);
+                            }
 
                             continue;
                         }

@@ -4195,6 +4195,7 @@ test_case!(
     expected_issue_counts = [("docblock-type-contradiction", 2)]
 );
 test_case!(array_shift_pop_leave_known_list);
+test_case!(unpacking_into_array_unshift_keeps_string_keys);
 
 #[test]
 #[cfg_attr(miri, ignore)]
