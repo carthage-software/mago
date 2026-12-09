@@ -867,6 +867,11 @@ Type::int();
 Type::literalInt(42);
 Type::nonNegativeInt();
 Type::float();
+Type::finiteFloat();
+Type::infiniteFloat();
+Type::positiveInfiniteFloat();
+Type::negativeInfiniteFloat();
+Type::nanFloat();
 Type::string();
 Type::literalString('users');
 Type::nonEmptyString();
@@ -884,6 +889,7 @@ Type::union(Type::null(), Type::namedObject(User::class));
 <li>aliases and references;</li>
 <li>mixed, scalar, resource, never, void, null, and placeholder atomics;</li>
 <li>integer ranges and literals;</li>
+<li>floats: general, finite, <code>INF</code>, <code>-INF</code>, <code>NAN</code>, unspecified literals and literal values (<code>FloatTypeKind</code>);</li>
 <li>refined strings, class-string variants, and literal strings;</li>
 <li>named objects, enums, any-object, object shapes, and objects with required methods or properties;</li>
 <li>arrays with explicit keyed items and fallback parameters;</li>

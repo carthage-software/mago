@@ -911,7 +911,7 @@ final class ContainerReturnTypes implements MethodReturnTypeProvider
 }
 </code></pre>
 <p>Returning <code>null</code> delegates to the next matching provider and ultimately preserves Mago's native result, including a declared return type. A non-null result replaces that native return result. A provider should return a type only when it has enough information to improve Mago's answer.</p>
-<p><code>ReturnTypeProviderContext</code> provides the PHP version, read-only codebase, invocation, native type comparator, and cancellation token.</p>
+<p><code>ReturnTypeProviderContext</code> provides the PHP version, read-only codebase, invocation, native type comparator, and cancellation token. <code>$context-&gt;strictArithmetic</code> is <code>true</code> when the user enabled <code>strict-arithmetic</code>; a provider computing an int result that may overflow should then add a float, as Mago does for its own arithmetic.</p>
 <h2 id="invocation-data">Invocation data</h2>
 <p><code>Invocation</code> describes the call:</p>
 <table><thead><tr><th style="text-align: left">Member</th><th style="text-align: left">Meaning</th></tr></thead><tbody>

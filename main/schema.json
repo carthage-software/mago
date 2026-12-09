@@ -1024,6 +1024,7 @@
         "check-throws": false,
         "check-dead-catch": false,
         "check-throw-type-covariance": false,
+        "strict-arithmetic": false,
         "unchecked-exceptions": [],
         "unchecked-exception-classes": [],
         "strict-list-index-checks": false,
@@ -9862,6 +9863,11 @@
         },
         "check-throw-type-covariance": {
           "description": "Whether to check covariance of declared `@throws` types on overrides and implementations.",
+          "type": "boolean",
+          "default": false
+        },
+        "strict-arithmetic": {
+          "description": "Whether int arithmetic that may overflow is typed as possibly producing a float.",
           "type": "boolean",
           "default": false
         },
