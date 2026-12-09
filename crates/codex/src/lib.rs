@@ -30,7 +30,7 @@ pub mod symbol;
 pub mod ttype;
 pub mod visibility;
 
-mod utils;
+pub mod utils;
 
 /// Builds the synthetic display name for an anonymous construct (closure,
 /// arrow function, or anonymous class).
