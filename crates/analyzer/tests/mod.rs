@@ -4227,6 +4227,7 @@ test_case!(one_way_comparison_bounds);
 test_case!(arithmetic_inside_loops);
 test_case!(finite_float_arithmetic);
 test_case!(float_constant_values);
+test_case!(numeric_strings_from_numbers);
 test_case!(strict_arithmetic_bounded_loop_counters, {
     let mut settings = default_test_settings();
     settings.strict_arithmetic = true;

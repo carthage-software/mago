@@ -667,8 +667,9 @@ pub(crate) fn get_operand_strings(operand_type: &TUnion) -> Vec<TString> {
                 if let Some(v) = tfloat.get_literal_value() {
                     operand_strings.push(TString::known_literal(php_float_string(v)));
                 } else {
+                    // A finite float prints as a number, like `1.5`, `-0` or `1.0E+25`.
                     operand_strings.push(TString::general_with_props(
-                        false,
+                        tfloat.is_finite(),
                         false,
                         true,
                         false,

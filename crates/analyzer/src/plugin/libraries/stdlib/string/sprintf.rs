@@ -67,6 +67,10 @@ pub fn resolve_sprintf(
         return Some(get_literal_string(word(&result)));
     }
 
+    if prints_one_number(format_str, context, invocation) {
+        return Some(TUnion::from_atomic(TAtomic::Scalar(TScalar::numeric_string())));
+    }
+
     let min_len = analyze_min_length(format_str, context, invocation);
     if min_len >= 2 {
         Some(get_truthy_string())
@@ -75,6 +79,39 @@ pub fn resolve_sprintf(
     } else {
         None
     }
+}
+
+/// Whether the format is one `d`, `u`, `f`, `F`, `e` or `E` conversion of an int or a finite float, padded with
+/// spaces or zeros: PHP prints a numeric string, like `-5`, `  1.50` or `1.5e+3`.
+fn prints_one_number(
+    format: &[u8],
+    context: &ProviderContext<'_, '_, '_>,
+    invocation: &InvocationInfo<'_, '_, '_>,
+) -> bool {
+    if format.first() != Some(&b'%') {
+        return false;
+    }
+
+    let mut i = 1;
+    if !parse_flags(format, &mut i).is_some_and(|(pad_char, _, _)| matches!(pad_char, ' ' | '0')) {
+        return false;
+    }
+
+    parse_number(format, &mut i);
+    parse_precision(format, &mut i);
+    if i + 1 != format.len() || !matches!(format[i], b'd' | b'u' | b'f' | b'F' | b'e' | b'E') {
+        return false;
+    }
+
+    invocation.get_argument(1, &[]).and_then(|argument| context.get_expression_type(argument)).is_some_and(
+        |argument_type| {
+            argument_type.types.iter().all(|atomic| match atomic {
+                TAtomic::Scalar(TScalar::Integer(_)) => true,
+                TAtomic::Scalar(TScalar::Float(float)) => float.is_finite(),
+                _ => false,
+            })
+        },
+    )
 }
 
 fn argument_string_min_length(
