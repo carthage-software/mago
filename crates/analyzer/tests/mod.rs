@@ -4213,6 +4213,11 @@ test_case!(strict_arithmetic_overflow_to_float, {
     settings
 });
 test_case!(sprintf_folding_matches_php);
+test_case!(float_array_keys_become_ints, {
+    let mut settings = default_test_settings();
+    settings.strict_arithmetic = true;
+    settings
+});
 
 #[test]
 #[cfg_attr(miri, ignore)]

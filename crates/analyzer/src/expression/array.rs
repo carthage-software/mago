@@ -56,6 +56,8 @@ use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::binary::arithmetic::report_fractional_float_operand;
+use crate::utils::expression::array::with_float_keys_as_ints;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::misc::unwrap_expression;
 
@@ -208,6 +210,18 @@ where
                             )
                         } else {
                             Cow::Borrowed(item_key_type)
+                        };
+
+                        report_fractional_float_operand(
+                            context,
+                            key_value_array_element.key.span(),
+                            &item_key_type,
+                            "This array key",
+                        );
+
+                        let item_key_type = match with_float_keys_as_ints(&item_key_type) {
+                            Cow::Owned(converted) => Cow::Owned(converted),
+                            Cow::Borrowed(_) => item_key_type,
                         };
 
                         let key_type = if item_key_type.is_null() {
@@ -1142,7 +1156,8 @@ mod tests {
 
             $arr = [1.7 => "val1", 2.0 => "val2"];
             expect_float_keys($arr);
-        "#}
+        "#},
+        issues = [IssueCode::ImplicitFloatToIntCast]
     }
 
     test_analysis! {

@@ -6,6 +6,7 @@ use mago_word::f64_word;
 use mago_word::word;
 
 use crate::ttype::TType;
+use crate::ttype::atomic::scalar::int::TInteger;
 
 /// Represents PHP float types.
 ///
@@ -109,6 +110,12 @@ impl TFloat {
         vec![*self]
     }
 
+    /// The int PHP gives for this float as `(int)`, `intval()` or an array key: see [`php_float_to_int`].
+    #[must_use]
+    pub fn to_int(&self) -> TInteger {
+        self.get_literal_value().map_or(TInteger::Unspecified, |value| TInteger::literal(php_float_to_int(value)))
+    }
+
     /// Checks if this represents an unspecified literal (`literal-float`).
     #[inline]
     #[must_use]
@@ -190,4 +197,24 @@ impl TType for TFloat {
             Self::Literal(value) => concat_word!(b"float(", f64_word(**value), b")"),
         }
     }
+}
+
+/// The int PHP 8.5 gives for a float: the fraction is dropped, a value past the int range wraps modulo 2^64, and
+/// `INF`, `-INF` and `NAN` give `0` (the last two with a warning).
+#[must_use]
+pub fn php_float_to_int(value: f64) -> i64 {
+    if !value.is_finite() {
+        return 0;
+    }
+
+    let two_pow_63 = 2f64.powi(63);
+    let two_pow_64 = 2f64.powi(64);
+    let truncated = value.trunc();
+    if (-two_pow_63..two_pow_63).contains(&truncated) {
+        return truncated as i64;
+    }
+
+    let wrapped = truncated.rem_euclid(two_pow_64);
+
+    (if wrapped >= two_pow_63 { wrapped - two_pow_64 } else { wrapped }) as i64
 }

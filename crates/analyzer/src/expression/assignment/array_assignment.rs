@@ -50,6 +50,7 @@ use crate::error::AnalysisError;
 use crate::expression::assignment::PropertyWriteKind;
 use crate::expression::assignment::property_assignment;
 use crate::expression::assignment::static_property_assignment;
+use crate::expression::binary::arithmetic::report_fractional_float_operand;
 use crate::utils::expression::array::ArrayTarget;
 use crate::utils::expression::array::get_array_target_type_given_index;
 use crate::utils::expression::get_block_expression_id;
@@ -115,6 +116,12 @@ where
     let index_type = current_index.map(|current_index| {
         artifacts.get_rc_expression_type(current_index).cloned().unwrap_or_else(|| Rc::new(get_arraykey()))
     });
+
+    if let (Some(current_index), Some(index_type)) = (current_index, &index_type)
+        && (root_array_type.has_array() || root_is_string)
+    {
+        report_fractional_float_operand(context, current_index.span(), index_type, "This array key");
+    }
 
     let key_values = index_type.as_deref().map(get_index_literal_types).unwrap_or_default();
     let definite = writes_every_key(block_context, &key_values, current_index);
@@ -392,7 +399,7 @@ fn normalize_key_type(key_type: &Rc<TUnion>) -> Rc<TUnion> {
                     boolean.value.map_or_else(TScalar::int, |value| TScalar::literal_int(i64::from(value))),
                 ));
             }
-            TAtomic::Scalar(TScalar::Float(_)) => types.push(TAtomic::Scalar(TScalar::int())),
+            TAtomic::Scalar(TScalar::Float(float)) => types.push(TAtomic::Scalar(TScalar::Integer(float.to_int()))),
             TAtomic::Scalar(TScalar::Generic | TScalar::Numeric) => types.push(TAtomic::Scalar(TScalar::ArrayKey)),
             TAtomic::Object(_) | TAtomic::Array(_) => {}
             _ => types.push(atomic.clone()),

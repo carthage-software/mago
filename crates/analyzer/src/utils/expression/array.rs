@@ -132,6 +132,27 @@ impl<'ast, 'arena> From<&'ast ArrayAppend<'arena>> for ArrayTarget<'ast, 'arena>
     }
 }
 
+/// The index PHP uses on an array or a string for a float: the int `(int)` gives (`1.5` is `1`, `INF` is `0`).
+pub(crate) fn with_float_keys_as_ints(index_type: &TUnion) -> Cow<'_, TUnion> {
+    if !index_type.types.iter().any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Float(_)))) {
+        return Cow::Borrowed(index_type);
+    }
+
+    let mut atomics: Vec<TAtomic> = Vec::with_capacity(index_type.types.len());
+    for atomic in index_type.types.iter() {
+        let atomic = match atomic {
+            TAtomic::Scalar(TScalar::Float(float)) => TAtomic::Scalar(TScalar::Integer(float.to_int())),
+            _ => atomic.clone(),
+        };
+
+        if !atomics.contains(&atomic) {
+            atomics.push(atomic);
+        }
+    }
+
+    Cow::Owned(index_type.clone_with_types(atomics))
+}
+
 pub(crate) fn get_array_target_type_given_index<'ctx, A>(
     context: &mut Context<'ctx, '_, A>,
     block_context: &BlockContext<'ctx>,
@@ -267,6 +288,9 @@ where
                     .get(&variable_id)
                     .is_some_and(|referenced| *referenced != variable_id && var_has_root(*referenced, variable_id))
             }));
+    let object_index_type = index_type;
+    let array_index_type = with_float_keys_as_ints(index_type);
+    let index_type = array_index_type.as_ref();
     let mut expected_index_types = vec![];
     let mut has_union_key_mismatch = false; // Track if we're in a union where key exists in some but not all variants
     let mut reported_undefined_key = false;
@@ -456,7 +480,7 @@ where
                     context,
                     access_span,
                     atomic_var_type,
-                    index_type,
+                    object_index_type,
                     &mut has_valid_expected_index,
                     &mut expected_index_types,
                     assign_value_type,

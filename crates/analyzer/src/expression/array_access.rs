@@ -17,6 +17,7 @@ use crate::artifacts::AnalysisArtifacts;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::binary::arithmetic::report_fractional_float_operand;
 use crate::utils::expression::array::get_array_target_type_given_index;
 use crate::utils::expression::expression_is_nullsafe;
 use crate::utils::expression::get_block_expression_id;
@@ -72,6 +73,13 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
         block_context.flags.set_inside_general_use(true);
         self.array.analyze(context, block_context, artifacts)?;
         block_context.flags.set_inside_general_use(was_inside_general_use);
+
+        if artifacts
+            .get_expression_type(self.array)
+            .is_some_and(|container| container.has_array() || container.has_string())
+        {
+            report_fractional_float_operand(context, self.index.span(), &index_type, "This array key");
+        }
 
         let isset_on_unlisted_offset = was_inside_isset
             && !block_context.flags.inside_coalesce()

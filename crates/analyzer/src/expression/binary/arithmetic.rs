@@ -4,6 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::expression::access::property_access::is_isset_from_loop_mixed;
+use crate::expression::binary::concat::php_float_string;
 use mago_bytes::BytesDisplay;
 use mago_codex::assertion::Assertion;
 use mago_codex::metadata::CodebaseMetadata;
@@ -19,6 +20,7 @@ use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::mixed::TMixed;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
+use mago_codex::ttype::atomic::scalar::float::php_float_to_int;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner;
@@ -1076,20 +1078,23 @@ pub(crate) fn report_fractional_float_operand<A>(
         return;
     };
 
+    let text = php_float_string(value);
+    let representable = value.is_finite() && value >= i64::MIN as f64 && value < -(i64::MIN as f64);
     context.collector.report_with_code(
         IssueCode::ImplicitFloatToIntCast,
-        Issue::warning(format!("{operand_description} is converted to an int, which loses the value of `{value}`."))
-            .with_annotation(
-                Annotation::primary(operand_span)
-                    .with_message(format!("This float (`{value}`) does not fit an int exactly")),
-            )
-            .with_note("Bitwise and modulo operators convert their operands to int, dropping any fraction.")
-            .with_note(
-                "Since PHP 8.1 this emits \"Deprecated: Implicit conversion from float to int loses precision\".",
-            )
-            .with_help(
-                "Cast the operand explicitly with `(int)`, or round it first with `round()`, `floor()` or `ceil()`.",
-            ),
+        Issue::warning(format!(
+            "{operand_description} is converted to the int `{}`, which loses the value of `{text}`.",
+            php_float_to_int(value)
+        ))
+        .with_annotation(
+            Annotation::primary(operand_span).with_message(format!("This float (`{text}`) does not fit an int exactly")),
+        )
+        .with_note(if representable {
+            "PHP drops the fraction and emits \"Deprecated: Implicit conversion from float to int loses precision\" (since PHP 8.1)."
+        } else {
+            "The float is outside the int range; PHP 8.5 emits \"Warning: The float is not representable as an int\"."
+        })
+        .with_help("Convert it explicitly with `(int)`, or round it first with `round()`, `floor()` or `ceil()`."),
     );
 }
 
