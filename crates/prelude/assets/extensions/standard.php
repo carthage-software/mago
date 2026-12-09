@@ -4672,7 +4672,7 @@ function array_slice(array $array, int $offset, ?int $length = null, bool $prese
 function array_merge(array ...$arrays): array {}
 
 /**
- * @param (callable(string, int): (string|false))|null $callback
+ * @param (callable(string, int): (string|false|true|int|float|Stringable|null|resource))|null $callback
  */
 function ob_start(?callable $callback = null, int $chunk_size = 0, int $flags = PHP_OUTPUT_HANDLER_STDFLAGS): bool {}
 
