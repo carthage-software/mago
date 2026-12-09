@@ -55,6 +55,16 @@ impl TInteger {
         }
     }
 
+    /// The same set of ints, with a half-open range that reaches the end of the int range dropped
+    /// (`int<min, PHP_INT_MAX>` is `int`).
+    #[must_use]
+    pub const fn normalized(self) -> Self {
+        match self {
+            TInteger::From(i64::MIN) | TInteger::To(i64::MAX) => TInteger::Unspecified,
+            integer => integer,
+        }
+    }
+
     /// Creates the most specific integer type possible from optional lower and upper bounds.
     #[inline]
     #[must_use]

@@ -190,6 +190,8 @@ where
             codebase: self.codebase,
             this_class_name,
             trust_existence_checks: self.settings.trust_existence_checks,
+            strict_arithmetic: self.settings.strict_arithmetic,
+            loop_condition: false,
         }
     }
 

@@ -265,22 +265,28 @@ where
                 }
             }
             BinaryOperator::GreaterThan(_) | BinaryOperator::GreaterThanOrEqual(_) => {
-                return scrape_greater_than_assertions(
+                let mut assertions = scrape_greater_than_assertions(
                     binary.lhs,
                     &binary.operator,
                     binary.rhs,
                     artifacts,
                     assertion_context,
                 );
+                add_not_nan_assertions(binary.lhs, binary.rhs, artifacts, assertion_context, &mut assertions);
+
+                return assertions;
             }
             BinaryOperator::LessThan(_) | BinaryOperator::LessThanOrEqual(_) => {
-                return scrape_lesser_than_assertions(
+                let mut assertions = scrape_lesser_than_assertions(
                     binary.lhs,
                     &binary.operator,
                     binary.rhs,
                     artifacts,
                     assertion_context,
                 );
+                add_not_nan_assertions(binary.lhs, binary.rhs, artifacts, assertion_context, &mut assertions);
+
+                return assertions;
             }
             BinaryOperator::Instanceof(_) => {
                 return scrape_instanceof_assertions(binary.lhs, binary.rhs, artifacts, assertion_context);
@@ -1916,6 +1922,45 @@ where
     vec![if_types]
 }
 
+/// `NAN` fails `<`, `<=`, `>` and `>=`, so a float side bounded by an int literal is not `NAN` either. It goes in
+/// its own clause, so the negated branch reads "not below the bound, or `NAN`".
+fn add_not_nan_assertions<A>(
+    left: &Expression,
+    right: &Expression,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+    assertions: &mut [WordMap<AssertionSet>],
+) {
+    for side in [left, right] {
+        if !artifacts.get_expression_type(side).is_some_and(|side_type| {
+            side_type
+                .types
+                .iter()
+                .any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Float(TFloat::Float | TFloat::Nan))))
+        }) {
+            continue;
+        }
+
+        let Some(id) = assertion_context.get_expression_id(side) else {
+            continue;
+        };
+
+        for and_clauses in assertions.iter_mut().filter_map(|if_types| if_types.get_mut(&id)) {
+            if and_clauses.iter().any(|clause| {
+                matches!(
+                    clause.as_slice(),
+                    [Assertion::IsLessThan(_)
+                        | Assertion::IsLessThanOrEqual(_)
+                        | Assertion::IsGreaterThan(_)
+                        | Assertion::IsGreaterThanOrEqual(_)]
+                )
+            }) {
+                and_clauses.push(vec![Assertion::IsNotType(TAtomic::Scalar(TScalar::Float(TFloat::Nan)))]);
+            }
+        }
+    }
+}
+
 fn scrape_lesser_than_assertions<A>(
     left: &Expression,
     operator: &BinaryOperator,
@@ -1979,7 +2024,7 @@ where
         }
     }
 
-    let (left_integer, right_integer) = get_comparison_literal_operand(artifacts, left, right);
+    let (left_integer, right_integer) = get_comparison_literal_operand(artifacts, left, right, assertion_context);
 
     if left_integer.is_none() && right_integer.is_none() {
         return vec![];
@@ -2057,13 +2102,18 @@ where
                 TInteger::Range(_, upper_bound) if use_range_bounds => {
                     Some((Assertion::IsLessThanFromBound(upper_bound), upper_bound))
                 }
+                // Below an int is below `PHP_INT_MAX`, so `$a + 1` cannot overflow.
+                _ if assertion_context.strict_arithmetic && right_int.get_maximum_value().is_none() => {
+                    Some((Assertion::IsLessThanFromBound(i64::MAX), i64::MAX))
+                }
                 _ => None,
             }
         };
 
         if let Some((assertion, bound)) = assertion_result {
             let mut is_redundant = false;
-            if !right_int.is_literal()
+            if !is_int_range_bound(&assertion)
+                && !right_int.is_literal()
                 && let Some(left_int) = &left_integer
                 && let Some(max_val) = left_int.get_maximum_value()
             {
@@ -2108,13 +2158,17 @@ where
                 TInteger::Range(lower_bound, _) if use_range_bounds => {
                     Some((Assertion::IsGreaterThan(lower_bound), lower_bound))
                 }
+                _ if assertion_context.strict_arithmetic && left_int.get_minimum_value().is_none() => {
+                    Some((Assertion::IsGreaterThanFromBound(i64::MIN), i64::MIN))
+                }
                 _ => None,
             }
         };
 
         if let Some((assertion, bound)) = assertion_result {
             let mut is_redundant = false;
-            if !left_int.is_literal()
+            if !is_int_range_bound(&assertion)
+                && !left_int.is_literal()
                 && let Some(right_int) = &right_integer
                 && let Some(min_val) = right_int.get_minimum_value()
             {
@@ -2197,7 +2251,7 @@ where
         }
     }
 
-    let (left_integer, right_integer) = get_comparison_literal_operand(artifacts, left, right);
+    let (left_integer, right_integer) = get_comparison_literal_operand(artifacts, left, right, assertion_context);
 
     if left_integer.is_none() && right_integer.is_none() {
         return vec![];
@@ -2276,13 +2330,18 @@ where
                 TInteger::Range(lower_bound, _) if use_range_bounds => {
                     Some((Assertion::IsGreaterThanFromBound(lower_bound), lower_bound))
                 }
+                // Above an int is above `PHP_INT_MIN`, so `$a - 1` cannot overflow.
+                _ if assertion_context.strict_arithmetic && right_int.get_minimum_value().is_none() => {
+                    Some((Assertion::IsGreaterThanFromBound(i64::MIN), i64::MIN))
+                }
                 _ => None,
             }
         };
 
         if let Some((assertion, bound)) = assertion_result {
             let mut is_redundant = false;
-            if !right_int.is_literal()
+            if !is_int_range_bound(&assertion)
+                && !right_int.is_literal()
                 && let Some(left_int) = &left_integer
                 && let Some(min_val) = left_int.get_minimum_value()
             {
@@ -2328,13 +2387,17 @@ where
                 TInteger::Range(_, upper_bound) if use_range_bounds => {
                     Some((Assertion::IsLessThanFromBound(upper_bound), upper_bound))
                 }
+                _ if assertion_context.strict_arithmetic && left_int.get_maximum_value().is_none() => {
+                    Some((Assertion::IsLessThanFromBound(i64::MAX), i64::MAX))
+                }
                 _ => None,
             }
         };
 
         if let Some((assertion, bound)) = assertion_result {
             let mut is_redundant = false;
-            if !left_int.is_literal()
+            if !is_int_range_bound(&assertion)
+                && !left_int.is_literal()
                 && let Some(right_int) = &right_integer
                 && let Some(max_val) = right_int.get_maximum_value()
             {
@@ -2506,23 +2569,38 @@ where
     }
 }
 
-fn get_comparison_literal_operand(
+/// The ints compared on each side. Under `strict_arithmetic` a plain `int` is kept too, since it is still below
+/// `PHP_INT_MAX` and above `PHP_INT_MIN`; in a loop condition, that is all a typed operand tells.
+fn get_comparison_literal_operand<A>(
     artifacts: &AnalysisArtifacts,
     left: &Expression,
     right: &Expression,
+    assertion_context: AssertionContext<'_, '_, A>,
 ) -> (Option<TInteger>, Option<TInteger>) {
-    (get_expression_integer_value(artifacts, left), get_expression_integer_value(artifacts, right))
+    let operand = |expression: &Expression| {
+        let integer = artifacts.get_expression_type(expression).and_then(TUnion::get_single_int);
+
+        get_literal_integer_value(expression).or(match integer {
+            Some(_) if assertion_context.loop_condition => {
+                assertion_context.strict_arithmetic.then_some(TInteger::Unspecified)
+            }
+            Some(TInteger::Unspecified) => assertion_context.strict_arithmetic.then_some(TInteger::Unspecified),
+            integer => integer,
+        })
+    };
+
+    (operand(left), operand(right))
 }
 
 fn get_expression_integer_value(artifacts: &AnalysisArtifacts, expression: &Expression) -> Option<TInteger> {
-    if let Some(int) = artifacts
+    artifacts
         .get_expression_type(expression)
-        .and_then(mago_codex::ttype::union::TUnion::get_single_int)
+        .and_then(TUnion::get_single_int)
         .filter(|integer| !integer.is_unspecified())
-    {
-        return Some(int);
-    }
+        .or_else(|| get_literal_integer_value(expression))
+}
 
+fn get_literal_integer_value(expression: &Expression) -> Option<TInteger> {
     match expression {
         Expression::Literal(Literal::Integer(lit)) => lit.value.map(|v| TInteger::Literal(v as i64)),
         Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Negation(_), operand }) => {
@@ -3213,4 +3291,10 @@ pub fn has_empty_array_variable(left: &Expression, right: &Expression) -> Option
     }
 
     None
+}
+
+/// Whether an assertion is the implicit `< PHP_INT_MAX` or `> PHP_INT_MIN` that `strict_arithmetic` derives from
+/// comparing with any int; it never makes a condition redundant.
+pub(crate) fn is_int_range_bound(assertion: &Assertion) -> bool {
+    matches!(assertion, Assertion::IsLessThanFromBound(i64::MAX) | Assertion::IsGreaterThanFromBound(i64::MIN))
 }

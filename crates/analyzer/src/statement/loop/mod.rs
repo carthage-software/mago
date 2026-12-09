@@ -85,6 +85,7 @@ use crate::artifacts::AnalysisArtifacts;
 use crate::artifacts::CheckpointAction;
 use crate::code::IssueCode;
 use crate::context::Context;
+use crate::context::assertion::AssertionContext;
 use crate::context::block::BlockContext;
 use crate::context::block::BreakContext;
 use crate::context::block::PossiblyThrownGenericException;
@@ -2268,6 +2269,23 @@ fn condition_needs_analyzed_types(expression: &Expression<'_>) -> bool {
     }
 }
 
+fn has_relational_comparison(expression: &Expression<'_>) -> bool {
+    match expression {
+        Expression::Parenthesized(parenthesized) => has_relational_comparison(parenthesized.expression),
+        Expression::Binary(binary) => match binary.operator {
+            BinaryOperator::LessThan(_)
+            | BinaryOperator::LessThanOrEqual(_)
+            | BinaryOperator::GreaterThan(_)
+            | BinaryOperator::GreaterThanOrEqual(_) => true,
+            BinaryOperator::And(_) | BinaryOperator::LowAnd(_) => {
+                has_relational_comparison(binary.lhs) || has_relational_comparison(binary.rhs)
+            }
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
 fn apply_pre_condition_to_loop_context<'ctx, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
     pre_condition: &Expression<'arena>,
@@ -2293,14 +2311,16 @@ where
     loop_context.flags.set_inside_loop_expressions(false);
     loop_context.flags.set_inside_conditional(false);
 
+    // Under `strict_arithmetic`, `$i < $count` keeps `$i` below `PHP_INT_MAX` once `$count` is known to be an int.
     if first_application
         && tested
-        && condition_needs_analyzed_types(pre_condition)
+        && (condition_needs_analyzed_types(pre_condition)
+            || (context.settings.strict_arithmetic && has_relational_comparison(pre_condition)))
         && let Some(clauses) = get_formula(
             pre_condition_span,
             pre_condition_span,
             pre_condition,
-            context.get_assertion_context_from_block(loop_context),
+            AssertionContext { loop_condition: true, ..context.get_assertion_context_from_block(loop_context) },
             artifacts,
             &context.settings.algebra_thresholds(),
             context.settings.formula_size_threshold,

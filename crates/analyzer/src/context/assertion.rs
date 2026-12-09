@@ -13,6 +13,9 @@ pub struct AssertionContext<'ctx, 'arena, A> {
     pub codebase: &'ctx CodebaseMetadata,
     pub this_class_name: Option<Word>,
     pub trust_existence_checks: bool,
+    pub strict_arithmetic: bool,
+    /// The condition of a loop, read with the types of its first pass: a later pass may change any operand.
+    pub loop_condition: bool,
 }
 
 impl<A> AssertionContext<'_, '_, A> {

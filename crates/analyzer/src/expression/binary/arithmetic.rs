@@ -1058,6 +1058,7 @@ fn calculate_int_arithmetic(op: &BinaryOperator<'_>, left: TInteger, right: TInt
         _ => return None,
     };
 
+    let result = result.normalized();
     if result.is_unspecified() { None } else { Some(result) }
 }
 
