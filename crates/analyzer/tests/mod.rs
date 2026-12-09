@@ -4223,6 +4223,7 @@ test_case!(finite_float_loosely_equal_to_int);
 test_case!(float_literal_comparison_bounds);
 test_case!(rounding_and_abs_keep_float_kinds);
 test_case!(range_with_float_step);
+test_case!(one_way_comparison_bounds);
 test_case!(strict_arithmetic_bounded_loop_counters, {
     let mut settings = default_test_settings();
     settings.strict_arithmetic = true;

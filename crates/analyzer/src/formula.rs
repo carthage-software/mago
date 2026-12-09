@@ -1270,7 +1270,12 @@ fn get_formula_from_assertions(
         }
     }
 
-    if !clauses.is_empty() {
+    // A condition known only through one-way bounds, like `$i < count($items)`, keeps its opaque clause too:
+    // negating drops one-way bounds, and `!($i < count($items) && $ok)` must not read as `!$ok`.
+    let exact = clauses
+        .iter()
+        .any(|clause| clause.possibilities.values().all(|assertions| assertions.values().all(Assertion::is_negatable)));
+    if exact {
         return if clauses.len() > usize::from(formula_size_threshold) { None } else { Some(clauses) };
     }
 
@@ -1278,7 +1283,7 @@ fn get_formula_from_assertions(
     let conditional_ref =
         Word::from(format!("*{}-{}", conditional_span.start.offset, conditional_span.end.offset).as_str());
 
-    Some(vec![Clause::new(
+    clauses.push(Clause::new(
         {
             let mut map = AssertionMap::default();
             map.insert(conditional_ref, AssertionMap::from_iter([(Assertion::Truthy.to_hash(), Assertion::Truthy)]));
@@ -1289,7 +1294,9 @@ fn get_formula_from_assertions(
         None,
         None,
         None,
-    )])
+    ));
+
+    if clauses.len() > usize::from(formula_size_threshold) { None } else { Some(clauses) }
 }
 
 pub fn negate_or_synthesize<A>(

@@ -232,7 +232,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                             TScalar::Integer(integer) => {
                                 let only_php_int_min = integer.get_maximum_value() == Some(i64::MIN);
                                 if !only_php_int_min {
-                                    resulting_types.push(TAtomic::Scalar(TScalar::Integer(integer.negated())));
+                                    resulting_types
+                                        .push(TAtomic::Scalar(TScalar::Integer(integer.negated().normalized())));
                                 }
 
                                 if only_php_int_min

@@ -2082,15 +2082,11 @@ where
     // A non-literal bound is only a one-way implication: the assertion narrows
     // the true branch but must not narrow the negated branch.
     if let (Some(left_var_id), Some(right_int)) = (left_id, &right_integer) {
-        let use_range_bounds = right_id.is_some();
-
         let assertion_result = if matches!(operator, BinaryOperator::LessThanOrEqual(_)) {
             match *right_int {
                 TInteger::Literal(count) => Some((Assertion::IsLessThanOrEqual(count), count)),
-                TInteger::To(upper_bound) if use_range_bounds => {
-                    Some((Assertion::IsLessThanOrEqualFromBound(upper_bound), upper_bound))
-                }
-                TInteger::Range(_, upper_bound) if use_range_bounds => {
+                TInteger::To(upper_bound) => Some((Assertion::IsLessThanOrEqualFromBound(upper_bound), upper_bound)),
+                TInteger::Range(_, upper_bound) => {
                     Some((Assertion::IsLessThanOrEqualFromBound(upper_bound), upper_bound))
                 }
                 _ => None,
@@ -2098,12 +2094,8 @@ where
         } else {
             match *right_int {
                 TInteger::Literal(count) => Some((Assertion::IsLessThan(count), count)),
-                TInteger::To(upper_bound) if use_range_bounds => {
-                    Some((Assertion::IsLessThanFromBound(upper_bound), upper_bound))
-                }
-                TInteger::Range(_, upper_bound) if use_range_bounds => {
-                    Some((Assertion::IsLessThanFromBound(upper_bound), upper_bound))
-                }
+                TInteger::To(upper_bound) => Some((Assertion::IsLessThanFromBound(upper_bound), upper_bound)),
+                TInteger::Range(_, upper_bound) => Some((Assertion::IsLessThanFromBound(upper_bound), upper_bound)),
                 // Below an int is below `PHP_INT_MAX`, so `$a + 1` cannot overflow.
                 _ if assertion_context.strict_arithmetic && right_int.get_maximum_value().is_none() => {
                     Some((Assertion::IsLessThanFromBound(i64::MAX), i64::MAX))
@@ -2134,31 +2126,21 @@ where
 
     // Generate assertions for the right variable based on the left variable's type.
     // For an expression `$a < $b`, this asserts `$b` is greater than the lower bound of `$a`.
-    // Range bounds are NOT used here: using `$a`'s lower bound to assert `$b > min($a)` is
-    // correct for the true branch, but when negated gives `$b <= min($a)` which is wrong
-    // (the false branch only implies `$b <= $a`, not `$b <= min($a)`).
+    // As above, a non-literal bound only narrows the true branch.
     if let (Some(right_var_id), Some(left_int)) = (right_id, &left_integer) {
-        let use_range_bounds = false;
-
         let assertion_result = if matches!(operator, BinaryOperator::LessThanOrEqual(_)) {
             match *left_int {
                 TInteger::Literal(count) => Some((Assertion::IsGreaterThanOrEqual(count), count)),
-                TInteger::From(lower_bound) if use_range_bounds => {
-                    Some((Assertion::IsGreaterThanOrEqual(lower_bound), lower_bound))
-                }
-                TInteger::Range(lower_bound, _) if use_range_bounds => {
-                    Some((Assertion::IsGreaterThanOrEqual(lower_bound), lower_bound))
+                TInteger::From(lower_bound) | TInteger::Range(lower_bound, _) => {
+                    Some((Assertion::IsGreaterThanOrEqualFromBound(lower_bound), lower_bound))
                 }
                 _ => None,
             }
         } else {
             match *left_int {
                 TInteger::Literal(count) => Some((Assertion::IsGreaterThan(count), count)),
-                TInteger::From(lower_bound) if use_range_bounds => {
-                    Some((Assertion::IsGreaterThan(lower_bound), lower_bound))
-                }
-                TInteger::Range(lower_bound, _) if use_range_bounds => {
-                    Some((Assertion::IsGreaterThan(lower_bound), lower_bound))
+                TInteger::From(lower_bound) | TInteger::Range(lower_bound, _) => {
+                    Some((Assertion::IsGreaterThanFromBound(lower_bound), lower_bound))
                 }
                 _ if assertion_context.strict_arithmetic && left_int.get_minimum_value().is_none() => {
                     Some((Assertion::IsGreaterThanFromBound(i64::MIN), i64::MIN))
@@ -2182,7 +2164,7 @@ where
             }
 
             if !is_redundant {
-                if_types.insert(right_var_id, vec![vec![assertion]]);
+                if_types.entry(right_var_id).or_default().push(vec![assertion]);
             }
         }
     }
@@ -2312,15 +2294,13 @@ where
     if let Some(right_int) = &right_integer
         && let Some(left_var_id) = assertion_context.get_expression_id(left)
     {
-        let use_range_bounds = assertion_context.get_expression_id(right).is_some();
-
         let assertion_result = if matches!(operator, BinaryOperator::GreaterThanOrEqual(_)) {
             match *right_int {
                 TInteger::Literal(count) => Some((Assertion::IsGreaterThanOrEqual(count), count)),
-                TInteger::From(lower_bound) if use_range_bounds => {
+                TInteger::From(lower_bound) => {
                     Some((Assertion::IsGreaterThanOrEqualFromBound(lower_bound), lower_bound))
                 }
-                TInteger::Range(lower_bound, _) if use_range_bounds => {
+                TInteger::Range(lower_bound, _) => {
                     Some((Assertion::IsGreaterThanOrEqualFromBound(lower_bound), lower_bound))
                 }
                 _ => None,
@@ -2328,12 +2308,8 @@ where
         } else {
             match *right_int {
                 TInteger::Literal(count) => Some((Assertion::IsGreaterThan(count), count)),
-                TInteger::From(lower_bound) if use_range_bounds => {
-                    Some((Assertion::IsGreaterThanFromBound(lower_bound), lower_bound))
-                }
-                TInteger::Range(lower_bound, _) if use_range_bounds => {
-                    Some((Assertion::IsGreaterThanFromBound(lower_bound), lower_bound))
-                }
+                TInteger::From(lower_bound) => Some((Assertion::IsGreaterThanFromBound(lower_bound), lower_bound)),
+                TInteger::Range(lower_bound, _) => Some((Assertion::IsGreaterThanFromBound(lower_bound), lower_bound)),
                 // Above an int is above `PHP_INT_MIN`, so `$a - 1` cannot overflow.
                 _ if assertion_context.strict_arithmetic && right_int.get_minimum_value().is_none() => {
                     Some((Assertion::IsGreaterThanFromBound(i64::MIN), i64::MIN))
@@ -2369,15 +2345,11 @@ where
     if let Some(left_int) = &left_integer
         && let Some(right_var_id) = assertion_context.get_expression_id(right)
     {
-        let use_range_bounds = assertion_context.get_expression_id(left).is_some();
-
         let assertion_result = if matches!(operator, BinaryOperator::GreaterThanOrEqual(_)) {
             match *left_int {
                 TInteger::Literal(count) => Some((Assertion::IsLessThanOrEqual(count), count)),
-                TInteger::To(upper_bound) if use_range_bounds => {
-                    Some((Assertion::IsLessThanOrEqualFromBound(upper_bound), upper_bound))
-                }
-                TInteger::Range(_, upper_bound) if use_range_bounds => {
+                TInteger::To(upper_bound) => Some((Assertion::IsLessThanOrEqualFromBound(upper_bound), upper_bound)),
+                TInteger::Range(_, upper_bound) => {
                     Some((Assertion::IsLessThanOrEqualFromBound(upper_bound), upper_bound))
                 }
                 _ => None,
@@ -2385,12 +2357,8 @@ where
         } else {
             match *left_int {
                 TInteger::Literal(count) => Some((Assertion::IsLessThan(count), count)),
-                TInteger::To(upper_bound) if use_range_bounds => {
-                    Some((Assertion::IsLessThanFromBound(upper_bound), upper_bound))
-                }
-                TInteger::Range(_, upper_bound) if use_range_bounds => {
-                    Some((Assertion::IsLessThanFromBound(upper_bound), upper_bound))
-                }
+                TInteger::To(upper_bound) => Some((Assertion::IsLessThanFromBound(upper_bound), upper_bound)),
+                TInteger::Range(_, upper_bound) => Some((Assertion::IsLessThanFromBound(upper_bound), upper_bound)),
                 _ if assertion_context.strict_arithmetic && left_int.get_maximum_value().is_none() => {
                     Some((Assertion::IsLessThanFromBound(i64::MAX), i64::MAX))
                 }
@@ -2413,7 +2381,7 @@ where
             }
 
             if !is_redundant {
-                if_types.insert(right_var_id, vec![vec![assertion]]);
+                if_types.entry(right_var_id).or_default().push(vec![assertion]);
             }
         }
     }
@@ -2584,7 +2552,15 @@ fn get_comparison_literal_operand<A>(
     assertion_context: AssertionContext<'_, '_, A>,
 ) -> (Option<TInteger>, Option<TInteger>) {
     let operand = |expression: &Expression, variable: &Expression, variable_is_greater: bool| {
-        let integer = artifacts.get_expression_type(expression).and_then(TUnion::get_single_int);
+        let integer = artifacts.get_expression_type(expression).and_then(|union| {
+            union.get_single_int().or_else(|| {
+                union
+                    .types
+                    .iter()
+                    .all(TAtomic::is_int)
+                    .then(|| TInteger::from_bounds(union.get_minimum_int_value(), union.get_maximum_int_value()))
+            })
+        });
 
         get_literal_integer_value(expression)
             .or(match integer {

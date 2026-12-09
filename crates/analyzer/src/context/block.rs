@@ -473,8 +473,14 @@ impl<'ctx> BlockContext<'ctx> {
         clauses.retain(|clause| !Self::is_reconciled_clause(clause, changed_var_ids));
     }
 
+    /// Whether narrowing these variables applied the clause. A relation between two variables, like `$a < $b`,
+    /// stays: types cannot hold it, and narrowing does not break it.
     fn is_reconciled_clause(clause: &Clause, changed_var_ids: &WordSet) -> bool {
         clause.mentions_any(changed_var_ids)
+            && !clause
+                .possibilities
+                .values()
+                .all(|assertions| assertions.values().all(|assertion| assertion.referenced_variable().is_some()))
     }
 
     pub(crate) fn filter_clauses<'arena, A>(
@@ -1055,14 +1061,14 @@ mod tests {
         let mut retained = clauses.clone();
         BlockContext::retain_unreconciled_clauses(&mut retained, &changed);
 
-        let expected = [1, 3, 4, 5];
+        let expected = [1, 2, 3, 4, 5];
         assert_eq!(retained.len(), expected.len());
         assert!(retained.iter().zip(expected).all(|(actual, index)| Rc::ptr_eq(actual, &clauses[index])));
 
         let owned = clauses.iter().map(|clause| clause.as_ref().clone()).collect();
         let (included, rejected) = BlockContext::remove_reconciled_clauses(&owned, &changed);
         assert_eq!(included.len(), retained.len());
-        assert_eq!(rejected.len(), 2);
+        assert_eq!(rejected.len(), 1);
         assert!(included.iter().zip(&retained).all(|(a, b)| a.possibilities == b.possibilities && a.wedge == b.wedge));
     }
 

@@ -101,3 +101,35 @@ function in_range(float|int $code): float|int
 
     return 128;
 }
+
+function guarded_increment(int $i): int
+{
+    if ($i < PHP_INT_MAX) {
+        return $i + 1;
+    }
+
+    return $i;
+}
+
+function guarded_negation(int $i): int
+{
+    if ($i > PHP_INT_MIN) {
+        return -$i;
+    }
+
+    return 0;
+}
+
+function scan(string $s, bool $ok): int
+{
+    $j = 0;
+    while ($j < strlen($s) && $ok) {
+        $j++;
+    }
+
+    if ($ok) {
+        return $j;
+    }
+
+    return 0;
+}
