@@ -54,6 +54,14 @@ where
                 declaring_class_id,
                 resolved_property.property_name,
             );
+
+            if assigned_value_type.by_reference() {
+                artifacts.symbol_references.add_reference_for_property_read(
+                    &block_context.scope,
+                    declaring_class_id,
+                    resolved_property.property_name,
+                );
+            }
         }
 
         let mut union_comparison_result = ComparisonResult::new();

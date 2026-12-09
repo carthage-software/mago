@@ -74,6 +74,18 @@ where
     )?;
     block_context.flags.set_inside_assignment(was_inside_assignment);
 
+    if assigned_value_type.by_reference() {
+        for resolved_property in &resolution_result.properties {
+            if let Some(declaring_class_id) = resolved_property.declaring_class_id {
+                artifacts.symbol_references.add_reference_for_property_read(
+                    &block_context.scope,
+                    declaring_class_id,
+                    resolved_property.property_name,
+                );
+            }
+        }
+    }
+
     let receiver_takes_any_property = artifacts.get_expression_type(property_access.object).is_some_and(|object_type| {
         object_type.types.iter().all(|atomic| {
             matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.name.as_bytes().eq_ignore_ascii_case(b"stdClass"))

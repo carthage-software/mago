@@ -3,7 +3,6 @@
 class A
 {
     /**
-     * @mago-expect analysis:write-only-property
      * @var int
      */
     private $foo;
@@ -17,7 +16,6 @@ class A
 class B
 {
     /**
-     * @mago-expect analysis:write-only-property
      * @var string
      */
     private $bar;
