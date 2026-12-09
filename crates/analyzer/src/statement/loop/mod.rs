@@ -1485,14 +1485,19 @@ where
 
         for (variable, value) in assignments {
             let variable_id = word(variable.name);
-            if only_condition_variables.is_none_or(|variable_ids| variable_ids.contains(&variable_id))
-                && let Some(value_type) = artifacts.get_rc_expression_type(value)
-            {
+            let Some(value_type) = artifacts.get_rc_expression_type(value) else {
+                continue;
+            };
+
+            if only_condition_variables.is_none_or(|variable_ids| variable_ids.contains(&variable_id)) {
                 if let Some(inner_do_context) = inner_do_context.as_mut() {
                     inner_do_context.locals.insert(variable_id, Rc::clone(value_type));
                 }
 
                 continue_context.locals.insert(variable_id, Rc::clone(value_type));
+            } else if let Some(end_type) = continue_context.locals.get(&variable_id) {
+                let combined = combine_union_types(end_type, value_type, codebase, CombinerOptions::default());
+                continue_context.locals.insert(variable_id, Rc::new(combined));
             }
         }
 
