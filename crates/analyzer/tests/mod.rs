@@ -4206,6 +4206,7 @@ test_case!(arithmetic_offset_narrowing);
 test_case!(condition_assignment_after_exiting_if);
 test_case!(elseif_condition_assignment_reaches_later_branches);
 test_case!(globals_array_write_widens_caller_variable);
+test_case!(float_finite_infinite_and_nan_subtypes);
 
 #[test]
 #[cfg_attr(miri, ignore)]

@@ -66,6 +66,7 @@ pub(super) fn get_static_atomic(atomic: &TAtomic) -> Option<&'static TAtomic> {
             },
             TScalar::Float(TFloat::Float) => FLOAT_ATOMIC,
             TScalar::Float(TFloat::UnspecifiedLiteral) => UNSPECIFIED_LITERAL_FLOAT_ATOMIC,
+            TScalar::Float(TFloat::Finite) => FINITE_FLOAT_ATOMIC,
             TScalar::String(string) if *string == TString::general() => STRING_ATOMIC,
             TScalar::String(string) if *string == TString::non_empty() => NON_EMPTY_STRING_ATOMIC,
             TScalar::String(string) if *string == TString::truthy() => TRUTHY_STRING_ATOMIC,
@@ -141,6 +142,7 @@ pub const CLASS_STRING_ATOMIC: &TAtomic = &TAtomic::Scalar(TScalar::class_string
 pub const FLOAT_ATOMIC: &TAtomic = &TAtomic::Scalar(TScalar::float());
 /// A static `TAtomic` representing the `literal-float` type (unspecified literal).
 pub const UNSPECIFIED_LITERAL_FLOAT_ATOMIC: &TAtomic = &TAtomic::Scalar(TScalar::unspecified_literal_float());
+pub const FINITE_FLOAT_ATOMIC: &TAtomic = &TAtomic::Scalar(TScalar::finite_float());
 /// A static `TAtomic` representing the `mixed` type.
 pub const MIXED_ATOMIC: &TAtomic = &TAtomic::Mixed(TMixed::new());
 /// A static `TAtomic` representing a `mixed` type that originates from an `isset()` check inside a loop.

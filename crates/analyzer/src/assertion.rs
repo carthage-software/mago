@@ -16,6 +16,7 @@ use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
+use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::atomic::scalar::string::TStringCasing;
@@ -476,6 +477,24 @@ where
         }
     }
 
+    // `is_finite()` only says the float it got is none of `INF`, `-INF` and `NAN`: an int or a numeric string
+    // (coerced outside strict types) stays what it was.
+    if ((should_check_against_unresolved && function_name.as_bytes() == b"is_finite")
+        || resolved_function_name.as_bytes() == b"is_finite")
+        && let Some(argument) = argument(0)
+        && let Some(variable_id) = assertion_context.get_expression_id(argument)
+    {
+        if_types.insert(
+            variable_id,
+            [TFloat::PositiveInfinite, TFloat::NegativeInfinite, TFloat::Nan]
+                .into_iter()
+                .map(|special| vec![Assertion::IsNotType(TAtomic::Scalar(TScalar::Float(special)))])
+                .collect(),
+        );
+
+        return if_types;
+    }
+
     let (argument_variable_id_position, function_assertions) = if resolved_function_name
         .as_bytes()
         .starts_with(b"psl\\")
@@ -549,6 +568,14 @@ where
                 .and_then(|array_key| get_expression_array_key(artifacts, array_key))
                 .map(|key| (1, vec![Assertion::HasArrayKey(key)])),
             b"is_countable" => Some((0, vec![Assertion::Countable])),
+            b"is_infinite" => Some((
+                0,
+                vec![
+                    Assertion::IsType(TAtomic::Scalar(TScalar::Float(TFloat::PositiveInfinite))),
+                    Assertion::IsType(TAtomic::Scalar(TScalar::Float(TFloat::NegativeInfinite))),
+                ],
+            )),
+            b"is_nan" => Some((0, vec![Assertion::IsType(TAtomic::Scalar(TScalar::Float(TFloat::Nan)))])),
             b"ctype_digit" => {
                 ctype_assertion(TString::general_with_props(true, false, false, false, TStringCasing::Unspecified))
             }

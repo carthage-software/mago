@@ -23,6 +23,7 @@ function integer_literal_above_int_max_is_positive(): string
 
 function huge_hex_literal_is_finite(): string
 {
+    // @mago-expect analysis:redundant-comparison,impossible-condition
     if (0x1000000000000000000000000000000000 === INF) {
         return 'infinite';
     }

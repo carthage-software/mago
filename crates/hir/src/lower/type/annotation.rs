@@ -28,6 +28,7 @@ use crate::ir::r#type::annotation::CallableTypeAnnotationParameter;
 use crate::ir::r#type::annotation::CallableTypeKind;
 use crate::ir::r#type::annotation::ConditionalTypeAnnotation;
 use crate::ir::r#type::annotation::FloatLiteral;
+use crate::ir::r#type::annotation::FloatSubset;
 use crate::ir::r#type::annotation::GenericParameterTypeAnnotation;
 use crate::ir::r#type::annotation::GlobalSelector;
 use crate::ir::r#type::annotation::IntLiteral;
@@ -157,6 +158,11 @@ where
                 self.string(ty.span(), None, Some(StringLiteral::Unspecified), false, false, false, false)
             }
             Type::UnspecifiedLiteralFloat(_) => TypeAnnotationKind::Float(Some(FloatLiteral::Unspecified)),
+            Type::FiniteFloat(_) => TypeAnnotationKind::FloatSubset(FloatSubset::Finite),
+            Type::InfiniteFloat(_) => TypeAnnotationKind::FloatSubset(FloatSubset::Infinite),
+            Type::PositiveInfiniteFloat(_) => TypeAnnotationKind::FloatSubset(FloatSubset::PositiveInfinite),
+            Type::NegativeInfiniteFloat(_) => TypeAnnotationKind::FloatSubset(FloatSubset::NegativeInfinite),
+            Type::NanFloat(_) => TypeAnnotationKind::FloatSubset(FloatSubset::Nan),
             Type::NonEmptyUnspecifiedLiteralString(_) => {
                 self.string(ty.span(), None, Some(StringLiteral::Unspecified), true, false, false, false)
             }

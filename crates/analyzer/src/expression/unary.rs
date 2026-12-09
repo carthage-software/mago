@@ -239,11 +239,14 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                                     resulting_types.push(TAtomic::Scalar(TScalar::literal_float(-(i64::MIN as f64))));
                                 }
                             }
-                            TScalar::Float(float) => match float {
-                                TFloat::Literal(value) => {
-                                    resulting_types.push(TAtomic::Scalar(TScalar::literal_float(-value.0)));
+                            TScalar::Float(float) => match float.get_literal_value() {
+                                Some(value) => {
+                                    resulting_types.push(TAtomic::Scalar(TScalar::literal_float(-value)));
                                 }
-                                _ => {
+                                None if float.is_finite() => {
+                                    resulting_types.push(TAtomic::Scalar(TScalar::finite_float()));
+                                }
+                                None => {
                                     resulting_types.push(TAtomic::Scalar(TScalar::float()));
                                 }
                             },
@@ -1480,6 +1483,12 @@ where
                     TScalar::Integer(i) => {
                         if let Some(val) = i.get_literal_value() {
                             resulting_float_atomics.push(TAtomic::Scalar(TScalar::literal_float(val as f64)));
+                        } else if operand_type
+                            .types
+                            .iter()
+                            .all(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Integer(_))))
+                        {
+                            resulting_float_atomics.push(TAtomic::Scalar(TScalar::finite_float()));
                         } else {
                             return get_float();
                         }
@@ -1923,8 +1932,10 @@ where
                 TScalar::Float(float) => {
                     if let Some(value) = float.get_literal_value() {
                         possibilities.push(TAtomic::Scalar(TScalar::literal_string(php_float_string(value))));
-                    } else {
+                    } else if float.is_finite() {
                         possibilities.push(TAtomic::Scalar(TScalar::numeric_string()));
+                    } else {
+                        possibilities.push(TAtomic::Scalar(TScalar::non_empty_string()));
                     }
                 }
                 TScalar::Numeric => possibilities.push(TAtomic::Scalar(TScalar::numeric_string())),

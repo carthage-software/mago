@@ -51,6 +51,11 @@ pub enum TypeKeyword {
     PureClosure,
     TraitString,
     UnspecifiedLiteralFloat,
+    FiniteFloat,
+    InfiniteFloat,
+    PositiveInfiniteFloat,
+    NegativeInfiniteFloat,
+    NanFloat,
     NeverReturns,
     OpenResource,
     PropertiesOf,
@@ -260,6 +265,7 @@ fn lookup_len9(bytes: &[u8]) -> Option<TypeKeyword> {
     match bytes[0] | 0x20 {
         b'a' if eq(bytes, b"array-key") => Some(TypeKeyword::ArrayKey),
         b'n' if eq(bytes, b"no-return") => Some(TypeKeyword::NoReturn),
+        b'n' if eq(bytes, b"nan-float") => Some(TypeKeyword::NanFloat),
         _ => None,
     }
 }
@@ -279,6 +285,7 @@ fn lookup_len12(bytes: &[u8]) -> Option<TypeKeyword> {
     match bytes[0] | 0x20 {
         b'e' if eq(bytes, b"empty-scalar") => Some(TypeKeyword::EmptyScalar),
         b'c' if eq(bytes, b"class-string") => Some(TypeKeyword::ClassString),
+        b'f' if eq(bytes, b"finite-float") => Some(TypeKeyword::FiniteFloat),
         b'n' => {
             if eq(bytes, b"never-return") {
                 Some(TypeKeyword::NeverReturn)
@@ -346,6 +353,7 @@ fn lookup_len14(bytes: &[u8]) -> Option<TypeKeyword> {
             }
         }
         b'c' if eq(bytes, b"callable-array") => Some(TypeKeyword::CallableArray),
+        b'i' if eq(bytes, b"infinite-float") => Some(TypeKeyword::InfiniteFloat),
         _ => None,
     }
 }
@@ -424,7 +432,12 @@ fn lookup_len21(bytes: &[u8]) -> Option<TypeKeyword> {
 
 #[inline]
 fn lookup_len23(bytes: &[u8]) -> Option<TypeKeyword> {
-    if eq(bytes, b"protected-properties-of") { Some(TypeKeyword::ProtectedPropertiesOf) } else { None }
+    match bytes[0] | 0x20 {
+        b'p' if eq(bytes, b"protected-properties-of") => Some(TypeKeyword::ProtectedPropertiesOf),
+        b'p' if eq(bytes, b"positive-infinite-float") => Some(TypeKeyword::PositiveInfiniteFloat),
+        b'n' if eq(bytes, b"negative-infinite-float") => Some(TypeKeyword::NegativeInfiniteFloat),
+        _ => None,
+    }
 }
 
 #[inline]

@@ -186,6 +186,11 @@ where
             TypeKeyword::UnspecifiedLiteralInt => Type::UnspecifiedLiteralInt(self.parse_keyword()?),
             TypeKeyword::UnspecifiedLiteralString => Type::UnspecifiedLiteralString(self.parse_keyword()?),
             TypeKeyword::UnspecifiedLiteralFloat => Type::UnspecifiedLiteralFloat(self.parse_keyword()?),
+            TypeKeyword::FiniteFloat => Type::FiniteFloat(self.parse_keyword()?),
+            TypeKeyword::InfiniteFloat => Type::InfiniteFloat(self.parse_keyword()?),
+            TypeKeyword::PositiveInfiniteFloat => Type::PositiveInfiniteFloat(self.parse_keyword()?),
+            TypeKeyword::NegativeInfiniteFloat => Type::NegativeInfiniteFloat(self.parse_keyword()?),
+            TypeKeyword::NanFloat => Type::NanFloat(self.parse_keyword()?),
             TypeKeyword::Empty => Type::Empty(self.parse_keyword()?),
             TypeKeyword::EmptyScalar => Type::EmptyScalar(self.parse_keyword()?),
             TypeKeyword::NonEmptyUnspecifiedLiteralString => {

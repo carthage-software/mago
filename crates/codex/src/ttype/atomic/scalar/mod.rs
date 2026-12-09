@@ -162,6 +162,13 @@ impl TScalar {
         TScalar::Float(TFloat::unspecified_literal())
     }
 
+    /// Creates a `finite-float` type: any float but `INF`, `-INF` and `NAN`.
+    #[inline]
+    #[must_use]
+    pub const fn finite_float() -> Self {
+        TScalar::Float(TFloat::finite())
+    }
+
     /// Creates the general `class-string` type (no constraint `<T>`).
     #[inline]
     #[must_use]

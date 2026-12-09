@@ -1273,6 +1273,7 @@ where
         | TypeAnnotationKind::Resource(_)
         | TypeAnnotationKind::Bool(_)
         | TypeAnnotationKind::Float(_)
+        | TypeAnnotationKind::FloatSubset(_)
         | TypeAnnotationKind::Int(_)
         | TypeAnnotationKind::StringableObject
         | TypeAnnotationKind::Object

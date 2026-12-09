@@ -45,6 +45,7 @@ pub enum TypeAnnotationKind<'arena> {
     Resource(Option<bool>),
     Bool(Option<bool>),
     Float(Option<FloatLiteral>),
+    FloatSubset(FloatSubset),
     Int(Option<IntLiteral>),
     String(StringTypeAnnotation<'arena>),
     StringableObject,
@@ -129,6 +130,17 @@ pub enum GlobalSelector<'arena> {
 pub enum IntLiteral {
     Specific(i64),
     Unspecified,
+}
+
+#[cfg_attr(feature = "serde", derive(Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "kind", content = "value"))]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
+pub enum FloatSubset {
+    Finite,
+    Infinite,
+    PositiveInfinite,
+    NegativeInfinite,
+    Nan,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize))]
@@ -312,6 +324,7 @@ impl CopyInto for TypeAnnotationKind<'_> {
             TypeAnnotationKind::Resource(value) => TypeAnnotationKind::Resource(value),
             TypeAnnotationKind::Bool(value) => TypeAnnotationKind::Bool(value),
             TypeAnnotationKind::Float(value) => TypeAnnotationKind::Float(value),
+            TypeAnnotationKind::FloatSubset(subset) => TypeAnnotationKind::FloatSubset(subset),
             TypeAnnotationKind::Int(value) => TypeAnnotationKind::Int(value),
             TypeAnnotationKind::String(string) => TypeAnnotationKind::String(string.copy_into(arena)),
             TypeAnnotationKind::StringableObject => TypeAnnotationKind::StringableObject,

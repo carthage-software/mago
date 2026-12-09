@@ -15,6 +15,8 @@ static ATOM_VOID: LazyLock<Word> = LazyLock::new(|| word("void"));
 static ATOM_NULL: LazyLock<Word> = LazyLock::new(|| word("null"));
 static ATOM_STRING: LazyLock<Word> = LazyLock::new(|| word("string"));
 static ATOM_FLOAT: LazyLock<Word> = LazyLock::new(|| word("float"));
+static ATOM_SPECIAL_FLOATS: LazyLock<[Word; 3]> =
+    LazyLock::new(|| [word("positive-infinite-float"), word("negative-infinite-float"), word("nan-float")]);
 static ATOM_INT: LazyLock<Word> = LazyLock::new(|| word("int"));
 static ATOM_MIXED: LazyLock<Word> = LazyLock::new(|| word("mixed"));
 static ATOM_SCALAR: LazyLock<Word> = LazyLock::new(|| word("scalar"));
@@ -197,6 +199,23 @@ pub fn combine(types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: Combin
     combination.integers.dedup();
     combination.literal_floats.sort_unstable();
     combination.literal_floats.dedup();
+    match combination.value_types.get(&*ATOM_FLOAT) {
+        Some(TAtomic::Scalar(TScalar::Float(TFloat::Float))) => {
+            for id in ATOM_SPECIAL_FLOATS.iter() {
+                combination.value_types.remove(id);
+            }
+        }
+        Some(TAtomic::Scalar(TScalar::Float(TFloat::Finite)))
+            if ATOM_SPECIAL_FLOATS.iter().all(|id| combination.value_types.contains_key(id)) =>
+        {
+            for id in ATOM_SPECIAL_FLOATS.iter() {
+                combination.value_types.remove(id);
+            }
+
+            combination.value_types.insert(*ATOM_FLOAT, TAtomic::Scalar(TScalar::float()));
+        }
+        _ => {}
+    }
 
     finalize_sealed_arrays(&mut combination.sealed_arrays, codebase);
 
@@ -1376,29 +1395,34 @@ fn scrape_type_properties(
     }
 
     if let TAtomic::Scalar(TScalar::Float(float_scalar)) = &atomic {
-        if let Some(stored) = combination.value_types.get(&*ATOM_FLOAT) {
-            if matches!(stored, TAtomic::Scalar(TScalar::Float(TFloat::Float))) {
-                return;
-            }
-
-            if matches!(float_scalar, TFloat::Float) {
-                combination.literal_floats.clear();
-                combination.value_types.insert(*ATOM_FLOAT, atomic);
-            }
+        if matches!(float_scalar, TFloat::PositiveInfinite | TFloat::NegativeInfinite | TFloat::Nan) {
+            combination.value_types.insert(atomic.get_id(), atomic);
 
             return;
         }
 
-        if let TFloat::Literal(literal_value) = float_scalar {
-            if combination.literal_floats.len() >= options.string_combination_threshold as usize {
+        match combination.value_types.get(&*ATOM_FLOAT) {
+            Some(TAtomic::Scalar(TScalar::Float(TFloat::Float))) => {}
+            Some(TAtomic::Scalar(TScalar::Float(stored))) if stored.contains(*float_scalar) => {}
+            Some(_) => {
                 combination.literal_floats.clear();
                 combination.value_types.insert(*ATOM_FLOAT, TAtomic::Scalar(TScalar::float()));
-                return;
             }
-            combination.literal_floats.push(*literal_value);
-        } else {
-            combination.literal_floats.clear();
-            combination.value_types.insert(*ATOM_FLOAT, atomic);
+            None => match float_scalar {
+                TFloat::Literal(literal_value) => {
+                    if combination.literal_floats.len() >= options.string_combination_threshold as usize {
+                        combination.literal_floats.clear();
+                        combination.value_types.insert(*ATOM_FLOAT, TAtomic::Scalar(TScalar::float()));
+                    } else {
+                        combination.literal_floats.push(*literal_value);
+                    }
+                }
+                TFloat::Float | TFloat::Finite | TFloat::UnspecifiedLiteral => {
+                    combination.literal_floats.clear();
+                    combination.value_types.insert(*ATOM_FLOAT, atomic);
+                }
+                TFloat::PositiveInfinite | TFloat::NegativeInfinite | TFloat::Nan => {}
+            },
         }
 
         return;

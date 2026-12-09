@@ -224,7 +224,9 @@ pub fn get_platform_constant_type(name: &[u8], php_version: PHPVersion) -> Optio
         | b"SODIUM_LIBRARY_VERSION"
         | b"PCRE_VERSION" => Some(get_non_empty_string()),
         b"STDIN" | b"STDOUT" | b"STDERR" => Some(get_open_resource()),
-        b"NAN" | b"PHP_FLOAT_EPSILON" | b"INF" => Some(get_float()),
+        b"INF" => Some(get_literal_float(f64::INFINITY)),
+        b"NAN" => Some(get_literal_float(f64::NAN)),
+        b"PHP_FLOAT_EPSILON" => Some(get_float()),
         b"PHP_VERSION_ID" => Some(get_positive_int()),
         b"PHP_RELEASE_VERSION" | b"PHP_MINOR_VERSION" => Some(get_non_negative_int()),
         b"PHP_MAJOR_VERSION" => Some(TUnion::from_single(Cow::Borrowed(PHP_MAJOR_VERSION_ATOMIC))),

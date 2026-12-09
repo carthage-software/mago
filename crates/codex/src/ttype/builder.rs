@@ -39,6 +39,7 @@ use crate::ttype::atomic::object::named::TNamedObject;
 use crate::ttype::atomic::reference::*;
 use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::class_like_string::*;
+use crate::ttype::atomic::scalar::float::TFloat;
 use crate::ttype::atomic::scalar::int::TInteger;
 use crate::ttype::atomic::scalar::string::TStringCasing;
 use crate::ttype::error::TypeError;
@@ -389,6 +390,18 @@ pub fn get_union_from_type(
         Type::UppercaseString(_) => get_uppercase_string(),
         Type::UnspecifiedLiteralInt(_) => get_unspecified_literal_int(),
         Type::UnspecifiedLiteralFloat(_) => get_unspecified_literal_float(),
+        Type::FiniteFloat(_) => get_finite_float(),
+        Type::InfiniteFloat(_) => TUnion::from_vec(vec![
+            TAtomic::Scalar(TScalar::Float(TFloat::PositiveInfinite)),
+            TAtomic::Scalar(TScalar::Float(TFloat::NegativeInfinite)),
+        ]),
+        Type::PositiveInfiniteFloat(_) => {
+            TUnion::from_atomic(TAtomic::Scalar(TScalar::Float(TFloat::PositiveInfinite)))
+        }
+        Type::NegativeInfiniteFloat(_) => {
+            TUnion::from_atomic(TAtomic::Scalar(TScalar::Float(TFloat::NegativeInfinite)))
+        }
+        Type::NanFloat(_) => TUnion::from_atomic(TAtomic::Scalar(TScalar::Float(TFloat::Nan))),
         Type::LiteralFloat(lit) => get_literal_float(*lit.value),
         Type::LiteralInt(lit) => get_literal_int(lit.value as i64),
         Type::LiteralString(lit) => get_literal_string(word(unescape_literal_string(lit.value, lit.raw))),

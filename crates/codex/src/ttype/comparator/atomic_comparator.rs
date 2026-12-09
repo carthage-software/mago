@@ -21,6 +21,7 @@ use crate::ttype::atomic::object::with_properties::TObjectWithProperties;
 use crate::ttype::atomic::reference::TReference;
 use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::class_like_string::TClassLikeString;
+use crate::ttype::atomic::scalar::float::TFloat;
 use crate::ttype::atomic::scalar::int::TInteger;
 use crate::ttype::atomic::scalar::string::TString;
 use crate::ttype::atomic::scalar::string::TStringCasing;
@@ -659,6 +660,13 @@ pub(crate) fn can_be_identical(
         (TAtomic::Void, TAtomic::Null | TAtomic::Void) | (TAtomic::Null, TAtomic::Void)
     ) {
         return true;
+    }
+
+    if !allow_type_coercion
+        && (matches!(first_part, TAtomic::Scalar(TScalar::Float(TFloat::Nan)))
+            || matches!(second_part, TAtomic::Scalar(TScalar::Float(TFloat::Nan))))
+    {
+        return false;
     }
 
     if let (TAtomic::Iterable(_), object @ TAtomic::Object(TObject::Named(named)))

@@ -46,6 +46,7 @@ use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_mixed_callable;
 use mago_codex::ttype::get_mixed_maybe_from_loop;
 use mago_codex::ttype::get_never;
+use mago_codex::ttype::get_true;
 use mago_codex::ttype::get_undefined_null;
 use mago_codex::ttype::intersect_union_types;
 use mago_codex::ttype::union::TUnion;
@@ -1488,16 +1489,20 @@ where
                 negated,
             )
         }
-        TAtomic::Scalar(TScalar::Float(TFloat::Literal(assertion_float))) => handle_literal_equality_with_float(
-            context,
-            assertion,
-            (*assertion_float).into(),
-            existing_var_type,
-            key,
-            old_var_type_atom,
-            span,
-            negated,
-        ),
+        TAtomic::Scalar(TScalar::Float(assertion_float))
+            if let Some(assertion_float) = assertion_float.get_literal_value() =>
+        {
+            handle_literal_equality_with_float(
+                context,
+                assertion,
+                assertion_float,
+                existing_var_type,
+                key,
+                old_var_type_atom,
+                span,
+                negated,
+            )
+        }
         TAtomic::Scalar(TScalar::Bool(TBool { value: Some(assertion_bool) })) => handle_literal_equality_with_bool(
             context,
             assertion,
@@ -1916,8 +1921,27 @@ fn handle_literal_equality_with_float<A>(
 where
     A: Arena,
 {
-    let literal_asserted_type = TAtomic::Scalar(TScalar::literal_float(assertion_float_val));
     let is_loose_equality = matches!(assertion, Assertion::IsEqual(_));
+    if assertion_float_val.is_nan() && assertion.has_equality() {
+        // `NAN` is identical to nothing, and loosely equal only to `true`.
+        if is_loose_equality
+            && existing_var_type.types.iter().any(|atomic| {
+                matches!(atomic, TAtomic::Mixed(_) | TAtomic::Scalar(TScalar::Generic))
+                    || matches!(atomic, TAtomic::Scalar(TScalar::Bool(boolean)) if !boolean.is_false())
+            })
+        {
+            return get_true();
+        }
+
+        if let (Some(key), Some(span)) = (key, span) {
+            trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, false, negated, span);
+        }
+
+        return get_never();
+    }
+
+    let literal_asserted_type = TAtomic::Scalar(TScalar::literal_float(assertion_float_val));
+    let asserted_float = TFloat::literal(assertion_float_val);
 
     if (existing_var_type.has_scalar() || existing_var_type.has_numeric() || existing_var_type.has_mixed())
         && !existing_var_type.types.iter().any(|atomic| matches!(atomic, TAtomic::GenericParameter(_)))
@@ -1930,11 +1954,10 @@ where
 
     for existing_var_atomic_type in existing_var_type.types.as_ref() {
         match existing_var_atomic_type {
-            TAtomic::Scalar(TScalar::Float(TFloat::Float)) => {
-                acceptable_types.push(literal_asserted_type.clone());
-            }
-            TAtomic::Scalar(TScalar::Float(TFloat::Literal(existing_float)))
-                if (existing_float.0 - assertion_float_val).abs() < f64::EPSILON =>
+            TAtomic::Scalar(TScalar::Float(existing_float))
+                if existing_float.get_literal_value().is_some_and(|existing_float| {
+                    existing_float == assertion_float_val || (existing_float - assertion_float_val).abs() < f64::EPSILON
+                }) =>
             {
                 if existing_var_type.is_single()
                     && let Some(k_str) = &key
@@ -1942,6 +1965,9 @@ where
                 {
                     trigger_issue_for_impossible(context, old_var_type_atom, k_str, assertion, true, negated, s_ref);
                 }
+                acceptable_types.push(literal_asserted_type.clone());
+            }
+            TAtomic::Scalar(TScalar::Float(existing_float)) if existing_float.contains(asserted_float) => {
                 acceptable_types.push(literal_asserted_type.clone());
             }
             TAtomic::Scalar(TScalar::Integer(TInteger::Literal(existing_int)))

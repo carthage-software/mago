@@ -116,6 +116,11 @@ pub enum Type<'arena> {
     UnspecifiedLiteralInt(Keyword<'arena>),
     UnspecifiedLiteralString(Keyword<'arena>),
     UnspecifiedLiteralFloat(Keyword<'arena>),
+    FiniteFloat(Keyword<'arena>),
+    InfiniteFloat(Keyword<'arena>),
+    PositiveInfiniteFloat(Keyword<'arena>),
+    NegativeInfiniteFloat(Keyword<'arena>),
+    NanFloat(Keyword<'arena>),
     NonEmptyUnspecifiedLiteralString(Keyword<'arena>),
     LiteralFloat(LiteralFloatType<'arena>),
     LiteralInt(LiteralIntType<'arena>),
@@ -206,6 +211,11 @@ impl HasSpan for Type<'_> {
             Type::UnspecifiedLiteralInt(ty) => ty.span(),
             Type::UnspecifiedLiteralString(ty) => ty.span(),
             Type::UnspecifiedLiteralFloat(ty) => ty.span(),
+            Type::FiniteFloat(ty)
+            | Type::InfiniteFloat(ty)
+            | Type::PositiveInfiniteFloat(ty)
+            | Type::NegativeInfiniteFloat(ty)
+            | Type::NanFloat(ty) => ty.span(),
             Type::NonEmptyUnspecifiedLiteralString(ty) => ty.span(),
             Type::LiteralFloat(ty) => ty.span(),
             Type::LiteralInt(ty) => ty.span(),
@@ -298,6 +308,11 @@ impl std::fmt::Display for Type<'_> {
             Type::UnspecifiedLiteralInt(ty) => write!(f, "{ty}"),
             Type::UnspecifiedLiteralString(ty) => write!(f, "{ty}"),
             Type::UnspecifiedLiteralFloat(ty) => write!(f, "{ty}"),
+            Type::FiniteFloat(ty)
+            | Type::InfiniteFloat(ty)
+            | Type::PositiveInfiniteFloat(ty)
+            | Type::NegativeInfiniteFloat(ty)
+            | Type::NanFloat(ty) => write!(f, "{ty}"),
             Type::NonEmptyUnspecifiedLiteralString(ty) => write!(f, "{ty}"),
             Type::LiteralFloat(ty) => write!(f, "{ty}"),
             Type::LiteralInt(ty) => write!(f, "{ty}"),

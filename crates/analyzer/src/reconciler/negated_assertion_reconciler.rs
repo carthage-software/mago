@@ -18,6 +18,7 @@ use mago_codex::ttype::atomic::object::r#enum::TEnum;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::bool::TBool;
+use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::combiner;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
@@ -526,9 +527,20 @@ where
                     (Some(existing_value), Some(assertion_value)) if existing_value == assertion_value => {
                         did_remove_type = true;
                     }
-                    (None, Some(_)) => {
+                    (None, Some(assertion_value)) => {
                         did_remove_type = true;
-                        acceptable_types.push(existing_atomic_type);
+                        if let TAtomic::Scalar(TScalar::Float(existing_float)) = &existing_atomic_type
+                            && assertion_value.is_infinite()
+                        {
+                            acceptable_types.extend(
+                                existing_float
+                                    .without(TFloat::literal(assertion_value))
+                                    .into_iter()
+                                    .map(|float| TAtomic::Scalar(TScalar::Float(float))),
+                            );
+                        } else {
+                            acceptable_types.push(existing_atomic_type);
+                        }
                     }
                     _ => {
                         acceptable_types.push(existing_atomic_type);

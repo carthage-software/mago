@@ -791,13 +791,13 @@ fn determine_numeric_result(op: &BinaryOperator<'_>, left: &TAtomic, right: &TAt
             }
             _ => {
                 let left_f = match left {
-                    TAtomic::Scalar(TScalar::Float(TFloat::Literal(v))) => Some(v.into_inner()),
+                    TAtomic::Scalar(TScalar::Float(float)) => float.get_literal_value(),
                     TAtomic::Scalar(TScalar::Integer(i)) => i.get_literal_value().map(|v| v as f64),
                     _ => None,
                 };
 
                 let right_f = match right {
-                    TAtomic::Scalar(TScalar::Float(TFloat::Literal(v))) => Some(v.into_inner()),
+                    TAtomic::Scalar(TScalar::Float(float)) => float.get_literal_value(),
                     TAtomic::Scalar(TScalar::Integer(i)) => i.get_literal_value().map(|v| v as f64),
                     _ => None,
                 };
@@ -816,9 +816,7 @@ fn determine_numeric_result(op: &BinaryOperator<'_>, left: &TAtomic, right: &TAt
                         _ => None,
                     };
 
-                    if let Some(v) = result
-                        && v.is_finite()
-                    {
+                    if let Some(v) = result {
                         return vec![TAtomic::Scalar(TScalar::literal_float(v))];
                     }
                 }

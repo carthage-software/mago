@@ -160,6 +160,15 @@ where
                     assertion.has_equality(),
                 ));
             }
+            TAtomic::Scalar(TScalar::Float(
+                removed @ (TFloat::Finite
+                | TFloat::PositiveInfinite
+                | TFloat::NegativeInfinite
+                | TFloat::Nan
+                | TFloat::Literal(_)),
+            )) if !assertion.has_equality() => {
+                return Some(subtract_float_part(context, assertion, existing_var_type, key, negated, span, *removed));
+            }
             TAtomic::Scalar(TScalar::Float(TFloat::Float)) => {
                 return Some(subtract_float(
                     context,
@@ -1046,6 +1055,67 @@ where
         negated,
         true,
         new_var_type,
+    )
+}
+
+/// Removes `finite-float` or a float literal from a type, splitting `float` into `finite-float`, `INF`, `-INF`
+/// and `NAN` as needed (the else branch of `is_finite()`, `is_nan()` or `is_infinite()`).
+fn subtract_float_part<A>(
+    context: &mut Context<'_, '_, A>,
+    assertion: &Assertion,
+    existing_var_type: &TUnion,
+    key: Option<&[u8]>,
+    negated: bool,
+    span: Option<&Span>,
+    removed: TFloat,
+) -> TUnion
+where
+    A: Arena,
+{
+    if existing_var_type.is_mixed() {
+        return existing_var_type.clone();
+    }
+
+    let mut did_remove_type = false;
+    let mut acceptable_types = vec![];
+    for atomic in existing_var_type.types.iter() {
+        match atomic {
+            TAtomic::Scalar(TScalar::Float(float)) => {
+                let remaining = float.without(removed);
+                did_remove_type |= remaining.as_slice() != [*float];
+                acceptable_types.extend(remaining.into_iter().map(|float| TAtomic::Scalar(TScalar::Float(float))));
+            }
+            TAtomic::GenericParameter(generic_parameter) if !generic_parameter.constraint.is_mixed() => {
+                did_remove_type = true;
+                if let Some(new_atomic) = map_generic_constraint(generic_parameter, |constraint| {
+                    subtract_float_part(context, assertion, constraint, None, false, None, removed)
+                }) {
+                    acceptable_types.push(new_atomic);
+                }
+            }
+            TAtomic::Scalar(TScalar::Numeric | TScalar::Generic) | TAtomic::GenericParameter(_) => {
+                did_remove_type = true;
+                acceptable_types.push(atomic.clone());
+            }
+            TAtomic::Scalar(TScalar::String(string)) if string.is_numeric => {
+                did_remove_type = true;
+                acceptable_types.push(atomic.clone());
+            }
+            _ => acceptable_types.push(atomic.clone()),
+        }
+    }
+
+    get_acceptable_type(
+        context,
+        acceptable_types,
+        did_remove_type,
+        key,
+        span,
+        existing_var_type,
+        assertion,
+        negated,
+        true,
+        existing_var_type.clone(),
     )
 }
 

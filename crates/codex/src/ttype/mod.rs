@@ -39,6 +39,7 @@ use crate::ttype::shared::EMPTY_KEYED_ARRAY_ATOMIC;
 use crate::ttype::shared::EMPTY_SCALAR_ATOMIC_SLICE;
 use crate::ttype::shared::EMPTY_STRING_ATOMIC;
 use crate::ttype::shared::FALSE_ATOMIC;
+use crate::ttype::shared::FINITE_FLOAT_ATOMIC;
 use crate::ttype::shared::FLOAT_ATOMIC;
 use crate::ttype::shared::INT_ATOMIC;
 use crate::ttype::shared::INT_FLOAT_ATOMIC_SLICE;
@@ -418,6 +419,12 @@ pub fn get_unspecified_literal_int() -> TUnion {
 #[must_use]
 pub fn get_unspecified_literal_float() -> TUnion {
     TUnion::from_single(Cow::Borrowed(UNSPECIFIED_LITERAL_FLOAT_ATOMIC))
+}
+
+#[inline]
+#[must_use]
+pub fn get_finite_float() -> TUnion {
+    TUnion::from_single(Cow::Borrowed(FINITE_FLOAT_ATOMIC))
 }
 
 #[inline]

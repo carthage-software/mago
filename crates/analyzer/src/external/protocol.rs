@@ -1704,6 +1704,10 @@ fn encode_scalar_snapshot<'type_info>(
             match float {
                 TFloat::Float => writer.write_u8(1),
                 TFloat::UnspecifiedLiteral => writer.write_u8(2),
+                TFloat::Finite => writer.write_u8(4),
+                TFloat::PositiveInfinite => writer.write_u8(5),
+                TFloat::NegativeInfinite => writer.write_u8(6),
+                TFloat::Nan => writer.write_u8(7),
                 TFloat::Literal(value) => {
                     writer.write_u8(3);
                     writer.write_u64(value.into_inner().to_bits());
@@ -2803,6 +2807,10 @@ fn decode_complete_scalar(reader: &mut PayloadReader<'_>, depth: usize) -> Resul
             1 => TFloat::Float,
             2 => TFloat::UnspecifiedLiteral,
             3 => TFloat::literal(f64::from_bits(reader.read_u64("literal float")?)),
+            4 => TFloat::Finite,
+            5 => TFloat::PositiveInfinite,
+            6 => TFloat::NegativeInfinite,
+            7 => TFloat::Nan,
             unknown => return Err(protocol(format!("unknown float refinement {unknown}"))),
         }),
         7 => {
