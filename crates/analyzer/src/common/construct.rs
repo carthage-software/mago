@@ -43,6 +43,25 @@ pub(crate) fn with_stringable(mut union: TUnion) -> TUnion {
     union
 }
 
+pub(crate) fn report_impure_construct<A>(context: &mut Context<'_, '_, A>, construct_kind: &str, span: Span)
+where
+    A: Arena,
+{
+    context.collector.report_with_code(
+        IssueCode::ImpureConstruct,
+        Issue::error(format!(
+            "Impure use of `{construct_kind}` in a pure context."
+        ))
+            .with_annotation(Annotation::primary(span).with_message("This operation has side effects"))
+            .with_note(format!(
+                "Constructs like `{construct_kind}` can cause side effects (e.g., producing output, changing state, or terminating the script), which are disallowed in contexts marked as `@pure` or `@mutation-free`."
+            ))
+            .with_help(format!(
+                "To resolve this, either remove the call to `{construct_kind}` from this function, or if the side effects are intended, remove the `@pure` or `@mutation-free` annotation from the surrounding scope."
+            )),
+    );
+}
+
 pub fn analyze_construct_inputs<'ctx, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,
@@ -59,19 +78,7 @@ where
     A: Arena,
 {
     if has_side_effects && block_context.scope.is_pure() {
-        context.collector.report_with_code(
-            IssueCode::ImpureConstruct,
-            Issue::error(format!(
-                "Impure use of `{construct_kind}` in a pure context."
-            ))
-                .with_annotation(Annotation::primary(construct_keyword).with_message("This operation has side effects"))
-                .with_note(format!(
-                    "Constructs like `{construct_kind}` can cause side effects (e.g., producing output, changing state, or terminating the script), which are disallowed in contexts marked as `@pure` or `@mutation-free`."
-                ))
-                .with_help(format!(
-                    "To resolve this, either remove the call to `{construct_kind}` from this function, or if the side effects are intended, remove the `@pure` or `@mutation-free` annotation from the surrounding scope."
-                )),
-        );
+        report_impure_construct(context, construct_kind, construct_keyword);
     }
 
     match inputs {

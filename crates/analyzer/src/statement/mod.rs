@@ -12,6 +12,7 @@ use mago_span::HasSpan;
 use mago_syntax::comments::docblock::PrecedingDocblocks;
 use mago_syntax::cst::Argument;
 use mago_syntax::cst::Call;
+use mago_syntax::cst::CompositeString;
 use mago_syntax::cst::DeclareBody;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::ExpressionStatement;
@@ -360,6 +361,7 @@ fn detect_unused_statement_expressions<'ast, 'arena, A>(
 
     let useless_expression_message: &str = match expression {
         Expression::Literal(_) => "Evaluating a literal as a statement has no effect.",
+        Expression::CompositeString(CompositeString::ShellExecute(_)) => return,
         Expression::CompositeString(_) => "Evaluating a string as a statement has no effect.",
         Expression::Array(_) | Expression::LegacyArray(_) | Expression::List(_) => {
             "Creating an array or list as a statement has no effect."

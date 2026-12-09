@@ -4297,6 +4297,7 @@ test_case!(ignored_nullable_return_throw, expected_issue_counts = [("invalid-thr
 test_case!(ignored_nullable_return_yield_from, expected_issue_counts = [("yield-from-non-iterable", 1)]);
 test_case!(declare_body_is_analyzed);
 test_case!(impure_call_through_alias);
+test_case!(shell_execution);
 test_case!(issue_3084);
 
 #[test]
