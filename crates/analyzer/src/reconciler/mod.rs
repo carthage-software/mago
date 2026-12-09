@@ -1544,6 +1544,19 @@ where
                         }
                     } else if matches!(existing_key_type_part, TAtomic::Scalar(TScalar::String(_))) {
                         new_base_type_candidate = get_string();
+
+                        if has_isset || has_inverted_isset || has_inverted_key_exists {
+                            if has_inverted_isset && new_base_key_atom == key {
+                                new_base_type_candidate = add_union_type(
+                                    new_base_type_candidate,
+                                    &get_null(),
+                                    context.codebase,
+                                    CombinerOptions::default(),
+                                );
+                            }
+
+                            new_base_type_candidate.set_possibly_undefined(true, None);
+                        }
                     } else if existing_key_type_part.is_never() || existing_key_type_part.is_mixed_isset_from_loop() {
                         return Some(get_mixed_maybe_from_loop(inside_loop));
                     } else if let TAtomic::Object(TObject::Named(_)) = existing_key_type_part {
