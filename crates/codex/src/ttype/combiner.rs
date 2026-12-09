@@ -101,6 +101,13 @@ impl Default for CombinerOptions {
 }
 
 impl CombinerOptions {
+    /// The options for combining the types nested inside an array or generic: an empty array there is a value of its
+    /// own, never overwritten.
+    #[must_use]
+    pub fn nested(self) -> Self {
+        Self { overwrite_empty_array: false, ..self }
+    }
+
     /// Create options with overwrite_empty_array set to true.
     #[inline]
     #[must_use]
@@ -480,7 +487,7 @@ fn scrape_type_properties(
     {
         if existing.constraint != parameter.constraint {
             existing.constraint =
-                Arc::new(combine_union_types(&existing.constraint, &parameter.constraint, codebase, options));
+                Arc::new(combine_union_types(&existing.constraint, &parameter.constraint, codebase, options.nested()));
         }
 
         return;
@@ -718,7 +725,12 @@ fn scrape_type_properties(
                             let new_entry = if let Some((existing_optional, existing_type)) = existing_entry {
                                 (
                                     *existing_optional || candidate_optional,
-                                    combine_union_types(existing_type, &candidate_element_type, codebase, options),
+                                    combine_union_types(
+                                        existing_type,
+                                        &candidate_element_type,
+                                        codebase,
+                                        options.nested(),
+                                    ),
                                 )
                             } else {
                                 (
@@ -729,7 +741,7 @@ fn scrape_type_properties(
                                                 existing_value_parameter,
                                                 &candidate_element_type,
                                                 codebase,
-                                                options,
+                                                options.nested(),
                                             );
 
                                             if !candidate_optional {
@@ -764,8 +776,12 @@ fn scrape_type_properties(
                         } else {
                             for (_, entry_type) in combination.list_array_entries.values() {
                                 if let Some(ref mut existing_value_param) = combination.list_array_parameter {
-                                    *existing_value_param =
-                                        combine_union_types(existing_value_param, entry_type, codebase, options);
+                                    *existing_value_param = combine_union_types(
+                                        existing_value_param,
+                                        entry_type,
+                                        codebase,
+                                        options.nested(),
+                                    );
                                 }
                             }
 
@@ -775,7 +791,7 @@ fn scrape_type_properties(
 
                     combination.list_array_parameter =
                         if let Some(existing_type) = combination.list_array_parameter.as_ref() {
-                            Some(combine_union_types(existing_type, &element_type, codebase, options))
+                            Some(combine_union_types(existing_type, &element_type, codebase, options.nested()))
                         } else {
                             Some((*element_type).clone())
                         };
@@ -836,7 +852,8 @@ fn scrape_type_properties(
                                     if union_comparator::can_expression_types_be_identical(
                                         codebase, &key_type, key_param, false, false,
                                     ) {
-                                        *entry_type = combine_union_types(entry_type, value_param, codebase, options);
+                                        *entry_type =
+                                            combine_union_types(entry_type, value_param, codebase, options.nested());
                                     }
                                 }
                             }
@@ -844,7 +861,8 @@ fn scrape_type_properties(
                             let frozen = TArray::Keyed(TKeyedArray {
                                 known_items: Some(frozen_entries.into()),
                                 parameters: None,
-                                non_empty: combination.flags.contains(CombinationFlags::KEYED_ARRAY_SOMETIMES_FILLED),
+                                non_empty: combination.flags.contains(CombinationFlags::KEYED_ARRAY_SOMETIMES_FILLED)
+                                    && combination.flags.contains(CombinationFlags::KEYED_ARRAY_ALWAYS_FILLED),
                                 known_non_list: combination
                                     .flags
                                     .contains(CombinationFlags::KEYED_ARRAY_KNOWN_NON_LIST),
@@ -872,7 +890,8 @@ fn scrape_type_properties(
                             let frozen = TArray::Keyed(TKeyedArray {
                                 known_items: Some(std::mem::take(&mut combination.keyed_array_entries).into()),
                                 parameters: None,
-                                non_empty: combination.flags.contains(CombinationFlags::KEYED_ARRAY_SOMETIMES_FILLED),
+                                non_empty: combination.flags.contains(CombinationFlags::KEYED_ARRAY_SOMETIMES_FILLED)
+                                    && combination.flags.contains(CombinationFlags::KEYED_ARRAY_ALWAYS_FILLED),
                                 known_non_list: combination
                                     .flags
                                     .contains(CombinationFlags::KEYED_ARRAY_KNOWN_NON_LIST),
@@ -948,8 +967,12 @@ fn scrape_type_properties(
                                     *eu = true;
                                 }
                                 if &candidate_item_type != existing_type {
-                                    *existing_type =
-                                        combine_union_types(existing_type, &candidate_item_type, codebase, options);
+                                    *existing_type = combine_union_types(
+                                        existing_type,
+                                        &candidate_item_type,
+                                        codebase,
+                                        options.nested(),
+                                    );
                                 }
                             } else {
                                 let new_item_value_type =
@@ -969,7 +992,7 @@ fn scrape_type_properties(
                                                 existing_value_param,
                                                 &candidate_item_type,
                                                 codebase,
-                                                options,
+                                                options.nested(),
                                             )
                                         } else {
                                             candidate_item_type
@@ -1018,7 +1041,8 @@ fn scrape_type_properties(
                                         false,
                                     )
                                 {
-                                    *entry_type = combine_union_types(entry_type, value_param, codebase, options);
+                                    *entry_type =
+                                        combine_union_types(entry_type, value_param, codebase, options.nested());
                                 }
                             }
                         }
@@ -1055,8 +1079,8 @@ fn scrape_type_properties(
                         (Some(existing_types), None) => Some(existing_types.clone()),
                         (None, Some(params)) => Some(((*params.0).clone(), (*params.1).clone())),
                         (Some(existing_types), Some(params)) => Some((
-                            combine_union_types(&existing_types.0, &params.0, codebase, options),
-                            combine_union_types(&existing_types.1, &params.1, codebase, options),
+                            combine_union_types(&existing_types.0, &params.0, codebase, options.nested()),
+                            combine_union_types(&existing_types.1, &params.1, codebase, options.nested()),
                         )),
                     };
                 }
@@ -1105,7 +1129,7 @@ fn scrape_type_properties(
                             existing_type_param,
                             type_param,
                             codebase,
-                            options,
+                            options.nested(),
                         ));
                     }
                 }
@@ -1536,7 +1560,7 @@ fn widen_known_items_with_params(
                 continue;
             }
 
-            *entry_type = combine_union_types(entry_type, value_param, codebase, options);
+            *entry_type = combine_union_types(entry_type, value_param, codebase, options.nested());
         }
     }
 
@@ -1551,9 +1575,9 @@ fn adjust_keyed_array_parameters(
     key: &ArrayKey,
     existing_key_param: &mut TUnion,
 ) {
-    *existing_value_param = combine_union_types(existing_value_param, entry_type, codebase, options);
+    *existing_value_param = combine_union_types(existing_value_param, entry_type, codebase, options.nested());
     let new_key_type = key.to_union();
-    *existing_key_param = combine_union_types(existing_key_param, &new_key_type, codebase, options);
+    *existing_key_param = combine_union_types(existing_key_param, &new_key_type, codebase, options.nested());
 }
 
 fn flush_sealed_keyed_arrays_into_combination(
@@ -1594,7 +1618,8 @@ fn flush_sealed_keyed_arrays_into_combination(
                         *existing_optional = true;
                     }
                     if &candidate_item_type != existing_type {
-                        *existing_type = combine_union_types(existing_type, &candidate_item_type, codebase, options);
+                        *existing_type =
+                            combine_union_types(existing_type, &candidate_item_type, codebase, options.nested());
                     }
                 } else {
                     let inserted = if let Some((ref mut existing_key_param, ref mut existing_value_param)) =
@@ -1625,8 +1650,8 @@ fn flush_sealed_keyed_arrays_into_combination(
             (Some(existing_types), None) => Some(existing_types),
             (None, Some(params)) => Some(((*params.0).clone(), (*params.1).clone())),
             (Some(existing_types), Some(params)) => Some((
-                combine_union_types(&existing_types.0, &params.0, codebase, options),
-                combine_union_types(&existing_types.1, &params.1, codebase, options),
+                combine_union_types(&existing_types.0, &params.0, codebase, options.nested()),
+                combine_union_types(&existing_types.1, &params.1, codebase, options.nested()),
             )),
         };
     }
