@@ -688,6 +688,17 @@ where
                                 .into()
                         });
 
+                        let value_type = if list.element_type.is_never() {
+                            value_type.clone()
+                        } else {
+                            add_union_type(
+                                value_type.clone(),
+                                &list.element_type,
+                                context.codebase,
+                                CombinerOptions::default(),
+                            )
+                        };
+
                         collection_types.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
                             parameters: Some((
                                 Arc::new(add_union_type(
@@ -696,12 +707,13 @@ where
                                     context.codebase,
                                     CombinerOptions::default(),
                                 )),
-                                Arc::new(value_type.clone()),
+                                Arc::new(value_type),
                             )),
                             known_items,
                             non_empty: true,
                             known_non_list: true,
                         })));
+                        extended_lists.push(original_type.clone());
                     }
                     TArray::List(list) => {
                         collection_types.push(TAtomic::Array(TArray::List(TList {
