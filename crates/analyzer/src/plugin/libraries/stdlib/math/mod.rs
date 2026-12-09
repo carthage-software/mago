@@ -3,6 +3,7 @@ mod intdiv;
 mod max;
 mod min;
 mod pow;
+mod rounding;
 
 pub use abs::AbsProvider;
 pub use intdiv::IntdivHook;
@@ -10,6 +11,7 @@ pub use intdiv::IntdivProvider;
 pub use max::MaxProvider;
 pub use min::MinProvider;
 pub use pow::PowProvider;
+pub use rounding::RoundingProvider;
 
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::scalar::TScalar;

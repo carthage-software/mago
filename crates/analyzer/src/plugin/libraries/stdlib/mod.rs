@@ -75,6 +75,7 @@ impl Plugin for StdlibPlugin {
         registry.register_function_provider(math::AbsProvider);
         registry.register_function_provider(math::PowProvider);
         registry.register_function_provider(math::IntdivProvider);
+        registry.register_function_provider(math::RoundingProvider);
         registry.register_function_provider(array::RangeProvider);
         registry.register_function_provider(pcre::PregMatchPatternProvider);
 
