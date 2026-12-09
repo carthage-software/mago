@@ -797,6 +797,20 @@ where
         {
             return intersect_traversable_with_iterable(context.codebase, named_object, iterable);
         }
+        (TAtomic::Iterable(iterable), TAtomic::Object(TObject::Named(named_object)))
+        | (TAtomic::Object(TObject::Named(named_object)), TAtomic::Iterable(iterable))
+            if context.codebase.is_inheritable(named_object.name.as_bytes()) =>
+        {
+            let traversable =
+                TAtomic::Object(TObject::Named(TNamedObject::new(word("Traversable")).with_type_parameters(Some(
+                    vec![iterable.get_key_type().clone(), iterable.get_value_type().clone()],
+                ))));
+
+            let mut named_object = named_object.clone();
+            named_object.intersection_types.get_or_insert_with(Default::default).push(traversable);
+
+            return Some(TAtomic::Object(TObject::Named(named_object)));
+        }
         (TAtomic::Array(array), TAtomic::Iterable(iterable)) | (TAtomic::Iterable(iterable), TAtomic::Array(array)) => {
             let iter_key = iterable.get_key_type();
             let iter_value = iterable.get_value_type();
