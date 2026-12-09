@@ -192,6 +192,10 @@ where
                     artifacts.finish_expression_type_checkpoint(CheckpointAction::Keep);
                     return Err(error);
                 }
+
+                if !matches!(assignment_operator, AssignmentOperator::Coalesce(_)) {
+                    report_string_offset_write(context, artifacts, target_expression, "use an assign-op operator on");
+                }
                 block_context.flags.set_inside_assignment_operation(false);
                 assignment_operation_type = if let Some(assignment_span) = assignment_span {
                     artifacts.get_rc_expression_type(&assignment_span).cloned()
@@ -489,6 +493,50 @@ where
     }
 
     Ok(true)
+}
+
+/// Reports a write PHP rejects on a string offset, such as `$s[0]++` or `$s[0] .= 'x'`, which throw an `Error`.
+pub(crate) fn report_string_offset_write<A>(
+    context: &mut Context<'_, '_, A>,
+    artifacts: &AnalysisArtifacts,
+    target_expression: &Expression<'_>,
+    action: &str,
+) where
+    A: Arena,
+{
+    let Expression::ArrayAccess(array_access) = target_expression else {
+        return;
+    };
+
+    let Some(base_type) = artifacts.get_expression_type(array_access.array) else {
+        return;
+    };
+
+    let strings = base_type
+        .types
+        .iter()
+        .filter(|atomic| matches!(atomic, TAtomic::Scalar(scalar) if scalar.is_any_string()))
+        .count();
+    if strings == 0 {
+        return;
+    }
+
+    let (code, message) = if strings == base_type.types.len() {
+        (IssueCode::InvalidArrayAccess, format!("Cannot {action} a string offset."))
+    } else {
+        (IssueCode::PossiblyInvalidArrayAccess, format!("Possibly cannot {action} a string offset."))
+    };
+
+    context.collector.report_with_code(
+        code,
+        Issue::error(message)
+            .with_annotation(
+                Annotation::primary(target_expression.span())
+                    .with_message(format!("This offset is on a value of type `{}`", base_type.get_id())),
+            )
+            .with_note("PHP throws an `Error` here; a string offset can only be read or assigned with `=`.")
+            .with_help("Assign the changed character with `=`, or work on a copy of the value."),
+    );
 }
 
 /// Forgets the remembered results of mutation-free method calls that a write to `target_expression` may change.

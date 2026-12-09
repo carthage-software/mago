@@ -68,6 +68,7 @@ use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::assignment::PropertyWriteKind;
 use crate::expression::assignment::assign_to_expression;
+use crate::expression::assignment::report_string_offset_write;
 use crate::expression::binary::arithmetic::report_fractional_float_operand;
 use crate::expression::binary::concat::php_float_string;
 use crate::expression::call::method_call::analyze_implicit_method_call;
@@ -726,6 +727,8 @@ fn increment_operand<'ctx, 'arena, A>(
 where
     A: Arena,
 {
+    report_string_offset_write(context, artifacts, operand, "increment");
+
     let Some(operand_type) = artifacts.get_expression_type(operand) else {
         return Ok(Rc::new(get_mixed()));
     };
@@ -993,7 +996,8 @@ fn decrement_operand<'ctx, 'arena, A>(
 where
     A: Arena,
 {
-    // Changed return to Result for consistency
+    report_string_offset_write(context, artifacts, operand, "decrement");
+
     let Some(operand_type) = artifacts.get_expression_type(operand) else {
         return Ok(Rc::new(get_mixed()));
     };
