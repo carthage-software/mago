@@ -91,7 +91,7 @@ function preg_replace(
 
 /**
  * @param string|array<string> $pattern
- * @param (callable(array<string>): string) $callback
+ * @param (callable(array<string>): (scalar|Stringable|null|resource)) $callback
  * @param string|array<string> $subject
  *
  * @param-out int $count
@@ -108,7 +108,7 @@ function preg_replace_callback(
 ): array|string|null {}
 
 /**
- * @param array<string, (callable(array<string>): string)> $pattern
+ * @param array<string, (callable(array<string>): (scalar|Stringable|null|resource))> $pattern
  * @param string|array<string> $subject
  *
  * @param-out int $count
