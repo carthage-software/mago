@@ -41,6 +41,7 @@ use crate::resolver::method::UnresolvedMethod;
 use crate::resolver::method::report_magic_call_without_call_method;
 use crate::resolver::method::report_non_existent_method;
 use crate::resolver::method::report_possibly_missing_magic_call;
+use crate::resolver::method::specialize_mixin_object;
 use crate::resolver::selector::resolve_member_selector;
 use crate::utils::names::display_class_like_name;
 use crate::utils::names::display_method_name;
@@ -333,11 +334,19 @@ where
             .filter_map(|id| context.codebase.get_class_like_by_name(id).map(|metadata| (id, metadata)))
             .find(|(_, metadata)| !metadata.mixins.is_empty())
     {
-        let host = TObject::Named(TNamedObject::new(class_metadata.original_name));
+        let host = match classname.get_object_type(context.codebase) {
+            TAtomic::Object(TObject::Named(named))
+                if named.name.as_bytes().eq_ignore_ascii_case(fq_class_id.as_bytes()) =>
+            {
+                TObject::Named(named)
+            }
+            _ => TObject::Named(TNamedObject::new(class_metadata.original_name)),
+        };
         let mixin_methods = find_static_method_in_mixins(
             context,
             block_context,
             &host,
+            Some(class_metadata),
             &class_metadata.mixins,
             method_name,
             selector,
@@ -930,6 +939,7 @@ fn find_static_method_in_mixins<'ctx, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
     block_context: &BlockContext<'ctx>,
     host: &TObject,
+    carrier: Option<&ClassLikeMetadata>,
     mixins: &[TypeMetadata],
     method_name: Word,
     selector: &ClassLikeMemberSelector<'arena>,
@@ -951,6 +961,10 @@ where
                 let TAtomic::Object(mixin_object @ (TObject::Named(_) | TObject::Enum(_))) = candidate else {
                     continue;
                 };
+
+                let specialized =
+                    carrier.and_then(|carrier| specialize_mixin_object(context.codebase, carrier, host, mixin_object));
+                let mixin_object = specialized.as_ref().unwrap_or(mixin_object);
 
                 resolved_methods.extend(find_static_method_in_single_mixin(
                     context,
@@ -999,6 +1013,7 @@ where
             context,
             block_context,
             host,
+            None,
             &mixin_metadata.mixins,
             method_name,
             selector,

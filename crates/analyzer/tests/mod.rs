@@ -4334,6 +4334,7 @@ test_case!(mb_strlen_with_encoding_does_not_narrow);
 test_case!(derived_array_key_fits_native_array);
 test_case!(write_under_own_key_template);
 test_case!(instanceof_generic_keeps_child_bound);
+test_case!(static_call_on_class_string_through_generic_mixin);
 test_case!(issue_3084);
 
 #[test]

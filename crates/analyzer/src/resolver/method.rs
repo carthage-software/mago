@@ -1431,7 +1431,7 @@ fn collect_mixin_types_into(
 
 /// Substitutes the carrier class's template parameters inside a mixin tag's type
 /// arguments (`@mixin Builder<TItem>`) with the receiver's actual type arguments.
-fn specialize_mixin_object(
+pub(crate) fn specialize_mixin_object(
     codebase: &CodebaseMetadata,
     carrier_metadata: &ClassLikeMetadata,
     carrier_object: &TObject,
