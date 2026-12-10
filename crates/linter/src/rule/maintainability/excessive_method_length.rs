@@ -202,17 +202,15 @@ impl LintRule for ExcessiveMethodLengthRule {
         A: Arena,
     {
         let (kind, start, end) = match node {
-            Node::Function(function) => {
-                ("Function", function.function.span().start.offset, function.body.span().end.offset)
-            }
+            Node::Function(function) => ("Function", function.function.start_offset(), function.body.end_offset()),
             Node::Method(method) => {
                 let MethodBody::Concrete(body) = &method.body else {
                     return;
                 };
 
-                let start = method.modifiers.first().map_or(method.function.span(), HasSpan::span).start.offset;
+                let start = method.modifiers.first().map_or(method.function.span(), HasSpan::span).start_offset();
 
-                ("Method", start, body.span().end.offset)
+                ("Method", start, body.end_offset())
             }
             _ => return,
         };
