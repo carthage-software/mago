@@ -4351,6 +4351,7 @@ test_case!(template_intersection_with_scalar_argument);
 test_case!(growing_nested_arrays_in_loops);
 test_case!(uninferred_template_bound_uses_inferred_templates);
 test_case!(covariant_container_template_widens);
+test_case!(iterable_split_across_array_and_object);
 
 #[test]
 #[cfg_attr(miri, ignore)]

@@ -379,7 +379,8 @@ fn is_contained_by_atomic(
     if let TAtomic::Iterable(_) = input_type_part
         && !container_type.has_iterable()
         && container_type.has_array()
-        && container_type.has_traversable(codebase)
+        && (container_type.has_traversable(codebase)
+            || container_atomic_types.iter().any(|atomic| matches!(atomic, TAtomic::Object(TObject::Any))))
     {
         let mut matched_all = true;
         for container_atomic_type in container_atomic_types {
