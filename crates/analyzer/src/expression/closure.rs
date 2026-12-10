@@ -23,6 +23,7 @@ use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::Closure;
+use mago_syntax::cst::ClosureUseClause;
 use mago_syntax::cst::Node;
 use mago_word::word;
 
@@ -213,6 +214,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Closure<'arena> {
                         continue;
                     };
 
+                    if !offsets_are_captured(stripped_variable_id, use_clause) {
+                        continue;
+                    }
+
                     if stripped_variable_id.starts_with(b"[")
                         || (stripped_variable_id.starts_with(b"-")
                             && is_readonly_property_chain(
@@ -378,6 +383,18 @@ pub(crate) fn widen_by_reference_type(union: &mut TUnion) {
             }
         }
     }
+}
+
+fn offsets_are_captured(path: &[u8], use_clause: &ClosureUseClause<'_>) -> bool {
+    memchr::memmem::find_iter(path, b"[$").all(|start| {
+        let name = &path[start + 1..];
+        let end = name[1..]
+            .iter()
+            .position(|byte| !(byte.is_ascii_alphanumeric() || *byte == b'_'))
+            .map_or(name.len(), |length| length + 1);
+
+        use_clause.variables.iter().any(|use_variable| use_variable.variable.name == &name[..end])
+    })
 }
 
 #[cfg(test)]
