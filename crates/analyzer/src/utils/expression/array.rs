@@ -33,6 +33,7 @@ use mago_codex::ttype::comparator::union_comparator::is_contained_by;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::expander::expand_union;
+use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_arraykey;
 use mago_codex::ttype::get_int;
 use mago_codex::ttype::get_mixed;
@@ -554,6 +555,7 @@ where
         && !index_type.types.is_empty()
         && has_valid_expected_index
         && (array_like_type.has_array() || array_like_type.is_null() || array_like_type.is_mixed())
+        && !index_type.types.iter().all(|atomic| is_key_template_of(atomic, array_like_type, context.codebase))
     {
         let index_type_str = index_type.get_id();
         let array_like_type_str = array_like_type.get_id();
@@ -1937,4 +1939,23 @@ where
     }
 
     get_mixed()
+}
+
+/// Whether `index` is a template that the array itself is keyed by (`$a[$k]` with `array<K, V> $a` and `K $k`):
+/// such a key was produced as a key of that array, so it is one.
+fn is_key_template_of(index: &TAtomic, array_like_type: &TUnion, codebase: &CodebaseMetadata) -> bool {
+    let TAtomic::GenericParameter(parameter) = index else {
+        return false;
+    };
+
+    array_like_type.types.iter().any(|atomic| {
+        let TAtomic::Array(array) = atomic else {
+            return false;
+        };
+
+        get_array_parameters(array, codebase).0.types.iter().any(|key| {
+            matches!(key, TAtomic::GenericParameter(key)
+                if key.parameter_name == parameter.parameter_name && key.defining_entity == parameter.defining_entity)
+        })
+    })
 }
