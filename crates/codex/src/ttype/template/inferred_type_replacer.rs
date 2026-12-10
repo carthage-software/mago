@@ -275,8 +275,8 @@ fn replace_template_parameter(
             } else {
                 for part in intersection_types {
                     let part_type = replace(&wrap_atomic(part.clone()), template_result, codebase);
-                    template_type_inner =
-                        intersect_union_types(&template_type_inner, &part_type, codebase).unwrap_or_else(get_never);
+                    template_type_inner = intersect_union_types(&template_type_inner, &part_type, codebase)
+                        .unwrap_or_else(|| if part_type.is_objecty() { part_type } else { get_never() });
                 }
             }
         }
