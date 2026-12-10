@@ -4322,6 +4322,7 @@ test_case!(sealed_list_write_past_end);
 test_case!(strict_comparison_proves_key_exists);
 test_case!(readonly_initialized_through_self_call);
 test_case!(condition_increment_applies_once);
+test_case!(target_operands_evaluated_once);
 test_case!(issue_3084);
 
 #[test]

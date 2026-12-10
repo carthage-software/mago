@@ -952,6 +952,8 @@ where
         block_context.possibly_assigned_variable_ids.insert(operand_id);
     }
 
+    let was_target_analyzed = block_context.flags.target_operands_analyzed();
+    block_context.flags.set_target_operands_analyzed(true);
     let successful = assign_to_expression(
         context,
         block_context,
@@ -962,7 +964,9 @@ where
         Rc::clone(&resulting_type_union),
         false,
         PropertyWriteKind::Mutation,
-    )?;
+    );
+    block_context.flags.set_target_operands_analyzed(was_target_analyzed);
+    let successful = successful?;
 
     if !successful {
         context.collector.report_with_code(
@@ -1218,6 +1222,8 @@ where
         block_context.possibly_assigned_variable_ids.insert(operand_id);
     }
 
+    let was_target_analyzed = block_context.flags.target_operands_analyzed();
+    block_context.flags.set_target_operands_analyzed(true);
     let successful = assign_to_expression(
         context,
         block_context,
@@ -1228,7 +1234,9 @@ where
         Rc::clone(&resulting_type_union),
         false,
         PropertyWriteKind::Mutation,
-    )?;
+    );
+    block_context.flags.set_target_operands_analyzed(was_target_analyzed);
+    let successful = successful?;
 
     if !successful {
         context.collector.report_with_code(

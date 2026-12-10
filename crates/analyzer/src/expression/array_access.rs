@@ -8,6 +8,7 @@ use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::get_arraykey;
 use mago_codex::ttype::get_mixed;
 use mago_span::HasSpan;
+use mago_syntax::cst::Access;
 use mago_syntax::cst::ArrayAccess;
 use mago_syntax::cst::Expression;
 use mago_word::concat_word;
@@ -19,6 +20,7 @@ use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::binary::arithmetic::report_fractional_float_operand;
 use crate::utils::expression::array::get_array_target_type_given_index;
+use crate::utils::expression::expression_has_observable_side_effect;
 use crate::utils::expression::expression_is_nullsafe;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_index_id;
@@ -49,6 +51,14 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
             None
         };
 
+        let analyze_array_first = !is_delayed_fetch(self.array);
+        if analyze_array_first {
+            let was_inside_general_use = block_context.flags.inside_general_use();
+            block_context.flags.set_inside_general_use(true);
+            self.array.analyze(context, block_context, artifacts)?;
+            block_context.flags.set_inside_general_use(was_inside_general_use);
+        }
+
         let was_inside_isset = block_context.flags.inside_isset();
         let was_inside_general_use = block_context.flags.inside_general_use();
         let was_inside_unset = block_context.flags.inside_unset();
@@ -69,10 +79,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
         let index_type =
             artifacts.get_rc_expression_type(&self.index).cloned().unwrap_or_else(|| Rc::new(get_arraykey()));
 
-        let was_inside_general_use = block_context.flags.inside_general_use();
-        block_context.flags.set_inside_general_use(true);
-        self.array.analyze(context, block_context, artifacts)?;
-        block_context.flags.set_inside_general_use(was_inside_general_use);
+        if !analyze_array_first {
+            let was_inside_general_use = block_context.flags.inside_general_use();
+            block_context.flags.set_inside_general_use(true);
+            self.array.analyze(context, block_context, artifacts)?;
+            block_context.flags.set_inside_general_use(was_inside_general_use);
+        }
 
         if artifacts
             .get_expression_type(self.array)
@@ -231,5 +243,20 @@ mod tests {
                 return 0;
             }
         "},
+    }
+}
+
+/// PHP fetches a variable, property or offset chain only after the offset it is indexed by, unless an offset inside
+/// the chain has side effects of its own, which run first.
+const fn is_delayed_fetch(expression: &Expression<'_>) -> bool {
+    match expression {
+        Expression::Parenthesized(parenthesized) => is_delayed_fetch(parenthesized.expression),
+        Expression::Variable(_) | Expression::Access(Access::StaticProperty(_) | Access::ClassConstant(_)) => true,
+        Expression::Access(Access::Property(access)) => is_delayed_fetch(access.object),
+        Expression::Access(Access::NullSafeProperty(access)) => is_delayed_fetch(access.object),
+        Expression::ArrayAccess(access) => {
+            is_delayed_fetch(access.array) && !expression_has_observable_side_effect(access.index)
+        }
+        _ => false,
     }
 }

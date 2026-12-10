@@ -282,6 +282,8 @@ where
         None => PropertyWriteKind::Direct,
     };
 
+    let was_target_analyzed = block_context.flags.target_operands_analyzed();
+    block_context.flags.set_target_operands_analyzed(assignment_operator.is_some());
     let successful = assign_to_expression(
         context,
         block_context,
@@ -292,7 +294,9 @@ where
         Rc::clone(&source_type),
         false,
         property_write_kind,
-    )?;
+    );
+    block_context.flags.set_target_operands_analyzed(was_target_analyzed);
+    let successful = successful?;
 
     if !successful {
         if matches!(
