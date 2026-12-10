@@ -4324,6 +4324,7 @@ test_case!(readonly_initialized_through_self_call);
 test_case!(condition_increment_applies_once);
 test_case!(target_operands_evaluated_once);
 test_case!(type_assertion_rules_out_null_in_clauses);
+test_case!(leaving_loop_path_does_not_reach_next_iteration);
 test_case!(issue_3084);
 
 #[test]

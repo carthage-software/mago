@@ -598,6 +598,7 @@ where
 
     let final_actions = ControlAction::from_statements(statements.iter().collect(), vec![], Some(artifacts), true);
     let does_always_break = final_actions.len() == 1 && final_actions.contains(ControlAction::Break);
+    let body_end_is_reached = final_actions.contains(ControlAction::None);
 
     let mut continue_context;
     let mut inner_do_context = None;
@@ -670,7 +671,14 @@ where
             artifacts.take_loop_scope_unchecked()
         };
 
-        update_loop_scope_contexts(&loop_scope, loop_context, &mut continue_context, loop_parent_context, context);
+        update_loop_scope_contexts(
+            &loop_scope,
+            loop_context,
+            &mut continue_context,
+            loop_parent_context,
+            context,
+            body_end_is_reached,
+        );
 
         if !continue_context.flags.has_returned() {
             let mut post_context = continue_context.clone();
@@ -730,6 +738,7 @@ where
                 &mut continue_context,
                 &original_parent_context,
                 context,
+                body_end_is_reached,
             );
 
             if is_do {
@@ -1251,6 +1260,7 @@ where
                     &mut continue_context,
                     &original_parent_context,
                     context,
+                    body_end_is_reached,
                 );
 
                 if is_do {
@@ -2444,9 +2454,23 @@ fn update_loop_scope_contexts<'ctx, A>(
     continue_context: &mut BlockContext<'ctx>,
     pre_outer_context: &BlockContext<'ctx>,
     context: &Context<'ctx, '_, A>,
+    body_end_is_reached: bool,
 ) where
     A: Arena,
 {
+    if !body_end_is_reached {
+        // Only `continue` paths start the next iteration: what a returning or throwing path assigned never gets there.
+        for (variable_id, variable_type) in &mut continue_context.locals {
+            if let Some(next_type) = loop_scope
+                .possibly_redefined_loop_variables
+                .get(variable_id)
+                .or_else(|| pre_outer_context.locals.get(variable_id))
+            {
+                *variable_type = Rc::clone(next_type);
+            }
+        }
+    }
+
     if loop_scope.final_actions.contains(ControlAction::Continue) {
         for (variable_id, variable_type) in &loop_scope.redefined_loop_variables {
             continue_context.locals.insert(*variable_id, Rc::clone(variable_type));
