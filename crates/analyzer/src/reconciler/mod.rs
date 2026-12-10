@@ -561,6 +561,81 @@ pub fn reconcile_keyed_types<'ctx, A>(
             }
         }
     }
+
+    refresh_offsets_of_narrowed_keys(context, &new_types, block_context, inside_loop);
+}
+
+/// Narrowing `$key` also narrows a recorded `$array[$key]`: what the array holds at the narrowed keys, kept within
+/// what earlier checks proved about the offset.
+fn refresh_offsets_of_narrowed_keys<A>(
+    context: &Context<'_, '_, A>,
+    new_types: &AssertionMap<Word, AssertionSet>,
+    block_context: &mut BlockContext<'_>,
+    inside_loop: bool,
+) where
+    A: Arena,
+{
+    for key in new_types.keys() {
+        let key_bytes = key.as_bytes();
+        if !key_bytes.starts_with(b"$")
+            || memchr::memchr3(b'[', b'-', b':', key_bytes).is_some()
+            || !block_context.locals.get(key).is_some_and(|key_type| is_literal_key_type(key_type))
+        {
+            continue;
+        }
+
+        let needle = [b"[", key_bytes, b"]"].concat();
+        let offsets = block_context
+            .locals
+            .keys()
+            .filter(|id| memchr::memmem::find(id.as_bytes(), &needle).is_some())
+            .copied()
+            .collect::<Vec<_>>();
+
+        for offset in offsets {
+            let Some(recorded) = block_context.locals.remove(&offset) else {
+                continue;
+            };
+
+            let refreshed = get_value_for_key(
+                context,
+                offset,
+                block_context,
+                new_types,
+                false,
+                false,
+                false,
+                false,
+                inside_loop,
+                &mut false,
+            )
+            .filter(|current| !current.has_mixed())
+            .and_then(|current| intersect_union_types(&recorded, &current, context.codebase))
+            .filter(|refreshed| {
+                !refreshed.is_never()
+                    && *refreshed != *recorded
+                    && union_comparator::is_contained_by(
+                        context.codebase,
+                        refreshed,
+                        &recorded,
+                        false,
+                        false,
+                        false,
+                        &mut ComparisonResult::new(),
+                    )
+            });
+
+            block_context.locals.insert(offset, refreshed.map_or(recorded, Rc::new));
+        }
+    }
+}
+
+fn is_literal_key_type(key_type: &TUnion) -> bool {
+    key_type.types.iter().all(|atomic| match atomic {
+        TAtomic::Scalar(TScalar::String(TString { literal: Some(TStringLiteral::Value(_)), .. })) => true,
+        TAtomic::Scalar(TScalar::Integer(integer)) => integer.get_literal_value().is_some(),
+        _ => false,
+    })
 }
 
 fn reconcile_optional_entry_type<A>(
