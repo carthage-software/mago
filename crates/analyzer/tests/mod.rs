@@ -4346,6 +4346,7 @@ test_case!(issue_3084);
 test_case!(array_spread_in_constant_expressions);
 test_case!(identity_of_literal_and_refined_scalars);
 test_case!(array_flip_duplicate_values);
+test_case!(static_property_write_evaluates_class_once);
 
 #[test]
 #[cfg_attr(miri, ignore)]
