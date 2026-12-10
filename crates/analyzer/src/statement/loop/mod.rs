@@ -105,7 +105,7 @@ use crate::utils::exception::get_throw_type_object_names;
 use crate::utils::exception::is_structural_throw_type;
 use crate::utils::misc::unwrap_expression;
 
-mod assignment_map_visitor;
+pub(crate) mod assignment_map_visitor;
 mod cleaner;
 mod convergence;
 pub(crate) mod memo;

@@ -4328,6 +4328,7 @@ test_case!(leaving_loop_path_does_not_reach_next_iteration);
 test_case!(narrowed_key_refines_recorded_offset);
 test_case!(write_under_unknown_index_widens_known_elements);
 test_case!(string_key_may_overwrite_integer_key);
+test_case!(foreach_destructuring_key_changed_by_loop);
 test_case!(issue_3084);
 
 #[test]

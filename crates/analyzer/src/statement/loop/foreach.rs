@@ -15,9 +15,12 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_syntax::cst::Access;
+use mago_syntax::cst::ArrayElement;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Foreach;
 use mago_syntax::cst::ForeachTarget;
+use mago_syntax::cst::Statement;
+use mago_syntax::cst::UnaryPostfix;
 use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::UnaryPrefixOperator;
 use mago_syntax::cst::Variable;
@@ -37,6 +40,7 @@ use crate::error::AnalysisError;
 use crate::expression::assignment::PropertyWriteKind;
 use crate::expression::assignment::assign_to_expression;
 use crate::statement::r#loop;
+use crate::statement::r#loop::assignment_map_visitor::get_assignment_map;
 use crate::utils::expression::get_block_expression_id;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
@@ -105,6 +109,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
 
         let source_value_type = value_type.clone();
         let property_item_type = (is_by_reference && reaches_property(iterator)).then(|| source_value_type.clone());
+        let restored_key_variables =
+            widen_destructuring_keys_changed_by_loop(value_expression, self.body.statements(), &mut loop_block_context);
         let assigned = assign_to_expression(
             context,
             &mut loop_block_context,
@@ -116,6 +122,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
             false,
             if is_by_reference { PropertyWriteKind::Mutation } else { PropertyWriteKind::Direct },
         )?;
+        loop_block_context.locals.extend(restored_key_variables);
 
         if !assigned {
             context.collector.report_with_code(
@@ -605,5 +612,78 @@ mod tests {
             IssueCode::UnusedTemplateParameter,
             IssueCode::UnusedTemplateParameter,
         ]
+    }
+}
+
+/// A destructuring key is evaluated on every iteration: a key variable the body reassigns, or one the key itself
+/// increments, can hold other values than on entry. Such variables get their general type for the destructuring;
+/// the returned ones are given back their entry type afterwards.
+fn widen_destructuring_keys_changed_by_loop(
+    target: &Expression<'_>,
+    statements: &[Statement<'_>],
+    block_context: &mut BlockContext<'_>,
+) -> Vec<(Word, Rc<TUnion>)> {
+    let mut keys = Vec::new();
+    collect_destructuring_keys(target, &mut keys);
+    if keys.is_empty() {
+        return Vec::new();
+    }
+
+    let (assigned_in_body, _, _) = get_assignment_map(&[], &[], statements);
+    let mut restored = Vec::new();
+    for key in keys {
+        let (variable, changed_by_key) = match key.unparenthesized() {
+            Expression::Variable(Variable::Direct(variable)) => (variable, false),
+            Expression::UnaryPostfix(UnaryPostfix { operand, .. })
+            | Expression::UnaryPrefix(UnaryPrefix { operand, .. }) => {
+                let Expression::Variable(Variable::Direct(variable)) = operand.unparenthesized() else {
+                    continue;
+                };
+
+                (variable, true)
+            }
+            _ => continue,
+        };
+
+        let variable_id = Word::from(variable.name);
+        if !changed_by_key && !assigned_in_body.contains_key(&variable_id) {
+            continue;
+        }
+
+        let Some(entry_type) = block_context.locals.get(&variable_id).cloned() else {
+            continue;
+        };
+
+        let mut widened = (*entry_type).clone();
+        widened.widen_literals();
+        block_context.locals.insert(variable_id, Rc::new(widened));
+        if !changed_by_key {
+            restored.push((variable_id, entry_type));
+        }
+    }
+
+    restored
+}
+
+fn collect_destructuring_keys<'ast, 'arena>(
+    target: &'ast Expression<'arena>,
+    keys: &mut Vec<&'ast Expression<'arena>>,
+) {
+    let elements = match target.unparenthesized() {
+        Expression::Array(array) => &array.elements,
+        Expression::List(list) => &list.elements,
+        _ => return,
+    };
+
+    for element in elements.iter() {
+        if let ArrayElement::KeyValue(element) = element
+            && !matches!(element.key.unparenthesized(), Expression::Literal(_))
+        {
+            keys.push(element.key);
+        }
+
+        if let Some(value) = element.get_value() {
+            collect_destructuring_keys(value, keys);
+        }
     }
 }
