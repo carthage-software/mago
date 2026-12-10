@@ -991,8 +991,25 @@ pub fn analyze_assignment_to_variable<'ctx, 'arena, A>(
         Rc::make_mut(&mut assigned_type).set_possibly_undefined(false, Some(false));
     }
 
+    let holds_object = assigned_type.has_object_type();
     block_context.locals.insert(variable_id, assigned_type);
     block_context.variables_possibly_in_scope.insert(variable_id);
+
+    if holds_object
+        && !destructuring
+        && let Some(source) = source_expression.map(unwrap_expression)
+        && matches!(source, Expression::Variable(_) | Expression::Access(_) | Expression::ArrayAccess(_))
+        && let Some(source_id) = get_expression_id(
+            source,
+            block_context.scope.get_class_like_name(),
+            context.resolved_names,
+            Some(context.codebase),
+        )
+        && let source_id = get_non_nullsafe_expression_id(source_id).unwrap_or(source_id)
+        && source_id != variable_id
+    {
+        block_context.object_alias_sources.insert(variable_id, source_id);
+    }
 
     if let Some(source) = source_expression
         && let Expression::Call(Call::Function(function_call)) = unwrap_expression(source)

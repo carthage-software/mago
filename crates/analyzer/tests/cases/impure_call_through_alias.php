@@ -54,3 +54,56 @@ function impure_call_on_unrelated_class(ImpureCallThroughAliasHolder $holder, Im
 
     return strlen($holder->value);
 }
+
+function impure_call_on_another_object_of_the_same_class(
+    ImpureCallThroughAliasHolder $first,
+    ImpureCallThroughAliasHolder $second,
+): int {
+    if ($first->value === null) {
+        return 0;
+    }
+
+    $second->reset();
+
+    return strlen($first->value);
+}
+
+function impure_call_through_alias_chain(ImpureCallThroughAliasHolder $holder): int
+{
+    $first = $holder;
+    $second = $first;
+    if ($holder->value === null) {
+        return 0;
+    }
+
+    $second->reset();
+
+    // @mago-expect analysis:possibly-null-argument
+    return strlen($holder->value);
+}
+
+function impure_call_on_original_forgets_alias(ImpureCallThroughAliasHolder $holder): int
+{
+    $alias = $holder;
+    if ($alias->value === null) {
+        return 0;
+    }
+
+    $holder->reset();
+
+    // @mago-expect analysis:possibly-null-argument
+    return strlen($alias->value);
+}
+
+function impure_call_through_reassigned_alias(ImpureCallThroughAliasHolder $holder): int
+{
+    $alias = $holder;
+    $alias = new ImpureCallThroughAliasHolder();
+    if ($holder->value === null) {
+        return 0;
+    }
+
+    $alias->reset();
+
+    return strlen($holder->value);
+}
