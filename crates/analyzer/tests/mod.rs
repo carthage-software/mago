@@ -4349,6 +4349,7 @@ test_case!(array_flip_duplicate_values);
 test_case!(static_property_write_evaluates_class_once);
 test_case!(template_intersection_with_scalar_argument);
 test_case!(growing_nested_arrays_in_loops);
+test_case!(uninferred_template_bound_uses_inferred_templates);
 
 #[test]
 #[cfg_attr(miri, ignore)]

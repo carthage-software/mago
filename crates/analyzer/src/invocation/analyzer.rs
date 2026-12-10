@@ -1060,18 +1060,39 @@ where
     }
 
     if let Some(template_types) = function_template_types {
-        for (template_name, template) in template_types {
-            if template_result.has_lower_bound(*template_name, &template.defining_entity) {
-                continue;
-            }
+        let mut pending: Vec<_> = template_types
+            .iter()
+            .map(|(name, template)| (*name, template))
+            .filter(|(name, template)| !template_result.has_lower_bound(*name, &template.defining_entity))
+            .collect();
 
-            let fallback = if let Some(default) = &template.default {
-                inferred_type_replacer::replace(default, template_result, context.codebase)
-            } else {
-                template.constraint.clone()
-            };
+        let mut stalled = false;
+        while !pending.is_empty() {
+            let waiting: Vec<Word> = pending.iter().map(|(name, _)| *name).collect();
+            let before = pending.len();
+            pending.retain(|(name, template)| {
+                let fallback = inferred_type_replacer::replace(
+                    template.default.as_ref().unwrap_or(&template.constraint),
+                    template_result,
+                    context.codebase,
+                );
 
-            template_result.add_lower_bound(*template_name, template.defining_entity, fallback);
+                let waits_for_another = fallback.get_template_types().iter().any(|atomic| {
+                    matches!(atomic, TAtomic::GenericParameter(parameter)
+                        if parameter.parameter_name != *name
+                            && parameter.defining_entity == template.defining_entity
+                            && waiting.contains(&parameter.parameter_name))
+                });
+
+                if waits_for_another && !stalled {
+                    return true;
+                }
+
+                template_result.add_lower_bound(*name, template.defining_entity, fallback);
+                false
+            });
+
+            stalled = pending.len() == before;
         }
     }
 
