@@ -555,11 +555,14 @@ fn method_is_exclusive_to_reachable_set<A>(
 where
     A: Arena,
 {
-    if !context
-        .codebase
-        .get_method_visibility(class_metadata.name.as_bytes(), target_method.as_bytes())
-        .is_some_and(|visibility| visibility.is_private())
-    {
+    if !context.codebase.get_method_visibility(class_metadata.name.as_bytes(), target_method.as_bytes()).is_some_and(
+        |visibility| {
+            visibility.is_private()
+                || (visibility.is_protected()
+                    && class_metadata.flags.is_final()
+                    && class_metadata.direct_parent_class.is_none())
+        },
+    ) {
         return false;
     }
 

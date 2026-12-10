@@ -59,6 +59,15 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
             }
         }
 
+        if block_context.flags.collect_initializations()
+            && matches!(self.class, Expression::Self_(_) | Expression::Static(_))
+            && let ClassLikeMemberSelector::Identifier(method) = &self.method
+        {
+            let method_name = mago_word::ascii_lowercase_word(method.value);
+            block_context.definitely_called_methods.insert(method_name);
+            block_context.called_methods.insert(method_name);
+        }
+
         if let Expression::Access(Access::StaticProperty(access)) = self.class
             && let (Expression::Parent(_), Variable::Direct(property)) = (access.class, &access.property)
             && let ClassLikeMemberSelector::Identifier(hook) = &self.method
