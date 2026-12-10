@@ -454,22 +454,31 @@ where
                             array_creation_info.known_int_offset = false;
                         }
 
-                        for (property_key, (_, property_type)) in &mut array_creation_info.property_types {
-                            let property_key_type = match property_key {
-                                ArrayKey::Integer(integer) => get_literal_int(*integer),
-                                ArrayKey::String(string) => TUnion::from_atomic(TAtomic::Scalar(TScalar::String(
-                                    TString::known_literal(*string),
-                                ))),
-                                _ => continue,
-                            };
-
-                            if union_comparator::can_expression_types_be_identical(
+                        let key_may_be = |property_key_type: TUnion| {
+                            union_comparator::can_expression_types_be_identical(
                                 context.codebase,
                                 &property_key_type,
                                 &key_type,
                                 false,
                                 false,
-                            ) {
+                            )
+                        };
+                        let string_key = |value| {
+                            TUnion::from_atomic(TAtomic::Scalar(TScalar::String(TString::known_literal(value))))
+                        };
+
+                        for (property_key, (_, property_type)) in &mut array_creation_info.property_types {
+                            // A string key such as `"5"` is cast to the integer key `5`.
+                            let may_overwrite = match property_key {
+                                ArrayKey::Integer(integer) => {
+                                    key_may_be(get_literal_int(*integer))
+                                        || key_may_be(string_key(word(integer.to_string().as_bytes())))
+                                }
+                                ArrayKey::String(string) => key_may_be(string_key(*string)),
+                                _ => continue,
+                            };
+
+                            if may_overwrite {
                                 *property_type = combine_union_types(
                                     property_type,
                                     value_type,
