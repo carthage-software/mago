@@ -79,6 +79,8 @@ pub struct AnalysisArtifacts {
     pub fully_matched_switch_offsets: HashSet<u32>,
     pub inferred_parameter_types: Option<HashMap<usize, TUnion>>,
     pub inferred_return_type: Option<TUnion>,
+    /// Signature hints for closures in a branch of an argument (`$c ? fn($x) => … : …`), by closure span.
+    pub closure_signature_hints: HashMap<Span, (HashMap<usize, TUnion>, Option<TUnion>)>,
     pub expected_return_type: Option<TUnion>,
     pub method_initialized_properties: HashMap<(Word, Word), WordSet>,
     pub method_calls_this_methods: HashMap<(Word, Word), HashSet<Word>>,
@@ -122,6 +124,7 @@ impl AnalysisArtifacts {
             fully_matched_switch_offsets: HashSet::default(),
             inferred_parameter_types: None,
             inferred_return_type: None,
+            closure_signature_hints: HashMap::default(),
             expected_return_type: None,
             method_initialized_properties: HashMap::default(),
             method_calls_this_methods: HashMap::default(),

@@ -122,8 +122,20 @@ where
     let referenced_parameter =
         referenced_parameter && (argument_offset != usize::MAX || argument_expression.is_referenceable(false));
 
+    let mut branch_closures = Vec::new();
+    if !matches!(argument_expression.unparenthesized(), Expression::Closure(_) | Expression::ArrowFunction(_)) {
+        for_each_closure_in_branches(argument_expression, &mut |span| branch_closures.push(span));
+    }
+
     let (inferred_parameter_types, inferred_return_type) =
         match closure_parameter_type.map(|closure_type| closure_signature_hints(context, closure_type)) {
+            Some(hints) if !branch_closures.is_empty() => {
+                for span in &branch_closures {
+                    artifacts.closure_signature_hints.insert(*span, hints.clone());
+                }
+
+                (None, None)
+            }
             Some((parameter_types, return_type)) => (Some(parameter_types), return_type),
             None => (None, None),
         };
@@ -164,6 +176,9 @@ where
     block_context.flags.set_inside_unset(was_inside_unset);
     artifacts.inferred_parameter_types = inferred_parameter_types;
     artifacts.inferred_return_type = inferred_return_type;
+    for span in &branch_closures {
+        artifacts.closure_signature_hints.remove(span);
+    }
 
     let argument_type =
         artifacts.get_rc_expression_type(argument_expression).cloned().unwrap_or_else(|| Rc::new(get_mixed()));
@@ -691,4 +706,29 @@ where
                 )
         },
     )
+}
+
+/// Calls `visit` with the span of every closure an argument may evaluate to through its branches: the arms of a
+/// ternary or `match`, and both sides of `??`.
+pub(crate) fn for_each_closure_in_branches(expression: &Expression<'_>, visit: &mut impl FnMut(Span)) {
+    match expression.unparenthesized() {
+        closure @ (Expression::Closure(_) | Expression::ArrowFunction(_)) => visit(closure.span()),
+        Expression::Conditional(conditional) => {
+            if let Some(then) = conditional.then {
+                for_each_closure_in_branches(then, visit);
+            }
+
+            for_each_closure_in_branches(conditional.r#else, visit);
+        }
+        Expression::Binary(binary) if binary.operator.is_null_coalesce() => {
+            for_each_closure_in_branches(binary.lhs, visit);
+            for_each_closure_in_branches(binary.rhs, visit);
+        }
+        Expression::Match(r#match) => {
+            for arm in r#match.arms.iter() {
+                for_each_closure_in_branches(arm.expression(), visit);
+            }
+        }
+        _ => {}
+    }
 }

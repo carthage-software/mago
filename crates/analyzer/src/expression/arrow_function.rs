@@ -151,8 +151,11 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
             self.return_type_hint.as_ref(),
         );
 
-        let inferred_parameter_types = artifacts.inferred_parameter_types.take();
-        let inferred_return_type = artifacts.inferred_return_type.take();
+        let (inferred_parameter_types, inferred_return_type) =
+            match artifacts.closure_signature_hints.remove(&self.span()) {
+                Some((parameter_types, return_type)) => (Some(parameter_types), return_type),
+                None => (artifacts.inferred_parameter_types.take(), artifacts.inferred_return_type.take()),
+            };
         let inner_artifacts = analyze_function_like(
             context,
             artifacts,
