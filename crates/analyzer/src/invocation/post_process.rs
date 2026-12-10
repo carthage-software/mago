@@ -1503,7 +1503,7 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
                 .filter_map(|key| {
                     let bytes = key.as_bytes();
                     let end = bytes[1..].iter().position(|byte| !(byte.is_ascii_alphanumeric() || *byte == b'_'))?;
-                    Some(word(&bytes[..end + 1]))
+                    Some(word(&bytes[..=end]))
                 })
                 .filter(|root| {
                     root.as_bytes() != b"$this" && !is_descendant_of_any(receiver, &[*root]) && *root != receiver

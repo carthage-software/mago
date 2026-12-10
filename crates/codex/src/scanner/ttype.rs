@@ -260,14 +260,14 @@ pub fn merge_return_type_with_native(docblock_type: TypeMetadata, real_type: Opt
         }
     }
 
-    let undescribed: Vec<TAtomic> = native
+    let mut undescribed = native
         .iter()
         .zip(described)
         .filter(|(atomic, described)| !described && !atomic.is_null())
         .map(|(atomic, _)| atomic.clone())
-        .collect();
+        .peekable();
 
-    if undescribed.is_empty() {
+    if undescribed.peek().is_none() {
         return merged;
     }
 
@@ -351,15 +351,15 @@ fn native_overlaps(native: &TAtomic, documented: &TAtomic) -> bool {
         return true;
     };
 
-    match (native_kind, documented_kind) {
+    matches!(
+        (native_kind, documented_kind),
         (Kind::Bool | Kind::True | Kind::False | Kind::Int | Kind::Float | Kind::String, Kind::AnyScalar)
-        | (Kind::True | Kind::False, Kind::Bool)
-        | (Kind::Object, Kind::Object | Kind::Iterable | Kind::Callable)
-        | (Kind::Iterable, Kind::Object)
-        | (Kind::Callable, Kind::String | Kind::Array | Kind::Object)
-        | (Kind::String | Kind::Array, Kind::Callable) => true,
-        _ => false,
-    }
+            | (Kind::True | Kind::False, Kind::Bool)
+            | (Kind::Object, Kind::Object | Kind::Iterable | Kind::Callable)
+            | (Kind::Iterable, Kind::Object)
+            | (Kind::Callable, Kind::String | Kind::Array | Kind::Object)
+            | (Kind::String | Kind::Array, Kind::Callable)
+    )
 }
 
 /// Merges a docblock type with a real type, preserving nullability from the real type.

@@ -172,6 +172,21 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
     }
 }
 
+/// PHP fetches a variable, property or offset chain only after the offset it is indexed by, unless an offset inside
+/// the chain has side effects of its own, which run first.
+const fn is_delayed_fetch(expression: &Expression<'_>) -> bool {
+    match expression {
+        Expression::Parenthesized(parenthesized) => is_delayed_fetch(parenthesized.expression),
+        Expression::Variable(_) | Expression::Access(Access::StaticProperty(_) | Access::ClassConstant(_)) => true,
+        Expression::Access(Access::Property(access)) => is_delayed_fetch(access.object),
+        Expression::Access(Access::NullSafeProperty(access)) => is_delayed_fetch(access.object),
+        Expression::ArrayAccess(access) => {
+            is_delayed_fetch(access.array) && !expression_has_observable_side_effect(access.index)
+        }
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use indoc::indoc;
@@ -243,20 +258,5 @@ mod tests {
                 return 0;
             }
         "},
-    }
-}
-
-/// PHP fetches a variable, property or offset chain only after the offset it is indexed by, unless an offset inside
-/// the chain has side effects of its own, which run first.
-const fn is_delayed_fetch(expression: &Expression<'_>) -> bool {
-    match expression {
-        Expression::Parenthesized(parenthesized) => is_delayed_fetch(parenthesized.expression),
-        Expression::Variable(_) | Expression::Access(Access::StaticProperty(_) | Access::ClassConstant(_)) => true,
-        Expression::Access(Access::Property(access)) => is_delayed_fetch(access.object),
-        Expression::Access(Access::NullSafeProperty(access)) => is_delayed_fetch(access.object),
-        Expression::ArrayAccess(access) => {
-            is_delayed_fetch(access.array) && !expression_has_observable_side_effect(access.index)
-        }
-        _ => false,
     }
 }

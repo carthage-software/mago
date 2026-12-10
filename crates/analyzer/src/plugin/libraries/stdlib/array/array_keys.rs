@@ -63,7 +63,8 @@ impl FunctionReturnTypeProvider for ArrayKeysProvider {
             key_types.extend(get_array_parameters(array, context.codebase).0.types.iter().cloned());
         }
 
-        let key_type = TUnion::from_vec(combiner::combine(key_types, context.codebase, Default::default()));
+        let key_type =
+            TUnion::from_vec(combiner::combine(key_types, context.codebase, combiner::CombinerOptions::default()));
 
         Some(wrap_atomic(TAtomic::Array(TArray::List(TList::new(Arc::new(key_type))))))
     }

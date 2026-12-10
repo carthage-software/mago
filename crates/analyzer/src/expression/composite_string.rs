@@ -53,8 +53,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for CompositeString<'arena> {
     }
 }
 
-fn analyze_parts<'ctx, 'ast, 'arena, A>(
-    string: &'ast CompositeString<'arena>,
+fn analyze_parts<'ctx, 'arena, A>(
+    string: &CompositeString<'arena>,
     context: &mut Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,
     artifacts: &mut AnalysisArtifacts,
