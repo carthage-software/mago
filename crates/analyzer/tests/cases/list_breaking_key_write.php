@@ -32,10 +32,9 @@ function list_breaking_negative_key(array $list, int $key): array
  * @param non-negative-int $key
  * @return list<int>
  */
-function list_breaking_non_negative_key(array $list, int $key): array
+function list_keeping_index_key(array $list, int $key): array
 {
     $list[$key] = 1;
 
-    // @mago-expect analysis:invalid-return-statement
     return $list;
 }

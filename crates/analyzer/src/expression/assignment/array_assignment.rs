@@ -35,7 +35,6 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_syntax::cst::Access;
-use mago_syntax::cst::Call;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Variable;
 use mago_word::Word;
@@ -53,14 +52,11 @@ use crate::expression::assignment::PropertyWriteKind;
 use crate::expression::assignment::property_assignment;
 use crate::expression::assignment::static_property_assignment;
 use crate::expression::binary::arithmetic::report_fractional_float_operand;
-use crate::resolver::function::is_builtin_function_call;
 use crate::utils::expression::array::ArrayTarget;
 use crate::utils::expression::array::get_array_target_type_given_index;
 use crate::utils::expression::get_block_expression_id;
-use crate::utils::expression::get_expression_id;
 use crate::utils::expression::get_index_id;
 use crate::utils::expression::get_root_expression_id;
-use crate::utils::misc::unwrap_expression;
 
 pub(crate) fn analyze<'ctx, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
@@ -72,9 +68,6 @@ pub(crate) fn analyze<'ctx, 'arena, A>(
 where
     A: Arena,
 {
-    let target_exists = block_context.flags.target_offset_exists();
-    block_context.flags.set_target_offset_exists(false);
-
     let mut array_target_expressions = vec![array_target];
     while let Some(next_target) = array_target_expressions.last().and_then(|expr| match expr.get_array() {
         Expression::ArrayAccess(aa) => Some(ArrayTarget::Access(aa)),
@@ -108,7 +101,7 @@ where
 
     let root_var_id = get_block_expression_id(root_array_expression, context, block_context);
     let writes_container_directly = array_target_expressions.len() == 1;
-    let (current_index, offset_exists) = analyze_nested_array_assignment(
+    let current_index = analyze_nested_array_assignment(
         context,
         block_context,
         artifacts,
@@ -117,7 +110,6 @@ where
         root_var_id,
         &mut root_array_type,
         &mut current_type,
-        target_exists,
     )?;
 
     let root_is_string = root_array_type.has_string();
@@ -157,15 +149,7 @@ where
     }
 
     let root_array_type = if !key_values.is_empty() {
-        update_type_with_key_values(
-            context,
-            root_array_type,
-            &current_type,
-            &key_values,
-            index_type.as_ref(),
-            definite,
-            offset_exists,
-        )
+        update_type_with_key_values(context, root_array_type, &current_type, &key_values, index_type.as_ref(), definite)
     } else if !root_is_string {
         update_array_assignment_child_type(
             context,
@@ -175,7 +159,6 @@ where
             root_array_type,
             array_target.span(),
             root_var_id.is_none_or(|id| !block_context.references_in_scope.contains_key(&id)),
-            offset_exists,
         )
     } else {
         root_array_type
@@ -363,7 +346,6 @@ pub(crate) fn update_type_with_key_values<A>(
     key_values: &Vec<TAtomic>,
     key_type: Option<&Rc<TUnion>>,
     definite: bool,
-    offset_exists: bool,
 ) -> TUnion
 where
     A: Arena,
@@ -385,7 +367,6 @@ where
                 &mut has_matching_item,
                 current_type,
                 definite,
-                offset_exists,
             )
         })
         .collect();
@@ -442,7 +423,6 @@ fn update_atomic_given_key<A>(
     has_matching_item: &mut bool,
     current_type: &TUnion,
     definite: bool,
-    offset_exists: bool,
 ) -> TAtomic
 where
     A: Arena,
@@ -458,7 +438,6 @@ where
             has_matching_item,
             current_type,
             definite,
-            offset_exists,
         );
     }
 
@@ -507,10 +486,7 @@ where
             });
         } else {
             match array {
-                TArray::List(list)
-                    if let Some(key_type) = key_type
-                        && classify_list_write(list, key_type, offset_exists) == ListWrite::MayLeaveGap =>
-                {
+                TArray::List(_) if let Some(key_type) = key_type.filter(|key_type| breaks_list(key_type)) => {
                     *array = TArray::Keyed(TKeyedArray {
                         parameters: Some((
                             Arc::new(add_union_type(
@@ -688,39 +664,12 @@ where
     atomic_type
 }
 
-#[derive(PartialEq, Eq)]
-enum ListWrite {
-    Existing,
-    MayAppend,
-    MayLeaveGap,
-}
-
-fn classify_list_write(list: &TList, key_type: &TUnion, offset_exists: bool) -> ListWrite {
-    if offset_exists {
-        return ListWrite::Existing;
-    }
-
-    let required_size = list
-        .known_elements
-        .as_deref()
-        .and_then(|elements| elements.iter().rev().find(|(_, (optional, _))| !optional))
-        .map_or(0, |(index, _)| index + 1);
-    let size = required_size.max(list.known_count.unwrap_or(0)).max(usize::from(list.non_empty)) as i64;
-
-    let mut write = ListWrite::Existing;
-    for key in key_type.types.iter() {
-        let TAtomic::Scalar(TScalar::Integer(integer)) = key else {
-            return ListWrite::MayLeaveGap;
-        };
-
-        match integer.get_bounds() {
-            (Some(min), Some(max)) if min >= 0 && max < size => {}
-            (Some(min), Some(max)) if min >= 0 && max == size => write = ListWrite::MayAppend,
-            _ => return ListWrite::MayLeaveGap,
-        }
-    }
-
-    write
+fn breaks_list(key_type: &TUnion) -> bool {
+    key_type.types.iter().all(|key| match key {
+        TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_)) => true,
+        TAtomic::Scalar(TScalar::Integer(integer)) => integer.get_bounds().1.is_some_and(|max| max < 0),
+        _ => false,
+    })
 }
 
 fn update_array_assignment_child_type<'ctx, A>(
@@ -731,7 +680,6 @@ fn update_array_assignment_child_type<'ctx, A>(
     mut root_type: TUnion,
     target_span: mago_span::Span,
     mark_non_empty: bool,
-    offset_exists: bool,
 ) -> TUnion
 where
     A: Arena,
@@ -743,32 +691,22 @@ where
     if let Some(key_type) = key_type {
         let key_type = normalize_key_type(key_type);
 
+        let breaks_list = breaks_list(&key_type);
+
         for original_type in root_type.types.as_ref() {
             match original_type {
                 TAtomic::Array(array_type) => match array_type {
-                    TArray::List(list) => {
-                        let mut known_elements = list.known_elements.as_deref().cloned();
-                        for (index, (_, entry)) in known_elements.iter_mut().flatten() {
-                            let index_type = TUnion::from_atomic(TAtomic::Scalar(TScalar::literal_int(*index as i64)));
-                            if union_comparator::can_expression_types_be_identical(
-                                context.codebase,
-                                &index_type,
-                                &key_type,
-                                false,
-                                false,
-                            ) {
-                                *entry = combine_union_types(
-                                    entry,
-                                    value_type,
-                                    context.codebase,
-                                    CombinerOptions::default(),
-                                );
-                            }
-                        }
+                    TArray::List(list) if breaks_list => {
+                        let known_items = list.known_elements.as_deref().map(|known_elements| {
+                            known_elements
+                                .iter()
+                                .map(|(index, entry)| (ArrayKey::Integer(*index as i64), entry.clone()))
+                                .collect::<BTreeMap<_, _>>()
+                                .into()
+                        });
 
-                        let write = classify_list_write(list, &key_type, offset_exists);
-                        let element_type = if list.element_type.is_never() {
-                            if write == ListWrite::Existing { get_never() } else { value_type.clone() }
+                        let value_type = if list.element_type.is_never() {
+                            value_type.clone()
                         } else {
                             add_union_type(
                                 value_type.clone(),
@@ -778,36 +716,53 @@ where
                             )
                         };
 
-                        collection_types.push(TAtomic::Array(if write == ListWrite::MayLeaveGap {
-                            TArray::Keyed(TKeyedArray {
-                                parameters: Some((
-                                    Arc::new(add_union_type(
-                                        get_non_negative_int(),
-                                        &key_type,
+                        collection_types.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
+                            parameters: Some((
+                                Arc::new(add_union_type(
+                                    get_non_negative_int(),
+                                    &key_type,
+                                    context.codebase,
+                                    CombinerOptions::default(),
+                                )),
+                                Arc::new(value_type),
+                            )),
+                            known_items,
+                            non_empty: true,
+                            known_non_list: true,
+                        })));
+                        extended_lists.push(original_type.clone());
+                    }
+                    TArray::List(list) => {
+                        let known_elements = list.known_elements.as_deref().map(|elements| {
+                            let mut elements = elements.clone();
+                            for (index, (_, entry)) in &mut elements {
+                                let index_type =
+                                    TUnion::from_atomic(TAtomic::Scalar(TScalar::literal_int(*index as i64)));
+                                if union_comparator::can_expression_types_be_identical(
+                                    context.codebase,
+                                    &index_type,
+                                    &key_type,
+                                    false,
+                                    false,
+                                ) {
+                                    *entry = combine_union_types(
+                                        entry,
+                                        value_type,
                                         context.codebase,
                                         CombinerOptions::default(),
-                                    )),
-                                    Arc::new(element_type),
-                                )),
-                                known_items: known_elements.map(|elements| {
-                                    elements
-                                        .into_iter()
-                                        .map(|(index, entry)| (ArrayKey::Integer(index as i64), entry))
-                                        .collect::<BTreeMap<_, _>>()
-                                        .into()
-                                }),
-                                non_empty: true,
-                                known_non_list: true,
-                            })
-                        } else {
-                            TArray::List(TList {
-                                element_type: Arc::new(element_type),
-                                known_elements: known_elements.map(Arc::new),
-                                known_count: None,
-                                non_empty: true,
-                            })
-                        }));
-                        extended_lists.push(original_type.clone());
+                                    );
+                                }
+                            }
+
+                            Arc::new(elements)
+                        });
+
+                        collection_types.push(TAtomic::Array(TArray::List(TList {
+                            element_type: Arc::new(value_type.clone()),
+                            known_elements,
+                            known_count: None,
+                            non_empty: true,
+                        })));
                     }
                     TArray::Keyed(keyed_array) => {
                         if keyed_array.get_known_items().is_none()
@@ -1083,8 +1038,7 @@ pub(crate) fn analyze_nested_array_assignment<'ctx, 'ast, 'arena, A>(
     root_var_id: Option<Word>,
     root_type: &mut Rc<TUnion>,
     last_array_expr_type: &mut Rc<TUnion>,
-    target_exists: bool,
-) -> Result<(Option<&'ast Expression<'arena>>, bool), AnalysisError>
+) -> Result<Option<&'ast Expression<'arena>>, AnalysisError>
 where
     A: Arena,
 {
@@ -1093,7 +1047,6 @@ where
     let mut extended_var_id: Option<Word> = None;
     let mut parent_var_id: Option<Word> = None;
     let mut full_var_id = true;
-    let mut existing_offsets = Vec::new();
 
     array_target_expressions.reverse();
     for (i, array_target) in array_target_expressions.iter().copied().enumerate() {
@@ -1136,7 +1089,7 @@ where
 
         let Some(mut array_expression_type) = artifacts.get_rc_expression_type(array_target.get_array()).cloned()
         else {
-            return Ok((array_target.get_index(), false));
+            return Ok(array_target.get_index());
         };
 
         if array_expression_type.is_never() {
@@ -1192,17 +1145,7 @@ where
 
         if let Some(root_var_id) = &root_var_id {
             let combined = format!("{}{}", root_var_id, var_id_additions.join(""));
-            let target_id = mago_word::word(&combined);
-            existing_offsets.push(
-                (is_last && target_exists)
-                    || (full_var_id
-                        && block_context.locals.get(&target_id).is_some_and(|target| !target.possibly_undefined()))
-                    || (new_index_type.types.iter().all(TAtomic::is_int)
-                        && array_target.get_index().is_some_and(|index| {
-                            is_key_lookup_of(context, block_context, index, parent_var_id.unwrap_or(*root_var_id))
-                        })),
-            );
-            extended_var_id = Some(target_id);
+            extended_var_id = Some(mago_word::word(&combined));
 
             if let Some(parent_var_id) = &parent_var_id {
                 if full_var_id && memchr::memmem::find(parent_var_id.as_bytes(), b"[$").is_some() {
@@ -1273,7 +1216,6 @@ where
             &key_values,
             index_type.as_ref(),
             definite,
-            existing_offsets.pop().unwrap_or(false),
         );
 
         *last_array_expr_type = Rc::new(array_expr_type);
@@ -1300,33 +1242,7 @@ where
         var_id_additions.pop();
     }
 
-    Ok((last_array_expression_index, existing_offsets.pop().unwrap_or(false)))
-}
-
-fn is_key_lookup_of<A>(
-    context: &Context<'_, '_, A>,
-    block_context: &BlockContext<'_>,
-    index: &Expression<'_>,
-    array_id: Word,
-) -> bool
-where
-    A: Arena,
-{
-    let Expression::Call(Call::Function(function_call)) = unwrap_expression(index) else {
-        return false;
-    };
-
-    function_call.argument_list.arguments.len() == 1
-        && (is_builtin_function_call(function_call, b"array_key_last", context.resolved_names, context.codebase)
-            || is_builtin_function_call(function_call, b"array_key_first", context.resolved_names, context.codebase))
-        && function_call.argument_list.arguments.first().is_some_and(|argument| {
-            get_expression_id(
-                argument.value(),
-                block_context.scope.get_class_like_name(),
-                context.resolved_names,
-                Some(context.codebase),
-            ) == Some(array_id)
-        })
+    Ok(last_array_expression_index)
 }
 
 fn writes_every_key(block_context: &BlockContext<'_>, key_values: &[TAtomic], index: Option<&Expression<'_>>) -> bool {
