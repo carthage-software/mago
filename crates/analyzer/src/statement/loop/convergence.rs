@@ -958,4 +958,31 @@ mod tests {
         assert!(same_types(&before.locals, &after.locals));
         assert!(!same_flow(&before, &after));
     }
+
+    #[test]
+    fn a_loop_inside_a_try_keeps_its_throws_for_the_catch() {
+        assert_analysis_parity(
+            "<?php
+            function f(array $xs, array $ys): void {
+                $a = 0;
+                foreach ($xs as $_) {
+                    try {
+                        foreach ($ys as $y) {
+                            $w = 1;
+                            if ($y) {
+                                throw new Exception();
+                            }
+                        }
+                        unset($w, $y);
+                    } catch (Exception) {
+                        echo $w;
+                    }
+                    $a = $a === 0 ? 'x' : 1.5;
+                }
+                echo $a;
+            }
+        ",
+            1,
+        );
+    }
 }
