@@ -4350,6 +4350,7 @@ test_case!(static_property_write_evaluates_class_once);
 test_case!(template_intersection_with_scalar_argument);
 test_case!(growing_nested_arrays_in_loops);
 test_case!(uninferred_template_bound_uses_inferred_templates);
+test_case!(covariant_container_template_widens);
 
 #[test]
 #[cfg_attr(miri, ignore)]

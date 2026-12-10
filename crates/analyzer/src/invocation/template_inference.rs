@@ -1028,7 +1028,9 @@ fn infer_templates_from_input_and_container_types<A>(
                                         continue;
                                     }
 
-                                    let appearance_depth = usize::from(!top_level || generic_container_parts_len > 1);
+                                    let appearance_depth = usize::from(
+                                        !top_level || generic_container_parts_len > 1 || !slot_variance.is_invariant(),
+                                    );
                                     insert_bound_type(
                                         template_result,
                                         generic_parameter.parameter_name,
