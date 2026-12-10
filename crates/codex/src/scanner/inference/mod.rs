@@ -886,9 +886,97 @@ where
             let mut unknown_key_values = Vec::new();
             let mut next_free_key = (context.php_version < PHPVersion::PHP83).then_some(0i64);
             let mut keys_lost = false;
+            let mut is_list = true;
+            let mut unknown_spread = false;
             for element in elements {
                 let element = match element {
-                    ArrayElement::KeyValue(element) => element,
+                    ArrayElement::KeyValue(element) => {
+                        is_list = false;
+                        element
+                    }
+                    ArrayElement::Variadic(element) => {
+                        let spread = infer_with_constant_sources(
+                            context,
+                            scope,
+                            element.value,
+                            enclosing_class,
+                            constants,
+                            class_constants,
+                        );
+
+                        match spread.as_ref().map(|spread| spread.types.as_ref()) {
+                            Some([TAtomic::Array(TArray::List(list))])
+                                if list.element_type.is_never()
+                                    && list
+                                        .known_elements
+                                        .as_ref()
+                                        .is_some_and(|elements| elements.values().all(|(optional, _)| !optional)) =>
+                            {
+                                for (_, value_type) in list.known_elements.iter().flat_map(|elements| elements.values())
+                                {
+                                    if keys_lost {
+                                        unknown_key_values.push(value_type.clone());
+                                    } else {
+                                        let key = next_free_key.unwrap_or(0);
+                                        known_items.insert(ArrayKey::Integer(key), (false, value_type.clone()));
+                                        next_free_key = Some(key.checked_add(1)?);
+                                    }
+                                }
+                            }
+                            Some([TAtomic::Array(TArray::Keyed(keyed))])
+                                if keyed.parameters.is_none()
+                                    && keyed.known_items.as_ref().is_some_and(|items| {
+                                        items
+                                            .iter()
+                                            .all(|(key, (optional, _))| !optional && matches!(key, ArrayKey::String(_)))
+                                    }) =>
+                            {
+                                is_list = false;
+                                for (key, item) in keyed.known_items.iter().flat_map(|items| items.iter()) {
+                                    known_items.insert(*key, item.clone());
+                                }
+                            }
+                            Some([TAtomic::Array(array)]) => {
+                                let (known, rest) = match array {
+                                    TArray::List(list) => (
+                                        list.known_elements
+                                            .iter()
+                                            .flat_map(|elements| elements.values())
+                                            .collect::<Vec<_>>(),
+                                        Some(list.element_type.as_ref()),
+                                    ),
+                                    TArray::Keyed(keyed) => (
+                                        keyed.known_items.iter().flat_map(|items| items.values()).collect(),
+                                        keyed.parameters.as_ref().map(|(_, value)| value.as_ref()),
+                                    ),
+                                };
+
+                                let values = known
+                                    .into_iter()
+                                    .map(|(_, value)| value)
+                                    .chain(rest.filter(|rest| !rest.is_never()))
+                                    .cloned()
+                                    .collect::<Vec<_>>();
+
+                                if !values.is_empty() {
+                                    is_list &= matches!(array, TArray::List(_));
+                                    unknown_spread = true;
+                                    unknown_key_values.extend(values);
+                                }
+                            }
+                            _ => {
+                                is_list = false;
+                                unknown_spread = true;
+                                unknown_key_values.push(get_mixed());
+                            }
+                        }
+
+                        if known_items.len() > 100 {
+                            return None;
+                        }
+
+                        continue;
+                    }
                     ArrayElement::Value(element) => {
                         let value_type = infer_with_constant_sources(
                             context,
@@ -965,20 +1053,45 @@ where
                 }
             }
 
+            let non_empty = !known_items.is_empty();
+            if unknown_spread {
+                unknown_key_values.extend(std::mem::take(&mut known_items).into_values().map(|(_, value)| value));
+            }
+
+            if is_list {
+                if !unknown_spread {
+                    let entries = known_items
+                        .into_iter()
+                        .filter_map(|(key, item)| match key {
+                            ArrayKey::Integer(index) => usize::try_from(index).ok().map(|index| (index, item)),
+                            _ => None,
+                        })
+                        .collect::<BTreeMap<_, _>>();
+
+                    return Some(wrap_atomic(TAtomic::Array(TArray::List(TList {
+                        known_count: Some(entries.len()),
+                        known_elements: Some(entries.into()),
+                        element_type: Arc::new(get_never()),
+                        non_empty,
+                    }))));
+                }
+
+                return Some(wrap_atomic(TAtomic::Array(TArray::List(TList {
+                    known_count: None,
+                    known_elements: None,
+                    element_type: Arc::new(union_of(unknown_key_values)),
+                    non_empty,
+                }))));
+            }
+
             let mut keyed_array = TKeyedArray::new();
-            keyed_array.non_empty = !known_items.is_empty();
+            keyed_array.non_empty = non_empty;
             if !known_items.is_empty() {
                 keyed_array.known_items = Some(known_items.into());
             }
 
             if !unknown_key_values.is_empty() {
-                let mut value_parameter_types = vec![];
-                for value_type in unknown_key_values {
-                    value_parameter_types.extend(value_type.types.into_owned());
-                }
-
-                keyed_array.parameters =
-                    Some((Arc::new(get_arraykey()), Arc::new(TUnion::from_vec(value_parameter_types))))
+                keyed_array.parameters = Some((Arc::new(get_arraykey()), Arc::new(union_of(unknown_key_values))));
             }
 
             Some(TUnion::from_single(Cow::Owned(TAtomic::Array(TArray::Keyed(keyed_array)))))
@@ -1048,6 +1161,14 @@ fn infer_constant<'ctx, 'arena>(
     Some(wrap_atomic(TAtomic::Reference(TReference::Global { selector })))
 }
 
+fn union_of(values: Vec<TUnion>) -> TUnion {
+    if values.iter().any(TUnion::is_mixed) {
+        return get_mixed();
+    }
+
+    TUnion::from_vec(values.into_iter().flat_map(|value| value.types.into_owned()).collect())
+}
+
 #[inline]
 fn is_list_array_expression(expression: &Expression) -> bool {
     match expression {
@@ -1062,7 +1183,9 @@ fn is_list_array_expression(expression: &Expression) -> bool {
 fn is_keyed_array_expression(expression: &Expression) -> bool {
     match expression {
         Expression::Array(Array { elements, .. }) | Expression::LegacyArray(LegacyArray { elements, .. }) => {
-            elements.iter().all(|element| matches!(element, ArrayElement::KeyValue(_) | ArrayElement::Value(_)))
+            elements.iter().all(|element| {
+                matches!(element, ArrayElement::KeyValue(_) | ArrayElement::Value(_) | ArrayElement::Variadic(_))
+            })
         }
         _ => false,
     }
