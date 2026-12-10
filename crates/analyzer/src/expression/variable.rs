@@ -300,6 +300,7 @@ where
         && block_context.possibly_undefined_variable_ids.contains(&variable_atom)
         && is_read
         && !block_context.flags.inside_unset()
+        && !block_context.flags.has_extracted_variables()
     {
         context.collector.report_with_code(
             IssueCode::PossiblyUndefinedVariable,

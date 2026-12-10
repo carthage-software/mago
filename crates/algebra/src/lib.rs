@@ -10,6 +10,7 @@ use foldhash::fast::FixedState;
 use indexmap::IndexMap;
 
 use mago_codex::assertion::Assertion;
+use mago_codex::ttype::atomic::TAtomic;
 use mago_span::Span;
 use mago_word::Word;
 use mago_word::WordSet;
@@ -370,12 +371,17 @@ fn saturate_clause_handles<'clause>(
                 };
 
                 let negated_hash = cached_negated_hash(only_hash, only_type);
+                // A type that cannot be null also rules out `is null` on the same variable.
+                let null_hash = excludes_null(only_type).then(is_null_hash);
+                let contradicts = |hash: u64| hash == negated_hash || null_hash == Some(hash);
 
                 // Fast path: if no clause anywhere in the set contains the
                 // negation of this literal, the inner scan can't possibly do
                 // anything. This collapses the dominant O(N^2) cost to O(N)
                 // when most simple clauses have no contradicting partner.
-                if !literal_index.contains(&(clause_var, negated_hash)) {
+                if !literal_index.contains(&(clause_var, negated_hash))
+                    && !null_hash.is_some_and(|hash| literal_index.contains(&(clause_var, hash)))
+                {
                     continue;
                 }
 
@@ -394,21 +400,22 @@ fn saturate_clause_handles<'clause>(
                         continue;
                     };
 
-                    if !matching_clause_possibilities.contains_key(&negated_hash) {
+                    let contradicted = matching_clause_possibilities.keys().filter(|&&hash| contradicts(hash)).count();
+                    if contradicted == 0 {
                         continue;
                     }
 
                     removed_indices[clause_b_idx] = true;
                     propagated_units = true;
 
-                    if matching_clause_possibilities.len() == 1 {
+                    if matching_clause_possibilities.len() == contradicted {
                         if let Some(updated_clause) = clause_b.remove_possibilities(clause_var) {
                             added_clauses.push(updated_clause);
                         }
                     } else {
                         let clause_var_possibilities = matching_clause_possibilities
                             .iter()
-                            .filter(|(hash, _)| **hash != negated_hash)
+                            .filter(|(hash, _)| !contradicts(**hash))
                             .map(|(&hash, assertion)| (hash, assertion.clone()))
                             .collect();
                         let updated_clause = clause_b.add_possibility(clause_var, clause_var_possibilities);
@@ -1113,6 +1120,28 @@ where
 {
     map1.len() == map2.len()
         && (map1.keys().eq(map2.keys()) || (map1.len() > 1 && map1.keys().all(|k| map2.contains_key(k))))
+}
+
+const fn excludes_null(assertion: &Assertion) -> bool {
+    matches!(
+        assertion,
+        Assertion::IsType(
+            TAtomic::Scalar(_)
+                | TAtomic::Array(_)
+                | TAtomic::Object(_)
+                | TAtomic::Iterable(_)
+                | TAtomic::Callable(_)
+                | TAtomic::Resource(_)
+        )
+    )
+}
+
+fn is_null_hash() -> u64 {
+    thread_local! {
+        static IS_NULL_HASH: u64 = Assertion::IsType(TAtomic::Null).to_hash();
+    }
+
+    IS_NULL_HASH.with(|hash| *hash)
 }
 
 fn cached_negated_hash(hash: u64, assertion: &Assertion) -> u64 {
