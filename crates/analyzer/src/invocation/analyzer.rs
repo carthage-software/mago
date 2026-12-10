@@ -58,8 +58,8 @@ use crate::invocation::InvocationArgumentsSource;
 use crate::invocation::InvocationTarget;
 use crate::invocation::InvocationTargetParameter;
 use crate::invocation::arguments::analyze_and_store_argument_type;
-use crate::invocation::arguments::for_each_closure_in_branches;
 use crate::invocation::arguments::get_unpacked_argument_type;
+use crate::invocation::arguments::holds_closure;
 use crate::invocation::arguments::verify_argument_type;
 use crate::invocation::resolver::resolve_invocation_type;
 use crate::invocation::template_inference::infer_parameter_templates_from_argument;
@@ -232,12 +232,7 @@ where
             } else {
                 get_parameter_of_argument(&invocation.target, &argument, offset)
             };
-            let mut holds_closure = false;
-            if let Some(value) = argument.value() {
-                for_each_closure_in_branches(value, &mut |_| holds_closure = true);
-            }
-
-            if holds_closure {
+            if argument.value().is_some_and(holds_closure) {
                 closure_arguments.push((offset, parameter));
             } else {
                 non_closure_arguments.push((offset, parameter));

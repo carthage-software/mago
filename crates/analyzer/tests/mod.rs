@@ -4337,6 +4337,7 @@ test_case!(instanceof_generic_keeps_child_bound);
 test_case!(static_call_on_class_string_through_generic_mixin);
 test_case!(magic_method_tag_templates);
 test_case!(closure_in_argument_branch_gets_parameter_types);
+test_case!(closure_in_array_argument_gets_element_signature);
 test_case!(issue_3084);
 
 #[test]

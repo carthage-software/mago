@@ -127,6 +127,11 @@ where
         for_each_closure_in_branches(argument_expression, &mut |span| branch_closures.push(span));
     }
 
+    let mut element_closures = Vec::new();
+    if let Some(expected_type) = closure_parameter_type {
+        register_element_closure_hints(context, artifacts, argument_expression, expected_type, &mut element_closures);
+    }
+
     let (inferred_parameter_types, inferred_return_type) =
         match closure_parameter_type.map(|closure_type| closure_signature_hints(context, closure_type)) {
             Some(hints) if !branch_closures.is_empty() => {
@@ -176,7 +181,7 @@ where
     block_context.flags.set_inside_unset(was_inside_unset);
     artifacts.inferred_parameter_types = inferred_parameter_types;
     artifacts.inferred_return_type = inferred_return_type;
-    for span in &branch_closures {
+    for span in branch_closures.iter().chain(&element_closures) {
         artifacts.closure_signature_hints.remove(span);
     }
 
@@ -731,4 +736,65 @@ pub(crate) fn for_each_closure_in_branches(expression: &Expression<'_>, visit: &
         }
         _ => {}
     }
+}
+
+/// Gives the closures an array-literal argument holds, directly or in nested arrays, the signature of the element
+/// type the parameter expects (`list<callable(T): U>`).
+fn register_element_closure_hints<A>(
+    context: &Context<'_, '_, A>,
+    artifacts: &mut AnalysisArtifacts,
+    expression: &Expression<'_>,
+    expected_type: &TUnion,
+    registered: &mut Vec<Span>,
+) where
+    A: Arena,
+{
+    let elements = match expression.unparenthesized() {
+        Expression::Array(array) => &array.elements,
+        Expression::LegacyArray(array) => &array.elements,
+        Expression::List(list) => &list.elements,
+        _ => return,
+    };
+
+    let Some(value_type) =
+        expected_type.types.iter().find_map(|atomic| get_iterable_value_parameter(atomic, context.codebase))
+    else {
+        return;
+    };
+
+    for element in elements.iter() {
+        if element.is_variadic() {
+            continue;
+        }
+
+        let Some(value) = element.get_value() else {
+            continue;
+        };
+
+        match value.unparenthesized() {
+            closure @ (Expression::Closure(_) | Expression::ArrowFunction(_)) => {
+                artifacts.closure_signature_hints.insert(closure.span(), closure_signature_hints(context, &value_type));
+                registered.push(closure.span());
+            }
+            nested => register_element_closure_hints(context, artifacts, nested, &value_type, registered),
+        }
+    }
+}
+
+/// Whether an argument evaluates to a closure through its branches or holds closures as array elements.
+pub(crate) fn holds_closure(expression: &Expression<'_>) -> bool {
+    let mut found = false;
+    for_each_closure_in_branches(expression, &mut |_| found = true);
+    if found {
+        return true;
+    }
+
+    let elements = match expression.unparenthesized() {
+        Expression::Array(array) => &array.elements,
+        Expression::LegacyArray(array) => &array.elements,
+        Expression::List(list) => &list.elements,
+        _ => return false,
+    };
+
+    elements.iter().any(|element| !element.is_variadic() && element.get_value().is_some_and(holds_closure))
 }
