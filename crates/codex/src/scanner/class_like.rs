@@ -1074,6 +1074,29 @@ where
             function_like_metadata.flags.set(MetadataFlags::STATIC, method_tag.is_static());
             function_like_metadata.flags.set(MetadataFlags::MAGIC_METHOD, true);
 
+            let method_type_context = method_tag.templates.map(|templates| {
+                let mut method_type_context = type_context.clone();
+                for entry in templates.entries.iter() {
+                    let template_name = word(entry.template.name.value);
+                    let bound = entry
+                        .template
+                        .bound
+                        .as_ref()
+                        .and_then(|bound| {
+                            builder::get_union_from_type(bound.r#type, scope, &method_type_context, Some(original_name))
+                                .ok()
+                        })
+                        .unwrap_or_else(get_mixed);
+                    let definition = GenericTemplate::new(GenericParent::FunctionLike(method_id), bound);
+
+                    function_like_metadata.add_template_type(template_name, definition.clone());
+                    method_type_context = method_type_context.with_template_definition(template_name, vec![definition]);
+                }
+
+                method_type_context
+            });
+            let method_type_context = method_type_context.as_ref().unwrap_or(&type_context);
+
             for argument in method_tag.parameters.entries.iter() {
                 let mut function_parameter_metadata = FunctionLikeParameterMetadata::new(
                     VariableIdentifier(word(argument.parameter.value)),
@@ -1084,7 +1107,8 @@ where
 
                 if let Some(parameter_type) = argument.r#type {
                     let mut type_metadata =
-                        get_type_metadata_from_type(parameter_type, Some(original_name), &type_context, scope).ok();
+                        get_type_metadata_from_type(parameter_type, Some(original_name), method_type_context, scope)
+                            .ok();
 
                     // As for a real parameter, a `null` default makes the type nullable.
                     if let Some(type_metadata) = type_metadata.as_mut()
@@ -1112,7 +1136,7 @@ where
             }
 
             function_like_metadata.return_type_metadata = method_tag.return_type.and_then(|return_type| {
-                get_type_metadata_from_type(return_type, Some(original_name), &type_context, scope).ok()
+                get_type_metadata_from_type(return_type, Some(original_name), method_type_context, scope).ok()
             });
 
             codebase.function_likes.insert(method_id, Box::new(function_like_metadata));

@@ -4335,6 +4335,7 @@ test_case!(derived_array_key_fits_native_array);
 test_case!(write_under_own_key_template);
 test_case!(instanceof_generic_keeps_child_bound);
 test_case!(static_call_on_class_string_through_generic_mixin);
+test_case!(magic_method_tag_templates);
 test_case!(issue_3084);
 
 #[test]
