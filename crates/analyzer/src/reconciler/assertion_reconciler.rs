@@ -1018,6 +1018,15 @@ fn specialize_from_ancestor(
     for ((template_name, _), argument) in ancestor_metadata.template_types.iter().zip(ancestor_arguments) {
         if let Some(bound) = extended.get(template_name)
             && let Some(index) = get_bound_template_index(descendant_metadata, bound)
+            && mago_codex::ttype::comparator::union_comparator::is_contained_by(
+                codebase,
+                argument,
+                &arguments[index],
+                false,
+                false,
+                false,
+                &mut ComparisonResult::new(),
+            )
         {
             arguments[index] = argument.clone();
             specialized = true;
