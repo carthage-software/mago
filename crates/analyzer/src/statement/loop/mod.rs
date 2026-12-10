@@ -2831,6 +2831,29 @@ where
 /// keep growing, so a counter or a built string does not end up as a finite set of literals.
 /// Array values are widened the same way.
 fn widen_growing_integers(current: &TUnion, previous: &TUnion) -> Option<TUnion> {
+    let depth = array_depth(current);
+    if depth > GROWING_ARRAY_DEPTH_LIMIT && depth > array_depth(previous) {
+        return Some(
+            current.clone_with_types(
+                current
+                    .types
+                    .iter()
+                    .map(|atomic| match atomic {
+                        TAtomic::Array(TArray::List(list)) => TAtomic::Array(TArray::List(TList {
+                            non_empty: list.non_empty,
+                            ..TList::new(Arc::new(get_mixed()))
+                        })),
+                        TAtomic::Array(TArray::Keyed(keyed)) => TAtomic::Array(TArray::Keyed(TKeyedArray {
+                            non_empty: keyed.non_empty,
+                            ..TKeyedArray::new_with_parameters(Arc::new(get_arraykey()), Arc::new(get_mixed()))
+                        })),
+                        atomic => atomic.clone(),
+                    })
+                    .collect(),
+            ),
+        );
+    }
+
     fn bounds<'union>(atomics: impl Iterator<Item = &'union TAtomic>) -> Option<(Option<i64>, Option<i64>)> {
         let mut result: Option<(Option<i64>, Option<i64>)> = None;
         for atomic in atomics {
@@ -2946,6 +2969,35 @@ fn widen_growing_integers(current: &TUnion, previous: &TUnion) -> Option<TUnion>
     }
 
     changed.then(|| current.clone_with_types(types))
+}
+
+const GROWING_ARRAY_DEPTH_LIMIT: usize = 3;
+
+fn array_depth(union: &TUnion) -> usize {
+    union
+        .types
+        .iter()
+        .map(|atomic| match atomic {
+            TAtomic::Array(TArray::List(list)) => {
+                1 + list
+                    .known_elements
+                    .iter()
+                    .flat_map(|elements| elements.values())
+                    .map(|(_, value)| array_depth(value))
+                    .fold(array_depth(&list.element_type), usize::max)
+            }
+            TAtomic::Array(TArray::Keyed(keyed)) => {
+                1 + keyed
+                    .known_items
+                    .iter()
+                    .flat_map(|items| items.values())
+                    .map(|(_, value)| array_depth(value))
+                    .fold(keyed.parameters.as_ref().map_or(0, |(_, value)| array_depth(value)), usize::max)
+            }
+            _ => 0,
+        })
+        .max()
+        .unwrap_or(0)
 }
 
 fn record_iterator_protocol_throws<'ctx, A>(
