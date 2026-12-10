@@ -1581,7 +1581,9 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
         .keys()
         .copied()
         .filter(|var_id| {
-            is_property_or_index_key(*var_id) && property_root_is_immutable(context, block_context, *var_id)
+            is_property_or_index_key(*var_id)
+                && (property_root_is_immutable(context, block_context, *var_id)
+                    || is_array_element_key(block_context, *var_id))
         })
         .collect();
 
@@ -1666,6 +1668,21 @@ fn references_method_call_key(key: Word) -> bool {
 fn is_property_or_index_key(var_id: Word) -> bool {
     let s = var_id.as_bytes();
     memchr::memmem::find(s, b"->").is_some() || (s.starts_with(b"$") && s.contains(&b'['))
+}
+
+fn is_array_element_key(block_context: &BlockContext<'_>, var_id: Word) -> bool {
+    let bytes = var_id.as_bytes();
+    let Some(bracket) = memchr::memchr(b'[', bytes) else {
+        return false;
+    };
+
+    let root = word(&bytes[..bracket]);
+
+    bytes[bracket + 1..]
+        .strip_suffix(b"]")
+        .is_some_and(|index| !index.iter().any(|byte| matches!(byte, b'[' | b']' | b'-' | b'(' | b':')))
+        && is_plain_variable(root)
+        && block_context.locals.get(&root).is_some_and(|root_type| root_type.types.iter().all(TAtomic::is_array))
 }
 
 fn is_plain_variable(var_id: Word) -> bool {
