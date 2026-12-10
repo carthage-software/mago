@@ -535,7 +535,7 @@ where
 /// element once `variable` changes.
 pub fn uses_variable_as_offset(id: &[u8], variable: &[u8]) -> bool {
     variable.first() == Some(&b'$')
-        && memchr::memchr2_iter(b'[', b' ', id).any(|bracket| {
+        && memchr::memchr3_iter(b'[', b' ', b'(', id).any(|bracket| {
             id[bracket + 1..]
                 .strip_prefix(variable)
                 .is_some_and(|rest| rest.first().is_none_or(|next| !(next.is_ascii_alphanumeric() || *next == b'_')))
@@ -568,14 +568,31 @@ pub fn get_index_id<'ast, 'arena>(
                 None => return get_expression_id(expression, this_class_name, resolved_names, codebase),
             }
         }
-        Expression::Binary(binary)
-            if matches!(binary.operator, BinaryOperator::Addition(_) | BinaryOperator::Subtraction(_))
-                && is_plain_offset_operand(binary.lhs)
-                && is_plain_offset_operand(binary.rhs) =>
-        {
-            let lhs = get_index_id(binary.lhs, this_class_name, resolved_names, codebase)?;
-            let rhs = get_index_id(binary.rhs, this_class_name, resolved_names, codebase)?;
-            let operator: &[u8] = if matches!(binary.operator, BinaryOperator::Addition(_)) { b" + " } else { b" - " };
+        Expression::Parenthesized(parenthesized) if is_arithmetic_offset(parenthesized.expression) => {
+            return get_index_id(parenthesized.expression, this_class_name, resolved_names, codebase);
+        }
+        Expression::Binary(binary) if is_arithmetic_offset(expression) => {
+            let operand_id = |operand: &'ast Expression<'arena>| {
+                let operand = operand.unparenthesized();
+                let id = get_index_id(operand, this_class_name, resolved_names, codebase)?;
+
+                Some(if matches!(operand, Expression::Binary(_)) {
+                    concat_word!(b"(", id.as_bytes(), b")")
+                } else {
+                    id
+                })
+            };
+
+            let lhs = operand_id(binary.lhs)?;
+            let rhs = operand_id(binary.rhs)?;
+            let operator: &[u8] = match binary.operator {
+                BinaryOperator::Addition(_) => b" + ",
+                BinaryOperator::Subtraction(_) => b" - ",
+                BinaryOperator::Multiplication(_) => b" * ",
+                BinaryOperator::Division(_) => b" / ",
+                BinaryOperator::Modulo(_) => b" % ",
+                _ => b" ** ",
+            };
 
             concat_word!(lhs.as_bytes(), operator, rhs.as_bytes())
         }
@@ -583,9 +600,24 @@ pub fn get_index_id<'ast, 'arena>(
     })
 }
 
-/// Whether an operand of an arithmetic offset (`$a[$i + 1]`) is a plain variable or an int literal.
-fn is_plain_offset_operand(expression: &Expression<'_>) -> bool {
-    matches!(expression, Expression::Variable(Variable::Direct(_)) | Expression::Literal(Literal::Integer(_)))
+/// Whether an offset is arithmetic over plain variables and int literals (`$i + 1`, `($i + 1) * 2`).
+fn is_arithmetic_offset(expression: &Expression<'_>) -> bool {
+    match expression.unparenthesized() {
+        Expression::Variable(Variable::Direct(_)) | Expression::Literal(Literal::Integer(_)) => true,
+        Expression::Binary(binary) => {
+            matches!(
+                binary.operator,
+                BinaryOperator::Addition(_)
+                    | BinaryOperator::Subtraction(_)
+                    | BinaryOperator::Multiplication(_)
+                    | BinaryOperator::Division(_)
+                    | BinaryOperator::Modulo(_)
+                    | BinaryOperator::Exponentiation(_)
+            ) && is_arithmetic_offset(binary.lhs)
+                && is_arithmetic_offset(binary.rhs)
+        }
+        _ => false,
+    }
 }
 
 fn get_class_constant_key(

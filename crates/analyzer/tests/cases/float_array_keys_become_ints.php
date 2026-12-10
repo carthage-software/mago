@@ -9,6 +9,7 @@ function next_name(int $id, array $names, string $letters): string
 {
     $row = [$id + 1 => 'x'];
     $names[$id / 2] = 'y';
+    // @mago-expect analysis:redundant-null-coalesce
     $previous = $names[$id / 2] ?? '-';
 
     return $row[$id + 1] . $previous . $letters[$id / 2];
