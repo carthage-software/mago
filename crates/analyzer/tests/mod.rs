@@ -4331,6 +4331,7 @@ test_case!(string_key_may_overwrite_integer_key);
 test_case!(foreach_destructuring_key_changed_by_loop);
 test_case!(nested_arithmetic_offset_narrowing);
 test_case!(mb_strlen_with_encoding_does_not_narrow);
+test_case!(derived_array_key_fits_native_array);
 test_case!(issue_3084);
 
 #[test]

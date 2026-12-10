@@ -255,22 +255,27 @@ pub(crate) fn is_array_contained_by_array(
         )
 }
 
-/// A template used as an array key can only hold array keys, whatever its declared bound.
+/// A template or an unresolved derived type (`value-of<T[K]>`) used as an array key can only hold array keys,
+/// whatever its declared bound.
 fn as_array_key_type(key_type: &TUnion) -> Cow<'_, TUnion> {
-    if !key_type
-        .types
-        .iter()
-        .any(|atomic| matches!(atomic, TAtomic::GenericParameter(parameter) if parameter.constraint.is_mixed()))
-    {
+    if !key_type.types.iter().any(|atomic| match atomic {
+        TAtomic::GenericParameter(parameter) => parameter.constraint.is_mixed(),
+        TAtomic::Derived(_) => true,
+        _ => false,
+    }) {
         return Cow::Borrowed(key_type);
     }
 
     let mut key_type = key_type.clone();
     for atomic in key_type.types.to_mut() {
-        if let TAtomic::GenericParameter(parameter) = atomic
-            && parameter.constraint.is_mixed()
-        {
-            parameter.constraint = Arc::new(get_arraykey());
+        match atomic {
+            TAtomic::GenericParameter(parameter) if parameter.constraint.is_mixed() => {
+                parameter.constraint = Arc::new(get_arraykey());
+            }
+            TAtomic::Derived(_) => {
+                *atomic = TAtomic::Scalar(TScalar::ArrayKey);
+            }
+            _ => {}
         }
     }
 
