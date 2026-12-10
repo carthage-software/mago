@@ -92,6 +92,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
             if_body_context: mut if_block_context,
             post_if_context: post_if_block_context,
             assigned_in_conditional_variable_ids,
+            pre_condition_locals,
             ..
         } = if_conditional_scope;
         let pre_if_body_locals = if_block_context.locals.clone();
@@ -265,6 +266,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
             context,
             &mut if_scope,
             &assigned_in_conditional_variable_ids,
+            &pre_condition_locals,
             if_block_context,
             block_context,
             artifacts,
@@ -560,6 +562,7 @@ fn analyze_if_statement_block<'ctx, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
     if_scope: &mut IfScope<'ctx>,
     assigned_in_conditional_variable_ids: &WordMap<u32>,
+    pre_condition_locals: &WordMap<Rc<TUnion>>,
     mut if_block_context: BlockContext<'ctx>,
     outer_block_context: &mut BlockContext<'ctx>,
     artifacts: &mut AnalysisArtifacts,
@@ -711,6 +714,7 @@ where
                 outer_block_context,
                 if_statement.condition,
                 assigned_in_conditional_variable_ids,
+                pre_condition_locals,
             )?;
         }
     }
@@ -1365,12 +1369,24 @@ fn add_conditionally_assigned_variables_to_context<'ctx, 'arena, A>(
     post_if_block_context: &mut BlockContext<'ctx>,
     condition: &Expression<'arena>,
     assigned_in_conditional_variable_ids: &WordMap<u32>,
+    pre_condition_locals: &WordMap<Rc<TUnion>>,
 ) -> Result<(), AnalysisError>
 where
     A: Arena,
 {
     if assigned_in_conditional_variable_ids.is_empty() {
         return Ok(());
+    }
+
+    for variable_id in assigned_in_conditional_variable_ids.keys() {
+        match pre_condition_locals.get(variable_id) {
+            Some(variable_type) => {
+                post_leaving_if_block_context.locals.insert(*variable_id, Rc::clone(variable_type));
+            }
+            None => {
+                post_leaving_if_block_context.locals.remove(variable_id);
+            }
+        }
     }
 
     artifacts.begin_expression_type_checkpoint();

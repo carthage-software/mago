@@ -255,6 +255,7 @@ where
         post_if_context,
         conditionally_referenced_variable_ids,
         assigned_in_conditional_variable_ids,
+        pre_condition_locals,
     })
 }
 
