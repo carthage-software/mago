@@ -1421,7 +1421,7 @@ where
             return Some((**t).clone());
         }
 
-        return None;
+        memchr::memmem::find(key_str, b"::")?;
     }
 
     key_parts.reverse();
