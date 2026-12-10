@@ -4326,6 +4326,7 @@ test_case!(target_operands_evaluated_once);
 test_case!(type_assertion_rules_out_null_in_clauses);
 test_case!(leaving_loop_path_does_not_reach_next_iteration);
 test_case!(narrowed_key_refines_recorded_offset);
+test_case!(write_under_unknown_index_widens_known_elements);
 test_case!(issue_3084);
 
 #[test]

@@ -733,9 +733,33 @@ where
                         extended_lists.push(original_type.clone());
                     }
                     TArray::List(list) => {
+                        let known_elements = list.known_elements.as_deref().map(|elements| {
+                            let mut elements = elements.clone();
+                            for (index, (_, entry)) in &mut elements {
+                                let index_type =
+                                    TUnion::from_atomic(TAtomic::Scalar(TScalar::literal_int(*index as i64)));
+                                if union_comparator::can_expression_types_be_identical(
+                                    context.codebase,
+                                    &index_type,
+                                    &key_type,
+                                    false,
+                                    false,
+                                ) {
+                                    *entry = combine_union_types(
+                                        entry,
+                                        value_type,
+                                        context.codebase,
+                                        CombinerOptions::default(),
+                                    );
+                                }
+                            }
+
+                            Arc::new(elements)
+                        });
+
                         collection_types.push(TAtomic::Array(TArray::List(TList {
                             element_type: Arc::new(value_type.clone()),
-                            known_elements: list.known_elements.clone(),
+                            known_elements,
                             known_count: None,
                             non_empty: true,
                         })));
