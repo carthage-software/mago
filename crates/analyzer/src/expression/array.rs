@@ -57,6 +57,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::binary::arithmetic::report_fractional_float_operand;
+use crate::resolver::method::collect_asserted_descendant_method_references;
 use crate::utils::expression::array::with_float_keys_as_ints;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::misc::unwrap_expression;
@@ -547,6 +548,29 @@ where
                     false,
                 );
             }
+        }
+
+        // After a `method_exists()` guard, the callable can name a method that only
+        // descendants of the object's class declare.
+        let mut asserted_descendant_method_references = Vec::new();
+        for atomic in first_type.types.iter() {
+            let TAtomic::Object(object_type) = atomic else {
+                continue;
+            };
+
+            for method_name in &method_names {
+                collect_asserted_descendant_method_references(
+                    context,
+                    block_context,
+                    object_type,
+                    *method_name,
+                    &mut asserted_descendant_method_references,
+                );
+            }
+        }
+
+        for method_id in asserted_descendant_method_references {
+            artifacts.symbol_references.add_reference_for_method_call(&block_context.scope, &method_id);
         }
     }
 

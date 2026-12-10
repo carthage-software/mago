@@ -428,7 +428,7 @@ where
 }
 
 /// Records references to child methods that can satisfy a `method_exists()` assertion.
-fn collect_asserted_descendant_method_references<'ctx, A>(
+pub(crate) fn collect_asserted_descendant_method_references<'ctx, A>(
     context: &Context<'ctx, '_, A>,
     block_context: &BlockContext<'ctx>,
     object_type: &TObject,
