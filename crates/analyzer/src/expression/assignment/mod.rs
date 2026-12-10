@@ -73,6 +73,7 @@ use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_expression_id;
 use crate::utils::expression::get_non_nullsafe_expression_id;
 use crate::utils::expression::get_root_expression_id;
+use crate::utils::expression::uses_variable_as_offset;
 use crate::utils::misc::unwrap_expression;
 
 mod array_assignment;
@@ -258,6 +259,28 @@ where
         );
     }
 
+    let self_assigned_facts = target_variable_id
+        .filter(|_| {
+            assignment_operator.is_none()
+                && matches!(
+                    (target_expression, source_expression.map(unwrap_expression)),
+                    (Expression::Variable(Variable::Direct(target)), Some(Expression::Variable(Variable::Direct(source))))
+                        if target.name == source.name
+                )
+        })
+        .map(|target_id| {
+            block_context
+                .locals
+                .iter()
+                .filter(|(id, _)| {
+                    **id != target_id
+                        && (var_has_root(**id, target_id)
+                            || uses_variable_as_offset(id.as_bytes(), target_id.as_bytes()))
+                })
+                .map(|(id, fact)| (*id, Rc::clone(fact)))
+                .collect::<Vec<_>>()
+        });
+
     let existing_target_type =
         existing_target_type.or_else(|| target_variable_id.and_then(|id| block_context.locals.get(&id).cloned()));
     if let (Some(target_variable_id), Some(existing_target_type)) = (&target_variable_id, &existing_target_type) {
@@ -302,6 +325,7 @@ where
     block_context.flags.set_target_operands_analyzed(was_target_analyzed);
     block_context.flags.set_target_offset_exists(false);
     let successful = successful?;
+    block_context.locals.extend(self_assigned_facts.into_iter().flatten());
 
     if !successful {
         if matches!(
