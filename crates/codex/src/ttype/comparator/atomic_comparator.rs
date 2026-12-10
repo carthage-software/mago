@@ -896,8 +896,7 @@ pub(crate) fn can_be_identical(
 
     if let (TAtomic::Scalar(TScalar::Integer(first_integer)), TAtomic::Scalar(TScalar::Integer(second_integer))) =
         (first_part, second_part)
-        && !first_integer.is_of_literal_origin()
-        && !second_integer.is_of_literal_origin()
+        && (inside_assertion || !first_integer.is_of_literal_origin() && !second_integer.is_of_literal_origin())
         && first_integer.overlaps(*second_integer)
     {
         return true;
