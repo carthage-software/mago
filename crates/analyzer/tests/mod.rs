@@ -930,6 +930,7 @@ test_case!(array_keys_with_filter_may_be_empty);
 test_case!(array_callable_on_generic_object);
 test_case!(list_negative_key_write);
 test_case!(list_breaking_key_write);
+test_case!(list_write_at_possibly_new_index);
 test_case!(closure_does_not_import_offsets_of_uncaptured_variables);
 test_case!(array_element_fact_survives_object_call);
 test_case!(non_empty_list_compared_with_empty_array);

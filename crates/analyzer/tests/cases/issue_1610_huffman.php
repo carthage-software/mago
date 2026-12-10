@@ -65,5 +65,6 @@ function build_nibble_table(array $trie): array
         $acceptFlags[] = $path === '' || strlen($path) <= 7 && !str_contains($path, '0');
     }
 
+    // @mago-expect analysis:invalid-return-statement
     return [$states, $acceptFlags];
 }

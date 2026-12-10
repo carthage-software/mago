@@ -33,6 +33,8 @@ impl BlockContextFlags {
     pub const QUIET_VARIABLE_NAME: u32 = 1 << 22;
     /// Set while writing back the result of `op=`, `++` or `--`, whose target operands were already evaluated by the read.
     pub const TARGET_OPERANDS_ANALYZED: u32 = 1 << 23;
+    /// Set while writing to an array offset that held a value before the assignment.
+    pub const TARGET_OFFSET_EXISTS: u32 = 1 << 24;
 
     #[inline]
     pub const fn new() -> Self {
@@ -104,6 +106,11 @@ impl BlockContextFlags {
     #[inline(always)]
     pub const fn target_operands_analyzed(&self) -> bool {
         self.contains(Self::TARGET_OPERANDS_ANALYZED)
+    }
+
+    #[inline(always)]
+    pub const fn target_offset_exists(&self) -> bool {
+        self.contains(Self::TARGET_OFFSET_EXISTS)
     }
 
     #[inline(always)]
@@ -214,6 +221,11 @@ impl BlockContextFlags {
     #[inline(always)]
     pub fn set_target_operands_analyzed(&mut self, value: bool) {
         self.set(Self::TARGET_OPERANDS_ANALYZED, value);
+    }
+
+    #[inline(always)]
+    pub fn set_target_offset_exists(&mut self, value: bool) {
+        self.set(Self::TARGET_OFFSET_EXISTS, value);
     }
 
     #[inline(always)]

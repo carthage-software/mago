@@ -284,6 +284,10 @@ where
 
     let was_target_analyzed = block_context.flags.target_operands_analyzed();
     block_context.flags.set_target_operands_analyzed(assignment_operator.is_some());
+    block_context.flags.set_target_offset_exists(
+        matches!(target_expression, Expression::ArrayAccess(_))
+            && existing_target_type.is_some_and(|existing| !existing.possibly_undefined()),
+    );
     let successful = assign_to_expression(
         context,
         block_context,
@@ -296,6 +300,7 @@ where
         property_write_kind,
     );
     block_context.flags.set_target_operands_analyzed(was_target_analyzed);
+    block_context.flags.set_target_offset_exists(false);
     let successful = successful?;
 
     if !successful {
