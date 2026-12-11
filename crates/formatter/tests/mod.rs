@@ -566,6 +566,8 @@ test_case!(issue_2645);
 test_case!(issue_2646);
 test_case!(issue_2665);
 test_case!(issue_2668);
+test_case!(issue_2699);
+test_case!(issue_2699_default);
 test_case!(issue_2783);
 test_case!(idempotency_docblock_before_parameter);
 test_case!(idempotency_html_echo_ternary_break);
