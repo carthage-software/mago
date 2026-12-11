@@ -775,7 +775,34 @@ fn handle_variadic_array_element<'arena, A>(
             TAtomic::Array(array_type) => match array_type {
                 TArray::Keyed(keyed_data) => {
                     if let Some(known_items) = &keyed_data.known_items {
+                        let mut int_values =
+                            known_items.iter().filter(|(key, _)| key.is_integer()).map(|(_, (_, value))| value);
+                        let unordered_int_value = match (int_values.next(), int_values.next()) {
+                            (Some(first), Some(second)) => Some(int_values.fold(
+                                combine_union_types(
+                                    first,
+                                    second,
+                                    context.codebase,
+                                    context.settings.combiner_options(),
+                                ),
+                                |values, value| {
+                                    combine_union_types(
+                                        &values,
+                                        value,
+                                        context.codebase,
+                                        context.settings.combiner_options(),
+                                    )
+                                },
+                            )),
+                            _ => None,
+                        };
+
                         for (key, (possibly_undefined, value_type)) in known_items.iter() {
+                            let value_type = match &unordered_int_value {
+                                Some(int_value) if key.is_integer() => int_value,
+                                _ => value_type,
+                            };
+
                             let new_offset_key = match key {
                                 ArrayKey::Integer(_)
                                     if *possibly_undefined || !array_creation_info.known_int_offset =>
