@@ -7,6 +7,7 @@
 
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::get_bool;
 use mago_codex::ttype::union::TUnion;
 
@@ -45,8 +46,28 @@ impl FunctionReturnTypeProvider for ArrayIsListProvider {
         let array = invocation.get_argument(0, &[b"array"])?;
         let array_type = context.get_expression_type(array)?;
 
-        array_type.types.iter().any(generic_keyed_array_can_be_list).then_some(get_bool())
+        array_type
+            .types
+            .iter()
+            .any(|atomic| generic_keyed_array_can_be_list(atomic) || shape_with_list_keys(atomic))
+            .then_some(get_bool())
     }
+}
+
+/// A shape names its keys, not their order: `array{0: int, 1: string}` also holds `[1 => 'a', 0 => 1]`.
+fn shape_with_list_keys(atomic: &TAtomic) -> bool {
+    let TAtomic::Array(TArray::Keyed(keyed)) = atomic else {
+        return false;
+    };
+
+    keyed.parameters.is_none()
+        && !keyed.known_non_list
+        && keyed.known_items.as_deref().is_some_and(|items| {
+            items.len() > 1
+            && items.keys().enumerate().all(
+                |(position, key)| matches!(key, ArrayKey::Integer(index) if usize::try_from(*index) == Ok(position)),
+            )
+        })
 }
 
 fn generic_keyed_array_can_be_list(atomic: &TAtomic) -> bool {
