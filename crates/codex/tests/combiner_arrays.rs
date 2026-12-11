@@ -129,13 +129,12 @@ fn keyed_with_different_value_types_combine() {
 }
 
 #[test]
-fn keyed_with_different_key_types_combine() {
+fn keyed_with_different_key_types_stay_apart() {
     let a = t_keyed_unsealed(u(t_string()), u(t_int()), false);
     let b = t_keyed_unsealed(u(t_int()), u(t_int()), false);
     let r = combine_default(vec![a, b]);
-    assert_eq!(r.len(), 1);
-    let id = atomic_id_string(&r[0]);
-    assert!(id.starts_with("array<"));
+    assert_eq!(r.len(), 2);
+    assert!(r.iter().all(|atomic| atomic_id_string(atomic).starts_with("array<")));
 }
 
 #[test]

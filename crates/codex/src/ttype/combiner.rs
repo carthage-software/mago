@@ -187,6 +187,22 @@ pub fn combine(types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: Combin
         return types;
     }
 
+    if let Some(int_keyed_arrays) = split_int_keyed_arrays(&types) {
+        let (int_keyed_arrays, other_types): (Vec<_>, Vec<_>) =
+            types.into_iter().enumerate().partition(|(index, _)| int_keyed_arrays.contains(index));
+
+        let mut combined = combine(other_types.into_iter().map(|(_, atomic)| atomic).collect(), codebase, options);
+        if !combined.iter().any(TAtomic::is_mixed) {
+            combined.extend(combine(
+                int_keyed_arrays.into_iter().map(|(_, atomic)| atomic).collect(),
+                codebase,
+                options,
+            ));
+        }
+
+        return combined;
+    }
+
     let mut combination = TypeCombination::new();
 
     for atomic in types {
@@ -478,6 +494,31 @@ fn absorb_empty_array(arrays: &mut [TAtomic], overwrite_empty_array: bool) -> bo
     }
 
     absorbed
+}
+
+/// The positions of the open arrays with only integer keys, when the union also has open arrays with only string
+/// keys and none with both: `array<int, A>|array<string, B>` is kept apart instead of merged into
+/// `array<int|string, A|B>`.
+fn split_int_keyed_arrays(types: &[TAtomic]) -> Option<Vec<usize>> {
+    let mut int_keyed = Vec::new();
+    let mut has_string_keyed = false;
+
+    for (index, atomic) in types.iter().enumerate() {
+        let TAtomic::Array(TArray::Keyed(TKeyedArray { parameters: Some((key, _)), known_items, .. })) = atomic else {
+            continue;
+        };
+
+        let known_keys = known_items.as_deref().map(BTreeMap::keys).into_iter().flatten();
+        if key.is_int() && known_keys.clone().all(ArrayKey::is_integer) {
+            int_keyed.push(index);
+        } else if key.is_any_string() && known_keys.clone().all(ArrayKey::is_string) {
+            has_string_keyed = true;
+        } else {
+            return None;
+        }
+    }
+
+    (has_string_keyed && !int_keyed.is_empty()).then_some(int_keyed)
 }
 
 fn finalize_sealed_arrays(arrays: &mut Vec<TArray>, codebase: &CodebaseMetadata) {
