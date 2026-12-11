@@ -503,6 +503,7 @@ impl Settings {
     pub fn combiner_options(&self) -> CombinerOptions {
         CombinerOptions {
             overwrite_empty_array: false,
+            fold_empty_array: false,
             array_combination_threshold: self.array_combination_threshold,
             string_combination_threshold: self.string_combination_threshold,
             integer_combination_threshold: self.integer_combination_threshold,

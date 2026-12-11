@@ -919,7 +919,10 @@ where
                                 &continue_context_type,
                                 parent_context_type,
                                 context.codebase,
-                                CombinerOptions::default(),
+                                CombinerOptions {
+                                    fold_empty_array: always_enters_loop.get(),
+                                    ..CombinerOptions::default()
+                                },
                                 has_self_descending_reference,
                             ))),
                         );
@@ -940,7 +943,10 @@ where
                             &continue_context_type,
                             loop_context_type,
                             codebase,
-                            CombinerOptions::default(),
+                            CombinerOptions {
+                                fold_empty_array: always_enters_loop.get(),
+                                ..CombinerOptions::default()
+                            },
                             has_self_descending_reference,
                         );
 
@@ -985,7 +991,10 @@ where
                                     &existing_type,
                                     byref_type,
                                     codebase,
-                                    CombinerOptions::default(),
+                                    CombinerOptions {
+                                        fold_empty_array: always_enters_loop.get(),
+                                        ..CombinerOptions::default()
+                                    },
                                     has_self_descending_reference,
                                 ))
                             }

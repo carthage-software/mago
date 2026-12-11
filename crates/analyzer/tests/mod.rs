@@ -4355,6 +4355,7 @@ test_case!(iterable_split_across_array_and_object);
 test_case!(positional_results_of_unordered_shapes);
 test_case!(array_is_list_on_shapes_with_list_keys);
 test_case!(foreach_keys_from_open_lists_stay_optional);
+test_case!(empty_array_kept_apart_from_shapes);
 
 #[test]
 #[cfg_attr(miri, ignore)]
