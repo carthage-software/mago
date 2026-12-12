@@ -2108,18 +2108,19 @@ where
                     && assertion_expression.is_some_and(is_coalesced_with_null)
                     && !resolved_or_clause.is_empty()
                     && resolved_or_clause.iter().all(|assertion| {
-                        matches!(
-                            assertion,
-                            Assertion::IsType(atomic) | Assertion::IsIdentical(atomic)
-                                if matches!(
-                                    atomic,
-                                    TAtomic::Scalar(_)
-                                        | TAtomic::Object(_)
-                                        | TAtomic::Array(_)
-                                        | TAtomic::Callable(_)
-                                        | TAtomic::Resource(_)
-                                )
-                        )
+                        matches!(assertion, Assertion::IsNotType(TAtomic::Null))
+                            || matches!(
+                                assertion,
+                                Assertion::IsType(atomic) | Assertion::IsIdentical(atomic)
+                                    if matches!(
+                                        atomic,
+                                        TAtomic::Scalar(_)
+                                            | TAtomic::Object(_)
+                                            | TAtomic::Array(_)
+                                            | TAtomic::Callable(_)
+                                            | TAtomic::Resource(_)
+                                    )
+                            )
                     });
 
                 if !resolved_or_clause.is_empty() {
