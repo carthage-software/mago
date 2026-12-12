@@ -70,5 +70,8 @@ test_parsing!(stmt_namespace_group_use_errors, 1);
 #[test]
 fn repeated_unclosed_braced_string_interpolation() {
     let code = include_str!("fixtures/unclosed_braced_string_interpolation.php").repeat(1000);
-    runner::parse_file_test("repeated_unclosed_braced_string_interpolation", &code, 4028);
+    let test = move || runner::parse_file_test("repeated_unclosed_braced_string_interpolation", &code, 4028);
+    assert!(
+        std::thread::Builder::new().stack_size(8 * 1024 * 1024).spawn(test).is_ok_and(|thread| thread.join().is_ok())
+    );
 }
