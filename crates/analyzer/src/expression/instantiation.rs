@@ -302,7 +302,23 @@ where
     let mut type_parameters = None;
 
     let constructor_id = MethodIdentifier::new(metadata.original_name, word("__construct"));
-    let constructor_declraing_id = context.codebase.get_declaring_method_identifier(&constructor_id);
+    let mut constructor_declraing_id = context.codebase.get_declaring_method_identifier(&constructor_id);
+    if metadata.kind.is_trait()
+        && context.codebase.get_method_by_id(&constructor_declraing_id).is_none()
+        && let Some(required_constructor_id) = metadata
+            .require_extends
+            .iter()
+            .filter_map(|required| context.codebase.get_class_like_by_name(*required))
+            .map(|required| {
+                context.codebase.get_declaring_method_identifier(&MethodIdentifier::new(
+                    required.original_name,
+                    word("__construct"),
+                ))
+            })
+            .find(|required_constructor_id| context.codebase.get_method_by_id(required_constructor_id).is_some())
+    {
+        constructor_declraing_id = required_constructor_id;
+    }
 
     artifacts.symbol_references.add_reference_for_method_call(&block_context.scope, &constructor_id);
 
