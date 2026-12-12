@@ -40,6 +40,7 @@ test_parsing!(issue_2228_class_constant_in_braced_string_interpolation, 1);
 test_parsing!(issue_2228_valid_scope_resolution_in_braced_string_interpolation, 0);
 test_parsing!(issue_2876_enum_as_a_name_at_statement_start, 0);
 test_parsing!(issue_2876_enum_before_extends_or_implements_is_a_name, 6);
+test_parsing!(issue_3090_halt_compiler_as_a_member_name, 0);
 
 // Fixtures lifted from nikic/PHP-Parser's test/code/parser/. Each one is
 // invalid PHP at the syntax level (verified with `php -l`); the assertion is

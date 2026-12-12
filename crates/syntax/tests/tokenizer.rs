@@ -526,6 +526,68 @@ fn test_halt() -> Result<(), SyntaxError> {
 }
 
 #[test]
+fn test_halt_keyword_after_object_operator_is_a_name() -> Result<(), SyntaxError> {
+    let code =
+        b"<?php $a->__halt_compiler();$a?->__HALT_COMPILER;$a-> /* b */ # c\n__halt_compiler();__halt_compiler();<?php";
+    let expected = &[
+        TokenKind::OpenTag,
+        TokenKind::Whitespace,
+        TokenKind::Variable,
+        TokenKind::MinusGreaterThan,
+        TokenKind::HaltCompiler,
+        TokenKind::LeftParenthesis,
+        TokenKind::RightParenthesis,
+        TokenKind::Semicolon,
+        TokenKind::Variable,
+        TokenKind::QuestionMinusGreaterThan,
+        TokenKind::HaltCompiler,
+        TokenKind::Semicolon,
+        TokenKind::Variable,
+        TokenKind::MinusGreaterThan,
+        TokenKind::Whitespace,
+        TokenKind::MultiLineComment,
+        TokenKind::Whitespace,
+        TokenKind::HashComment,
+        TokenKind::Whitespace,
+        TokenKind::HaltCompiler,
+        TokenKind::LeftParenthesis,
+        TokenKind::RightParenthesis,
+        TokenKind::Semicolon,
+        TokenKind::HaltCompiler,
+        TokenKind::LeftParenthesis,
+        TokenKind::RightParenthesis,
+        TokenKind::Semicolon,
+        TokenKind::InlineText,
+    ];
+
+    test_lexer(code, expected).map_err(|err| {
+        panic!("unexpected error: {err}");
+    })
+}
+
+#[test]
+fn test_halt_keyword_after_a_finished_member_access_halts() -> Result<(), SyntaxError> {
+    let code = b"<?php $a->b;__halt_compiler();$a->c";
+    let expected = &[
+        TokenKind::OpenTag,
+        TokenKind::Whitespace,
+        TokenKind::Variable,
+        TokenKind::MinusGreaterThan,
+        TokenKind::Identifier,
+        TokenKind::Semicolon,
+        TokenKind::HaltCompiler,
+        TokenKind::LeftParenthesis,
+        TokenKind::RightParenthesis,
+        TokenKind::Semicolon,
+        TokenKind::InlineText,
+    ];
+
+    test_lexer(code, expected).map_err(|err| {
+        panic!("unexpected error: {err}");
+    })
+}
+
+#[test]
 fn test_identifiers() -> Result<(), SyntaxError> {
     let code = b"hello <?php FooBar Foo\\Bar Foo\\\\Bar::class;";
     let expected = &[
