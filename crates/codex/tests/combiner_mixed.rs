@@ -178,10 +178,10 @@ fn falsy_mixed_with_null_preserves_falsy() {
 }
 
 #[test]
-fn truthy_mixed_first_then_null_yields_nonnull() {
+fn truthy_mixed_first_then_null_yields_vanilla() {
     let r = combine_default(vec![mixed_truthy(), null()]);
     assert_eq!(r.len(), 1);
-    assert_eq!(atomic_id_string(&r[0]), "nonnull");
+    assert_eq!(atomic_id_string(&r[0]), "mixed");
 }
 
 #[test]

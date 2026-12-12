@@ -731,6 +731,9 @@ fn scrape_type_properties(
         if !atomic.is_truthy() {
             combination.flags.set_truthy_mixed(Some(false));
             combination.flags.insert(CombinationFlags::GENERIC_MIXED);
+            if matches!(atomic, TAtomic::Null) {
+                combination.flags.set_nonnull_mixed(Some(false));
+            }
         }
 
         return;

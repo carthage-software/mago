@@ -4376,6 +4376,7 @@ test_case!(strict_in_array_false_narrows_haystack);
 test_case!(static_variable_without_default_starts_null);
 test_case!(branch_method_call_forgets_property_clauses);
 test_case!(finally_ignores_try_only_assertions);
+test_case!(falsy_branch_null_keeps_mixed_nullable);
 test_case!(array_spread_in_constant_expressions);
 test_case!(identity_of_literal_and_refined_scalars);
 test_case!(array_flip_duplicate_values);
