@@ -1020,9 +1020,9 @@ where
     let variable_id = word(variable.name);
     match block_context.locals.get(&variable_id) {
         None if !block_context.variables_possibly_in_scope.contains(&variable_id) => Some(get_empty_keyed_array()),
-        Some(existing_type) if existing_type.possibly_undefined() => {
+        Some(existing_type) if existing_type.possibly_undefined() || existing_type.possibly_undefined_from_try() => {
             let mut defined_type = (**existing_type).clone();
-            defined_type.set_possibly_undefined(false, None);
+            defined_type.set_possibly_undefined(false, Some(false));
 
             Some(combine_union_types(
                 &defined_type,
