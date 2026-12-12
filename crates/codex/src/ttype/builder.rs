@@ -706,10 +706,24 @@ pub(crate) fn open_shape_from_intersection(left: &TAtomic, right: &TAtomic) -> O
         return None;
     };
 
-    let (shape, generic) = match (left.known_items.is_some(), right.known_items.is_some()) {
-        (true, false) => (left, right),
-        (false, true) => (right, left),
-        _ => return None,
+    let (shape, generic) = match (&left.known_items, &right.known_items) {
+        (Some(_), None) => (left, right),
+        (None, Some(_)) => (right, left),
+        (Some(left_items), Some(right_items)) => {
+            if left.parameters.is_none()
+                || left.parameters != right.parameters
+                || left_items.keys().any(|key| right_items.contains_key(key))
+            {
+                return None;
+            }
+
+            let mut merged = left.clone();
+            Arc::make_mut(merged.known_items.as_mut()?).extend(right_items.iter().map(|(k, v)| (*k, v.clone())));
+            merged.non_empty |= right.non_empty;
+
+            return Some(TAtomic::Array(TArray::Keyed(merged)));
+        }
+        (None, None) => return None,
     };
 
     if shape.parameters.is_some() {
