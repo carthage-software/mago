@@ -56,7 +56,7 @@ A file shared through [`extends`](/guide/configuration/#sharing-configuration-wi
 command = ["php", "%dir%/resources/worker.php"]
 ```
 
-`%dir%` is replaced with an absolute path in every `command` element, in `working-directory` and in every `environment` value when the file is loaded. Such a file is extended with `extends = "vendor/some-org/mago-config"`. Mago still starts the worker in `working-directory`, which defaults to the directory of the project's own configuration file.
+`%dir%` is replaced with an absolute path in every `command` element, in `working-directory` and in every `environment` value when the file is loaded. Such a file is extended with `extends = "composer:some-org/mago-config"`. Mago still starts the worker in `working-directory`, which defaults to the directory of the project's own configuration file.
 
 ## Adaptive and fixed pools
 

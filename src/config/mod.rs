@@ -27,6 +27,8 @@
 //! extends = "vendor/some-org/some-pkg/mago.toml"        # single file
 //! extends = ["base.toml", "configs/strict.json"]         # multiple, applied in order
 //! extends = ["../shared"]                                # directory: looks for mago.{toml,yaml,yml,json}
+//! extends = "composer:some-org/some-pkg"                 # installed Composer package, as a directory
+//! extends = "composer:some-org/some-pkg/strict.toml"     # file inside an installed Composer package
 //! ```
 //!
 //! - Paths are absolute or relative; relative paths resolve **against the directory of the
@@ -36,6 +38,12 @@
 //! - File entries must exist and have a recognised extension.
 //! - Directory entries are searched for a `mago.{toml,yaml,yml,json}` file; if none is
 //!   found, the entry is skipped with a warning.
+//! - In a `composer:` entry (`composer:vendor/name`), the prefix is followed by the name of an
+//!   installed Composer package. The package is looked up in the `installed.json` of each
+//!   vendor directory from the declaring file's directory upward. Its `install-path` comes
+//!   from the first one with the package in it. A directory whose `composer.json` has the
+//!   package's name is the package itself. The rest of the entry is a path inside the
+//!   package. Every other entry is a path.
 //! - Cycles are detected via canonical-path tracking and surface as a clean error.
 //!
 //! # Merge semantics
@@ -106,6 +114,8 @@ use serde::de::IgnoredAny;
 use serde_json::Value;
 
 use crate::config::analyzer::AnalyzerConfiguration;
+use crate::config::composer::COMPOSER_PREFIX;
+use crate::config::composer::resolve_composer_entry;
 use crate::config::extension::ExtensionHostConfiguration;
 use crate::config::formatter::FormatterConfiguration;
 use crate::config::guard::GuardConfiguration;
@@ -118,6 +128,7 @@ use crate::error::Error;
 use crate::version_check::VersionDriftFailLevel;
 
 pub mod analyzer;
+mod composer;
 pub mod extension;
 pub mod formatter;
 pub mod guard;
@@ -411,6 +422,7 @@ impl Configuration {
     /// - `UnsupportedConfigExtension` — explicit file or `extends` entry has a non-recognised extension.
     /// - `CircularExtends` — `extends` chain visits the same canonical file twice.
     /// - `ExtendsTargetNotFound` — `extends` entry does not exist on disk.
+    /// - `ExtendsPackageNotFound` — the package of a `composer:` entry in `extends` isn't installed.
     /// - `InvalidExtendsEntry` — `extends` is not a string or array of strings.
     /// - `EnvVarParse` — an `MAGO_*` env var is set but its value can't be parsed.
     /// - Normalization errors (invalid source paths, etc.).
@@ -1159,6 +1171,12 @@ level = "error"
     }
 
     fn load_isolated(file: &Path) -> Configuration {
+        try_load_isolated(file).unwrap()
+    }
+
+    /// Load `file` without the global configuration and without the environment variables
+    /// read during loading.
+    fn try_load_isolated(file: &Path) -> Result<Configuration, Error> {
         temp_env::with_vars(
             [
                 ("HOME", None::<&str>),
@@ -1166,8 +1184,9 @@ level = "error"
                 ("MAGO_THREADS", None),
                 ("MAGO_PHP_VERSION", None),
                 ("MAGO_ALLOW_UNSUPPORTED_PHP_VERSION", None),
+                ("COMPOSER_VENDOR_DIR", None),
             ],
-            || Configuration::load(None, Some(file), None, None, false, false).unwrap(),
+            || Configuration::load(None, Some(file), None, None, false, false),
         )
     }
 
@@ -1285,6 +1304,252 @@ level = "error"
 
         assert_eq!(host.command, vec!["php", "vendor/acme/worker.php"]);
         assert_eq!(host.workers, 3);
+    }
+
+    /// Write a Composer 2 `vendor/composer/installed.json` under `project`, with `packages`
+    /// given as `(name, install-path)` pairs.
+    fn write_installed_packages(project: &Path, packages: &[(&str, &str)]) {
+        let packages = packages
+            .iter()
+            .map(|(name, install_path)| serde_json::json!({ "name": name, "install-path": install_path }))
+            .collect::<Vec<_>>();
+
+        write_file(
+            &project.join("vendor/composer/installed.json"),
+            &serde_json::json!({ "packages": packages, "dev": true }).to_string(),
+        );
+    }
+
+    #[test]
+    fn test_extends_composer_package_as_directory() {
+        let dir = temp_dir().join("extends-package-directory");
+        let _ = fs::remove_dir_all(&dir);
+
+        write_installed_packages(&dir, &[("acme/mago-config", "../acme/mago-config")]);
+        write_file(&dir.join("vendor/acme/mago-config/mago.toml"), "threads = 7\n");
+        write_file(&dir.join("mago.toml"), "extends = \"composer:acme/mago-config\"\n");
+
+        let config = load_isolated(&dir.join("mago.toml"));
+        assert_eq!(config.threads, 7);
+    }
+
+    #[test]
+    fn test_extends_composer_package_file() {
+        let dir = temp_dir().join("extends-package-file");
+        let _ = fs::remove_dir_all(&dir);
+
+        write_installed_packages(&dir, &[("acme/mago-config", "../acme/mago-config")]);
+        write_file(&dir.join("vendor/acme/mago-config/mago.toml"), "threads = 7\n");
+        write_file(&dir.join("vendor/acme/mago-config/presets/strict.mago.toml"), "threads = 5\n");
+        write_file(&dir.join("mago.toml"), "extends = \"composer:acme/mago-config/presets/strict.mago.toml\"\n");
+
+        let config = load_isolated(&dir.join("mago.toml"));
+        assert_eq!(config.threads, 5);
+    }
+
+    #[test]
+    fn test_extends_composer_package_is_found_from_a_nested_directory() {
+        let dir = temp_dir().join("extends-package-nested");
+        let _ = fs::remove_dir_all(&dir);
+
+        write_installed_packages(&dir, &[("acme/mago-config", "../acme/mago-config")]);
+        write_file(&dir.join("vendor/acme/mago-config/mago.toml"), "threads = 7\n");
+        write_file(&dir.join("web/modules/contrib/foo/mago.toml"), "extends = \"composer:acme/mago-config\"\n");
+
+        let config = load_isolated(&dir.join("web/modules/contrib/foo/mago.toml"));
+        assert_eq!(config.threads, 7);
+    }
+
+    #[test]
+    fn test_extends_composer_package_installed_outside_vendor() {
+        let dir = temp_dir().join("extends-package-install-path");
+        let _ = fs::remove_dir_all(&dir);
+
+        write_installed_packages(&dir, &[("acme/mago-config", "../../web/modules/contrib/mago_config")]);
+        write_file(&dir.join("web/modules/contrib/mago_config/mago.toml"), "threads = 7\n");
+        write_file(&dir.join("web/modules/custom/foo/mago.toml"), "extends = \"composer:acme/mago-config\"\n");
+
+        let config = load_isolated(&dir.join("web/modules/custom/foo/mago.toml"));
+        assert_eq!(config.threads, 7);
+    }
+
+    #[test]
+    fn test_extends_composer_package_skips_a_vendor_directory_that_does_not_list_it() {
+        let dir = temp_dir().join("extends-package-two-vendors");
+        let _ = fs::remove_dir_all(&dir);
+
+        write_installed_packages(&dir, &[("acme/mago-config", "../acme/mago-config")]);
+        write_file(&dir.join("vendor/acme/mago-config/mago.toml"), "threads = 7\n");
+        write_installed_packages(&dir.join("modules/foo"), &[("acme/other", "../acme/other")]);
+        write_file(&dir.join("modules/foo/mago.toml"), "extends = \"composer:acme/mago-config\"\n");
+
+        let config = load_isolated(&dir.join("modules/foo/mago.toml"));
+        assert_eq!(config.threads, 7);
+    }
+
+    #[test]
+    fn test_extends_composer_package_without_install_path_uses_vendor() {
+        let dir = temp_dir().join("extends-package-composer-1");
+        let _ = fs::remove_dir_all(&dir);
+
+        write_file(&dir.join("vendor/composer/installed.json"), "[{\"name\": \"acme/mago-config\"}]");
+        write_file(&dir.join("vendor/acme/mago-config/mago.toml"), "threads = 7\n");
+        write_file(&dir.join("mago.toml"), "extends = \"composer:acme/mago-config\"\n");
+
+        let config = load_isolated(&dir.join("mago.toml"));
+        assert_eq!(config.threads, 7);
+    }
+
+    #[test]
+    fn test_extends_missing_composer_package_is_an_error() {
+        let dir = temp_dir().join("extends-package-missing");
+        let _ = fs::remove_dir_all(&dir);
+
+        write_installed_packages(&dir, &[("acme/other", "../acme/other")]);
+        write_file(&dir.join("modules/foo/mago.toml"), "extends = \"composer:acme/mago-config\"\n");
+
+        let error = try_load_isolated(&dir.join("modules/foo/mago.toml")).unwrap_err();
+        let Error::ExtendsPackageNotFound { package, searched, .. } = &error else {
+            panic!("expected `ExtendsPackageNotFound`, got {error:?}");
+        };
+
+        assert_eq!(package, "acme/mago-config");
+        assert_eq!(searched, &vec![dir.join("vendor/composer/installed.json")]);
+
+        let message = error.to_string();
+        assert!(message.contains("the Composer package `acme/mago-config` is not installed"), "{message}");
+        assert!(message.contains("installed.json"), "{message}");
+    }
+
+    #[test]
+    fn test_extends_missing_file_in_a_composer_package_is_an_error() {
+        let dir = temp_dir().join("extends-package-missing-file");
+        let _ = fs::remove_dir_all(&dir);
+
+        write_installed_packages(&dir, &[("acme/mago-config", "../acme/mago-config")]);
+        write_file(&dir.join("vendor/acme/mago-config/mago.toml"), "threads = 7\n");
+        write_file(&dir.join("mago.toml"), "extends = \"composer:acme/mago-config/strict.toml\"\n");
+
+        let error = try_load_isolated(&dir.join("mago.toml")).unwrap_err();
+        let Error::ExtendsTargetNotFound { resolved, .. } = &error else {
+            panic!("expected `ExtendsTargetNotFound`, got {error:?}");
+        };
+
+        assert_eq!(resolved, &dir.join("vendor/acme/mago-config/strict.toml"));
+    }
+
+    #[test]
+    fn test_extends_entry_without_the_prefix_is_a_path() {
+        let dir = temp_dir().join("extends-package-no-prefix");
+        let _ = fs::remove_dir_all(&dir);
+
+        write_installed_packages(&dir, &[("acme/mago-config", "../acme/mago-config")]);
+        write_file(&dir.join("vendor/acme/mago-config/mago.toml"), "threads = 7\n");
+        write_file(&dir.join("mago.toml"), "extends = \"acme/mago-config\"\n");
+
+        let error = try_load_isolated(&dir.join("mago.toml")).unwrap_err();
+        let Error::ExtendsTargetNotFound { resolved, .. } = &error else {
+            panic!("expected `ExtendsTargetNotFound`, got {error:?}");
+        };
+
+        assert_eq!(resolved, &dir.join("acme/mago-config"));
+    }
+
+    #[test]
+    fn test_extends_composer_entry_that_does_not_name_a_package_is_an_error() {
+        let dir = temp_dir().join("extends-package-invalid");
+        let _ = fs::remove_dir_all(&dir);
+
+        for entry in ["composer:acme", "composer:acme/", "composer:/acme/mago-config"] {
+            write_file(&dir.join("mago.toml"), &format!("extends = \"{entry}\"\n"));
+
+            let error = try_load_isolated(&dir.join("mago.toml")).unwrap_err();
+            let Error::InvalidExtendsEntry { reason, .. } = &error else {
+                panic!("expected `InvalidExtendsEntry` for `{entry}`, got {error:?}");
+            };
+
+            assert!(reason.contains(entry), "{reason}");
+        }
+    }
+
+    #[test]
+    fn test_extends_composer_package_in_a_configured_vendor_directory() {
+        let dir = temp_dir().join("extends-package-vendor-dir");
+        let _ = fs::remove_dir_all(&dir);
+
+        write_file(&dir.join("composer.json"), "{\"config\": {\"vendor-dir\": \"libraries\"}}");
+        write_file(
+            &dir.join("libraries/composer/installed.json"),
+            "{\"packages\": [{\"name\": \"acme/mago-config\", \"install-path\": \"../acme/mago-config\"}]}",
+        );
+        write_file(&dir.join("libraries/acme/mago-config/mago.toml"), "threads = 7\n");
+        write_file(&dir.join("modules/foo/mago.toml"), "extends = \"composer:acme/mago-config\"\n");
+
+        let config = load_isolated(&dir.join("modules/foo/mago.toml"));
+        assert_eq!(config.threads, 7);
+    }
+
+    #[test]
+    fn test_extends_composer_package_name_ignores_case() {
+        let dir = temp_dir().join("extends-package-case");
+        let _ = fs::remove_dir_all(&dir);
+
+        write_file(&dir.join("vendor/composer/installed.json"), "[{\"name\": \"acme/mago-config\"}]");
+        write_file(&dir.join("vendor/acme/mago-config/mago.toml"), "threads = 7\n");
+        write_file(&dir.join("mago.toml"), "extends = \"composer:Acme/Mago-Config\"\n");
+
+        let config = load_isolated(&dir.join("mago.toml"));
+        assert_eq!(config.threads, 7);
+    }
+
+    #[test]
+    fn test_extends_composer_metapackage_is_an_error() {
+        let dir = temp_dir().join("extends-package-metapackage");
+        let _ = fs::remove_dir_all(&dir);
+
+        write_file(
+            &dir.join("vendor/composer/installed.json"),
+            "{\"packages\": [{\"name\": \"acme/recommended\", \"install-path\": null}]}",
+        );
+        write_file(&dir.join("mago.toml"), "extends = \"composer:acme/recommended\"\n");
+
+        let error = try_load_isolated(&dir.join("mago.toml")).unwrap_err();
+        let Error::InvalidExtendsEntry { reason, .. } = &error else {
+            panic!("expected `InvalidExtendsEntry`, got {error:?}");
+        };
+
+        assert!(reason.contains("metapackage"), "{reason}");
+    }
+
+    #[test]
+    fn test_extends_composer_package_skips_a_broken_installed_file() {
+        let dir = temp_dir().join("extends-package-broken-installed");
+        let _ = fs::remove_dir_all(&dir);
+
+        write_installed_packages(&dir, &[("acme/mago-config", "../acme/mago-config")]);
+        write_file(&dir.join("vendor/acme/mago-config/mago.toml"), "threads = 7\n");
+        write_file(&dir.join("modules/foo/vendor/composer/installed.json"), "{\"packages\": [");
+        write_file(&dir.join("modules/foo/mago.toml"), "extends = \"composer:acme/mago-config\"\n");
+
+        let config = load_isolated(&dir.join("modules/foo/mago.toml"));
+        assert_eq!(config.threads, 7);
+    }
+
+    #[test]
+    fn test_extends_composer_root_package() {
+        let dir = temp_dir().join("extends-package-root");
+        let _ = fs::remove_dir_all(&dir);
+
+        write_file(&dir.join("composer.json"), "{\"name\": \"acme/mago-config\"}");
+        write_installed_packages(&dir, &[("acme/other", "../acme/other")]);
+        write_file(&dir.join("presets/strict.mago.toml"), "threads = 5\n");
+        write_file(
+            &dir.join("tests/fixture/mago.toml"),
+            "extends = \"composer:acme/mago-config/presets/strict.mago.toml\"\n",
+        );
+
+        let config = load_isolated(&dir.join("tests/fixture/mago.toml"));
+        assert_eq!(config.threads, 5);
     }
 
     #[test]
@@ -1575,7 +1840,7 @@ fn load_layer(path: &Path, format: ConfigFormat, visited: &mut HashSet<PathBuf>)
 
     let mut accumulator = Value::Object(serde_json::Map::new());
     for entry in &extends {
-        match resolve_extends_entry(entry, base_dir)? {
+        match resolve_extends_entry(entry, base_dir, path)? {
             Some((resolved_path, resolved_format)) => {
                 tracing::debug!("Extending configuration from {}.", resolved_path.display());
                 let parent_value = load_layer(&resolved_path, resolved_format, visited)?;
@@ -1635,9 +1900,21 @@ fn extract_extends(value: &mut Value, path: &Path) -> Result<Vec<String>, Error>
 /// the extends). Returns `None` if the entry is a directory with no recognised config file
 /// inside (caller logs a warning and skips). Returns an error if the entry doesn't exist or
 /// has an unrecognised extension.
-fn resolve_extends_entry(entry: &str, base_dir: &Path) -> Result<Option<(PathBuf, ConfigFormat)>, Error> {
-    let entry_path = Path::new(entry);
-    let resolved = if entry_path.is_absolute() { entry_path.to_path_buf() } else { base_dir.join(entry_path) };
+///
+/// An entry that starts with [`COMPOSER_PREFIX`] is for an installed Composer package, see
+/// [`resolve_composer_entry`]. Every other entry is a path.
+fn resolve_extends_entry(
+    entry: &str,
+    base_dir: &Path,
+    declaring_file: &Path,
+) -> Result<Option<(PathBuf, ConfigFormat)>, Error> {
+    let resolved = match entry.strip_prefix(COMPOSER_PREFIX) {
+        Some(package_entry) => resolve_composer_entry(entry, package_entry, base_dir, declaring_file)?,
+        None => {
+            let entry_path = Path::new(entry);
+            if entry_path.is_absolute() { entry_path.to_path_buf() } else { base_dir.join(entry_path) }
+        }
+    };
 
     let metadata = std::fs::metadata(&resolved).map_err(|e| Error::ExtendsTargetNotFound {
         entry: entry.to_string(),

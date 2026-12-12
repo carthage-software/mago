@@ -29,7 +29,7 @@ composer require --dev carthage-software/mago "drupal/mago:^1.0@alpha"
 Create `mago.toml` next to `composer.json` and extend the extension's preset:
 
 ```toml
-extends = "vendor/drupal/mago/drupal.mago.toml"
+extends = "composer:drupal/mago/drupal.mago.toml"
 php-version = "8.3"
 
 [source]
@@ -37,7 +37,7 @@ paths = ["web/modules/custom", "web/themes/custom"]
 includes = ["vendor", "web/core", "web/modules/contrib"]
 ```
 
-In a module, theme or profile repository, set `paths = ["."]`. In a Drupal core checkout, extend `vendor/drupal/mago/drupal-core.mago.toml` instead.
+In a module, theme or profile repository, set `paths = ["."]`. In a Drupal core checkout, extend `composer:drupal/mago/drupal-core.mago.toml` instead.
 
 ## Run
 
