@@ -54,6 +54,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::context::scope::var_has_root;
 use crate::resolver::class_name::get_class_name_from_atomic;
+use crate::resolver::property::localize_property_type;
 use crate::resolver::property::resolve_declared_property;
 use crate::utils::docblock::docblock_variant;
 use crate::utils::expression::array::get_primary_array_access_parameters;
@@ -1029,6 +1030,7 @@ fn adjust_object_property_type<A>(
                     get_property_type(
                         context,
                         named.get_name(),
+                        named.get_type_parameters().unwrap_or_default(),
                         property_name,
                         true, // `instance_access`: assertions on `$obj->prop`
                         block_context.scope.get_class_like_name(),
@@ -1738,6 +1740,7 @@ where
                             class_property_type = get_property_type(
                                 context,
                                 fq_class_name,
+                                named_object.get_type_parameters().unwrap_or_default(),
                                 property_name,
                                 divider == b"->",
                                 block_context.scope.get_class_like_name(),
@@ -1781,6 +1784,7 @@ where
 fn get_property_type<A>(
     context: &Context<'_, '_, A>,
     classlike_name: Word,
+    type_parameters: &[TUnion],
     property_name_str: &[u8],
     instance_access: bool,
     scope: Option<Word>,
@@ -1806,6 +1810,16 @@ where
             ..Default::default()
         },
     );
+
+    if !type_parameters.is_empty() && !resolution.declaring_class.template_types.is_empty() {
+        property_type = localize_property_type(
+            context,
+            &property_type,
+            type_parameters,
+            class_metadata,
+            resolution.declaring_class,
+        );
+    }
 
     Some(property_type)
 }

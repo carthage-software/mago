@@ -4397,6 +4397,7 @@ test_case!(readonly_assigned_in_if_condition);
 test_case!(open_shape_intersection_merges_keys);
 test_case!(exhaustive_elseif_chain_defines_variable);
 test_case!(unpacked_list_infers_templates);
+test_case!(property_assertion_keeps_class_template);
 test_case!(array_spread_in_constant_expressions);
 test_case!(identity_of_literal_and_refined_scalars);
 test_case!(array_flip_duplicate_values);
