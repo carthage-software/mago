@@ -31,6 +31,7 @@ use mago_codex::ttype::atomic::resource::TResource;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::bool::TBool;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
+use mago_codex::ttype::cast::cast_atomic_to_callable;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator::can_expression_types_be_identical;
@@ -111,7 +112,7 @@ where
     A: Arena,
 {
     forget_closure_captured_properties(block_context, artifacts, invoication);
-    clear_object_property_narrowings(context, block_context, invoication, this_variable);
+    clear_object_property_narrowings(context, block_context, artifacts, invoication, this_variable);
     update_by_reference_argument_types(context, block_context, artifacts, invoication, template_result, parameters)?;
 
     let Some(identifier) = invoication.target.get_function_like_identifier() else {
@@ -640,6 +641,41 @@ fn record_callback_throw_types<'ctx, A>(
             }
         }
     }
+}
+
+fn get_immediate_callbacks<'ctx, 'arena, A>(
+    context: &Context<'ctx, 'arena, A>,
+    block_context: &BlockContext<'ctx>,
+    artifacts: &AnalysisArtifacts,
+    invocation: &Invocation<'ctx, '_, 'arena>,
+) -> Vec<FunctionLikeIdentifier>
+where
+    A: Arena,
+{
+    let Some(callback_parameter_offset) =
+        invocation.target.get_function_like_identifier().and_then(immediate_callback_parameter_offset)
+    else {
+        return Vec::new();
+    };
+
+    let (Some(callback_expression), _) =
+        get_argument_for_parameter(context, block_context, invocation, Some(callback_parameter_offset), None)
+    else {
+        return Vec::new();
+    };
+
+    let Some(callback_type) = artifacts.get_expression_type(callback_expression) else {
+        return Vec::new();
+    };
+
+    callback_type
+        .types
+        .iter()
+        .filter_map(|atomic| match cast_atomic_to_callable(atomic, context.codebase, None)?.as_ref() {
+            TCallable::Alias(identifier) => Some(*identifier),
+            TCallable::Signature(signature) => signature.source,
+        })
+        .collect()
 }
 
 fn immediate_callback_parameter_offset(identifier: &FunctionLikeIdentifier) -> Option<usize> {
@@ -1301,6 +1337,7 @@ fn forget_closure_captured_properties(
 fn clear_object_property_narrowings<'ctx, 'arena, A>(
     context: &Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,
+    artifacts: &AnalysisArtifacts,
     invocation: &Invocation<'ctx, '_, 'arena>,
     receiver_variable: Option<&[u8]>,
 ) where
@@ -1353,22 +1390,52 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
                 .is_some_and(|current_class| current_class.as_bytes().eq_ignore_ascii_case(class_name.as_bytes())),
             _ => false,
         };
-    let clears_this = is_self_method_call || (suspends_fiber && block_context.scope.get_class_like_name().is_some());
     let current_class = block_context.scope.get_class_like_name();
-    let static_call_class = match invocation.target.get_function_like_identifier() {
-        Some(FunctionLikeIdentifier::Method(class_name, _))
-            if metadata
-                .and_then(|metadata| metadata.method_metadata.as_ref())
-                .is_some_and(|method| method.is_static) =>
-        {
-            Some(class_name)
+    let callbacks = get_immediate_callbacks(context, block_context, artifacts, invocation);
+    let runs_current_class_method = |identifier: &FunctionLikeIdentifier| match identifier {
+        FunctionLikeIdentifier::Method(class_name, method_name) => {
+            !method_name.as_bytes().eq_ignore_ascii_case(b"__construct")
+                && current_class
+                    .is_some_and(|current_class| current_class.as_bytes().eq_ignore_ascii_case(class_name.as_bytes()))
+                && context
+                    .codebase
+                    .get_function_like(identifier)
+                    .and_then(|metadata| metadata.method_metadata.as_ref())
+                    .is_some_and(|method| !method.is_static)
         }
-        _ => None,
+        _ => false,
     };
+    let target_runs_on_this = is_self_method_call
+        || (receiver_variable.is_none()
+            && invocation.target.get_function_like_identifier().is_some_and(runs_current_class_method));
+    let clears_this = target_runs_on_this
+        || callbacks.iter().any(runs_current_class_method)
+        || (suspends_fiber && current_class.is_some());
+    let static_write_classes: Vec<Word> = invocation
+        .target
+        .get_function_like_identifier()
+        .map(|identifier| (*identifier, target_runs_on_this))
+        .into_iter()
+        .chain(callbacks.iter().map(|identifier| (*identifier, runs_current_class_method(identifier))))
+        .filter_map(|(identifier, runs_on_this)| match identifier {
+            FunctionLikeIdentifier::Method(class_name, _)
+                if runs_on_this
+                    || context
+                        .codebase
+                        .get_function_like(&identifier)
+                        .and_then(|metadata| metadata.method_metadata.as_ref())
+                        .is_some_and(|method| method.is_static) =>
+            {
+                Some(class_name)
+            }
+            FunctionLikeIdentifier::Closure(_) => current_class,
+            _ => None,
+        })
+        .collect();
     let call_may_write_static_property = |var_id: Word| {
-        let Some(called_class) = static_call_class else {
+        if static_write_classes.is_empty() {
             return false;
-        };
+        }
         let bytes = var_id.as_bytes();
         let Some(separator) = memchr::memmem::find(bytes, b"::$") else {
             return false;
@@ -1384,7 +1451,9 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
         let property = &property[..memchr::memchr3(b'[', b'-', b'?', property).unwrap_or(property.len())];
 
         context.codebase.get_declaring_property_class(owner, property).is_none_or(|declaring_class| {
-            context.codebase.is_instance_of(called_class.as_bytes(), declaring_class.as_bytes())
+            static_write_classes.iter().any(|called_class| {
+                context.codebase.is_instance_of(called_class.as_bytes(), declaring_class.as_bytes())
+            })
         })
     };
     if is_self_method_call {
