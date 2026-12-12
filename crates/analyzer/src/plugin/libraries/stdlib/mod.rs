@@ -11,6 +11,7 @@ pub mod json;
 pub mod math;
 pub mod object;
 pub mod pcre;
+pub mod process;
 pub mod random;
 pub mod reflection;
 pub mod session;
@@ -89,6 +90,7 @@ impl Plugin for StdlibPlugin {
         registry.register_function_provider(pcre::PregMatchPatternProvider);
 
         registry.register_function_assertion_provider(array::ArrayAllAssertionProvider);
+        registry.register_function_assertion_provider(process::ProcOpenPipesProvider);
 
         registry.register_function_throw_provider(json::JsonEncodeThrowProvider);
         registry.register_function_throw_provider(json::JsonDecodeThrowProvider);

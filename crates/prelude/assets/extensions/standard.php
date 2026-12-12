@@ -1952,11 +1952,7 @@ function shell_exec(string $command): string|false|null {}
 
 /**
  * @param array<string>|string $command
- * @param array{
- *   0?: resource|object|array{0: 'pipe', 1: 'r'|'w'}|array{0: 'file', 1: non-empty-string, 2?: 'r'|'w'},
- *   1?: resource|object|array{0: 'pipe', 1: 'r'|'w'}|array{0: 'file', 1: non-empty-string, 2?: 'r'|'w'},
- *   2?: resource|object|array{0: 'pipe', 1: 'r'|'w'}|array{0: 'file', 1: non-empty-string, 2?: 'r'|'w'},
- * } $descriptor_spec
+ * @param array<int, resource|object|array{0: 'pipe', 1: 'r'|'w'}|array{0: 'file', 1: non-empty-string, 2: non-empty-string}|array{0: 'redirect', 1: int}|array{0: 'null'|'socket'|'pty'}> $descriptor_spec
  * @param non-empty-string|null $cwd
  * @param null|array<string, string> $env_vars
  * @param null|array{
@@ -1967,11 +1963,7 @@ function shell_exec(string $command): string|false|null {}
  *   create_new_console?: bool,
  * } $options
  *
- * @param-out array{
- *   0?: resource,
- *   1?: resource,
- *   2?: resource,
- * } $pipes
+ * @param-out array<int, resource> $pipes
  *
  * @return open-resource|false
  */
