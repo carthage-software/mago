@@ -450,7 +450,8 @@ where
             this_variable,
             encountered_mixed,
             is_null_safe && method_resolution.encountered_null,
-            artifacts.get_expression_type(object).is_some_and(|t| t.has_nullsafe_null()),
+            artifacts.get_expression_type(object).is_some_and(|t| t.has_nullsafe_null())
+                || nullsafe_chain_may_short_circuit(object, artifacts),
         )?;
     }
 
@@ -763,6 +764,24 @@ fn nullsafe_receiver<'ast, 'arena>(mut expression: &'ast Expression<'arena>) -> 
             Expression::Access(Access::Property(access)) => access.object,
             _ => return None,
         };
+    }
+}
+
+fn nullsafe_chain_may_short_circuit(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> bool {
+    let receiver_may_be_null = |receiver: &Expression<'_>| {
+        artifacts.get_expression_type(receiver).is_some_and(|receiver_type| receiver_type.can_be_null())
+    };
+
+    match expression.unparenthesized() {
+        Expression::Access(Access::NullSafeProperty(access)) => {
+            receiver_may_be_null(access.object) || nullsafe_chain_may_short_circuit(access.object, artifacts)
+        }
+        Expression::Call(Call::NullSafeMethod(call)) => {
+            receiver_may_be_null(call.object) || nullsafe_chain_may_short_circuit(call.object, artifacts)
+        }
+        Expression::Access(Access::Property(access)) => nullsafe_chain_may_short_circuit(access.object, artifacts),
+        Expression::Call(Call::Method(call)) => nullsafe_chain_may_short_circuit(call.object, artifacts),
+        _ => false,
     }
 }
 
