@@ -56,6 +56,7 @@ impl Plugin for StdlibPlugin {
         registry.register_function_provider(spl::IteratorToArrayProvider);
         registry.register_function_provider(array::ArrayColumnProvider);
         registry.register_function_provider(array::ArrayFilterProvider);
+        registry.register_function_provider(array::ArrayFindProvider);
         registry.register_function_provider(array::ArrayFlipProvider);
         registry.register_function_provider(array::ArrayKeysProvider);
         registry.register_function_provider(array::ArrayIsListProvider);
