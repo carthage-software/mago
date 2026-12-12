@@ -47,6 +47,11 @@
 //!   appending to an argv produces a different command rather than a merged one.
 //! - **Scalars**: child overwrites parent.
 //!
+//! Before a layer is merged, `%dir%` in its `extension-hosts.<name>` `command` elements,
+//! `working-directory` and `environment` values is replaced with the absolute directory of
+//! that layer's file, so a worker script kept next to a shared file can be started from that
+//! file's command.
+//!
 //! All layers parse into a generic `serde_json::Value` tree. The merged tree is deserialized
 //! into [`Configuration`] exactly once, so schema validation runs a single time regardless
 //! of chain depth.
@@ -1283,6 +1288,45 @@ level = "error"
     }
 
     #[test]
+    fn test_extends_expands_the_directory_of_the_declaring_layer() {
+        let dir = temp_dir().join("extends-directory-placeholder");
+        let _ = fs::remove_dir_all(&dir);
+
+        let shared = dir.join("shared");
+
+        write_file(
+            &shared.join("mago.toml"),
+            "[extension-hosts.acme]\ncommand = [\"php\", \"-d\", \"memory_limit=-1\", \"%dir%/resources/worker.php\"]\n",
+        );
+        write_file(
+            &dir.join("mago.toml"),
+            "extends = \"shared\"\n\
+             [extension-hosts.local]\n\
+             command = [\"%dir%/bin/worker\", \"--root=%dir%\"]\n\
+             working-directory = \"%dir%/work\"\n\
+             environment = { WORKER_HOME = \"%dir%/home\" }\n",
+        );
+
+        let config = load_isolated(&dir.join("mago.toml"));
+
+        // Paths are compared as paths: on Windows, `%dir%` has `\` separators and the rest of
+        // the value keeps its `/`.
+        let acme = config.extension_hosts["acme"].worker_command().unwrap();
+        assert_eq!(acme.program(), "php");
+        assert_eq!(&acme.arguments()[..2], ["-d", "memory_limit=-1"]);
+        assert_eq!(Path::new(&acme.arguments()[2]), shared.join("resources/worker.php"));
+        // Mago still starts the worker in the project, where the code to check is.
+        assert_eq!(acme.current_directory(), Some(dir.as_path()));
+
+        let local = config.extension_hosts["local"].worker_command().unwrap();
+        assert_eq!(Path::new(local.program()), dir.join("bin/worker"));
+        let root = local.arguments()[0].to_str().unwrap().strip_prefix("--root=").unwrap();
+        assert_eq!(Path::new(root), dir);
+        assert_eq!(local.current_directory(), Some(dir.join("work").as_path()));
+        assert_eq!(Path::new(&config.extension_hosts["local"].environment["WORKER_HOME"]), dir.join("home"));
+    }
+
+    #[test]
     fn test_schema_accepts_extension_rule_codes() {
         let schema = serde_json::to_value(schemars::schema_for!(Configuration)).unwrap();
         let rules = &schema["$defs"]["RulesSettings"];
@@ -1516,12 +1560,19 @@ fn load_layer(path: &Path, format: ConfigFormat, visited: &mut HashSet<PathBuf>)
         std::fs::read_to_string(path).map_err(|e| Error::ReadConfigFile { path: path.to_path_buf(), source: e })?;
     let mut value = format.parse_to_value(&content, path)?;
 
+    let base_dir = match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+
+    // Runs per layer. After the merge, the file each value came from is lost.
+    expand_directory_placeholder(&mut value, base_dir);
+
     let extends = extract_extends(&mut value, path)?;
     if extends.is_empty() {
         return Ok(value);
     }
 
-    let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
     let mut accumulator = Value::Object(serde_json::Map::new());
     for entry in &extends {
         match resolve_extends_entry(entry, base_dir)? {
@@ -1612,6 +1663,54 @@ fn resolve_extends_entry(entry: &str, base_dir: &Path) -> Result<Option<(PathBuf
     let format =
         ConfigFormat::for_path(&resolved).ok_or_else(|| Error::UnsupportedConfigExtension(resolved.clone()))?;
     Ok(Some((resolved, format)))
+}
+
+/// Placeholder for the directory of the configuration file it's written in.
+const DIRECTORY_PLACEHOLDER: &str = "%dir%";
+
+/// Replace [`DIRECTORY_PLACEHOLDER`] in the extension host settings of one layer with the
+/// absolute path of `base_dir`, the directory of that layer's file.
+///
+/// Covers every `command` element, `working-directory` and every `environment` value of each
+/// `extension-hosts.<name>` table. With it, a worker script kept next to a shared configuration
+/// can be started from that configuration's command, wherever the extending file is. Other
+/// relative command elements are still resolved from the root configuration, see
+/// [`ExtensionHostConfiguration::worker_command`].
+fn expand_directory_placeholder(value: &mut Value, base_dir: &Path) {
+    let Some(hosts) = value.get_mut("extension-hosts").and_then(Value::as_object_mut) else {
+        return;
+    };
+
+    let mut directory: Option<String> = None;
+    let mut expand = |setting: &mut Value| {
+        let Value::String(setting) = setting else {
+            return;
+        };
+
+        if !setting.contains(DIRECTORY_PLACEHOLDER) {
+            return;
+        }
+
+        let directory = directory.get_or_insert_with(|| {
+            std::path::absolute(base_dir).unwrap_or_else(|_| base_dir.to_path_buf()).to_string_lossy().into_owned()
+        });
+
+        *setting = setting.replace(DIRECTORY_PLACEHOLDER, directory);
+    };
+
+    for host in hosts.values_mut() {
+        if let Some(command) = host.get_mut("command").and_then(Value::as_array_mut) {
+            command.iter_mut().for_each(&mut expand);
+        }
+
+        if let Some(working_directory) = host.get_mut("working-directory") {
+            expand(working_directory);
+        }
+
+        if let Some(environment) = host.get_mut("environment").and_then(Value::as_object_mut) {
+            environment.values_mut().for_each(&mut expand);
+        }
+    }
 }
 
 /// Recursively merge `source` into `target`. Object keys from `source` override / merge with

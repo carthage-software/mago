@@ -32,6 +32,10 @@ pub struct ExtensionHostConfiguration {
     /// literal arguments. A bare executable name is resolved through `PATH`;
     /// a relative path with a directory component is resolved from the
     /// effective configuration file's directory.
+    ///
+    /// `%dir%` in any element is replaced with the absolute directory of the
+    /// configuration file with the command, which may be a file reached
+    /// through `extends`.
     pub command: Vec<String>,
 
     /// Number of worker processes.
@@ -43,10 +47,13 @@ pub struct ExtensionHostConfiguration {
     /// Working directory for workers.
     ///
     /// Relative paths resolve from the effective configuration file's
-    /// directory. When omitted, that directory itself is used.
+    /// directory. When omitted, that directory itself is used. `%dir%` is
+    /// replaced as in `command`.
     pub working_directory: Option<PathBuf>,
 
     /// Environment variables added to or replacing inherited values.
+    ///
+    /// `%dir%` in a value is replaced as in `command`.
     pub environment: BTreeMap<String, String>,
 
     /// Whether workers inherit Mago's process environment.
