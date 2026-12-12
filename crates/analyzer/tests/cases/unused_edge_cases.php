@@ -1483,6 +1483,7 @@ class ValidationHook
 
     public string $validatedEmail {
         get => $this->email;
+        /** @throws \InvalidArgumentException */
         set {
             if (!filter_var($value, FILTER_VALIDATE_EMAIL)) {
                 throw new \InvalidArgumentException('Invalid email');

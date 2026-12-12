@@ -35,6 +35,7 @@ use crate::statement::analyze_statements;
 use crate::statement::attributes::AttributeTarget;
 use crate::statement::attributes::analyze_attributes;
 use crate::statement::function_like::add_properties_to_context;
+use crate::statement::function_like::check_property_hook_thrown_types;
 use crate::statement::function_like::check_type_metadata;
 use crate::statement::function_like::get_this_type;
 use crate::statement::r#return::handle_return_value;
@@ -402,6 +403,19 @@ where
                 );
             }
         }
+    }
+
+    if let Some(hook_metadata) = hook_metadata
+        && let Some(class_like) = parent_block_context.scope.get_class_like()
+    {
+        check_property_hook_thrown_types(
+            context,
+            &hook_block_context,
+            artifacts,
+            hook_metadata,
+            class_like.original_name,
+            property_name,
+        );
     }
 
     Ok(())

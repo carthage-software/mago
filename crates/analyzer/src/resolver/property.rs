@@ -434,6 +434,22 @@ where
             }
 
             if let Some(declaring_class_id) = resolved_property.declaring_class_id {
+                if !resolved_property.is_magic
+                    && let Some(property) = context
+                        .codebase
+                        .get_class_like(declaring_class_id.as_bytes())
+                        .and_then(|declaring_class| declaring_class.properties.get(prop_name))
+                {
+                    add_property_hook_thrown_exceptions(
+                        block_context,
+                        object_expression,
+                        *prop_name,
+                        property,
+                        for_assignment,
+                        property_selector.span(),
+                    );
+                }
+
                 if for_assignment {
                     artifacts.symbol_references.add_reference_for_property_write(
                         &block_context.scope,
@@ -632,6 +648,29 @@ pub fn get_enum_builtin_property_type(
     };
 
     if types.is_empty() { None } else { Some(TUnion::from_vec(types)) }
+}
+
+pub(crate) fn add_property_hook_thrown_exceptions(
+    block_context: &mut BlockContext<'_>,
+    object_expression: &Expression,
+    prop_name: Word,
+    property: &PropertyMetadata,
+    for_assignment: bool,
+    span: Span,
+) {
+    if is_backing_store_access(object_expression, prop_name, block_context) {
+        return;
+    }
+
+    let Some(hook) = property.hooks.get(&word(if for_assignment { b"set" } else { b"get" })) else {
+        return;
+    };
+
+    for thrown_type in &hook.thrown_types {
+        for exception in thrown_type.type_union.types.iter().flat_map(TAtomic::get_all_object_names) {
+            block_context.possibly_thrown_exceptions.entry(exception).or_default().insert(span);
+        }
+    }
 }
 
 /// Checks if this is a backing store access: `$this->prop` inside a hook for that property.

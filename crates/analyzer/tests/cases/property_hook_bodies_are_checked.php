@@ -20,6 +20,7 @@ final class PropertyHookBodies
     }
 
     public int $complete {
+        /** @throws RuntimeException */
         get {
             if (mt_rand(0, 1) === 1) {
                 return 1;

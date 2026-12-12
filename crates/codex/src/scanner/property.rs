@@ -402,6 +402,7 @@ where
 
     let mut has_docblock = false;
     let mut return_type_metadata = None;
+    let mut thrown_types = Vec::new();
     let mut issues = Vec::new();
 
     if let Some(document) = parse_docblock(context, hook) {
@@ -478,6 +479,21 @@ where
                 }
             }
         }
+
+        for tag in document.tags() {
+            let TagValue::Throws(thrown) = &tag.value else {
+                continue;
+            };
+
+            match get_type_metadata_from_type(thrown.r#type, classname, &TypeResolutionContext::new(), scope) {
+                Ok(thrown_type) => thrown_types.push(thrown_type),
+                Err(typing_error) => issues.push(typing_error_issue(
+                    "Invalid `@throws` type string.",
+                    ScanningIssueKind::InvalidThrowsTag,
+                    &typing_error,
+                )),
+            }
+        }
     }
 
     PropertyHookMetadata {
@@ -489,6 +505,7 @@ where
         is_abstract,
         attributes,
         return_type_metadata,
+        thrown_types,
         has_docblock,
         issues,
     }

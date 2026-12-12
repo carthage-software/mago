@@ -33,6 +33,7 @@ use crate::artifacts::editor::MemberReference;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::resolver::property::add_property_hook_thrown_exceptions;
 use crate::resolver::property::report_deprecated_property;
 use crate::resolver::property::resolve_declared_property;
 use crate::resolver::property::resolve_instance_properties;
@@ -40,6 +41,7 @@ use crate::utils::expression::expression_has_observable_side_effect;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_property_access_expression_id;
 use crate::utils::expression::get_variable_id;
+use crate::visibility::is_visible_from_scope;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for PropertyAccess<'arena> {
     fn analyze<'ctx, A>(
@@ -144,6 +146,7 @@ where
         };
 
         add_memoized_property_reference(context, block_context, artifacts, object, property_selector, is_null_safe)?;
+        add_memoized_property_hook_thrown_exceptions(context, block_context, artifacts, object, property_selector);
 
         artifacts.set_rc_expression_type(&span, existing_type);
 
@@ -356,20 +359,7 @@ where
     }
 
     for &property_name in names.iter() {
-        let mut lookup_classes: Vec<Word> = Vec::new();
-
-        if is_this {
-            if let Some(class_name) = block_context.scope.get_class_like_name() {
-                lookup_classes.push(class_name);
-            }
-        } else if let Some(object_type) = artifacts.get_expression_type(object).or_else(|| {
-            get_block_expression_id(object, context, block_context)
-                .and_then(|id| block_context.locals.get(&id).map(AsRef::as_ref))
-        }) {
-            for atomic in object_type.types.iter() {
-                lookup_classes.extend(atomic.get_all_object_names());
-            }
-        }
+        let lookup_classes = memoized_lookup_classes(context, block_context, artifacts, object);
 
         for lookup_class in lookup_classes {
             let Some(class_metadata) = context.codebase.get_class_like_by_name(lookup_class) else {
@@ -405,6 +395,83 @@ where
     }
 
     Ok(())
+}
+
+fn memoized_lookup_classes<'ctx, 'arena, A>(
+    context: &Context<'ctx, 'arena, A>,
+    block_context: &BlockContext<'ctx>,
+    artifacts: &AnalysisArtifacts,
+    object: &Expression<'arena>,
+) -> Vec<Word>
+where
+    A: Arena,
+{
+    let mut lookup_classes: Vec<Word> = Vec::new();
+
+    if matches!(object, Expression::Variable(Variable::Direct(var)) if var.name == b"$this") {
+        if let Some(class_name) = block_context.scope.get_class_like_name() {
+            lookup_classes.push(class_name);
+        }
+    } else if let Some(object_type) = artifacts.get_expression_type(object).or_else(|| {
+        get_block_expression_id(object, context, block_context)
+            .and_then(|id| block_context.locals.get(&id).map(AsRef::as_ref))
+    }) {
+        for atomic in object_type.types.iter() {
+            lookup_classes.extend(atomic.get_all_object_names());
+        }
+    }
+
+    lookup_classes
+}
+
+fn add_memoized_property_hook_thrown_exceptions<'ctx, 'ast, 'arena, A>(
+    context: &Context<'ctx, 'arena, A>,
+    block_context: &mut BlockContext<'ctx>,
+    artifacts: &AnalysisArtifacts,
+    object: &'ast Expression<'arena>,
+    property_selector: &'ast ClassLikeMemberSelector<'arena>,
+) where
+    A: Arena,
+{
+    let ClassLikeMemberSelector::Identifier(ident) = property_selector else {
+        return;
+    };
+
+    let property_name = concat_word!(b"$", ident.value);
+
+    for lookup_class in memoized_lookup_classes(context, block_context, artifacts, object) {
+        let Some(class_metadata) = context.codebase.get_class_like_by_name(lookup_class) else {
+            continue;
+        };
+
+        let Some(resolution) = resolve_declared_property(
+            context.codebase,
+            class_metadata,
+            property_name,
+            true,
+            block_context.scope.get_class_like_name(),
+        ) else {
+            continue;
+        };
+
+        if !resolution.is_magic()
+            && is_visible_from_scope(
+                context.codebase,
+                resolution.property.read_visibility,
+                resolution.declaring_class.name.as_bytes(),
+                block_context.scope.get_class_like_name(),
+            )
+        {
+            add_property_hook_thrown_exceptions(
+                block_context,
+                object,
+                property_name,
+                resolution.property,
+                false,
+                property_selector.span(),
+            );
+        }
+    }
 }
 
 pub(crate) fn is_isset_from_loop_mixed(object_type: Option<&TUnion>) -> bool {
