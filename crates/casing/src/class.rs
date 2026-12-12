@@ -14,6 +14,7 @@ const OPTIONS: CamelLikeOptions = CamelLikeOptions {
     has_separator: false,
     inverted: false,
     concat_num: true,
+    keep_case_after_digit: false,
 };
 
 /// Converts input bytes to this crate's ASCII `ClassCase` variant.
