@@ -511,6 +511,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
 
         for variable_id in &if_scope.removed_variables {
             block_context.locals.remove(variable_id);
+            block_context.remove_variable_from_conflicting_clauses(context, *variable_id, None);
         }
 
         let unset_variables = if_scope.unset_variables.unwrap_or_default();
