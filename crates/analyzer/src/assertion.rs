@@ -2468,6 +2468,7 @@ where
             expression => {
                 if let Some(expression_type) = artifacts.get_expression_type(expression) {
                     let mut assertions = vec![];
+                    let names_one_class = expression_type.types.len() == 1;
                     for atomic in expression_type.types.as_ref() {
                         let Some(name) = get_class_name_from_atomic(context.codebase, atomic) else {
                             continue;
@@ -2485,7 +2486,10 @@ where
                         // class. Otherwise, the rhs may name a subclass, so a failed check says
                         // nothing about the lhs: use an identity assertion, whose negation does
                         // not remove the type.
-                        if name.fqcn.is_some() && (name.is_from_literal_class_string() || name.is_final) {
+                        if names_one_class
+                            && name.fqcn.is_some()
+                            && (name.is_from_literal_class_string() || name.is_final)
+                        {
                             assertions.push(Assertion::IsType(object_type));
                         } else {
                             assertions.push(Assertion::IsIdentical(object_type));
