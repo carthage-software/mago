@@ -25,6 +25,7 @@ use mago_codex::ttype::atomic::derived::TDerived;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
 use mago_codex::ttype::combiner::CombinerOptions;
@@ -1200,7 +1201,7 @@ where
     let expected_contained_by_index = !index_type_contained_by_expected
         && !key_parameter.is_never()
         && !can_throw_as_offset(index_type)
-        && is_key_type_reachable_by_index(context, &key_parameter, index_type);
+        && is_key_type_reachable_by_index(context, &key_parameter, &without_late_static_class_strings(index_type));
 
     if index_type_contained_by_expected || expected_contained_by_index {
         *has_valid_expected_index = true;
@@ -1958,4 +1959,28 @@ fn is_key_template_of(index: &TAtomic, array_like_type: &TUnion, codebase: &Code
                 if key.parameter_name == parameter.parameter_name && key.defining_entity == parameter.defining_entity)
         })
     })
+}
+
+fn without_late_static_class_strings(index_type: &TUnion) -> Cow<'_, TUnion> {
+    if !index_type.types.iter().any(|atomic| {
+        matches!(
+            atomic,
+            TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. }))
+                if matches!(constraint.as_ref(), TAtomic::Object(TObject::Named(named)) if named.is_static)
+        )
+    }) {
+        return Cow::Borrowed(index_type);
+    }
+
+    let mut index_type = index_type.clone();
+    for atomic in index_type.types.to_mut() {
+        if let TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. })) = atomic
+            && let TAtomic::Object(TObject::Named(named)) = Arc::make_mut(constraint)
+        {
+            named.is_static = false;
+            named.is_this = false;
+        }
+    }
+
+    Cow::Owned(index_type)
 }

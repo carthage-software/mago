@@ -4389,6 +4389,7 @@ test_case!(elseif_function_exists_guards_call);
 test_case!(conditioned_loop_continue_keeps_assigned_types);
 test_case!(large_constant_array_keeps_shape);
 test_case!(non_empty_key_drops_sealed_shapes_without_it);
+test_case!(static_class_string_indexes_class_map);
 test_case!(array_spread_in_constant_expressions);
 test_case!(identity_of_literal_and_refined_scalars);
 test_case!(array_flip_duplicate_values);
