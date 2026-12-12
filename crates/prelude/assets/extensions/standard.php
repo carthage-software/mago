@@ -2958,14 +2958,14 @@ function headers_sent(&$filename = null, &$line = null): bool {}
 function headers_list(): array {}
 
 /**
- * @return array<string, string>|false
+ * @return array<string, string>
  */
-function apache_request_headers(): false|array {}
+function apache_request_headers(): array {}
 
 /**
- * @return array<string, string>|false
+ * @return array<string, string>
  */
-function getallheaders(): false|array {}
+function getallheaders(): array {}
 
 /**
  * @return 0|1
