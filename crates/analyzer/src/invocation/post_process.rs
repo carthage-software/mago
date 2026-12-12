@@ -983,6 +983,10 @@ where
             parameter_ref.get_name().map(|name| name.0),
         );
 
+        if argument_id.is_some_and(|id| id.as_bytes() == b"$this") {
+            continue;
+        }
+
         if let Some(argument) = argument {
             let argument_type = artifacts.get_expression_type(argument).cloned().unwrap_or_else(get_mixed);
             if !is_argument_mutated_by_reference(
