@@ -18,6 +18,7 @@ use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_arraykey;
+use mago_codex::ttype::get_int;
 use mago_codex::ttype::get_never;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
@@ -277,9 +278,24 @@ fn try_resolve_from_keyed_array(
     };
 
     let index_type = index_key_type.filter(|index_key_type| !index_key_type.is_null()).map(|index_key_type| {
-        literal_array_key(index_key_type)
-            .and_then(|key| known_items.get(&key).map(|(_, value_type)| value_type).or(rest_value))
-            .map_or_else(get_arraykey, key_type_for_index)
+        let Some(key) = literal_array_key(index_key_type) else {
+            return get_arraykey();
+        };
+
+        let (index_may_be_missing, index_value_type) = match known_items.get(&key) {
+            Some((optional, value_type)) => (*optional, value_type),
+            None => match rest_value {
+                Some(value_type) => (true, value_type),
+                None => return get_arraykey(),
+            },
+        };
+
+        let index_type = key_type_for_index(index_value_type);
+        if index_may_be_missing {
+            add_optional_union_type(get_int(), Some(&index_type), context.codebase())
+        } else {
+            index_type
+        }
     });
 
     Some(build_result(column_type, index_type, non_empty && every_row_has_column))
