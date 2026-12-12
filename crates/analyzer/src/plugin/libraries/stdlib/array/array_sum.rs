@@ -1,7 +1,8 @@
-//! `array_sum()` and `array_product()` of ints under `strict-arithmetic`: a float when the ints may leave the int
-//! range.
+//! `array_sum()` of a literal array folds to its sum. `array_sum()` and `array_product()` of ints under
+//! `strict-arithmetic`: a float when the ints may leave the int range.
 
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::get_array_value_parameter;
 use mago_codex::ttype::union::TUnion;
@@ -25,7 +26,7 @@ impl Provider for ArraySumProvider {
         static META: ProviderMeta = ProviderMeta::new(
             "php::array::array_sum",
             "array_sum",
-            "Adds the overflow float to a sum of ints under strict-arithmetic",
+            "Folds literal sums and adds the overflow float to a sum of ints under strict-arithmetic",
         );
 
         &META
@@ -54,6 +55,12 @@ impl FunctionReturnTypeProvider for ArraySumProvider {
         context: &ProviderContext<'_, '_, '_>,
         invocation: &InvocationInfo<'_, '_, '_>,
     ) -> Option<TUnion> {
+        if let Some(sum) =
+            context.get_expression_type(invocation.get_argument(0, &[b"array"])?).and_then(constant_int_sum)
+        {
+            return Some(TUnion::from_atomic(TAtomic::Scalar(TScalar::literal_int(sum))));
+        }
+
         let (lowest, highest) = int_element_bounds(context, invocation)?;
         let size = i128::from(MAXIMUM_ARRAY_SIZE);
         let fits = |sum: i128| i64::try_from(sum).is_ok();
@@ -81,6 +88,35 @@ impl FunctionReturnTypeProvider for ArrayProductProvider {
         // Factors of size one at most never grow; any larger factor can repeat until `INF`.
         (lowest < -1 || highest > 1)
             .then(|| TUnion::from_vec(vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::float())]))
+    }
+}
+
+fn constant_int_sum(array_type: &TUnion) -> Option<i64> {
+    let [TAtomic::Array(array)] = array_type.types.as_ref() else {
+        return None;
+    };
+
+    let add = |sum: i64, (optional, value): &(bool, TUnion)| {
+        if *optional {
+            return None;
+        }
+
+        let addend = match value.types.as_ref() {
+            [TAtomic::Scalar(TScalar::Integer(integer))] => integer.get_literal_value()?,
+            [TAtomic::Scalar(TScalar::Bool(boolean))] if boolean.is_true() => 1,
+            [TAtomic::Scalar(TScalar::Bool(boolean))] if boolean.is_false() => 0,
+            [TAtomic::Null] => 0,
+            _ => return None,
+        };
+
+        sum.checked_add(addend)
+    };
+
+    match array {
+        _ if array.is_empty() => Some(0),
+        TArray::List(list) if list.element_type.is_never() => list.known_elements.as_ref()?.values().try_fold(0, add),
+        TArray::Keyed(keyed) if keyed.parameters.is_none() => keyed.known_items.as_ref()?.values().try_fold(0, add),
+        _ => None,
     }
 }
 
