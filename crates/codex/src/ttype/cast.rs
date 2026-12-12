@@ -364,6 +364,9 @@ fn try_object_method(
     let (object_name, type_parameters) = match atomic {
         TAtomic::Object(TObject::Named(named_object)) => (named_object.get_name(), named_object.get_type_parameters()),
         TAtomic::Object(TObject::Enum(enum_object)) => (enum_object.get_name(), None),
+        TAtomic::Object(TObject::HasMethod(has_method)) if has_method.has_method(method_name.as_bytes()) => {
+            return Some(Cow::Owned(TCallable::Signature(TCallableSignature::mixed(false))));
+        }
         _ => return None,
     };
 
