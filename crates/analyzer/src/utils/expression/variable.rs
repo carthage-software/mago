@@ -155,9 +155,12 @@ pub(crate) fn is_readonly_property_chain(
 }
 
 /// Collects the variables whose object a closure body may change: a property written through
-/// them, a method called on them, or the variable itself passed to a call.
+/// them, a method called on them, or the variable itself passed to a call. The flag is set when
+/// the body writes a static property.
 #[must_use]
-pub fn get_variables_with_mutated_objects<'arena>(node: mago_syntax::cst::Node<'_, 'arena>) -> HashSet<&'arena [u8]> {
+pub fn get_variables_with_mutated_objects<'arena>(
+    node: mago_syntax::cst::Node<'_, 'arena>,
+) -> (HashSet<&'arena [u8]>, bool) {
     let mut scanner = MutatedObjectScanner::default();
     match node {
         mago_syntax::cst::Node::Expression(expression) => scanner.walk_expression(expression, &mut ()),
@@ -165,12 +168,13 @@ pub fn get_variables_with_mutated_objects<'arena>(node: mago_syntax::cst::Node<'
         _ => {}
     }
 
-    scanner.variables
+    (scanner.variables, scanner.writes_static_property)
 }
 
 #[derive(Default)]
 struct MutatedObjectScanner<'arena> {
     variables: HashSet<&'arena [u8]>,
+    writes_static_property: bool,
 }
 
 impl<'arena> MutatedObjectScanner<'arena> {
@@ -189,6 +193,11 @@ impl<'arena> MutatedObjectScanner<'arena> {
                 Expression::ArrayAccess(access) => access.array,
                 Expression::ArrayAppend(append) => append.array,
                 Expression::Parenthesized(parenthesized) => parenthesized.expression,
+                Expression::Access(mago_syntax::cst::Access::StaticProperty(_)) => {
+                    self.writes_static_property = true;
+
+                    return;
+                }
                 Expression::Variable(mago_syntax::cst::Variable::Direct(variable)) => {
                     if through_property {
                         self.variables.insert(variable.name);

@@ -103,7 +103,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Closure<'arena> {
             }
         }
 
-        let mutated_objects = get_variables_with_mutated_objects(Node::Block(&self.body));
+        let (mutated_objects, writes_static_property) = get_variables_with_mutated_objects(Node::Block(&self.body));
+        block_context.closure_writes_static_properties |= writes_static_property;
         if self.r#static.is_none() && mutated_objects.contains(b"$this".as_slice()) {
             block_context.closure_captured_variables.insert(word(b"$this"));
         }

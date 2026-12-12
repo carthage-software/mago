@@ -75,6 +75,7 @@ pub struct BlockContext<'ctx> {
     pub derived_local_sources: WordMap<Word>,
     pub foreach_variables: WordSet,
     pub closure_captured_variables: WordSet,
+    pub closure_writes_static_properties: bool,
 
     /// Maps a variable holding the result of `get_class($source)` to `$source`, so that
     /// `get_class()` case narrowing on the holder propagates back to the tested variable.
@@ -238,6 +239,7 @@ impl<'ctx> BlockContext<'ctx> {
             derived_local_sources: self.derived_local_sources,
             foreach_variables: self.foreach_variables,
             closure_captured_variables: self.closure_captured_variables,
+            closure_writes_static_properties: self.closure_writes_static_properties,
             class_string_sources: self.class_string_sources,
             object_alias_sources: self.object_alias_sources,
             possibly_undefined_variable_ids: self.possibly_undefined_variable_ids,
@@ -294,6 +296,7 @@ impl<'ctx> BlockContext<'ctx> {
             derived_local_sources: WordMap::default(),
             foreach_variables: WordSet::default(),
             closure_captured_variables: WordSet::default(),
+            closure_writes_static_properties: false,
             class_string_sources: WordMap::default(),
             object_alias_sources: WordMap::default(),
             possibly_undefined_variable_ids: WordSet::default(),

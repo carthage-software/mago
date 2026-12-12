@@ -79,7 +79,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
         let variables = get_variables_referenced_in_expression(self.expression, true);
         let params = self.parameter_list.parameters.iter().map(|param| param.variable.name).collect::<HashSet<_>>();
 
-        let mutated_objects = get_variables_with_mutated_objects(Node::Expression(self.expression));
+        let (mutated_objects, writes_static_property) =
+            get_variables_with_mutated_objects(Node::Expression(self.expression));
+        block_context.closure_writes_static_properties |= writes_static_property;
         if self.r#static.is_none() && mutated_objects.contains(b"$this".as_slice()) {
             block_context.closure_captured_variables.insert(word(b"$this"));
         }
