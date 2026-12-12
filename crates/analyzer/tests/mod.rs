@@ -4355,6 +4355,7 @@ test_case!(dns_records_are_lists);
 test_case!(openssl_key_details_always_have_bits_key_and_type);
 test_case!(properties_of_unknown_classes_are_mixed);
 test_case!(array_sum_of_literal_arrays_is_folded);
+test_case!(array_map_zips_equal_sizes_without_null);
 test_case!(array_spread_in_constant_expressions);
 test_case!(identity_of_literal_and_refined_scalars);
 test_case!(array_flip_duplicate_values);

@@ -25,6 +25,8 @@ use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
+use mago_syntax::cst::Expression;
+use mago_syntax::cst::Variable;
 use mago_word::Word;
 
 use crate::plugin::context::InvocationInfo;
@@ -327,9 +329,24 @@ fn zip_input_arrays(
     let codebase = context.codebase();
     let mut tuple_items: BTreeMap<usize, (bool, TUnion)> = BTreeMap::new();
     let mut any_input_non_empty = false;
+    let (mut first_variable, mut same_variable) = (None, true);
+    let (mut first_size, mut same_size) = (None, true);
 
     for offset in 0..argument_count - 1 {
-        let array_type = context.get_expression_type(invocation.get_argument(offset + 1, &[])?)?;
+        let argument = invocation.get_argument(offset + 1, &[])?;
+        let array_type = context.get_expression_type(argument)?;
+
+        let variable = match argument {
+            Expression::Variable(Variable::Direct(variable)) => Some(variable.name),
+            _ => None,
+        };
+        let size = exact_size(array_type);
+        if offset == 0 {
+            (first_variable, first_size) = (variable, size);
+        }
+        same_variable &= variable.is_some() && variable == first_variable;
+        same_size &= size.is_some() && size == first_size;
+
         let mut value_type: Option<TUnion> = None;
         let mut input_non_empty = true;
         for atomic in array_type.types.as_ref() {
@@ -346,7 +363,14 @@ fn zip_input_arrays(
         }
 
         any_input_non_empty |= input_non_empty;
-        tuple_items.insert(offset, (false, value_type?.as_nullable()));
+        tuple_items.insert(offset, (false, value_type?));
+    }
+
+    if !same_variable && !same_size {
+        tuple_items = tuple_items
+            .into_iter()
+            .map(|(offset, (optional, value_type))| (offset, (optional, value_type.as_nullable())))
+            .collect();
     }
 
     Some(wrap_atomic(TAtomic::Array(TArray::List(TList {
@@ -355,4 +379,25 @@ fn zip_input_arrays(
         known_count: None,
         non_empty: any_input_non_empty,
     }))))
+}
+
+fn exact_size(array_type: &TUnion) -> Option<usize> {
+    let [TAtomic::Array(array)] = array_type.types.as_ref() else {
+        return None;
+    };
+
+    match array {
+        _ if array.is_empty() => Some(0),
+        TArray::List(list) if list.element_type.is_never() => list
+            .known_elements
+            .as_ref()
+            .filter(|elements| elements.values().all(|(optional, _)| !optional))
+            .map(|elements| elements.len()),
+        TArray::Keyed(keyed) if keyed.parameters.is_none() => keyed
+            .known_items
+            .as_ref()
+            .filter(|items| items.values().all(|(optional, _)| !optional))
+            .map(|items| items.len()),
+        _ => None,
+    }
 }
