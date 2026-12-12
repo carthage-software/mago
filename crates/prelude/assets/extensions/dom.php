@@ -1037,8 +1037,9 @@ namespace {
     /**
      * @template-covariant TNode of DOMNode
      * @implements IteratorAggregate<string, TNode>
+     * @template-implements ArrayAccess<int|string, TNode>
      */
-    class DOMNamedNodeMap implements IteratorAggregate, Countable
+    class DOMNamedNodeMap implements IteratorAggregate, Countable, ArrayAccess
     {
         /**
          * @readonly
@@ -1060,6 +1061,35 @@ namespace {
          * @return Iterator<string, TNode>
          */
         public function getIterator(): Iterator {}
+
+        /**
+         * @param int|string $offset
+         *
+         * @return bool
+         */
+        public function offsetExists($offset) {}
+
+        /**
+         * @param int|string $offset
+         *
+         * @return TNode|null
+         */
+        public function offsetGet($offset) {}
+
+        /**
+         * @param int|string $offset
+         * @param TNode $value
+         *
+         * @return void
+         */
+        public function offsetSet($offset, $value) {}
+
+        /**
+         * @param int|string $offset
+         *
+         * @return void
+         */
+        public function offsetUnset($offset) {}
     }
 
     class DOMEntity extends DOMNode
@@ -1165,6 +1195,7 @@ namespace {
 }
 
 namespace Dom {
+    use ArrayAccess;
     use Countable;
     use Iterator;
     use IteratorAggregate;
@@ -1444,9 +1475,10 @@ namespace Dom {
      * @template-covariant TNode as Node
      *
      * @template-implements IteratorAggregate<int, TNode>
+     * @template-implements ArrayAccess<int, TNode>
      */
     #[Mago\AvailableSince(80400)]
-    class NodeList implements IteratorAggregate, Countable
+    class NodeList implements IteratorAggregate, Countable, ArrayAccess
     {
         /**
          * @readonly
@@ -1464,13 +1496,43 @@ namespace Dom {
          * @return TNode
          */
         public function item(int $index): ?Node {}
+
+        /**
+         * @param int $offset
+         *
+         * @return bool
+         */
+        public function offsetExists($offset) {}
+
+        /**
+         * @param int $offset
+         *
+         * @return TNode|null
+         */
+        public function offsetGet($offset) {}
+
+        /**
+         * @param int $offset
+         * @param TNode $value
+         *
+         * @return void
+         */
+        public function offsetSet($offset, $value) {}
+
+        /**
+         * @param int $offset
+         *
+         * @return void
+         */
+        public function offsetUnset($offset) {}
     }
 
     /**
      * @implements IteratorAggregate<array-key, Attr>
+     * @template-implements ArrayAccess<int|string, Attr>
      */
     #[Mago\AvailableSince(80400)]
-    class NamedNodeMap implements IteratorAggregate, Countable
+    class NamedNodeMap implements IteratorAggregate, Countable, ArrayAccess
     {
         /**
          * @readonly
@@ -1489,6 +1551,35 @@ namespace Dom {
          * @return Iterator<array-key, Attr>
          */
         public function getIterator(): Iterator {}
+
+        /**
+         * @param int|string $offset
+         *
+         * @return bool
+         */
+        public function offsetExists($offset) {}
+
+        /**
+         * @param int|string $offset
+         *
+         * @return Attr|null
+         */
+        public function offsetGet($offset) {}
+
+        /**
+         * @param int|string $offset
+         * @param Attr $value
+         *
+         * @return void
+         */
+        public function offsetSet($offset, $value) {}
+
+        /**
+         * @param int|string $offset
+         *
+         * @return void
+         */
+        public function offsetUnset($offset) {}
     }
 
     /**
@@ -1518,9 +1609,10 @@ namespace Dom {
 
     /**
      * @implements IteratorAggregate<array-key, Element>
+     * @template-implements ArrayAccess<int|string, Element>
      */
     #[Mago\AvailableSince(80400)]
-    class HTMLCollection implements IteratorAggregate, Countable
+    class HTMLCollection implements IteratorAggregate, Countable, ArrayAccess
     {
         /**
          * @readonly
@@ -1537,6 +1629,35 @@ namespace Dom {
          * @return Iterator<array-key, Element>
          */
         public function getIterator(): Iterator {}
+
+        /**
+         * @param int|string $offset
+         *
+         * @return bool
+         */
+        public function offsetExists($offset) {}
+
+        /**
+         * @param int|string $offset
+         *
+         * @return Element|null
+         */
+        public function offsetGet($offset) {}
+
+        /**
+         * @param int|string $offset
+         * @param Element $value
+         *
+         * @return void
+         */
+        public function offsetSet($offset, $value) {}
+
+        /**
+         * @param int|string $offset
+         *
+         * @return void
+         */
+        public function offsetUnset($offset) {}
     }
 
     #[Mago\AvailableSince(80400)]
