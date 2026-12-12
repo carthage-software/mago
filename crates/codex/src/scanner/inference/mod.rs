@@ -971,10 +971,6 @@ where
                             }
                         }
 
-                        if known_items.len() > 100 {
-                            return None;
-                        }
-
                         continue;
                     }
                     ArrayElement::Value(element) => {
@@ -1047,10 +1043,6 @@ where
                 }
 
                 known_items.insert(key_type, (false, value_type));
-
-                if known_items.len() > 100 {
-                    return None;
-                }
             }
 
             let non_empty = !known_items.is_empty();
