@@ -5,16 +5,13 @@ declare(strict_types=1);
 namespace Mago\Sdk\Syntax;
 
 use Mago\Sdk\Exception\InvalidArgumentException;
-
-use function count;
-use function str_starts_with;
+use Mago\Sdk\Internal\Syntax\CallArguments;
 
 /**
  * A structured view over a function, method, or static-method call.
  *
  * @api
  * @mago-expect lint:cyclomatic-complexity
- * @mago-expect lint:kan-defect
  */
 final class CallExpression
 {
@@ -57,29 +54,13 @@ final class CallExpression
             throw new InvalidArgumentException('A call node has no argument list.');
         }
 
-        $arguments = [];
-        foreach ($source->getChildren($argumentList) as $argument) {
-            $variant = $source->getChildren($argument)[0] ?? null;
-            if ($variant === null) {
-                continue;
-            }
-            $parts = $source->getChildren($variant);
-            $named = $variant->kind === NodeKind::NamedArgument;
-            $value = $parts[$named ? 1 : 0] ?? null;
-            if ($value === null) {
-                continue;
-            }
-            $value = self::unwrapExpression($source, $value);
-            $arguments[] = new CallArgument(
-                count($arguments),
-                $argument,
-                $value,
-                $named ? $source->getText($parts[0]) : null,
-                str_starts_with($source->getText($variant), '...'),
-            );
-        }
-
-        return new self($node, $callee, $function ? null : $callee, $member, $arguments);
+        return new self(
+            $node,
+            $callee,
+            $function ? null : $callee,
+            $member,
+            CallArguments::fromList($source, $argumentList),
+        );
     }
 
     public static function fromExpression(SourceFile $source, Node $node): ?self
@@ -150,6 +131,14 @@ final class CallExpression
         }
 
         return $source->getText($selector);
+    }
+
+    /**
+     * Returns the argument at `$index` when it is positional, otherwise the first one named in `$names`.
+     */
+    public function getArgument(int $index, string ...$names): ?CallArgument
+    {
+        return CallArguments::find($this->arguments, $index, $names);
     }
 
     private static function unwrapExpression(SourceFile $source, Node $node): Node
