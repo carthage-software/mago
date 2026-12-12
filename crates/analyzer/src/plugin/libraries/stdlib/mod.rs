@@ -3,6 +3,7 @@
 pub mod array;
 pub mod closure;
 pub mod cookie;
+pub mod date;
 pub mod r#enum;
 pub mod exception;
 pub mod filter;
@@ -46,6 +47,7 @@ impl Plugin for StdlibPlugin {
         registry.register_function_provider(string::StrvalProvider);
         registry.register_function_provider(string::ImplodeProvider);
         registry.register_function_provider(string::SprintfProvider);
+        registry.register_function_provider(date::DateProvider);
         registry.register_function_provider(json::JsonEncodeProvider);
         registry.register_function_provider(random::RandProvider);
         registry.register_function_provider(random::RandomIntProvider);
