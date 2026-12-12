@@ -2289,21 +2289,29 @@ where
                     );
 
                     let (truths, _) = find_satisfying_assignments(&clauses, None, &mut WordSet::default());
+                    let (own_truths, _) = find_satisfying_assignments(&new_clauses, None, &mut WordSet::default());
                     let mut previous_truths = None;
-                    for (variable, assertions) in truths {
+                    for (variable, mut assertions) in truths {
+                        let previous_truths = previous_truths.get_or_insert_with(|| {
+                            let previous_clauses = saturate_clauses(
+                                block_context.clauses[..previous_clause_count].iter().map(Rc::as_ref),
+                                &context.settings.algebra_thresholds(),
+                            );
+
+                            find_satisfying_assignments(&previous_clauses, None, &mut WordSet::default()).0
+                        });
+
                         if !new_clauses.iter().any(|clause| clause.possibilities.contains_key(&variable)) {
-                            let previous_truths = previous_truths.get_or_insert_with(|| {
-                                let previous_clauses = saturate_clauses(
-                                    block_context.clauses[..previous_clause_count].iter().map(Rc::as_ref),
-                                    &context.settings.algebra_thresholds(),
-                                );
-
-                                find_satisfying_assignments(&previous_clauses, None, &mut WordSet::default()).0
-                            });
-
                             if previous_truths.get(&variable) == Some(&assertions) {
                                 continue;
                             }
+                        } else if let Some(previous_assertions) = previous_truths.get(&variable) {
+                            let own_assertions = own_truths.get(&variable);
+                            assertions.retain(|assertion| {
+                                (assertion.len() < 2 && !assertion.iter().any(Assertion::is_negation))
+                                    || !previous_assertions.contains(assertion)
+                                    || own_assertions.is_some_and(|own| own.contains(assertion))
+                            });
                         }
 
                         type_assertions.entry(variable).or_default().extend(assertions);
