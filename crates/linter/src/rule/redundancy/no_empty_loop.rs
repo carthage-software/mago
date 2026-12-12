@@ -6,11 +6,14 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_reporting::Level;
 use mago_span::HasSpan;
+use mago_syntax::cst::Expression;
 use mago_syntax::cst::ForBody;
 use mago_syntax::cst::ForeachBody;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
 use mago_syntax::cst::Statement;
+use mago_syntax::cst::UnaryPrefix;
+use mago_syntax::cst::UnaryPrefixOperator;
 use mago_syntax::cst::WhileBody;
 use mago_text_edit::Safety;
 use mago_text_edit::TextEdit;
@@ -103,10 +106,19 @@ impl LintRule for NoEmptyLoopRule {
                 ForBody::Statement(stmt) => is_statement_empty(stmt),
                 ForBody::ColonDelimited(body) => are_statements_empty(body.statements.as_slice()),
             },
-            Node::Foreach(foreach) => match &foreach.body {
-                ForeachBody::Statement(stmt) => is_statement_empty(stmt),
-                ForeachBody::ColonDelimited(body) => are_statements_empty(body.statements.as_slice()),
-            },
+            Node::Foreach(foreach) => {
+                if matches!(
+                    foreach.target.value(),
+                    Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Reference(_), .. })
+                ) {
+                    return;
+                }
+
+                match &foreach.body {
+                    ForeachBody::Statement(stmt) => is_statement_empty(stmt),
+                    ForeachBody::ColonDelimited(body) => are_statements_empty(body.statements.as_slice()),
+                }
+            }
             Node::While(while_loop) => match &while_loop.body {
                 WhileBody::Statement(stmt) => is_statement_empty(stmt),
                 WhileBody::ColonDelimited(body) => are_statements_empty(body.statements.as_slice()),
@@ -155,6 +167,28 @@ mod tests {
     use super::NoEmptyLoopRule;
     use crate::rule::tests::collect_issues;
     use crate::settings::Settings;
+    use crate::test_lint_failure;
+    use crate::test_lint_success;
+
+    test_lint_success! {
+        name = empty_foreach_by_reference_binds_references,
+        rule = NoEmptyLoopRule,
+        code = indoc! {r"
+            <?php
+
+            foreach ($arguments as $key => &$value);
+        "}
+    }
+
+    test_lint_failure! {
+        name = empty_foreach_by_value,
+        rule = NoEmptyLoopRule,
+        code = indoc! {r"
+            <?php
+
+            foreach ($arguments as $key => $value);
+        "}
+    }
 
     #[test]
     fn fix_is_marked_unsafe() {
