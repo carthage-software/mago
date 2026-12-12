@@ -435,16 +435,14 @@ where
 
             if let Some(declaring_class_id) = resolved_property.declaring_class_id {
                 if !resolved_property.is_magic
-                    && let Some(property) = context
-                        .codebase
-                        .get_class_like(declaring_class_id.as_bytes())
-                        .and_then(|declaring_class| declaring_class.properties.get(prop_name))
+                    && let Some(declaring_class) = context.codebase.get_class_like(declaring_class_id.as_bytes())
                 {
                     add_property_hook_thrown_exceptions(
+                        context.codebase,
                         block_context,
                         object_expression,
+                        declaring_class,
                         *prop_name,
-                        property,
                         for_assignment,
                         property_selector.span(),
                     );
@@ -651,22 +649,27 @@ pub fn get_enum_builtin_property_type(
 }
 
 pub(crate) fn add_property_hook_thrown_exceptions(
+    codebase: &CodebaseMetadata,
     block_context: &mut BlockContext<'_>,
     object_expression: &Expression,
+    declaring_class: &ClassLikeMetadata,
     prop_name: Word,
-    property: &PropertyMetadata,
     for_assignment: bool,
     span: Span,
 ) {
+    let Some(hook) = declaring_class
+        .properties
+        .get(&prop_name)
+        .and_then(|property| property.hooks.get(&word(if for_assignment { b"set" } else { b"get" })))
+    else {
+        return;
+    };
+
     if is_backing_store_access(object_expression, prop_name, block_context) {
         return;
     }
 
-    let Some(hook) = property.hooks.get(&word(if for_assignment { b"set" } else { b"get" })) else {
-        return;
-    };
-
-    for thrown_type in &hook.thrown_types {
+    for thrown_type in codebase.get_property_hook_thrown_types(declaring_class, prop_name, hook) {
         for exception in thrown_type.type_union.types.iter().flat_map(TAtomic::get_all_object_names) {
             block_context.possibly_thrown_exceptions.entry(exception).or_default().insert(span);
         }

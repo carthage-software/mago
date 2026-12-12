@@ -109,8 +109,14 @@ where
 
     if let Some(hook_list) = &parameter.hooks {
         for hook in &hook_list.hooks {
-            let mut hook_metadata =
-                scan_property_hook(hook, &property_metadata, context, scope, Some(class_like_metadata.original_name));
+            let mut hook_metadata = scan_property_hook(
+                hook,
+                &property_metadata,
+                context,
+                scope,
+                Some(class_like_metadata.original_name),
+                type_context,
+            );
             class_like_metadata.issues.extend(hook_metadata.take_issues());
             property_metadata.hooks.insert(hook_metadata.name, hook_metadata);
         }
@@ -345,8 +351,14 @@ where
             }
 
             for hook in &hooked_property.hook_list.hooks {
-                let mut hook_metadata =
-                    scan_property_hook(hook, &metadata, context, scope, Some(class_like_metadata.original_name));
+                let mut hook_metadata = scan_property_hook(
+                    hook,
+                    &metadata,
+                    context,
+                    scope,
+                    Some(class_like_metadata.original_name),
+                    type_context,
+                );
                 class_like_metadata.issues.extend(hook_metadata.take_issues());
                 metadata.hooks.insert(hook_metadata.name, hook_metadata);
             }
@@ -373,6 +385,7 @@ fn scan_property_hook<'arena, A>(
     context: &mut Context<'_, 'arena, A>,
     scope: &NamespaceScope,
     classname: Option<Word>,
+    type_context: &TypeResolutionContext,
 ) -> PropertyHookMetadata
 where
     A: Arena,
@@ -485,7 +498,7 @@ where
                 continue;
             };
 
-            match get_type_metadata_from_type(thrown.r#type, classname, &TypeResolutionContext::new(), scope) {
+            match get_type_metadata_from_type(thrown.r#type, classname, type_context, scope) {
                 Ok(thrown_type) => thrown_types.push(thrown_type),
                 Err(typing_error) => issues.push(typing_error_issue(
                     "Invalid `@throws` type string.",

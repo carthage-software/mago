@@ -35,6 +35,7 @@ use crate::metadata::patch::PATCHABLE_FUNCTION_DOCBLOCK_FLAGS;
 use crate::metadata::patch::merge_explicit_docblock_flags;
 use crate::metadata::patch::propagate_inherited_docblock_flags;
 use crate::metadata::property::PropertyMetadata;
+use crate::metadata::property_hook::PropertyHookMetadata;
 use crate::metadata::ttype::TypeMetadata;
 use crate::reference::SymbolReferences;
 use crate::signature::FileSignature;
@@ -1044,6 +1045,45 @@ impl CodebaseMetadata {
                         return thrown;
                     }
                 }
+            }
+        }
+
+        &[]
+    }
+
+    #[must_use]
+    pub fn get_property_hook_thrown_types<'meta>(
+        &'meta self,
+        class_like: &'meta ClassLikeMetadata,
+        property_name: Word,
+        hook: &'meta PropertyHookMetadata,
+    ) -> &'meta [TypeMetadata] {
+        if !hook.thrown_types.is_empty() {
+            return hook.thrown_types.as_slice();
+        }
+
+        let Some(parent_class_names) = class_like.overridden_property_ids.get(&property_name) else {
+            return &[];
+        };
+
+        for parent_class_name in parent_class_names {
+            if *parent_class_name == class_like.name {
+                continue;
+            }
+
+            let Some(parent_class) = self.class_likes.get(parent_class_name) else {
+                continue;
+            };
+
+            let Some(parent_hook) =
+                parent_class.properties.get(&property_name).and_then(|property| property.hooks.get(&hook.name))
+            else {
+                continue;
+            };
+
+            let thrown = self.get_property_hook_thrown_types(parent_class, property_name, parent_hook);
+            if !thrown.is_empty() {
+                return thrown;
             }
         }
 

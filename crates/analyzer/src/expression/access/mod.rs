@@ -73,7 +73,8 @@ where
             access.object,
             &access.property,
             false,
-        ),
+        )
+        .map(drop),
         Expression::Access(Access::NullSafeProperty(access)) => property_access::add_memoized_property_reference(
             context,
             block_context,
@@ -81,7 +82,8 @@ where
             access.object,
             &access.property,
             true,
-        ),
+        )
+        .map(drop),
         Expression::Access(Access::StaticProperty(access)) => {
             static_property_access::add_memoized_static_property_reference(
                 context,

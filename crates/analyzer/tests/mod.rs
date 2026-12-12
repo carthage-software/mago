@@ -3976,6 +3976,13 @@ test_case!(issue_2935);
 test_case!(issue_2940);
 test_case!(issue_2944);
 test_case!(issue_2865_property_hook_throws);
+test_case!(property_hook_inherits_throws);
+test_case!(property_hook_throws_class_template);
+test_case!(
+    property_hook_too_wide_throws,
+    mago_analyzer::settings::Settings { find_overly_wide_throw_types: true, ..Default::default() },
+    expected_issue_counts = [("too-wide-throw-type", 1)]
+);
 test_case!(intersection_with_unknown_parent);
 test_case!(issue_2952);
 test_case!(issue_2953, {
