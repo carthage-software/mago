@@ -43,6 +43,7 @@ use crate::resolver::method::report_magic_call_without_call_method;
 use crate::resolver::method::report_non_existent_method;
 use crate::resolver::method::report_possibly_missing_magic_call;
 use crate::resolver::method::specialize_mixin_object;
+use crate::resolver::method::type_has_method_assertion;
 use crate::resolver::selector::resolve_member_selector;
 use crate::utils::names::display_class_like_name;
 use crate::utils::names::display_method_name;
@@ -95,6 +96,11 @@ where
         }
     }
 
+    let receiver_type = artifacts
+        .get_expression_type(class_expr)
+        .filter(|receiver_type| receiver_type.types.iter().any(|atomic| matches!(atomic, TAtomic::Object(_))))
+        .cloned();
+
     for resolved_classname in &class_resolutions {
         if resolved_classname.is_possibly_invalid() {
             result.has_ambiguous_target = true;
@@ -106,6 +112,18 @@ where
         }
 
         for method_name in &method_names {
+            let receiver_objects_with_method = || {
+                receiver_type.iter().flat_map(|receiver_type| receiver_type.types.iter()).filter_map(|atomic| {
+                    match atomic {
+                        TAtomic::Object(object) if type_has_method_assertion(object, method_name.as_bytes()) => {
+                            Some(object)
+                        }
+                        _ => None,
+                    }
+                })
+            };
+
+            let proven_by_receiver = receiver_objects_with_method().next().is_some();
             let resolved_methods = resolve_method_from_classname(
                 context,
                 block_context,
@@ -117,7 +135,20 @@ where
                 &mut result,
                 method_selector,
                 access_span,
+                proven_by_receiver,
             );
+
+            if resolved_methods.is_empty() && proven_by_receiver {
+                for object in receiver_objects_with_method() {
+                    collect_asserted_descendant_method_references(
+                        context,
+                        block_context,
+                        object,
+                        *method_name,
+                        &mut asserted_descendant_method_references,
+                    );
+                }
+            }
 
             if resolved_methods.is_empty()
                 && resolved_classname.is_static()
@@ -166,6 +197,7 @@ fn resolve_method_from_classname<'ctx, 'arena, A>(
     result: &mut MethodResolutionResult,
     selector: &ClassLikeMemberSelector<'arena>,
     access_span: Span,
+    proven_by_receiver: bool,
 ) -> Vec<ResolvedMethod>
 where
     A: Arena,
@@ -434,7 +466,9 @@ where
                         result.encountered_mixed |= has_incomplete_hierarchy;
                     } else if has_incomplete_hierarchy {
                         result.encountered_mixed = true;
-                    } else if !classname.is_static() || !is_static_method_proven(block_context, method_name) {
+                    } else if !proven_by_receiver
+                        && (!classname.is_static() || !is_static_method_proven(block_context, method_name))
+                    {
                         result.has_invalid_target = true;
                         report_non_existent_method(context, class_span, method_span, fq_class_id, method_name);
                     }
