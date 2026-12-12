@@ -90,6 +90,7 @@ use crate::context::block::BlockContext;
 use crate::context::block::BreakContext;
 use crate::context::block::PossiblyThrownGenericException;
 use crate::context::scope::control_action::ControlAction;
+use crate::context::scope::finally_scope::FinallyJump;
 use crate::context::scope::loop_scope::LoopScope;
 use crate::context::scope::var_has_root;
 use crate::context::utils::inherit_branch_context_properties;
@@ -153,6 +154,44 @@ where
     );
 
     Ok(1)
+}
+
+pub(crate) fn record_jump<A>(
+    context: &Context<'_, '_, A>,
+    block_context: &BlockContext<'_>,
+    artifacts: &mut AnalysisArtifacts,
+    target_index: usize,
+    is_continue: bool,
+) where
+    A: Arena,
+{
+    if let Some(finally_scope) = block_context.finally_scope.as_ref() {
+        let mut finally_scope = finally_scope.borrow_mut();
+        for (variable_id, variable_type) in &block_context.locals {
+            if let Some(finally_type) = finally_scope.locals.get_mut(variable_id) {
+                *finally_type = Rc::new(combine_union_types(
+                    finally_type,
+                    variable_type,
+                    context.codebase,
+                    CombinerOptions::default(),
+                ));
+            } else {
+                finally_scope.locals.insert(*variable_id, Rc::clone(variable_type));
+            }
+        }
+
+        if target_index < finally_scope.break_depth {
+            finally_scope.jumps.push(FinallyJump { target_index, is_continue, locals: block_context.locals.clone() });
+
+            return;
+        }
+    }
+
+    if is_continue {
+        r#continue::record_continue(context, block_context, artifacts, target_index);
+    } else {
+        r#break::record_break(context, block_context, artifacts, target_index);
+    }
 }
 
 fn get_ordinal_string(n: usize) -> String {
