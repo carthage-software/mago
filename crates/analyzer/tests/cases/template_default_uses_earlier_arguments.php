@@ -63,5 +63,5 @@ final class Filter extends RecursiveFilterIterator
 
 function filter_children(Filter $filter): bool
 {
-    return $filter->getChildren()->accept();
+    return $filter->getChildren()?->accept() ?? false;
 }

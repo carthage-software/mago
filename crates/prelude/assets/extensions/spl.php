@@ -140,7 +140,7 @@ interface RecursiveIterator extends Iterator
     public function hasChildren();
 
     /**
-     * @return RecursiveIterator<K, V>
+     * @return RecursiveIterator<K, V>|null
      */
     public function getChildren();
 }
@@ -317,7 +317,7 @@ abstract class RecursiveFilterIterator extends FilterIterator implements Recursi
     public function __construct(RecursiveIterator $iterator) {}
 
     /**
-     * @return static
+     * @return static|null
      */
     public function getChildren() {}
 
@@ -359,7 +359,7 @@ class ParentIterator extends RecursiveFilterIterator implements RecursiveIterato
     public function __construct(RecursiveIterator $iterator) {}
 
     /**
-     * @return ParentIterator<K,V>
+     * @return ParentIterator<K, V>|null
      */
     public function getChildren() {}
 
@@ -520,7 +520,7 @@ class CachingIterator extends IteratorIterator implements OuterIterator, ArrayAc
 class RecursiveCachingIterator extends CachingIterator implements RecursiveIterator
 {
     /**
-     * @return RecursiveCachingIterator<K,V, TIterator>
+     * @return RecursiveCachingIterator<K, V, TIterator>|null
      */
     public function getChildren() {}
 
