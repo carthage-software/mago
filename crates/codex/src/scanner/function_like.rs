@@ -846,6 +846,13 @@ fn scan_function_like_docblock<A>(
             continue;
         };
 
+        if assertion_tag
+            .description
+            .is_some_and(|description| description.span.start.offset == assertion_tag.subject.span().end.offset)
+        {
+            continue;
+        }
+
         let mut subject_root = &assertion_tag.subject;
         while let AssertSubject::Method { object, .. } | AssertSubject::Property { object, .. } = subject_root {
             subject_root = object;
