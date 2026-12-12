@@ -774,6 +774,8 @@ where
 {
     let if_conditional_scope =
         conditional::analyze(context, else_block_context, artifacts, if_scope, else_if_clause.0, true)?;
+    if_scope.else_is_unreachable |=
+        artifacts.get_expression_type(else_if_clause.0).is_some_and(TUnion::is_always_truthy);
 
     let mut else_if_block_context = if_conditional_scope.if_body_context;
     let mut conditionally_referenced_variable_ids = if_conditional_scope.conditionally_referenced_variable_ids;
@@ -1168,7 +1170,11 @@ fn analyze_else_statements<'ctx, 'arena, A>(
 where
     A: Arena,
 {
-    if else_statements.is_none() && if_scope.negated_clauses.is_empty() && else_block_context.clauses.is_empty() {
+    if else_statements.is_none()
+        && !if_scope.else_is_unreachable
+        && if_scope.negated_clauses.is_empty()
+        && else_block_context.clauses.is_empty()
+    {
         if_scope.final_actions.insert(ControlAction::None);
         if_scope.assigned_variable_ids = None;
         if_scope.new_variables = None;
@@ -1252,8 +1258,8 @@ where
     }
 
     // Check if any variable has become `never` after reconciliation, indicating the else clause is unreachable
-    let is_unreachable =
-        else_types.keys().any(|var_id| else_block_context.locals.get(var_id).is_some_and(|t| t.is_never()));
+    let is_unreachable = if_scope.else_is_unreachable
+        || else_types.keys().any(|var_id| else_block_context.locals.get(var_id).is_some_and(|t| t.is_never()));
 
     if is_unreachable {
         if_scope.reasonable_clauses.clear();
@@ -1867,6 +1873,7 @@ mod tests {
             IssueCode::RedundantComparison, // `$a > $b` is always false
             IssueCode::RedundantCondition, // `if ($a < $b)` is always executed
             IssueCode::RedundantComparison, // `$a < $b` is always true
+            IssueCode::UnreachableElseClause, // so the `else` never runs
         ],
     }
 

@@ -43,6 +43,7 @@ pub struct IfScope<'ctx> {
     pub unset_variables: Option<WordSet>,
     pub possibly_unset_variables: WordSet,
     pub removed_variables: WordSet,
+    pub else_is_unreachable: bool,
 }
 
 impl IfScope<'_> {
@@ -70,6 +71,7 @@ impl IfScope<'_> {
             unset_variables: None,
             possibly_unset_variables: WordSet::default(),
             removed_variables: WordSet::default(),
+            else_is_unreachable: false,
         }
     }
 }

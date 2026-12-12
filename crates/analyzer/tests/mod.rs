@@ -4395,6 +4395,7 @@ test_case!(trait_require_extends_uses_parent_constructor);
 test_case!(element_assertion_does_not_narrow_parameter);
 test_case!(readonly_assigned_in_if_condition);
 test_case!(open_shape_intersection_merges_keys);
+test_case!(exhaustive_elseif_chain_defines_variable);
 test_case!(array_spread_in_constant_expressions);
 test_case!(identity_of_literal_and_refined_scalars);
 test_case!(array_flip_duplicate_values);
