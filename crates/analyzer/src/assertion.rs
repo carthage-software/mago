@@ -125,7 +125,11 @@ where
         }
         Expression::Call(call) => {
             // Collect `@assert` assertions.
-            if_types.extend(process_custom_assertions(call.span(), artifacts));
+            let custom_assertions = process_custom_assertions(call.span(), artifacts);
+            if !custom_assertions.is_empty() {
+                if_types.clear();
+                if_types.extend(custom_assertions);
+            }
 
             match call {
                 // If the function does not have any, try collecting
