@@ -34,6 +34,15 @@ fn static_method_exists_key(method_name: Word) -> Word {
     concat_word!(b"static::", ascii_lowercase_word(method_name.as_bytes()).as_bytes())
 }
 
+pub fn is_static_property_proven(block_context: &BlockContext<'_>, property_name: Word) -> bool {
+    !block_context.known_functions.is_empty()
+        && block_context.known_functions.contains(&static_property_exists_key(property_name))
+}
+
+fn static_property_exists_key(property_name: Word) -> Word {
+    concat_word!(b"static->", property_name.as_bytes())
+}
+
 pub fn is_late_static(atomic: &TAtomic) -> bool {
     match atomic {
         TAtomic::Object(TObject::Named(named)) => named.is_static,
@@ -80,6 +89,23 @@ pub fn extract_function_constant_existence(
                 b"defined" => {
                     if let Some(name) = get_first_literal_string_arg(argument_list, artifacts, true) {
                         block_context.known_constants.insert(name);
+                    }
+                }
+                b"property_exists" => {
+                    let argument_type = |index: usize| {
+                        argument_list
+                            .arguments
+                            .get(index)
+                            .and_then(|argument| artifacts.get_expression_type(argument.value()))
+                    };
+
+                    if let Some(name) =
+                        argument_type(1).and_then(|property_type| property_type.get_single_literal_string_value())
+                        && argument_type(0).is_some_and(|object_type| {
+                            object_type.is_single() && is_late_static(object_type.get_single())
+                        })
+                    {
+                        block_context.known_functions.insert(static_property_exists_key(word(name)));
                     }
                 }
                 b"method_exists" => {

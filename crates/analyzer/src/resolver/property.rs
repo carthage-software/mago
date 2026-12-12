@@ -54,6 +54,7 @@ use crate::resolver::method::collect_mixin_types;
 use crate::resolver::method::has_incomplete_hierarchy;
 use crate::resolver::selector::resolve_member_selector;
 use crate::utils::names::display_class_like_name;
+use crate::utils::symbol_existence::is_static_property_proven;
 use crate::utils::template::get_template_types_for_class_member;
 use crate::visibility::check_resolved_property_read_visibility;
 use crate::visibility::check_resolved_property_write_visibility;
@@ -1155,7 +1156,7 @@ where
 
         let prop_name_without_dollar = word(trim_start_byte(prop_name.as_bytes(), b'$'));
         if let TObject::Named(named_object) = object
-            && type_has_property_assertion(named_object.get_intersection_types(), prop_name_without_dollar)
+            && has_proven_property(block_context, named_object, prop_name_without_dollar)
         {
             record_asserted_descendant_property_references(
                 context,
@@ -1412,7 +1413,7 @@ fn record_asserted_descendant_property_references<'ctx, A>(
     A: Arena,
 {
     let property_name_without_dollar = word(trim_start_byte(property_name.as_bytes(), b'$'));
-    if !type_has_property_assertion(object.get_intersection_types(), property_name_without_dollar) {
+    if !has_proven_property(block_context, object, property_name_without_dollar) {
         return;
     }
 
@@ -1993,6 +1994,11 @@ pub(super) fn report_magic_property_without_get_set_method<A>(
             format!("Add a `public function {magic_method_name}()` to the `{classname}` class to handle magic property access.")
         ),
     );
+}
+
+fn has_proven_property(block_context: &BlockContext<'_>, object: &TNamedObject, property_name: Word) -> bool {
+    type_has_property_assertion(object.get_intersection_types(), property_name)
+        || (object.is_static && is_static_property_proven(block_context, property_name))
 }
 
 fn type_has_property_assertion(intersection_types: Option<&[TAtomic]>, property_name: Word) -> bool {
