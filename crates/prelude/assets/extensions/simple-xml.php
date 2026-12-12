@@ -27,7 +27,7 @@ class SimpleXMLElement implements Traversable, ArrayAccess, Countable, Iterator,
     public function saveXML(?string $filename = null): string|bool {}
 
     /**
-     * @return list<SimpleXMLElement>|false|null
+     * @return list<static>|false|null
      */
     public function xpath(string $expression): array|false|null {}
 
@@ -103,6 +103,9 @@ class SimpleXMLElement implements Traversable, ArrayAccess, Countable, Iterator,
 
     public function hasChildren(): bool {}
 
+    /**
+     * @return static|null
+     */
     public function getChildren(): ?SimpleXMLElement {}
 }
 
