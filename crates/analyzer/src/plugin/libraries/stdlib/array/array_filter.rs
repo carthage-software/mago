@@ -5,6 +5,7 @@
 //! shape (`array{key: T, ...}`), the shape is preserved in the result but each
 //! entry is marked optional (since any entry may be dropped by the filter).
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -228,6 +229,21 @@ pub(super) fn narrow_by_assertions(
     assertions: &[Assertion],
     codebase: &CodebaseMetadata,
 ) -> TUnion {
+    let assertions: Cow<'_, [Assertion]> =
+        if assertions.iter().any(|assertion| matches!(assertion, Assertion::IsIdentical(_))) {
+            Cow::Owned(
+                assertions
+                    .iter()
+                    .map(|assertion| match assertion {
+                        Assertion::IsIdentical(atomic) => Assertion::IsType(atomic.clone()),
+                        assertion => assertion.clone(),
+                    })
+                    .collect(),
+            )
+        } else {
+            Cow::Borrowed(assertions)
+        };
+
     if assertions.len() > 1 && assertions.iter().all(|assertion| matches!(assertion, Assertion::IsType(_))) {
         let narrowed: Vec<TAtomic> = assertions
             .iter()

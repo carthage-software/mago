@@ -4370,6 +4370,7 @@ test_case!(property_exists_on_static_class_proves_property);
 test_case!(nullsafe_chain_through_nullable_property_keeps_null);
 test_case!(callback_type_checks_in_namespace_narrow);
 test_case!(array_find_narrows_through_callback);
+test_case!(array_filter_with_identity_assertion_callback);
 test_case!(array_spread_in_constant_expressions);
 test_case!(identity_of_literal_and_refined_scalars);
 test_case!(array_flip_duplicate_values);
