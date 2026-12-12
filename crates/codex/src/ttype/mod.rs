@@ -1607,7 +1607,44 @@ fn get_primary_iterable_parameters(
                     &mut value_type,
                 );
 
-                if is_iterator_interface || (!key_type.is_mixed() && !value_type.is_mixed()) {
+                if is_iterator_interface {
+                    return Some((key_type, value_type));
+                }
+
+                if class_metadata.all_parent_interfaces.contains(&iterator_aggregate) {
+                    if !visited_aggregates.contains(&class_metadata.name)
+                        && let Some(inner_iter) = get_iterator_method_return_type(
+                            codebase,
+                            class_metadata,
+                            object.get_type_parameters(),
+                            b"getiterator",
+                        )
+                    {
+                        let mut next_visited = Vec::with_capacity(visited_aggregates.len() + 1);
+                        next_visited.extend_from_slice(visited_aggregates);
+                        next_visited.push(class_metadata.name);
+
+                        if let Some((inner_k, inner_v)) = inner_iter.types.iter().try_fold(
+                            (get_never(), get_never()),
+                            |(key, value), atomic_inner| {
+                                let (inner_key, inner_value) =
+                                    get_iterable_parameters_impl(atomic_inner, codebase, &next_visited)?;
+
+                                Some((
+                                    add_union_type(key, &inner_key, codebase, combiner::CombinerOptions::default()),
+                                    add_union_type(value, &inner_value, codebase, combiner::CombinerOptions::default()),
+                                ))
+                            },
+                        ) {
+                            key_type = prefer_iterator_method_type(codebase, key_type, inner_k);
+                            value_type = prefer_iterator_method_type(codebase, value_type, inner_v);
+                        }
+                    }
+
+                    return Some((key_type, value_type));
+                }
+
+                if !key_type.is_mixed() && !value_type.is_mixed() {
                     return Some((key_type, value_type));
                 }
 
@@ -1635,43 +1672,31 @@ fn get_primary_iterable_parameters(
                     {
                         value_type = method_val;
                     }
-                } else if class_metadata.all_parent_interfaces.contains(&iterator_aggregate)
-                    && !visited_aggregates.contains(&class_metadata.name)
-                    && let Some(inner_iter) = get_iterator_method_return_type(
-                        codebase,
-                        class_metadata,
-                        object.get_type_parameters(),
-                        b"getiterator",
-                    )
-                {
-                    let mut next_visited = Vec::with_capacity(visited_aggregates.len() + 1);
-                    next_visited.extend_from_slice(visited_aggregates);
-                    next_visited.push(class_metadata.name);
-
-                    if let Some((inner_k, inner_v)) =
-                        inner_iter.types.iter().try_fold((get_never(), get_never()), |(key, value), atomic_inner| {
-                            let (inner_key, inner_value) =
-                                get_iterable_parameters_impl(atomic_inner, codebase, &next_visited)?;
-
-                            Some((
-                                add_union_type(key, &inner_key, codebase, combiner::CombinerOptions::default()),
-                                add_union_type(value, &inner_value, codebase, combiner::CombinerOptions::default()),
-                            ))
-                        })
-                    {
-                        if key_type.is_mixed() && !inner_k.is_mixed() {
-                            key_type = inner_k;
-                        }
-                        if value_type.is_mixed() && !inner_v.is_mixed() {
-                            value_type = inner_v;
-                        }
-                    }
                 }
 
                 Some((key_type, value_type))
             }
             _ => None,
         }
+    }
+}
+
+fn prefer_iterator_method_type(codebase: &CodebaseMetadata, declared: TUnion, method: TUnion) -> TUnion {
+    if method.is_mixed()
+        || (!declared.is_mixed()
+            && union_comparator::is_contained_by(
+                codebase,
+                &declared,
+                &method,
+                false,
+                false,
+                false,
+                &mut ComparisonResult::new(),
+            ))
+    {
+        declared
+    } else {
+        method
     }
 }
 
