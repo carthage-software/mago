@@ -908,7 +908,29 @@ foreach ($call-&gt;arguments as $argument) {
 }
 </code></pre>
 <p><code>fromNode()</code> throws when its input is not a supported call node or the retained node is missing the expected call structure. <code>fromExpression()</code> unwraps expression and call wrappers and returns <code>null</code> when the selection is not a supported call.</p>
+<p><code>getArgument(int $index, string ...$names)</code> finds one argument however the caller wrote it. It returns the argument at <code>$index</code> when that argument is positional, otherwise the first argument named one of <code>$names</code>, otherwise <code>null</code>:</p>
+<pre><code class="language-php">// $this-&gt;denyAccessUnlessGranted('ROLE_HR') or $this-&gt;denyAccessUnlessGranted(attribute: 'ROLE_HR')
+$role = $call-&gt;getArgument(0, 'attribute');
+</code></pre>
+<p>A positional result may be unpacked (<code>...$arguments</code>); check <code>$argument-&gt;unpacked</code> before reading it as one value.</p>
 <p>For analyzer providers, prefer the semantic <code>Invocation</code> supplied by the provider context. <code>CallExpression</code> is primarily useful to syntax-driven linter and analysis hooks.</p>
+<h2 id="attributes">Attributes</h2>
+<p><code>AttributeExpression</code> gives the same view over one attribute, the <code>NodeKind::Attribute</code> node inside an attribute list:</p>
+<pre><code class="language-php">// #[IsGranted('ROLE_HR', subject: 'invoice')]
+$attribute = AttributeExpression::fromNode($source, $node);
+
+$source-&gt;getResolvedName($attribute-&gt;name)?-&gt;name; // e.g. Symfony\Component\Security\Http\Attribute\IsGranted
+
+foreach ($attribute-&gt;arguments as $argument) {
+    $argument-&gt;index;
+    $argument-&gt;name;
+    $argument-&gt;value;
+}
+
+$role = $attribute-&gt;getArgument(0, 'attribute');
+</code></pre>
+<p><code>$attribute-&gt;name</code> is the name node and <code>$attribute-&gt;arguments</code> holds the same <code>CallArgument</code> values as a call. An attribute written without parentheses has no arguments. <code>fromNode()</code> throws when its input is not an attribute node.</p>
+<p>An attribute stores its arguments in a <code>PartialArgumentList</code>, not the <code>ArgumentList</code> of a call, so a hand-written walk that looks for <code>ArgumentList</code> finds nothing. Use the view instead.</p>
 <h2 id="generated-node-kinds">Generated node kinds</h2>
 <p><code>NodeKind</code> is generated from Mago's syntax model by <code>just regen-sdk-node-kinds</code>. Its string values are the wire names used by the matched Mago and SDK release. Compare enum cases rather than depending on raw strings across releases.</p>
 
@@ -948,6 +970,10 @@ foreach ($call-&gt;arguments as $argument) {
     
     <li class="doc-toc__item doc-toc__item--lvl2">
       <a class="doc-toc__link" href="#call-expressions">Call expressions</a>
+    </li>
+    
+    <li class="doc-toc__item doc-toc__item--lvl2">
+      <a class="doc-toc__link" href="#attributes">Attributes</a>
     </li>
     
     <li class="doc-toc__item doc-toc__item--lvl2">

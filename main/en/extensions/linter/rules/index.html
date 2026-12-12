@@ -957,6 +957,7 @@ final class PreferArrayAnyRule implements Rule
 <h2 id="traversal">Traversal</h2>
 <p>Use <code>$context-&gt;getChildren()</code> when the check depends on the grammar immediately below the target. For a deeper walk, use <code>$context-&gt;file-&gt;getDescendants($context-&gt;node)</code> sparingly: the same descendant may also be delivered as its own target, and repeated subtree walks can create quadratic work.</p>
 <p><code>CallExpression::fromNode($context-&gt;file, $context-&gt;node)</code> provides call structure, named arguments, unpacking, receivers, and member names for a known call target. It throws for a non-call node; use <code>fromExpression()</code> when the input may not be a call. Resolved names remain the preferred way to identify functions and classes.</p>
+<p><code>AttributeExpression::fromNode($context-&gt;file, $context-&gt;node)</code> does the same for a <code>NodeKind::Attribute</code> target. Both views offer <code>getArgument(int $index, string ...$names)</code>, which finds an argument whether it was passed by position or by name.</p>
 <h2 id="reporting-and-fixes">Reporting and fixes</h2>
 <p>Call <code>report()</code> once per diagnostic. An issue can contain secondary annotations, notes, help, a documentation link, and multiple edits. See <a href="../../../../../main/en/extensions/sdk/reporting">Reporting issues and suggested edits</a>.</p>
 <p>Fixes should use source spans already supplied by Mago. Never search and replace the entire file when a precise node or resolved-name span is available.</p>
