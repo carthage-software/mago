@@ -4343,7 +4343,7 @@ test_case!(magic_method_tag_templates);
 test_case!(closure_in_argument_branch_gets_parameter_types);
 test_case!(closure_in_array_argument_gets_element_signature);
 test_case!(issue_3084);
-test_case!(callable_array_after_method_exists_reaches_descendant_method);
+test_case!(issue_3091);
 test_case!(array_spread_in_constant_expressions);
 test_case!(identity_of_literal_and_refined_scalars);
 test_case!(array_flip_duplicate_values);

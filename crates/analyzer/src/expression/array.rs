@@ -550,8 +550,6 @@ where
             }
         }
 
-        // After a `method_exists()` guard, the callable can name a method that only
-        // descendants of the object's class declare.
         let mut asserted_descendant_method_references = Vec::new();
         for atomic in first_type.types.iter() {
             let TAtomic::Object(object_type) = atomic else {
