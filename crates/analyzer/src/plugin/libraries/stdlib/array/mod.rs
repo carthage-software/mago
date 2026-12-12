@@ -27,6 +27,7 @@ pub use array_diff_key::ArrayDiffKeyProvider;
 pub use array_filter::ArrayFilterProvider;
 pub use array_find::ArrayFindProvider;
 pub use array_flip::ArrayFlipProvider;
+pub use array_is_list::ArrayIsListAssertionProvider;
 pub use array_is_list::ArrayIsListProvider;
 pub use array_key_exists::ArrayKeyExistsProvider;
 pub use array_keys::ArrayKeysProvider;

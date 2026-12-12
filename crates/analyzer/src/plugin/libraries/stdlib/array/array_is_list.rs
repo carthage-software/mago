@@ -5,16 +5,22 @@
 //! Keep the return as `bool` in that case; the assertion reconciler still
 //! narrows the true branch to `list<Tv>`.
 
+use std::sync::Arc;
+
+use mago_codex::assertion::Assertion;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::get_bool;
 use mago_codex::ttype::union::TUnion;
+use mago_word::word;
 
 use crate::plugin::context::InvocationInfo;
 use crate::plugin::context::ProviderContext;
 use crate::plugin::provider::Provider;
 use crate::plugin::provider::ProviderMeta;
+use crate::plugin::provider::assertion::FunctionAssertionProvider;
+use crate::plugin::provider::assertion::InvocationAssertions;
 use crate::plugin::provider::function::FunctionReturnTypeProvider;
 use crate::plugin::provider::function::FunctionTarget;
 
@@ -30,6 +36,72 @@ pub struct ArrayIsListProvider;
 impl Provider for ArrayIsListProvider {
     fn meta() -> &'static ProviderMeta {
         &META
+    }
+}
+
+static ASSERTION_META: ProviderMeta = ProviderMeta::new(
+    "php::array::array_is_list::assertion",
+    "array_is_list",
+    "An array that array_is_list() rejects is not empty",
+);
+
+#[derive(Default)]
+pub struct ArrayIsListAssertionProvider;
+
+impl Provider for ArrayIsListAssertionProvider {
+    fn meta() -> &'static ProviderMeta {
+        &ASSERTION_META
+    }
+}
+
+impl FunctionAssertionProvider for ArrayIsListAssertionProvider {
+    fn targets() -> FunctionTarget {
+        FunctionTarget::Exact(b"array_is_list")
+    }
+
+    fn get_assertions(
+        &self,
+        context: &ProviderContext<'_, '_, '_>,
+        invocation: &InvocationInfo<'_, '_, '_>,
+    ) -> Option<InvocationAssertions> {
+        let array_type = context.get_expression_type(invocation.get_argument(0, &[b"array"])?)?;
+
+        let mut narrowed = vec![];
+        for atomic in array_type.types.iter() {
+            let TAtomic::Array(TArray::Keyed(keyed)) = atomic else {
+                if matches!(atomic, TAtomic::Array(TArray::List(_))) {
+                    continue;
+                }
+
+                return None;
+            };
+
+            if atomic.is_empty_array() {
+                continue;
+            }
+
+            let mut keyed = keyed.clone();
+            keyed.non_empty = true;
+            if keyed.parameters.is_none()
+                && let Some(items) = keyed.known_items.as_mut()
+                && items.len() == 1
+            {
+                for (optional, _) in Arc::make_mut(items).values_mut() {
+                    *optional = false;
+                }
+            }
+
+            narrowed.push(Assertion::IsIdentical(TAtomic::Array(TArray::Keyed(keyed))));
+        }
+
+        if narrowed.is_empty() {
+            return None;
+        }
+
+        let mut assertions = InvocationAssertions::new();
+        assertions.add_if_false(word("$array"), narrowed);
+
+        Some(assertions)
     }
 }
 
