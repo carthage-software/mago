@@ -81,6 +81,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
         let existing_too_wide_thrown_generic_exceptions =
             std::mem::take(&mut block_context.possibly_thrown_generic_exceptions_for_too_wide);
         let old_block_context_locals = block_context.locals.clone();
+        let entry_clauses = self.finally_clause.is_some().then(|| block_context.clauses.clone());
         let loop_final_actions = artifacts.loop_scope.as_ref().map(snapshot_loop_final_actions);
         let mut try_block_context = block_context.clone();
 
@@ -647,6 +648,19 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             finally_block_context.possibly_assigned_variable_ids = WordSet::default();
             let finally_entry_locals = finally_scope.locals.clone();
             finally_block_context.locals = finally_scope.locals;
+            finally_block_context.clauses = entry_clauses
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|clause| {
+                    clause.possibilities.keys().all(|variable_id| {
+                        match (finally_block_context.locals.get(variable_id), old_block_context_locals.get(variable_id))
+                        {
+                            (Some(finally_type), Some(entry_type)) => finally_type == entry_type,
+                            _ => false,
+                        }
+                    })
+                })
+                .collect();
             for var_id in finally_block_context.locals.keys() {
                 if !old_block_context_locals.contains_key(var_id) {
                     finally_block_context.possibly_undefined_variable_ids.insert(*var_id);
