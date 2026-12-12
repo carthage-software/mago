@@ -1039,6 +1039,11 @@ where
         return assertions;
     }
 
+    if let Some(assertions) = scrape_string_function_result_assertions(left, right, artifacts, assertion_context, false)
+    {
+        return assertions;
+    }
+
     match resolve_count_comparison(left, right, artifacts, assertion_context) {
         (None, Some(number_on_right)) => {
             let mut if_types = WordMap::default();
@@ -1175,6 +1180,11 @@ where
     }
 
     if let Some(assertions) = scrape_string_length_equality_assertions(left, right, artifacts, assertion_context, true)
+    {
+        return assertions;
+    }
+
+    if let Some(assertions) = scrape_string_function_result_assertions(left, right, artifacts, assertion_context, true)
     {
         return assertions;
     }
@@ -2792,6 +2802,56 @@ where
 
     let mut if_types = WordMap::default();
     if_types.insert(argument_id, assertions);
+
+    Some(vec![if_types])
+}
+
+fn scrape_string_function_result_assertions<A>(
+    left: &Expression,
+    right: &Expression,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+    negated: bool,
+) -> Option<Vec<WordMap<AssertionSet>>>
+where
+    A: Arena,
+{
+    let literal = |expression: &Expression| {
+        artifacts
+            .get_expression_type(expression)
+            .and_then(|expression_type| expression_type.get_single_literal_string_value())
+    };
+
+    let (call, value) = match (literal(left), literal(right)) {
+        (None, Some(value)) => (left, value),
+        (Some(value), None) => (right, value),
+        _ => return None,
+    };
+
+    let preserves_emptiness = is_function_call_to_one_of(
+        call,
+        assertion_context,
+        &[b"strtolower", b"strtoupper", b"mb_strtolower", b"mb_strtoupper", b"lcfirst", b"ucfirst", b"ucwords"],
+    );
+    if !preserves_emptiness
+        && !is_function_call_with_arguments_to_one_of(call, assertion_context, &[b"trim", b"ltrim", b"rtrim"], 1)
+        && !is_function_call_with_arguments_to_one_of(call, assertion_context, &[b"trim", b"ltrim", b"rtrim"], 2)
+    {
+        return None;
+    }
+
+    let subject_id = get_first_argument_expression_id(assertion_context, call)?;
+    let non_empty = TAtomic::Scalar(TScalar::String(TString::non_empty()));
+    let assertion = match (value.is_empty(), negated, preserves_emptiness) {
+        (true, false, true) => Assertion::StringLengthLessThan(1),
+        (true, true, true) => Assertion::StringLengthGreaterThanOrEqual(1),
+        (true, false, false) => Assertion::IsNotIdentical(non_empty),
+        (true, true, false) => Assertion::IsIdentical(non_empty),
+        _ => return None,
+    };
+
+    let mut if_types = WordMap::default();
+    if_types.insert(subject_id, vec![vec![assertion]]);
 
     Some(vec![if_types])
 }
