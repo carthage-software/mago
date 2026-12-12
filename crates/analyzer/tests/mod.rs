@@ -4312,6 +4312,7 @@ test_case!(invokable_object_signature_is_checked);
 test_case!(switch_true_with_always_matching_last_case);
 test_case!(property_bound_by_reference_is_read);
 test_case!(finally_continues_from_normal_completion);
+test_case!(finally_runs_before_break_and_continue);
 test_case!(mbstring_accepts_nested_arrays);
 test_case!(array_keys_with_filter_value);
 test_case!(min_max_of_array_cover_every_element);

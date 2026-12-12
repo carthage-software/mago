@@ -122,112 +122,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Break<'arena> {
             }
         }
 
-        if let Some(loop_scope) = artifacts.loop_scope.as_mut().filter(|_| exits_loop).and_then(|innermost| {
-            let mut loop_scope = Some(innermost);
-            for _ in 0..loops_inside_target.saturating_sub(usize::from(target_is_switch)) {
-                loop_scope = loop_scope.and_then(|loop_scope| loop_scope.parent_loop.as_deref_mut());
-            }
+        super::record_jump(context, block_context, artifacts, target_index, false);
 
-            loop_scope
-        }) {
-            let mut removed_var_ids = WordSet::default();
-            let redefined_vars =
-                block_context.get_redefined_locals(&loop_scope.parent_context_variables, false, &mut removed_var_ids);
-
-            for var_id in loop_scope.parent_context_variables.keys() {
-                if !redefined_vars.contains_key(var_id)
-                    && let Some(current_type) = block_context.locals.get(var_id)
-                {
-                    loop_scope.possibly_redefined_loop_parent_variables.insert(
-                        *var_id,
-                        add_optional_union_type_rc(
-                            current_type,
-                            loop_scope
-                                .possibly_redefined_loop_parent_variables
-                                .get(var_id)
-                                .map(std::convert::AsRef::as_ref),
-                            context.codebase,
-                        ),
-                    );
-                }
-            }
-
-            for (var_id, var_type) in redefined_vars {
-                loop_scope.possibly_redefined_loop_parent_variables.insert(
-                    var_id,
-                    match loop_scope.possibly_redefined_loop_parent_variables.get(&var_id) {
-                        Some(existing_type) => Rc::new(combine_union_types(
-                            existing_type,
-                            &var_type,
-                            context.codebase,
-                            CombinerOptions::default(),
-                        )),
-                        None => var_type,
-                    },
-                );
-            }
-
-            if loop_scope.iteration_count == 0 {
-                let defined_here = block_context
-                    .locals
-                    .keys()
-                    .filter(|var_id| !loop_scope.parent_context_variables.contains_key(*var_id))
-                    .copied()
-                    .collect::<WordSet>();
-
-                match loop_scope.variables_defined_at_every_break.as_mut() {
-                    Some(defined_at_every_break) => {
-                        defined_at_every_break.retain(|var_id| defined_here.contains(var_id))
-                    }
-                    None => loop_scope.variables_defined_at_every_break = Some(defined_here),
-                }
-            }
-
-            for (var_id, var_type) in &block_context.locals {
-                if !loop_scope.parent_context_variables.contains_key(var_id) {
-                    loop_scope.possibly_defined_loop_parent_variables.insert(
-                        *var_id,
-                        match loop_scope.possibly_defined_loop_parent_variables.get(var_id) {
-                            Some(existing_type) => Rc::new(combine_union_types(
-                                existing_type,
-                                var_type,
-                                context.codebase,
-                                CombinerOptions::default(),
-                            )),
-                            None => Rc::clone(var_type),
-                        },
-                    );
-                }
-            }
-
-            if let Some(finally_scope) = block_context.finally_scope.clone() {
-                let mut finally_scope = (*finally_scope).borrow_mut();
-                for (var_id, var_type) in &block_context.locals {
-                    if let Some(finally_type) = finally_scope.locals.get_mut(var_id) {
-                        *finally_type = Rc::new(combine_union_types(
-                            finally_type,
-                            var_type,
-                            context.codebase,
-                            CombinerOptions::default(),
-                        ));
-                    } else {
-                        finally_scope.locals.insert(*var_id, Rc::clone(var_type));
-                    }
-                }
-            }
-        }
-
-        if target_is_switch {
-            let switches_to_target = block_context.break_types[target_index..]
-                .iter()
-                .filter(|break_context| break_context.is_switch())
-                .count();
-            if let Some(case_scope_index) = artifacts.case_scopes.len().checked_sub(switches_to_target)
-                && let Some(case_scope) = artifacts.case_scopes.get_mut(case_scope_index)
-            {
-                case_scope.record_break(&block_context.locals, context.codebase);
-            }
-        } else if !has_loop_scope {
+        if !target_is_switch && !has_loop_scope {
             context.collector.report_with_code(
                 IssueCode::InvalidBreak,
                 Issue::error("Break statement outside of a loop or switch.").with_annotation(
@@ -239,5 +136,108 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Break<'arena> {
         block_context.flags.set_has_returned(true);
 
         Ok(())
+    }
+}
+
+pub(super) fn record_break<A>(
+    context: &Context<'_, '_, A>,
+    block_context: &BlockContext<'_>,
+    artifacts: &mut AnalysisArtifacts,
+    target_index: usize,
+) where
+    A: Arena,
+{
+    let target_is_switch = block_context.break_types[target_index].is_switch();
+    let loops_inside_target = block_context.break_types[(target_index + 1)..]
+        .iter()
+        .filter(|break_context| !break_context.is_switch())
+        .count();
+    let exits_loop = !target_is_switch || loops_inside_target > 0;
+
+    if let Some(loop_scope) = artifacts.loop_scope.as_mut().filter(|_| exits_loop).and_then(|innermost| {
+        let mut loop_scope = Some(innermost);
+        for _ in 0..loops_inside_target.saturating_sub(usize::from(target_is_switch)) {
+            loop_scope = loop_scope.and_then(|loop_scope| loop_scope.parent_loop.as_deref_mut());
+        }
+
+        loop_scope
+    }) {
+        let mut removed_var_ids = WordSet::default();
+        let redefined_vars =
+            block_context.get_redefined_locals(&loop_scope.parent_context_variables, false, &mut removed_var_ids);
+
+        for var_id in loop_scope.parent_context_variables.keys() {
+            if !redefined_vars.contains_key(var_id)
+                && let Some(current_type) = block_context.locals.get(var_id)
+            {
+                loop_scope.possibly_redefined_loop_parent_variables.insert(
+                    *var_id,
+                    add_optional_union_type_rc(
+                        current_type,
+                        loop_scope
+                            .possibly_redefined_loop_parent_variables
+                            .get(var_id)
+                            .map(std::convert::AsRef::as_ref),
+                        context.codebase,
+                    ),
+                );
+            }
+        }
+
+        for (var_id, var_type) in redefined_vars {
+            loop_scope.possibly_redefined_loop_parent_variables.insert(
+                var_id,
+                match loop_scope.possibly_redefined_loop_parent_variables.get(&var_id) {
+                    Some(existing_type) => Rc::new(combine_union_types(
+                        existing_type,
+                        &var_type,
+                        context.codebase,
+                        CombinerOptions::default(),
+                    )),
+                    None => var_type,
+                },
+            );
+        }
+
+        if loop_scope.iteration_count == 0 {
+            let defined_here = block_context
+                .locals
+                .keys()
+                .filter(|var_id| !loop_scope.parent_context_variables.contains_key(*var_id))
+                .copied()
+                .collect::<WordSet>();
+
+            match loop_scope.variables_defined_at_every_break.as_mut() {
+                Some(defined_at_every_break) => defined_at_every_break.retain(|var_id| defined_here.contains(var_id)),
+                None => loop_scope.variables_defined_at_every_break = Some(defined_here),
+            }
+        }
+
+        for (var_id, var_type) in &block_context.locals {
+            if !loop_scope.parent_context_variables.contains_key(var_id) {
+                loop_scope.possibly_defined_loop_parent_variables.insert(
+                    *var_id,
+                    match loop_scope.possibly_defined_loop_parent_variables.get(var_id) {
+                        Some(existing_type) => Rc::new(combine_union_types(
+                            existing_type,
+                            var_type,
+                            context.codebase,
+                            CombinerOptions::default(),
+                        )),
+                        None => Rc::clone(var_type),
+                    },
+                );
+            }
+        }
+    }
+
+    if target_is_switch {
+        let switches_to_target =
+            block_context.break_types[target_index..].iter().filter(|break_context| break_context.is_switch()).count();
+        if let Some(case_scope_index) = artifacts.case_scopes.len().checked_sub(switches_to_target)
+            && let Some(case_scope) = artifacts.case_scopes.get_mut(case_scope_index)
+        {
+            case_scope.record_break(&block_context.locals, context.codebase);
+        }
     }
 }
