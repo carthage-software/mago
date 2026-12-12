@@ -6,6 +6,7 @@ use mago_syntax::cst::Block;
 use mago_syntax::cst::Call;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::FunctionCall;
+use mago_syntax::cst::Identifier;
 use mago_syntax::cst::Statement;
 use mago_syntax::cst::UnaryPrefixOperator;
 use mago_syntax::cst::Variable;
@@ -21,6 +22,7 @@ use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::object::named::TNamedObject;
 use crate::ttype::atomic::scalar::TScalar;
+use crate::ttype::get_mixed_keyed_array;
 
 type AssertionMap = BTreeMap<Word, Vec<Assertion>>;
 
@@ -213,8 +215,10 @@ fn parse_type_check_function<'arena>(
         return None;
     };
 
-    let resolved = resolved_names.get(function_id);
-    let atomic = type_for_check_function(resolved)?;
+    let atomic = type_for_check_function(resolved_names.get(function_id)).or_else(|| match function_id {
+        Identifier::Local(local) => type_for_check_function(local.value),
+        _ => None,
+    })?;
 
     if call.argument_list.arguments.len() != 1 {
         return None;
@@ -234,6 +238,7 @@ fn type_for_check_function(name: &[u8]) -> Option<TAtomic> {
         b"is_null" => Some(TAtomic::Null),
         b"is_object" => Some(TAtomic::Object(TObject::Any)),
         b"is_numeric" => Some(TAtomic::Scalar(TScalar::numeric())),
+        b"is_array" => Some(get_mixed_keyed_array().get_single_owned()),
         _ => None,
     }
 }
