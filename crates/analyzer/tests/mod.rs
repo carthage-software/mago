@@ -3940,7 +3940,7 @@ test_case!(array_literal_key_that_may_repeat_an_earlier_key_overwrites_it);
 test_case!(nullsafe_call_arguments_see_a_non_null_offset_receiver);
 test_case!(
     isset_of_a_non_numeric_string_offset_on_a_string_is_false,
-    expected_issue_counts = [("invalid-array-index", 1), ("redundant-null-coalesce", 1)]
+    expected_issue_counts = [("redundant-null-coalesce", 1)]
 );
 test_case!(conditional_offset_write_keeps_the_previous_value);
 test_case!(union_receiver_call_evaluates_its_arguments_once);
@@ -4363,6 +4363,7 @@ test_case!(interface_require_extends_is_enforced);
 test_case!(aggregate_iterates_through_own_get_iterator);
 test_case!(static_in_intersection_resolves_to_template_receiver);
 test_case!(this_passed_by_reference_is_not_reassigned);
+test_case!(isset_of_string_offset_on_string_is_allowed);
 test_case!(array_spread_in_constant_expressions);
 test_case!(identity_of_literal_and_refined_scalars);
 test_case!(array_flip_duplicate_values);

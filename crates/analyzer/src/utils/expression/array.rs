@@ -640,7 +640,7 @@ where
                     "Check the array's definition (e.g., in a docblock) to see what key type it expects. It might expect only `int` keys for a list, or specific `string` keys for a shape."
                 ),
             );
-        } else {
+        } else if !(block_context.flags.inside_isset() && array_like_type.is_string() && index_type.is_string()) {
             let note_text = if expected_index_types_str.len() == 1 {
                 format!("The only valid index type for `{array_like_type_str}` is {expected_types_list}.")
             } else {
