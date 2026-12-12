@@ -1134,6 +1134,10 @@ where
         return get_arraykey();
     }
 
+    if matches!(assertion, Assertion::IsEqual(_)) {
+        return existing_var_type.clone();
+    }
+
     let mut acceptable_types = Vec::new();
     let mut did_remove_type = false;
 
