@@ -929,6 +929,7 @@ where
 
     let Some(class_metadata) = context.codebase.get_class_like(class_id.as_bytes()) else {
         report_non_existent_class_like(context, object_expr.span(), class_id);
+        result.encountered_mixed = true;
 
         return None;
     };
