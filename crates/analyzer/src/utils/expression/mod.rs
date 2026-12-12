@@ -433,8 +433,20 @@ pub fn get_static_property_access_expression_id<'ast, 'arena>(
     resolved_names: &'ast ResolvedNames<'arena>,
     codebase: Option<&CodebaseMetadata>,
 ) -> Option<Word> {
-    let class = get_extended_expression_id(class_expr, this_class_name, resolved_names, codebase, true)?;
     let property = get_variable_id(property)?;
+    let class = match (class_expr, this_class_name, codebase) {
+        (Expression::Parent(_), Some(this_class_name), Some(codebase))
+            if codebase
+                .get_class_like(this_class_name.as_bytes())
+                .and_then(|metadata| metadata.declaring_property_ids.get(&word(property)))
+                .is_some_and(|declaring_class| {
+                    !declaring_class.as_bytes().eq_ignore_ascii_case(this_class_name.as_bytes())
+                }) =>
+        {
+            this_class_name
+        }
+        _ => get_extended_expression_id(class_expr, this_class_name, resolved_names, codebase, true)?,
+    };
 
     Some(concat_word!(class.as_bytes(), b"::", property))
 }
