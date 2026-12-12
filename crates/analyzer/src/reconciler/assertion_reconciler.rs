@@ -675,9 +675,12 @@ where
                 let (Some(first_parameters), Some(second_parameters)) =
                     (first_object.get_type_parameters(), second_object.get_type_parameters())
                 else {
-                    return Some(
-                        if second_object.get_type_parameters().is_some() { second_type } else { first_type }.clone(),
-                    );
+                    let mut intersection =
+                        if second_object.get_type_parameters().is_some() { second_object } else { first_object }
+                            .clone();
+                    intersection.is_static |= first_object.is_static || second_object.is_static;
+
+                    return Some(TAtomic::Object(TObject::Named(intersection)));
                 };
 
                 if first_parameters.len() != second_parameters.len() {
