@@ -1851,6 +1851,26 @@ where
             assertion_variable = None;
         }
 
+        if assertion_variable.is_none()
+            && let Some(Expression::Binary(binary)) = assertion_expression.map(unwrap_expression)
+            && matches!(binary.operator, BinaryOperator::NullCoalesce(_))
+            && let Some(fallback_type) = artifacts.get_expression_type(binary.rhs)
+            && variable_assertions.iter().any(|assertion| {
+                matches!(assertion, Assertion::IsType(_) | Assertion::IsIdentical(_))
+                    && assertion.get_type().is_some_and(|asserted| {
+                        !can_expression_types_be_identical(
+                            context.codebase,
+                            fallback_type,
+                            &TUnion::from_atomic(asserted.clone()),
+                            false,
+                            false,
+                        )
+                    })
+            })
+        {
+            assertion_variable = get_block_expression_id(binary.lhs, context, block_context);
+        }
+
         match assertion_variable {
             Some(assertion_variable) => {
                 let non_nullsafe_assertion_variable = get_non_nullsafe_expression_id(assertion_variable);

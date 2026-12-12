@@ -92,6 +92,7 @@ impl Plugin for StdlibPlugin {
 
         registry.register_function_assertion_provider(array::ArrayAllAssertionProvider);
         registry.register_function_assertion_provider(array::InArrayHaystackProvider);
+        registry.register_function_assertion_provider(string::StrContainsProvider);
         registry.register_function_assertion_provider(array::ArrayIsListAssertionProvider);
         registry.register_function_assertion_provider(process::ProcOpenPipesProvider);
 
