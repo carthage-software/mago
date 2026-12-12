@@ -177,7 +177,7 @@ fn walk_deep(code: String) {
         .expect("walk panicked");
 }
 
-const DEPTH: usize = 200_000;
+const DEPTH: usize = if cfg!(miri) { 256 } else { 200_000 };
 
 #[test]
 fn deep_binary_chain_does_not_overflow() {
