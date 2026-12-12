@@ -81,6 +81,11 @@ fn merge_interface_metadata(
         metadata.require_implements.insert(parent_interface_metadata.name);
     }
 
+    if inherit_constants && metadata.kind.is_interface() {
+        metadata.require_extends.extend(parent_interface_metadata.require_extends.iter().copied());
+        metadata.require_implements.extend(parent_interface_metadata.require_implements.iter().copied());
+    }
+
     if inherit_constants {
         for (interface_constant_name, interface_constant_metadata) in &parent_interface_metadata.constants {
             if !metadata.constants.contains_key(interface_constant_name) {
