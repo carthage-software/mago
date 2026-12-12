@@ -26,6 +26,7 @@ use crate::rule::DeprecatedSwitchSemicolonConfig;
 use crate::rule::DisallowedFunctionsConfig;
 use crate::rule::DisallowedTypeInstantiationConfig;
 use crate::rule::EnumNameConfig;
+use crate::rule::ExcessiveMethodLengthConfig;
 use crate::rule::ExcessiveNestingConfig;
 use crate::rule::ExcessiveParameterListConfig;
 use crate::rule::ExplicitNullableParamConfig;
@@ -267,6 +268,7 @@ pub struct RulesSettings {
     pub disallowed_functions: RuleSettings<DisallowedFunctionsConfig>,
     pub disallowed_type_instantiation: RuleSettings<DisallowedTypeInstantiationConfig>,
     pub enum_name: RuleSettings<EnumNameConfig>,
+    pub excessive_method_length: RuleSettings<ExcessiveMethodLengthConfig>,
     pub excessive_nesting: RuleSettings<ExcessiveNestingConfig>,
     pub excessive_parameter_list: RuleSettings<ExcessiveParameterListConfig>,
     pub final_controller: RuleSettings<FinalControllerConfig>,
