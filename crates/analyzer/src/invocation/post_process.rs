@@ -2314,7 +2314,9 @@ where
                             });
                         }
 
-                        type_assertions.entry(variable).or_default().extend(assertions);
+                        if !assertions.is_empty() {
+                            type_assertions.entry(variable).or_default().extend(assertions);
+                        }
                     }
                 }
             }
