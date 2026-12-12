@@ -173,7 +173,10 @@ pub fn get_platform_constant_type(name: &[u8], php_version: PHPVersion) -> Optio
     const PHP_MAJOR_VERSION_ATOMIC: &TAtomic = &TAtomic::Scalar(TScalar::Integer(TInteger::Range(8, 9)));
     const PHP_ZTS_ATOMIC: &TAtomic = &TAtomic::Scalar(TScalar::Integer(TInteger::Range(0, 1)));
     const PHP_DEBUG_ATOMIC: &TAtomic = &TAtomic::Scalar(TScalar::Integer(TInteger::Range(0, 1)));
-    const PHP_INT_SIZE_ATOMIC: &TAtomic = &TAtomic::Scalar(TScalar::Integer(TInteger::Range(4, 8)));
+    const PHP_INT_SIZE_SLICE: &[TAtomic] = &[
+        TAtomic::Scalar(TScalar::Integer(TInteger::Literal(4))),
+        TAtomic::Scalar(TScalar::Integer(TInteger::Literal(8))),
+    ];
     const PHP_WINDOWS_VERSION_MAJOR_ATOMIC: &TAtomic = &TAtomic::Scalar(TScalar::Integer(TInteger::Range(4, 6)));
     const PHP_WINDOWS_VERSION_MINOR_SLICE: &[TAtomic] = &[
         TAtomic::Scalar(TScalar::Integer(TInteger::Literal(0))),
@@ -233,7 +236,7 @@ pub fn get_platform_constant_type(name: &[u8], php_version: PHPVersion) -> Optio
         b"PHP_ZTS" | b"PHP_DEBUG" if php_version >= PHPVersion::PHP84 => Some(get_bool()),
         b"PHP_ZTS" => Some(TUnion::from_single(Cow::Borrowed(PHP_ZTS_ATOMIC))),
         b"PHP_DEBUG" => Some(TUnion::from_single(Cow::Borrowed(PHP_DEBUG_ATOMIC))),
-        b"PHP_INT_SIZE" => Some(TUnion::from_single(Cow::Borrowed(PHP_INT_SIZE_ATOMIC))),
+        b"PHP_INT_SIZE" => Some(TUnion::new(Cow::Borrowed(PHP_INT_SIZE_SLICE))),
         b"PHP_WINDOWS_VERSION_MAJOR" => Some(TUnion::from_single(Cow::Borrowed(PHP_WINDOWS_VERSION_MAJOR_ATOMIC))),
         b"DIRECTORY_SEPARATOR" => Some(TUnion::new(Cow::Borrowed(DIR_SEPARATOR_SLICE.as_slice()))),
         b"PHP_INT_MAX" => Some(TUnion::new(Cow::Borrowed(PHP_INT_MAX_SLICE))),
