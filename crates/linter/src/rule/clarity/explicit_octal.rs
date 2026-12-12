@@ -111,7 +111,50 @@ impl LintRule for ExplicitOctalRule {
             .with_help("Replace the leading `0` with `0o` to make the octal intent explicit.");
 
         ctx.collector.propose(issue, |edits| {
-            edits.push(TextEdit::insert(literal_integer.start_offset() + 1, "o"));
+            let offset = literal_integer.start_offset() + 1;
+            if literal_text[1] == b'_' {
+                edits.push(TextEdit::replace(offset..offset + 1, "o"));
+            } else {
+                edits.push(TextEdit::insert(offset, "o"));
+            }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use indoc::indoc;
+
+    use super::ExplicitOctalRule;
+    use crate::test_lint_fix;
+
+    test_lint_fix! {
+        name = implicit_octal_is_fixed,
+        rule = ExplicitOctalRule,
+        code = indoc! {r"
+            <?php
+
+            $a = 0123;
+        "},
+        fixed = indoc! {r"
+            <?php
+
+            $a = 0o123;
+        "}
+    }
+
+    test_lint_fix! {
+        name = implicit_octal_with_separator_after_zero_is_fixed,
+        rule = ExplicitOctalRule,
+        code = indoc! {r"
+            <?php
+
+            $a = 0_124;
+        "},
+        fixed = indoc! {r"
+            <?php
+
+            $a = 0o124;
+        "}
     }
 }
