@@ -4358,6 +4358,7 @@ test_case!(closure_in_array_argument_gets_element_signature);
 test_case!(issue_3084);
 test_case!(issue_3091);
 test_case!(issue_3098);
+test_case!(issue_3105);
 test_case!(issue_3108);
 test_case!(issue_3109);
 test_case!(issue_3110);
