@@ -4348,6 +4348,7 @@ test_case!(static_calls_after_method_exists_on_static);
 test_case!(template_keeps_ignored_falsable_and_nullable);
 test_case!(this_out_narrows_returned_this);
 test_case!(first_class_callable_templates_bound_from_defaults);
+test_case!(typed_closure_parameter_keeps_template_hint);
 test_case!(array_spread_in_constant_expressions);
 test_case!(identity_of_literal_and_refined_scalars);
 test_case!(array_flip_duplicate_values);

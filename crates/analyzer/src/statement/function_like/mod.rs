@@ -748,6 +748,15 @@ where
 }
 
 fn with_inferred_type_parameters(declared: &TUnion, inferred: &TUnion) -> Option<TUnion> {
+    if let [TAtomic::GenericParameter(parameter)] = inferred.types.as_ref()
+        && let [TAtomic::Object(TObject::Named(declared_named))] = declared.types.as_ref()
+        && parameter.constraint.types.iter().any(|atomic| {
+            matches!(atomic, TAtomic::Object(TObject::Named(constraint)) if constraint.name.as_bytes().eq_ignore_ascii_case(declared_named.name.as_bytes()))
+        })
+    {
+        return Some(inferred.clone());
+    }
+
     let inferred_type_parameters = |named: &TNamedObject| {
         inferred.types.iter().find_map(|atomic| match atomic {
             TAtomic::Object(TObject::Named(inferred_named))
