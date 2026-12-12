@@ -739,6 +739,25 @@ pub(crate) fn can_be_identical(
         return true;
     }
 
+    if let (
+        TAtomic::Object(TObject::Named(named)),
+        TAtomic::Object(structural @ (TObject::HasMethod(_) | TObject::HasProperty(_))),
+    )
+    | (
+        TAtomic::Object(structural @ (TObject::HasMethod(_) | TObject::HasProperty(_))),
+        TAtomic::Object(TObject::Named(named)),
+    ) = (first_part, second_part)
+    {
+        let name = named.name.as_bytes();
+
+        return !codebase.get_class_like(name).is_some_and(|metadata| metadata.flags.is_final())
+            || match structural {
+                TObject::HasMethod(has_method) => codebase.method_exists(name, has_method.method.as_bytes()),
+                TObject::HasProperty(has_property) => codebase.property_exists(name, has_property.property.as_bytes()),
+                _ => true,
+            };
+    }
+
     if let (TAtomic::Object(TObject::Enum(first_enum)), TAtomic::Object(TObject::Enum(second_enum))) =
         (first_part, second_part)
     {

@@ -630,6 +630,35 @@ where
 
             return Some(object);
         }
+        (
+            TAtomic::Object(TObject::Named(named_object)),
+            structural @ TAtomic::Object(TObject::HasMethod(_) | TObject::HasProperty(_)),
+        )
+        | (
+            structural @ TAtomic::Object(TObject::HasMethod(_) | TObject::HasProperty(_)),
+            TAtomic::Object(TObject::Named(named_object)),
+        ) => {
+            let name = named_object.get_name();
+            let is_final = context.codebase.get_class_like(name.as_bytes()).is_some_and(|class| class.flags.is_final());
+            let lacks_member = match structural {
+                TAtomic::Object(TObject::HasMethod(has_method)) => {
+                    !context.codebase.method_exists(name.as_bytes(), has_method.method.as_bytes())
+                }
+                TAtomic::Object(TObject::HasProperty(has_property)) => {
+                    !context.codebase.property_exists(name.as_bytes(), has_property.property.as_bytes())
+                }
+                _ => false,
+            };
+
+            if is_final && lacks_member {
+                return None;
+            }
+
+            let mut object = TAtomic::Object(TObject::Named(named_object.clone()));
+            object.add_intersection_type(structural.clone());
+
+            return Some(object);
+        }
         (TAtomic::Object(TObject::Enum(first_enum)), TAtomic::Object(TObject::Enum(second_enum))) => {
             if context.codebase.is_instance_of(first_enum.name.as_bytes(), second_enum.name.as_bytes())
                 && first_enum.case == second_enum.case
