@@ -683,7 +683,7 @@ where
         if !continue_context.flags.has_returned() {
             let mut post_context = continue_context.clone();
             post_context.flags.set_inside_loop_expressions(true);
-            for post_expression in post_expressions {
+            for post_expression in &post_expressions {
                 post_expression.analyze(context, &mut post_context, artifacts)?;
             }
         }
@@ -1647,6 +1647,13 @@ where
         }
     }
 
+    let mut header_variables = ShortCircuitedVariables::default();
+    if always_enters_loop.get() && does_sometimes_continue && !does_sometimes_break {
+        for expression in pre_conditions.iter().chain(&post_expressions) {
+            header_variables.walk_expression(expression, &mut ());
+        }
+    }
+
     if always_enters_loop.get() {
         for (variable_id, variable_type) in &continue_context.locals {
             // if there are break statements in the loop it's not certain
@@ -1710,7 +1717,7 @@ where
                         )),
                     );
                 } else if !does_sometimes_break
-                    && pre_conditions.is_empty()
+                    && !header_variables.mentions(*variable_id)
                     && let Some(continue_type) = loop_scope.parent_variables_at_continues.get(variable_id)
                 {
                     loop_parent_context.locals.insert(
@@ -2200,6 +2207,17 @@ struct ShortCircuitedVariables {
     always: WordSet,
     sometimes: WordSet,
     assigned: WordSet,
+}
+
+impl ShortCircuitedVariables {
+    fn mentions(&self, variable_id: Word) -> bool {
+        let root = match variable_id.as_bytes().iter().position(|byte| matches!(byte, b'[' | b'-' | b':')) {
+            Some(end) => word(&variable_id.as_bytes()[..end]),
+            None => variable_id,
+        };
+
+        self.always.contains(&root) || self.sometimes.contains(&root)
+    }
 }
 
 impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for ShortCircuitedVariables {
