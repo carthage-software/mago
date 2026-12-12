@@ -570,6 +570,9 @@ where
         let right_true_context = right_true_context.as_ref().unwrap_or(&right_block_context);
         if_body_context_inner.locals.extend(right_true_context.locals.iter().map(|(k, v)| (*k, Rc::clone(v))));
         if_body_context_inner
+            .definitely_initialized_properties
+            .extend(right_true_context.definitely_initialized_properties.iter().copied());
+        if_body_context_inner
             .conditionally_referenced_variable_ids
             .extend(block_context.conditionally_referenced_variable_ids.iter().copied());
         if_body_context_inner

@@ -194,6 +194,9 @@ where
         };
         if_body_context.if_body_context = tmp_if_body_context_nested;
         if_body_context
+            .definitely_initialized_properties
+            .extend(externally_applied_context.definitely_initialized_properties.iter().copied());
+        if_body_context
     } else {
         conditionally_referenced_variable_ids = first_cond_referenced_var_ids;
         assigned_in_conditional_variable_ids = first_cond_assigned_var_ids;

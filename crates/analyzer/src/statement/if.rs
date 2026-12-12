@@ -1393,6 +1393,7 @@ where
     }
 
     artifacts.begin_expression_type_checkpoint();
+    let pending_readonly_writes = artifacts.pending_readonly_property_writes.len();
     let expressions = get_definitely_evaluated_ored_expressions(condition);
 
     let (result, _) = context.record(|context| {
@@ -1411,6 +1412,7 @@ where
         Result::<_, AnalysisError>::Ok(())
     });
 
+    artifacts.pending_readonly_property_writes.truncate(pending_readonly_writes);
     artifacts.finish_expression_type_checkpoint(if result.is_ok() {
         CheckpointAction::Rollback
     } else {
