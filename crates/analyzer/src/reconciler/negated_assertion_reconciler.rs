@@ -184,6 +184,16 @@ fn subtract_complex_type<A>(
             continue;
         }
 
+        if let (TAtomic::Scalar(TScalar::String(existing_string)), TAtomic::Scalar(TScalar::String(assertion_string))) =
+            (&existing_atomic, assertion_type)
+            && assertion_string.is_callable
+            && existing_string.get_known_literal_value().is_some()
+        {
+            *can_be_disjunct = true;
+            acceptable_types.push(existing_atomic);
+            continue;
+        }
+
         if atomic_comparator::is_contained_by(
             context.codebase,
             &existing_atomic,
