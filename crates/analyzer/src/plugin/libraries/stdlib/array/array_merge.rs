@@ -150,11 +150,29 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
                             && keyed.parameters.as_ref().is_none_or(|(key_type, _)| key_type.is_int());
 
                         if let Some(items) = keyed.known_items.as_deref() {
+                            let int_items: Vec<&(bool, TUnion)> = items
+                                .iter()
+                                .filter(|(key, _)| matches!(key, ArrayKey::Integer(_)))
+                                .map(|(_, item)| item)
+                                .collect();
+                            let unordered_int_value =
+                                (int_items.len() > 1 && int_items.iter().all(|(optional, _)| !optional)).then(|| {
+                                    int_items.iter().skip(1).fold(int_items[0].1.clone(), |combined, (_, value)| {
+                                        combine_union_types(&combined, value, codebase, CombinerOptions::default())
+                                    })
+                                });
+                            let int_keys_have_offsets =
+                                keyed.parameters.as_ref().is_none_or(|(key_type, _)| !key_type.has_int())
+                                    && (int_items.len() < 2 || unordered_int_value.is_some());
+
                             for (key, (optional, value)) in items {
                                 if let ArrayKey::Integer(_) = key {
                                     match next_int_key {
-                                        Some(index) if !optional => {
-                                            merged_items.insert(ArrayKey::Integer(index), (false, value.clone()));
+                                        Some(index) if !optional && int_keys_have_offsets => {
+                                            merged_items.insert(
+                                                ArrayKey::Integer(index),
+                                                (false, unordered_int_value.as_ref().unwrap_or(value).clone()),
+                                            );
                                             next_int_key = Some(index + 1);
                                         }
                                         _ => {
