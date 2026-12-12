@@ -1428,6 +1428,12 @@ where
         }
     }
 
+    for variable_id in loop_context.assigned_variable_ids.keys() {
+        if loop_parent_context.locals.contains_key(variable_id) {
+            loop_parent_context.remove_variable_from_conflicting_clauses(context, *variable_id, None);
+        }
+    }
+
     if !does_always_break {
         let footprint = memo::get_loop_footprint(artifacts, loop_scope.span);
         for (variable_id, variable_type) in loop_parent_context.locals.clone() {

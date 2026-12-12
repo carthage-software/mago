@@ -572,6 +572,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                     }
                 }
 
+                for variable_id in new_catch_assigned_variables_ids.keys() {
+                    block_context.remove_variable_from_conflicting_clauses(context, *variable_id, None);
+                }
+
                 block_context.variables_possibly_in_scope.extend(catch_block_context.variables_possibly_in_scope);
                 block_context
                     .possibly_assigned_variable_ids
