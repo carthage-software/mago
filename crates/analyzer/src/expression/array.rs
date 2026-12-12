@@ -16,6 +16,7 @@ use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::mixed::TMixed;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner::CombinerOptions;
@@ -58,9 +59,12 @@ use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::binary::arithmetic::report_fractional_float_operand;
 use crate::resolver::method::collect_asserted_descendant_method_references;
+use crate::resolver::method::type_has_method_assertion;
 use crate::utils::expression::array::with_float_keys_as_ints;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::misc::unwrap_expression;
+use crate::utils::symbol_existence::is_late_static;
+use crate::utils::symbol_existence::is_static_method_proven;
 
 /// Analyzes array literals and their elements.
 ///
@@ -552,8 +556,16 @@ where
 
         let mut asserted_descendant_method_references = Vec::new();
         for atomic in first_type.types.iter() {
-            let TAtomic::Object(object_type) = atomic else {
-                continue;
+            let object_type = match atomic {
+                TAtomic::Object(object_type) => object_type,
+                TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. })) => {
+                    let TAtomic::Object(object_type) = constraint.as_ref() else {
+                        continue;
+                    };
+
+                    object_type
+                }
+                _ => continue,
             };
 
             for method_name in &method_names {
@@ -569,6 +581,36 @@ where
 
         for method_id in asserted_descendant_method_references {
             artifacts.symbol_references.add_reference_for_method_call(&block_context.scope, &method_id);
+        }
+    }
+
+    if array_creation_info.is_list
+        && array_creation_info.property_types.len() == 2
+        && array_creation_info
+            .property_types
+            .get(&ArrayKey::Integer(0))
+            .is_some_and(|(_, receiver_type)| receiver_type.types.iter().any(is_late_static))
+        && let Some(method_name) = array_creation_info
+            .property_types
+            .get(&ArrayKey::Integer(1))
+            .and_then(|(_, method_type)| method_type.get_single_literal_string_value())
+            .map(word)
+        && is_static_method_proven(block_context, method_name)
+        && let Some((_, receiver_type)) = array_creation_info.property_types.get_mut(&ArrayKey::Integer(0))
+    {
+        for atomic in receiver_type.types.to_mut().iter_mut().filter(|atomic| is_late_static(atomic)) {
+            let object = match atomic {
+                TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. })) => {
+                    Arc::make_mut(constraint)
+                }
+                atomic => atomic,
+            };
+
+            if let TAtomic::Object(object) = object
+                && !type_has_method_assertion(object, method_name.as_bytes())
+            {
+                object.add_intersection_type(TAtomic::Object(TObject::new_has_method(method_name)));
+            }
         }
     }
 

@@ -1,3 +1,7 @@
+use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_syntax::cst::ArgumentList;
 use mago_syntax::cst::Binary;
 use mago_syntax::cst::BinaryOperator;
@@ -19,6 +23,25 @@ use crate::context::block::BlockContext;
 /// The key a `method_exists()` check stores in `known_functions` for a method name; no function name starts with `::`.
 pub fn method_exists_key(method_name: Word) -> Word {
     concat_word!(b"::", ascii_lowercase_word(method_name.as_bytes()).as_bytes())
+}
+
+pub fn is_static_method_proven(block_context: &BlockContext<'_>, method_name: Word) -> bool {
+    !block_context.known_functions.is_empty()
+        && block_context.known_functions.contains(&static_method_exists_key(method_name))
+}
+
+fn static_method_exists_key(method_name: Word) -> Word {
+    concat_word!(b"static::", ascii_lowercase_word(method_name.as_bytes()).as_bytes())
+}
+
+pub fn is_late_static(atomic: &TAtomic) -> bool {
+    match atomic {
+        TAtomic::Object(TObject::Named(named)) => named.is_static,
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. })) => {
+            is_late_static(constraint)
+        }
+        _ => false,
+    }
 }
 
 /// Extracts `function_exists`, `method_exists` and `defined` calls from a condition expression.
@@ -60,13 +83,24 @@ pub fn extract_function_constant_existence(
                     }
                 }
                 b"method_exists" => {
-                    if let Some(name) = argument_list
-                        .arguments
-                        .get(1)
-                        .and_then(|argument| artifacts.get_expression_type(argument.value()))
-                        .and_then(|method_type| method_type.get_single_literal_string_value())
+                    let argument_type = |index: usize| {
+                        argument_list
+                            .arguments
+                            .get(index)
+                            .and_then(|argument| artifacts.get_expression_type(argument.value()))
+                    };
+
+                    if let Some(name) =
+                        argument_type(1).and_then(|method_type| method_type.get_single_literal_string_value())
                     {
-                        block_context.known_functions.insert(method_exists_key(word(name)));
+                        let name = word(name);
+                        block_context.known_functions.insert(method_exists_key(name));
+
+                        if argument_type(0).is_some_and(|object_type| {
+                            object_type.is_single() && is_late_static(object_type.get_single())
+                        }) {
+                            block_context.known_functions.insert(static_method_exists_key(name));
+                        }
                     }
                 }
                 _ => {}

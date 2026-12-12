@@ -38,6 +38,7 @@ use crate::resolver::method::MethodResolutionResult;
 use crate::resolver::method::ResolvedMethod;
 use crate::resolver::method::UndocumentedMethod;
 use crate::resolver::method::UnresolvedMethod;
+use crate::resolver::method::collect_asserted_descendant_method_references;
 use crate::resolver::method::report_magic_call_without_call_method;
 use crate::resolver::method::report_non_existent_method;
 use crate::resolver::method::report_possibly_missing_magic_call;
@@ -45,6 +46,7 @@ use crate::resolver::method::specialize_mixin_object;
 use crate::resolver::selector::resolve_member_selector;
 use crate::utils::names::display_class_like_name;
 use crate::utils::names::display_method_name;
+use crate::utils::symbol_existence::is_static_method_proven;
 use crate::visibility::check_method_visibility_by_id;
 use crate::visibility::is_method_visible_by_id;
 use crate::visibility::private_member_scope;
@@ -80,6 +82,7 @@ where
     }
     let selector_resolutions = resolve_member_selector(context, block_context, artifacts, method_selector, false)?;
 
+    let mut asserted_descendant_method_references = Vec::new();
     let mut method_names = vec![];
     for selector in &selector_resolutions {
         if selector.is_dynamic() {
@@ -116,8 +119,25 @@ where
                 access_span,
             );
 
+            if resolved_methods.is_empty()
+                && resolved_classname.is_static()
+                && let Some(class_name) = resolved_classname.fqcn
+            {
+                collect_asserted_descendant_method_references(
+                    context,
+                    block_context,
+                    &TObject::Named(TNamedObject::new_static(class_name)),
+                    *method_name,
+                    &mut asserted_descendant_method_references,
+                );
+            }
+
             result.resolved_methods.extend(resolved_methods);
         }
+    }
+
+    for method_id in asserted_descendant_method_references {
+        artifacts.symbol_references.add_reference_for_method_call(&block_context.scope, &method_id);
     }
 
     if let Some(editor) = &mut artifacts.editor {
@@ -414,7 +434,7 @@ where
                         result.encountered_mixed |= has_incomplete_hierarchy;
                     } else if has_incomplete_hierarchy {
                         result.encountered_mixed = true;
-                    } else {
+                    } else if !classname.is_static() || !is_static_method_proven(block_context, method_name) {
                         result.has_invalid_target = true;
                         report_non_existent_method(context, class_span, method_span, fq_class_id, method_name);
                     }

@@ -47,6 +47,7 @@ use crate::resolver::property::report_redundant_nullsafe;
 use crate::resolver::selector::resolve_member_selector;
 use crate::utils::names::display_class_like_name;
 use crate::utils::names::display_method_name;
+use crate::utils::symbol_existence::is_static_method_proven;
 use crate::visibility::check_method_visibility_by_id;
 use crate::visibility::is_method_visible_by_id;
 use crate::visibility::private_member_scope;
@@ -322,8 +323,7 @@ where
 
                 if resolved_methods.is_empty() {
                     if let Some(classname) = obj_type.get_name() {
-                        let method_name_bytes: &[u8] = method_name.as_ref();
-                        let has_method_assertion = type_has_method_assertion(obj_type, method_name_bytes);
+                        let has_method_assertion = has_proven_method(block_context, obj_type, method_name);
 
                         if !has_method_assertion {
                             let has_incomplete_hierarchy = has_incomplete_hierarchy(context.codebase, obj_type);
@@ -437,7 +437,7 @@ pub(crate) fn collect_asserted_descendant_method_references<'ctx, A>(
 ) where
     A: Arena,
 {
-    if !type_has_method_assertion(object_type, method_name.as_bytes()) {
+    if !has_proven_method(block_context, object_type, method_name) {
         return;
     }
 
@@ -1275,11 +1275,17 @@ pub(super) fn report_dynamic_static_method_call<A>(
     );
 }
 
+fn has_proven_method(block_context: &BlockContext<'_>, object_type: &TObject, method_name: Word) -> bool {
+    type_has_method_assertion(object_type, method_name.as_bytes())
+        || (matches!(object_type, TObject::Named(named) if named.is_static)
+            && is_static_method_proven(block_context, method_name))
+}
+
 /// Checks if a type has a known method assertion for the given method name.
 ///
 /// This checks for `HasMethod` types or intersection types containing them.
 /// Comparison is case-insensitive since PHP method names are case-insensitive.
-fn type_has_method_assertion(object_type: &TObject, method_name: &[u8]) -> bool {
+pub(crate) fn type_has_method_assertion(object_type: &TObject, method_name: &[u8]) -> bool {
     match object_type {
         TObject::HasMethod(has_method) => {
             if has_method.has_method(method_name) {
