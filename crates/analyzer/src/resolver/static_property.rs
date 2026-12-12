@@ -157,7 +157,7 @@ where
                 })
                 .unwrap_or(fqcn);
 
-            if let Some(resolved_property) = find_static_property_in_class(
+            if let Some(mut resolved_property) = find_static_property_in_class(
                 context,
                 block_context,
                 fqcn,
@@ -167,6 +167,18 @@ where
                 &mut result,
                 check_deprecation,
             ) {
+                if !for_assignment
+                    && let Some(declaring_class_id) = resolved_property.declaring_class_id
+                    && let Some(property_metadata) = context
+                        .codebase
+                        .get_class_like(declaring_class_id.as_bytes())
+                        .and_then(|metadata| metadata.properties.get(&resolved_property.property_name))
+                    && property_metadata.type_declaration_metadata.is_some()
+                    && !property_metadata.flags.has_default()
+                {
+                    resolved_property.property_type.set_possibly_undefined(true, None);
+                }
+
                 result.properties.push(resolved_property);
             }
         }

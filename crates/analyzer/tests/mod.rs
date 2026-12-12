@@ -4364,6 +4364,7 @@ test_case!(aggregate_iterates_through_own_get_iterator);
 test_case!(static_in_intersection_resolves_to_template_receiver);
 test_case!(this_passed_by_reference_is_not_reassigned);
 test_case!(isset_of_string_offset_on_string_is_allowed);
+test_case!(isset_on_uninitialized_typed_static_property);
 test_case!(array_spread_in_constant_expressions);
 test_case!(identity_of_literal_and_refined_scalars);
 test_case!(array_flip_duplicate_values);
