@@ -4358,6 +4358,7 @@ test_case!(closure_in_array_argument_gets_element_signature);
 test_case!(issue_3084);
 test_case!(issue_3091);
 test_case!(issue_3098);
+test_case!(issue_3108);
 test_case!(static_calls_after_method_exists_on_static);
 test_case!(template_keeps_ignored_falsable_and_nullable);
 test_case!(this_out_narrows_returned_this);

@@ -1255,9 +1255,6 @@ function strspn(string $string, string $characters, int $offset = 0, ?int $lengt
  */
 function strcspn(string $string, string $characters, int $offset = 0, ?int $length = null): int {}
 
-/**
- * @pure
- */
 function strtok(string $string, ?string $token = null): string|false {}
 
 /**
