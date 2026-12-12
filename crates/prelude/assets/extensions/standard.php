@@ -1592,7 +1592,7 @@ function similar_text(string $string1, string $string2, &$percent = null): int {
 function explode(string $separator, string $string, int $limit = PHP_INT_MAX): array {}
 
 /**
- * @param array<string>|string $separator
+ * @param array<int|string|float|bool|null|Stringable>|string $separator
  * @param array<int|string|float|bool|null|Stringable>|null $array
  *
  * @return (
@@ -1609,7 +1609,7 @@ function explode(string $separator, string $string, int $limit = PHP_INT_MAX): a
 function implode(array|string $separator, ?array $array = null): string {}
 
 /**
- * @param array<string>|string $separator
+ * @param array<int|string|float|bool|null|Stringable>|string $separator
  * @param array<int|string|float|bool|null|Stringable>|null $array
  *
  * @return (
