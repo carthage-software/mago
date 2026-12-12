@@ -45,6 +45,7 @@ use crate::context::utils::inherit_thrown_exceptions;
 use crate::context::utils::is_plain_variable_id;
 use crate::error::AnalysisError;
 use crate::statement::analyze_statements;
+use crate::statement::r#loop::record_jump;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
     fn analyze<'ctx, A>(
@@ -95,7 +96,11 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                 .map(|(variable_id, variable_type)| (*variable_id, Rc::clone(variable_type)))
                 .collect();
 
-            try_block_context.finally_scope = Some(Rc::new(RefCell::new(FinallyScope { locals: entry_locals })));
+            try_block_context.finally_scope = Some(Rc::new(RefCell::new(FinallyScope {
+                locals: entry_locals,
+                break_depth: block_context.break_types.len(),
+                jumps: Vec::new(),
+            })));
         }
 
         let assigned_variable_ids = std::mem::take(&mut block_context.assigned_variable_ids);
@@ -724,6 +729,20 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
 
                 Some(completion_context.locals)
             };
+
+            for jump in finally_scope.jumps {
+                let mut jump_locals = jump.locals;
+                for variable_id in &finally_assigned_variable_ids {
+                    match finally_block_context.locals.get(variable_id) {
+                        Some(variable_type) => jump_locals.insert(*variable_id, Rc::clone(variable_type)),
+                        None => jump_locals.remove(variable_id),
+                    };
+                }
+
+                let block_locals = std::mem::replace(&mut block_context.locals, jump_locals);
+                record_jump(context, block_context, artifacts, jump.target_index, jump.is_continue);
+                block_context.locals = block_locals;
+            }
 
             block_context.possibly_undefined_variable_ids.extend(finally_block_context.possibly_undefined_variable_ids);
 
