@@ -770,7 +770,16 @@ fn adjust_array_type(
 
     for mut base_atomic_type in atomic_types {
         match &mut base_atomic_type {
-            TAtomic::Array(TArray::Keyed(TKeyedArray { known_items, .. })) => {
+            TAtomic::Array(TArray::Keyed(TKeyedArray { known_items, parameters, .. })) => {
+                if parameters.is_none()
+                    && !optional
+                    && !result_type.has_null()
+                    && !result_type.possibly_undefined()
+                    && known_items.as_ref().is_none_or(|known_items| !known_items.contains_key(&dictkey))
+                {
+                    continue;
+                }
+
                 if let Some(known_items) = known_items {
                     let known_items = Arc::make_mut(known_items);
                     if let Some((existing_optional, existing_item_type)) = known_items.get(&dictkey) {
