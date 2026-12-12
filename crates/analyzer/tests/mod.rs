@@ -4403,6 +4403,7 @@ test_case!(item_write_after_try_creates_array);
 test_case!(array_column_optional_index_adds_int_keys);
 test_case!(instanceof_union_of_class_names_keeps_negative_branch);
 test_case!(instanceof_keeps_callable_object);
+test_case!(preg_split_offset_capture_pairs);
 test_case!(array_spread_in_constant_expressions);
 test_case!(identity_of_literal_and_refined_scalars);
 test_case!(array_flip_duplicate_values);

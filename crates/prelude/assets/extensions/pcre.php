@@ -141,7 +141,11 @@ function preg_filter(
 ): array|string|null {}
 
 /**
- * @return ($subject is non-empty-string ? list<non-empty-string>|false : list<string>|false)
+ * @return (
+ *     $flags is 4|5|6|7
+ *     ? list<array{string, int<0, max>}>|false
+ *     : ($subject is non-empty-string ? list<non-empty-string>|false : list<string>|false)
+ * )
  *
  * @pure
  */
