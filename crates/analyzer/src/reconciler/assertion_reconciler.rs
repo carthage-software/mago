@@ -554,6 +554,10 @@ where
         );
     }
 
+    if let Some(string) = first_type.intersect_strings(second_type) {
+        return Some(string);
+    }
+
     if let TAtomic::Variable { .. } = first_type {
         return Some(first_type.clone());
     }

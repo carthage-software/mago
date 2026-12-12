@@ -371,6 +371,12 @@ where
         })
         .collect();
 
+    if new_type.types.len() > 1 {
+        new_type.types =
+            combiner::combine(new_type.types.into_owned(), context.codebase, context.settings.combiner_options())
+                .into();
+    }
+
     new_type
 }
 

@@ -7,12 +7,13 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::combiner;
 use mago_codex::ttype::get_array_parameters;
-use mago_codex::ttype::get_never;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
 
@@ -51,7 +52,7 @@ impl FunctionReturnTypeProvider for ArrayKeysProvider {
     ) -> Option<TUnion> {
         let array_type = context.get_expression_type(invocation.get_argument(0, &[b"array"])?)?;
         if invocation.get_argument(1, &[b"filter_value"]).is_none() {
-            return get_known_keys(array_type);
+            return get_known_keys(array_type, context.codebase);
         }
 
         let mut key_types = Vec::new();
@@ -70,9 +71,9 @@ impl FunctionReturnTypeProvider for ArrayKeysProvider {
     }
 }
 
-/// The keys of an array whose keys are all known and present, in order: `array_keys(['a' => 1, 'b' => 2])` is
-/// `list{'a', 'b'}`.
-fn get_known_keys(array_type: &TUnion) -> Option<TUnion> {
+/// The keys of an array whose keys are all known and present: `array_keys(['a' => 1])` is `list{'a'}`. Shapes do not
+/// keep the order of their keys, so with more than one key only the set is known: `non-empty-list<'a'|'b'>`.
+fn get_known_keys(array_type: &TUnion, codebase: &CodebaseMetadata) -> Option<TUnion> {
     let [TAtomic::Array(TArray::Keyed(keyed))] = array_type.types.as_ref() else {
         return None;
     };
@@ -81,21 +82,20 @@ fn get_known_keys(array_type: &TUnion) -> Option<TUnion> {
         return None;
     }
 
-    let known_elements = keyed
-        .known_items
-        .as_deref()?
-        .iter()
-        .enumerate()
-        .map(|(index, (key, (optional, _)))| (!optional).then(|| (index, (false, key.to_union()))))
-        .collect::<Option<BTreeMap<_, _>>>()?;
-
-    if known_elements.is_empty() {
+    let items = keyed.known_items.as_deref()?;
+    if items.is_empty() || items.values().any(|(optional, _)| *optional) {
         return None;
     }
 
-    let mut list = TList::new(Arc::new(get_never()));
-    list.known_elements = Some(Arc::new(known_elements));
-    list.non_empty = true;
+    let list = match items.keys().next() {
+        Some(key) if items.len() == 1 => TList::from_known_elements(BTreeMap::from([(0, (false, key.to_union()))])),
+        _ => {
+            let keys = items.keys().map(ArrayKey::to_atomic).collect();
+            let keys = combiner::combine(keys, codebase, combiner::CombinerOptions::default());
+
+            TList::new_non_empty(Arc::new(TUnion::from_vec(keys)))
+        }
+    };
 
     Some(wrap_atomic(TAtomic::Array(TArray::List(list))))
 }

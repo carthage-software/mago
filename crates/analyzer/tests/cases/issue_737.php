@@ -30,10 +30,8 @@ function string_keys_vs_list(array $a): void
 /** @param array{0: string, 1: int} $a */
 function int_keys_vs_list(array $a): void
 {
-    // @mago-expect analysis:redundant-condition-given-docblock-type
-    // @mago-expect analysis:redundant-condition-given-docblock-type
     if (array_is_list($a)) {
-        echo 'always true - this is already a list shape';
+        echo 'possible - the shape also holds [1 => 1, 0 => "a"]';
     }
 }
 

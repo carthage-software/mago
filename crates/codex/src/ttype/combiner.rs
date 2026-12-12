@@ -83,6 +83,8 @@ pub const DEFAULT_INTEGER_COMBINATION_THRESHOLD: u16 = 128;
 pub struct CombinerOptions {
     /// When true, empty arrays are overwritten by non-empty arrays during combination.
     pub overwrite_empty_array: bool,
+    /// When true, an empty array makes the keys of array shapes optional instead of staying apart.
+    pub fold_empty_array: bool,
     /// Maximum number of sealed arrays to track before generalizing.
     pub array_combination_threshold: u16,
     /// Maximum number of literal strings to track before generalizing to string.
@@ -95,6 +97,7 @@ impl Default for CombinerOptions {
     fn default() -> Self {
         Self {
             overwrite_empty_array: false,
+            fold_empty_array: false,
             array_combination_threshold: DEFAULT_ARRAY_COMBINATION_THRESHOLD,
             string_combination_threshold: DEFAULT_STRING_COMBINATION_THRESHOLD,
             integer_combination_threshold: DEFAULT_INTEGER_COMBINATION_THRESHOLD,
@@ -107,7 +110,7 @@ impl CombinerOptions {
     /// own, never overwritten.
     #[must_use]
     pub fn nested(self) -> Self {
-        Self { overwrite_empty_array: false, ..self }
+        Self { overwrite_empty_array: false, fold_empty_array: false, ..self }
     }
 
     /// Create options with overwrite_empty_array set to true.
@@ -182,6 +185,22 @@ pub fn combine(types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: Combin
 
     if types.len() == 1 {
         return types;
+    }
+
+    if let Some(int_keyed_arrays) = split_int_keyed_arrays(&types) {
+        let (int_keyed_arrays, other_types): (Vec<_>, Vec<_>) =
+            types.into_iter().enumerate().partition(|(index, _)| int_keyed_arrays.contains(index));
+
+        let mut combined = combine(other_types.into_iter().map(|(_, atomic)| atomic).collect(), codebase, options);
+        if !combined.iter().any(TAtomic::is_mixed) {
+            combined.extend(combine(
+                int_keyed_arrays.into_iter().map(|(_, atomic)| atomic).collect(),
+                codebase,
+                options,
+            ));
+        }
+
+        return combined;
     }
 
     let mut combination = TypeCombination::new();
@@ -357,9 +376,12 @@ pub fn combine(types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: Combin
 
     new_types.extend(combination.sealed_arrays.into_iter().map(TAtomic::Array));
 
-    if new_types.len() == arrays_start && combination.flags.contains(CombinationFlags::HAS_EMPTY_ARRAY) {
+    if combination.flags.contains(CombinationFlags::HAS_EMPTY_ARRAY)
+        && !absorb_empty_array(&mut new_types[arrays_start..], options.overwrite_empty_array)
+    {
+        let kept_apart = new_types.len() > arrays_start;
         new_types.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
-            known_items: None,
+            known_items: kept_apart.then(Default::default),
             parameters: None,
             non_empty: false,
             known_non_list: false,
@@ -433,6 +455,70 @@ pub fn combine(types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: Combin
     }
 
     new_types
+}
+
+/// Whether the other arrays take in `[]`. One without known keys only loses its non-empty flag:
+/// `array{}|non-empty-list<int>` is `list<int>`. One with known keys keeps `[]` apart, so `array{}|array{a: int}`
+/// stays a union and a read of `a` still warns. A sealed array that can be empty already holds it. Keyed arrays go
+/// first, since writes keep a list a list and would hide keys later written to `[]`.
+fn absorb_empty_array(arrays: &mut [TAtomic], overwrite_empty_array: bool) -> bool {
+    if overwrite_empty_array {
+        return !arrays.is_empty();
+    }
+
+    let has_keyed = arrays.iter().any(|atomic| matches!(atomic, TAtomic::Array(TArray::Keyed(_))));
+    if arrays.iter().any(|atomic| {
+        matches!(atomic, TAtomic::Array(array)
+            if array.is_sealed() && !array.is_non_empty() && array.get_minimum_size() == 0
+                && (!has_keyed || matches!(array, TArray::Keyed(_))))
+    }) {
+        return true;
+    }
+
+    let mut absorbed = false;
+    for atomic in arrays {
+        match atomic {
+            TAtomic::Array(TArray::Keyed(keyed)) if keyed.known_items.as_deref().is_none_or(BTreeMap::is_empty) => {
+                keyed.non_empty = false;
+                absorbed = true;
+            }
+            TAtomic::Array(TArray::List(list))
+                if !has_keyed && list.known_elements.as_deref().is_none_or(BTreeMap::is_empty) =>
+            {
+                list.non_empty = false;
+                list.known_count = None;
+                absorbed = true;
+            }
+            _ => {}
+        }
+    }
+
+    absorbed
+}
+
+/// The positions of the open arrays with only integer keys, when the union also has open arrays with only string
+/// keys and none with both: `array<int, A>|array<string, B>` is kept apart instead of merged into
+/// `array<int|string, A|B>`.
+fn split_int_keyed_arrays(types: &[TAtomic]) -> Option<Vec<usize>> {
+    let mut int_keyed = Vec::new();
+    let mut has_string_keyed = false;
+
+    for (index, atomic) in types.iter().enumerate() {
+        let TAtomic::Array(TArray::Keyed(TKeyedArray { parameters: Some((key, _)), known_items, .. })) = atomic else {
+            continue;
+        };
+
+        let known_keys = known_items.as_deref().map(BTreeMap::keys).into_iter().flatten();
+        if key.is_int() && known_keys.clone().all(ArrayKey::is_integer) {
+            int_keyed.push(index);
+        } else if key.is_any_string() && known_keys.clone().all(ArrayKey::is_string) {
+            has_string_keyed = true;
+        } else {
+            return None;
+        }
+    }
+
+    (has_string_keyed && !int_keyed.is_empty()).then_some(int_keyed)
 }
 
 fn finalize_sealed_arrays(arrays: &mut Vec<TArray>, codebase: &CodebaseMetadata) {
@@ -692,7 +778,7 @@ fn scrape_type_properties(
     }
 
     if let TAtomic::Array(array) = atomic {
-        if options.overwrite_empty_array && array.is_empty() {
+        if array.is_empty() && (options.overwrite_empty_array || !options.fold_empty_array) {
             combination.flags.insert(CombinationFlags::HAS_EMPTY_ARRAY);
 
             return;
@@ -2091,10 +2177,8 @@ mod tests {
                     options,
                 );
                 scrape_type_properties(shape, &mut combination, &codebase, options);
-                assert_eq!(
-                    combination.keyed_array_entries,
-                    items.into_iter().map(|(key, (_, value))| (key, (true, value))).collect()
-                );
+                assert_eq!(combination.keyed_array_entries, items);
+                assert!(combination.flags.contains(CombinationFlags::HAS_EMPTY_ARRAY));
             }
         }
     }

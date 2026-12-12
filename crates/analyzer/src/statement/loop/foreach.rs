@@ -4,6 +4,7 @@ use std::sync::Arc;
 use mago_allocator::Arena;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
@@ -16,6 +17,8 @@ use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_syntax::cst::Access;
 use mago_syntax::cst::ArrayElement;
+use mago_syntax::cst::Call;
+use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Foreach;
 use mago_syntax::cst::ForeachTarget;
@@ -171,7 +174,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
             }
         }
 
-        loop_block_context.foreach_variables.extend(value_expression_id.into_iter().chain(key_expression_id));
+        if visits_every_value(iterator, artifacts.get_expression_type(iterator)) {
+            loop_block_context.foreach_variables.extend(value_expression_id.into_iter().chain(key_expression_id));
+        }
 
         if is_by_reference && let Expression::Variable(Variable::Direct(direct_variable)) = value_expression {
             loop_block_context.references_to_external_scope.insert(Word::from(direct_variable.name));
@@ -326,6 +331,29 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
         }
 
         Ok(())
+    }
+}
+
+/// Whether the loop visits every key and value its variables can hold: a sealed array whose entries are all set,
+/// or the `cases()` of an enum. Writes keyed by such a variable then set every key once the loop is done.
+fn visits_every_value(iterator: &Expression<'_>, iterator_type: Option<&TUnion>) -> bool {
+    let Some([TAtomic::Array(array)]) = iterator_type.map(|iterator_type| iterator_type.types.as_ref()) else {
+        return false;
+    };
+
+    match array {
+        TArray::List(list) if list.element_type.is_never() => {
+            list.known_elements.as_deref().is_some_and(|elements| elements.values().all(|(optional, _)| !optional))
+        }
+        TArray::Keyed(keyed) if keyed.parameters.is_none() => {
+            keyed.known_items.as_deref().is_some_and(|items| items.values().all(|(optional, _)| !optional))
+        }
+        TArray::List(list) => {
+            matches!(iterator, Expression::Call(Call::StaticMethod(call))
+                if matches!(&call.method, ClassLikeMemberSelector::Identifier(method) if method.value.eq_ignore_ascii_case(b"cases")))
+                && list.element_type.types.iter().all(|atomic| matches!(atomic, TAtomic::Object(TObject::Enum(_))))
+        }
+        TArray::Keyed(_) => false,
     }
 }
 

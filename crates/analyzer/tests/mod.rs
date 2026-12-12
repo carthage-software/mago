@@ -4344,6 +4344,20 @@ test_case!(closure_in_argument_branch_gets_parameter_types);
 test_case!(closure_in_array_argument_gets_element_signature);
 test_case!(issue_3084);
 test_case!(callable_array_after_method_exists_reaches_descendant_method);
+test_case!(array_spread_in_constant_expressions);
+test_case!(identity_of_literal_and_refined_scalars);
+test_case!(array_flip_duplicate_values);
+test_case!(static_property_write_evaluates_class_once);
+test_case!(template_intersection_with_scalar_argument);
+test_case!(growing_nested_arrays_in_loops);
+test_case!(uninferred_template_bound_uses_inferred_templates);
+test_case!(covariant_container_template_widens);
+test_case!(iterable_split_across_array_and_object);
+test_case!(positional_results_of_unordered_shapes);
+test_case!(array_is_list_on_shapes_with_list_keys);
+test_case!(foreach_keys_from_open_lists_stay_optional);
+test_case!(empty_array_kept_apart_from_shapes);
+test_case!(general_arrays_kept_apart_by_key_kind);
 
 #[test]
 #[cfg_attr(miri, ignore)]
