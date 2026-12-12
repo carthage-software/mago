@@ -853,20 +853,37 @@ fn resolve_generic_static_type(
         return None;
     };
 
-    let special = classify_special_class_name(named.name.as_bytes());
-    if matches!(special, SpecialClassName::None) && !named.is_static && !named.is_this {
-        return None;
-    }
-
-    if matches!(special, SpecialClassName::None)
-        && !generic_parameter_can_resolve_static(parameter, named.name, codebase)
-    {
-        return None;
-    }
+    let resolves_to_parameter = |member: &TNamedObject| {
+        !matches!(classify_special_class_name(member.name.as_bytes()), SpecialClassName::None)
+            || ((member.is_static || member.is_this)
+                && generic_parameter_can_resolve_static(parameter, member.name, codebase))
+    };
 
     let mut parameter = parameter.clone();
-    for intersection in named.intersection_types.iter().flat_map(|types| types.iter()) {
-        parameter.add_intersection_type(intersection.clone());
+    if resolves_to_parameter(named) {
+        for intersection in named.intersection_types.iter().flat_map(|types| types.iter()) {
+            parameter.add_intersection_type(intersection.clone());
+        }
+
+        return Some(parameter);
+    }
+
+    let intersections = named.intersection_types.as_deref()?;
+    let static_index = intersections.iter().position(
+        |intersection| matches!(intersection, TAtomic::Object(TObject::Named(member)) if resolves_to_parameter(member)),
+    )?;
+
+    let root = TAtomic::Object(TObject::Named(TNamedObject { intersection_types: None, ..named.clone() }));
+    let others = intersections.iter().enumerate().filter(|(index, _)| *index != static_index).map(|(_, member)| member);
+    for member in std::iter::once(&root).chain(others) {
+        let implied = matches!(
+            member,
+            TAtomic::Object(TObject::Named(member)) if generic_parameter_can_resolve_static(&parameter, member.name, codebase)
+        );
+
+        if !implied {
+            parameter.add_intersection_type(member.clone());
+        }
     }
 
     Some(parameter)
@@ -880,6 +897,9 @@ fn generic_parameter_can_resolve_static(
     parameter.constraint.types.iter().any(|atomic| match atomic {
         TAtomic::Object(TObject::Named(object)) => {
             codebase.is_instance_of(object.name.as_bytes(), expected_class.as_bytes())
+                || object.intersection_types.iter().flat_map(|types| types.iter()).any(|intersection| {
+                    matches!(intersection, TAtomic::Object(TObject::Named(member)) if codebase.is_instance_of(member.name.as_bytes(), expected_class.as_bytes()))
+                })
         }
         TAtomic::Object(TObject::Enum(object)) => {
             codebase.is_instance_of(object.name.as_bytes(), expected_class.as_bytes())

@@ -4361,6 +4361,7 @@ test_case!(proc_open_pipes_follow_descriptor_spec);
 test_case!(own_trait_binding_wins_over_parent);
 test_case!(interface_require_extends_is_enforced);
 test_case!(aggregate_iterates_through_own_get_iterator);
+test_case!(static_in_intersection_resolves_to_template_receiver);
 test_case!(array_spread_in_constant_expressions);
 test_case!(identity_of_literal_and_refined_scalars);
 test_case!(array_flip_duplicate_values);
