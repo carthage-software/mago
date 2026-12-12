@@ -1074,6 +1074,13 @@ impl<'input> Lexer<'input> {
                     break 'halt Some(Ok(self.token(TokenKind::Whitespace, whitespaces, start, end)));
                 }
 
+                if let Some((kind, length)) = scan_comment(self.input.read_remaining()) {
+                    let buffer = self.input.consume(length);
+                    let end = self.input.current_position();
+
+                    break 'halt Some(Ok(self.token(kind, buffer, start, end)));
+                }
+
                 match &stage {
                     HaltStage::LookingForLeftParenthesis => {
                         if self.input.is_at(b"(", false) {

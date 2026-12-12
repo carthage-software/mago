@@ -526,6 +526,35 @@ fn test_halt() -> Result<(), SyntaxError> {
 }
 
 #[test]
+fn test_halt_with_comments() -> Result<(), SyntaxError> {
+    let code = b"<?php __halt_compiler /* a */ ( /** b */ ) // c\n# d\n;/* e */";
+    let expected = &[
+        TokenKind::OpenTag,
+        TokenKind::Whitespace,
+        TokenKind::HaltCompiler,
+        TokenKind::Whitespace,
+        TokenKind::MultiLineComment,
+        TokenKind::Whitespace,
+        TokenKind::LeftParenthesis,
+        TokenKind::Whitespace,
+        TokenKind::DocBlockComment,
+        TokenKind::Whitespace,
+        TokenKind::RightParenthesis,
+        TokenKind::Whitespace,
+        TokenKind::SingleLineComment,
+        TokenKind::Whitespace,
+        TokenKind::HashComment,
+        TokenKind::Whitespace,
+        TokenKind::Semicolon,
+        TokenKind::InlineText,
+    ];
+
+    test_lexer(code, expected).map_err(|err| {
+        panic!("unexpected error: {err}");
+    })
+}
+
+#[test]
 fn test_halt_keyword_after_object_operator_is_a_name() -> Result<(), SyntaxError> {
     let code =
         b"<?php $a->__halt_compiler();$a?->__HALT_COMPILER;$a-> /* b */ # c\n__halt_compiler();__halt_compiler();<?php";
