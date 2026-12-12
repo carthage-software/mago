@@ -547,8 +547,6 @@ where
                 result = Some(false);
             }
 
-            case_has_direct_entry = result != Some(false) && (!condition_is_duplicate || has_non_duplicate_empty_case);
-
             if result.is_none()
                 && let Some(condition_type) = self.artifacts.get_rc_expression_type(case_condition)
             {
@@ -607,6 +605,8 @@ where
                     }
                 }
             }
+
+            case_has_direct_entry = result != Some(false) && (!condition_is_duplicate || has_non_duplicate_empty_case);
 
             case_statements_are_reachable = has_alternate_entry || result != Some(false);
 
@@ -799,19 +799,19 @@ where
             self.has_fallthrough = false;
 
             let merge_direct_entry = |case_block_context: &mut BlockContext<'ctx>, codebase| {
-                for (var_id, original_type) in &original_block_context.locals {
-                    if let Some(current_type) = case_block_context.locals.get(var_id)
-                        && current_type != original_type
-                    {
-                        case_block_context.locals.insert(
-                            *var_id,
-                            Rc::new(combine_union_types(
+                for (var_id, current_type) in &mut case_block_context.locals {
+                    if let Some(original_type) = original_block_context.locals.get(var_id) {
+                        if current_type != original_type {
+                            *current_type = Rc::new(combine_union_types(
                                 current_type,
                                 original_type,
                                 codebase,
                                 CombinerOptions::default(),
-                            )),
-                        );
+                            ));
+                        }
+                    } else {
+                        Rc::make_mut(current_type).set_possibly_undefined(true, None);
+                        case_block_context.possibly_undefined_variable_ids.insert(*var_id);
                     }
                 }
             };
@@ -831,9 +831,8 @@ where
 
             if case_has_direct_entry {
                 case_block_context.flags.set_has_returned(false);
+                merge_direct_entry(&mut case_block_context, self.context.codebase);
             }
-
-            merge_direct_entry(&mut case_block_context, self.context.codebase);
 
             analyze_statements(switch_case.statements(), self.context, &mut case_block_context, self.artifacts)?;
         } else {
