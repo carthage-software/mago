@@ -308,7 +308,7 @@ where
             && let Some((_, parameter_ref)) = parameter
             && parameter_ref.get_type().is_some_and(|ty| ty.is_expandable() || ty.has_template_types())
         {
-            let parameter_type = get_parameter_type(
+            let mut parameter_type = get_parameter_type(
                 context,
                 Some(parameter_ref),
                 base_class_metadata,
@@ -317,6 +317,10 @@ where
                 method_class_type,
                 false,
             );
+
+            if *argument_offset == 0 && !has_unpacked_arguments {
+                filter_array_map_callback_type(&invocation.target, &mut parameter_type, arg_count);
+            }
 
             if parameter_type.has_template_types() {
                 infer_parameter_templates_from_argument(

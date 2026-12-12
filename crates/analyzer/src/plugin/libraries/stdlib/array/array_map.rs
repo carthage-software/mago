@@ -109,11 +109,33 @@ impl FunctionReturnTypeProvider for ArrayMapProvider {
         } else {
             None
         };
-        let raw_return_type = declared_return_type.or(inferred_return_type)?.clone();
+        let mut raw_return_type = declared_return_type.or(inferred_return_type)?.clone();
 
         let array_type = context.get_expression_type(array_arg)?;
 
         let codebase = context.codebase();
+
+        if raw_return_type.has_template_types()
+            && let Some(metadata) = callback_metadata
+        {
+            let mut default_bounds = TemplateResult::default();
+            for parameter in metadata.parameters.iter().skip(1) {
+                if let (Some(type_metadata), Some(default_type)) = (&parameter.type_metadata, &parameter.default_type)
+                    && let [TAtomic::GenericParameter(generic)] = type_metadata.type_union.types.as_ref()
+                {
+                    default_bounds.add_lower_bound(
+                        generic.parameter_name,
+                        generic.defining_entity,
+                        default_type.type_union.clone(),
+                    );
+                }
+            }
+
+            if !default_bounds.lower_bounds.is_empty() {
+                raw_return_type = inferred_type_replacer::replace(&raw_return_type, &default_bounds, codebase);
+            }
+        }
+
         // Only a declared return type can reference the callback's parameter.
         let first_parameter_name = declared_return_type
             .and(callback_metadata)

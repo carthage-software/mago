@@ -208,7 +208,8 @@ fn bind_own_templates(
     signature: &TCallableSignature,
     container_parameters: &[TCallableParameter],
 ) -> Option<TCallableSignature> {
-    let templates = &codebase.get_function_like(&signature.get_source()?)?.template_types;
+    let metadata = codebase.get_function_like(&signature.get_source()?)?;
+    let templates = &metadata.template_types;
     if templates.is_empty() {
         return None;
     }
@@ -219,6 +220,18 @@ fn bind_own_templates(
             (parameter.get_type_signature(), container_parameter.get_type_signature())
         {
             bind_own_templates_in(codebase, templates, parameter_type, container_type, &mut bounds);
+        }
+    }
+
+    if !container_parameters.last().is_some_and(TCallableParameter::is_variadic) {
+        for (parameter, parameter_metadata) in
+            signature.get_parameters().iter().zip(&metadata.parameters).skip(container_parameters.len())
+        {
+            if let (Some(parameter_type), Some(default_type)) =
+                (parameter.get_type_signature(), parameter_metadata.default_type.as_ref())
+            {
+                bind_own_templates_in(codebase, templates, parameter_type, &default_type.type_union, &mut bounds);
+            }
         }
     }
 

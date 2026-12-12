@@ -835,6 +835,28 @@ fn infer_templates_from_input_and_container_types<A>(
                                 &mut Vec::new(),
                             );
                         }
+
+                        if !container_parameters.last().is_some_and(|parameter| parameter.is_variadic())
+                            && let Some(input_metadata) = input_signature
+                                .get_source()
+                                .and_then(|source| context.codebase.get_function_like(&source))
+                        {
+                            for (input_parameter, parameter_metadata) in
+                                input_parameters.iter().zip(&input_metadata.parameters).skip(container_count)
+                            {
+                                if let Some(input_parameter_type) = input_parameter.get_type_signature()
+                                    && input_parameter_type.has_template_types()
+                                    && let Some(default_type) = parameter_metadata.default_type.as_ref()
+                                {
+                                    infer_parameter_templates_from_default(
+                                        context,
+                                        input_parameter_type,
+                                        &default_type.type_union,
+                                        &mut own_bounds,
+                                    );
+                                }
+                            }
+                        }
                     }
 
                     let input_return = if own_bounds.lower_bounds.is_empty() {
