@@ -1406,6 +1406,16 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
         })
     };
 
+    let keeps_superglobals = metadata.is_some_and(|metadata| {
+        metadata.kind.is_function()
+            && metadata.flags.is_built_in()
+            && !metadata.name.as_bytes().starts_with(b"session_")
+            && metadata.name.as_bytes() != b"extract"
+            && !metadata.parameters.iter().any(|parameter| {
+                parameter.get_type_metadata().is_some_and(|type_metadata| type_metadata.type_union.has_callable())
+            })
+    });
+
     let mut resource_ids = WordSet::default();
     block_context.locals.retain(|var_id, current_type| {
         if references_method_call_key(*var_id) {
@@ -1436,6 +1446,9 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
         if call_may_write_static_property(*var_id) {
             return false;
         }
+        if keeps_superglobals {
+            return true;
+        }
         if is_superglobal_index_key(*var_id) {
             return false;
         }
@@ -1456,8 +1469,8 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
                     && (resource_ids.contains(&var_id)
                         || (clears_this && clears_this_narrowing(var_id))
                         || call_may_write_static_property(var_id)
-                        || is_superglobal_index_key(var_id)
-                        || is_superglobal_name(var_id.as_bytes())))
+                        || (!keeps_superglobals
+                            && (is_superglobal_index_key(var_id) || is_superglobal_name(var_id.as_bytes())))))
         })
     };
     block_context.clauses.retain(retains_clause);

@@ -4359,6 +4359,7 @@ test_case!(issue_3084);
 test_case!(issue_3091);
 test_case!(issue_3098);
 test_case!(issue_3105);
+test_case!(issue_3106);
 test_case!(issue_3108);
 test_case!(issue_3109);
 test_case!(issue_3110);
