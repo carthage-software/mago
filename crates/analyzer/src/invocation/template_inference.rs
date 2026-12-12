@@ -1235,6 +1235,7 @@ fn infer_templates_from_input_and_container_types<A>(
 
             let mut unmatched = TUnion::from_vec(unmatched);
             unmatched.set_ignore_nullable_issues(input_type.ignore_nullable_issues());
+            unmatched.set_ignore_falsable_issues(input_type.ignore_falsable_issues());
             unmatched
         };
 

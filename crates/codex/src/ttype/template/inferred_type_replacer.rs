@@ -90,9 +90,13 @@ pub fn replace_with_polarity(
             || union.clone(),
             |replacement| {
                 let ignore_nullable_issues = replacement.ignore_nullable_issues();
+                let ignore_falsable_issues = replacement.ignore_falsable_issues();
                 let mut replaced = union.clone_with_types(replacement.types.into_owned());
                 if ignore_nullable_issues {
                     replaced.set_ignore_nullable_issues(true);
+                }
+                if ignore_falsable_issues {
+                    replaced.set_ignore_falsable_issues(true);
                 }
                 replaced
             },

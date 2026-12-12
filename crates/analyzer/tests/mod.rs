@@ -4345,6 +4345,7 @@ test_case!(closure_in_array_argument_gets_element_signature);
 test_case!(issue_3084);
 test_case!(issue_3091);
 test_case!(static_calls_after_method_exists_on_static);
+test_case!(template_keeps_ignored_falsable_and_nullable);
 test_case!(array_spread_in_constant_expressions);
 test_case!(identity_of_literal_and_refined_scalars);
 test_case!(array_flip_duplicate_values);
