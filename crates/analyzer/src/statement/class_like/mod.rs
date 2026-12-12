@@ -1458,6 +1458,7 @@ fn check_class_like_implements<'ctx, 'arena, A>(
     let using_class_span = class_like_metadata.name_span.unwrap_or(class_like_metadata.span);
 
     let mut seen = HashSet::default();
+    let mut reported_required_parents = HashSet::default();
     for implemented_type in &implements.types {
         let implemented_type_str = context.resolved_names.get(&implemented_type);
         if !seen.insert(implemented_type_str.to_ascii_lowercase()) {
@@ -1534,6 +1535,36 @@ fn check_class_like_implements<'ctx, 'arena, A>(
                             .with_message(format!("The `@inheritors` annotation on this interface does not include `{using_name}`")))
                         .with_note("The `@inheritors` annotation on an interface restricts which types are allowed to implement it.")
                         .with_help(format!("To allow this, add `{using_name}` to the list in the `@inheritors` PHPDoc tag for `{implemented_name}`.")),
+                );
+            }
+
+            for requiring_metadata in std::iter::once(implemented_metadata).chain(
+                implemented_metadata
+                    .all_parent_interfaces
+                    .iter()
+                    .filter_map(|interface| context.codebase.get_class_like_by_name(*interface)),
+            ) {
+                let Some(required_class) = class_like_metadata.get_missing_required_extends(requiring_metadata) else {
+                    continue;
+                };
+
+                if !reported_required_parents.insert(*required_class) {
+                    continue;
+                }
+
+                let required_class = context
+                    .codebase
+                    .get_class_like_by_name(*required_class)
+                    .map_or(*required_class, |metadata| metadata.original_name);
+                let requiring_name = requiring_metadata.original_name;
+
+                context.collector.report_with_code(
+                    IssueCode::MissingRequiredParent,
+                    Issue::error(format!("{using_kind_capitalized} `{using_name}` must extend required class `{required_class}`"))
+                        .with_annotation(Annotation::primary(using_class_span).with_message(format!("...because the interface `{requiring_name}` requires it")))
+                        .with_annotation(Annotation::secondary(implemented_type.span()).with_message(format!("The requirement is introduced by implementing `{implemented_name}` here")))
+                        .with_note("When an interface uses `@require-extends`, every class implementing it must extend the specified class.")
+                        .with_help(format!("Add `extends {required_class}` to the `{using_name}` definition, or ensure it is a parent class.")),
                 );
             }
 

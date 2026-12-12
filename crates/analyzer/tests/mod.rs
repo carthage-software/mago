@@ -4359,6 +4359,7 @@ test_case!(array_map_zips_equal_sizes_without_null);
 test_case!(date_types_from_literal_format);
 test_case!(proc_open_pipes_follow_descriptor_spec);
 test_case!(own_trait_binding_wins_over_parent);
+test_case!(interface_require_extends_is_enforced);
 test_case!(array_spread_in_constant_expressions);
 test_case!(identity_of_literal_and_refined_scalars);
 test_case!(array_flip_duplicate_values);
