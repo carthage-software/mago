@@ -4314,6 +4314,7 @@ test_case!(ignored_nullable_return_yield_from, expected_issue_counts = [("yield-
 test_case!(issue_3085);
 test_case!(declare_body_is_analyzed);
 test_case!(impure_call_through_alias);
+test_case!(call_forgets_member_facts_it_may_write);
 test_case!(shell_execution);
 test_case!(increments_are_not_remembered);
 test_case!(return_docblock_keeps_undescribed_native_members);
