@@ -1166,12 +1166,13 @@ fn check_return_type_width<'ctx, A>(
         return;
     };
 
-    let is_overriding_method = function_like_metadata.kind.is_method()
+    let is_overriding_or_overridden_method = function_like_metadata.kind.is_method()
         && block_context.scope.get_class_like_name().is_some_and(|class_name| {
             context.codebase.method_is_overriding(class_name.as_bytes(), function_like_metadata.name.as_bytes())
+                || is_overridden_by_descendant(context.codebase, class_name, function_like_metadata.name)
         });
 
-    if is_overriding_method {
+    if is_overriding_or_overridden_method {
         return;
     }
 
@@ -1205,6 +1206,20 @@ fn check_return_type_width<'ctx, A>(
             native_return_type_metadata,
         );
     }
+}
+
+fn is_overridden_by_descendant(codebase: &CodebaseMetadata, class_name: Word, method_name: Word) -> bool {
+    let is_class = |name: &Word| name.as_bytes().eq_ignore_ascii_case(class_name.as_bytes());
+
+    codebase.get_all_descendants(class_name.as_bytes()).iter().any(|descendant| {
+        codebase.get_class_like(descendant.as_bytes()).is_some_and(|descendant| {
+            descendant.declaring_method_ids.get(&method_name).is_some_and(|id| !is_class(&id.get_class_name()))
+                && descendant
+                    .overridden_method_ids
+                    .get(&method_name)
+                    .is_some_and(|parents| parents.keys().any(is_class))
+        })
+    })
 }
 
 fn check_return_type_metadata_width<'ctx, A>(

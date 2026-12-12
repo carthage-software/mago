@@ -4361,6 +4361,11 @@ test_case!(issue_3098);
 test_case!(issue_3108);
 test_case!(issue_3109);
 test_case!(issue_3110);
+test_case!(issue_3111, {
+    let mut s = crate::framework::default_test_settings();
+    s.find_overly_wide_return_types = true;
+    s
+});
 test_case!(static_calls_after_method_exists_on_static);
 test_case!(template_keeps_ignored_falsable_and_nullable);
 test_case!(this_out_narrows_returned_this);
