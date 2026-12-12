@@ -4411,6 +4411,7 @@ test_case!(preg_split_pieces_follow_flags);
 test_case!(array_is_list_false_means_non_empty);
 test_case!(is_a_template_class_string_with_final_bound);
 test_case!(str_contains_narrows_haystack);
+test_case!(conditional_non_empty_mixed_branch_rejects_null);
 test_case!(array_spread_in_constant_expressions);
 test_case!(identity_of_literal_and_refined_scalars);
 test_case!(array_flip_duplicate_values);

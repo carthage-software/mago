@@ -167,7 +167,8 @@ pub fn is_contained_by(
     }
 
     if container_type_part.is_vanilla_mixed() || container_type_part.is_templated_as_vanilla_mixed() {
-        return true;
+        return !(matches!(container_type_part, TAtomic::Mixed(mixed) if mixed.is_non_null())
+            && matches!(input_type_part, TAtomic::Null));
     }
 
     if container_type_part.is_mixed() || container_type_part.is_templated_as_mixed() {

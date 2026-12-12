@@ -687,7 +687,7 @@ fn scrape_type_properties(
             combination.flags.set_falsy_mixed(Some(false));
         }
 
-        if mixed.is_non_null() {
+        if mixed.is_non_null() || mixed.is_truthy() {
             if combination.flags.contains(CombinationFlags::GENERIC_MIXED) {
                 return;
             }
@@ -733,6 +733,8 @@ fn scrape_type_properties(
             combination.flags.insert(CombinationFlags::GENERIC_MIXED);
             if matches!(atomic, TAtomic::Null) {
                 combination.flags.set_nonnull_mixed(Some(false));
+            } else if combination.flags.nonnull_mixed().is_none() {
+                combination.flags.set_nonnull_mixed(Some(true));
             }
         }
 
