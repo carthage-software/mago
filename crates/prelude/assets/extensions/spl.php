@@ -90,9 +90,9 @@ class CallbackFilterIterator extends FilterIterator implements OuterIterator
 }
 
 /**
- * @template K
- * @template V
- * @template TIterator as RecursiveIterator<K, V> = RecursiveIterator<K, V>
+ * @template-covariant K
+ * @template-covariant V
+ * @template-covariant TIterator as RecursiveIterator<K, V> = RecursiveIterator<K, V>
  *
  * @template-implements RecursiveIterator<K, V>
  * @template-extends CallbackFilterIterator<K, V, TIterator>
@@ -146,7 +146,7 @@ interface RecursiveIterator extends Iterator
 }
 
 /**
- * @template K
+ * @template-covariant K
  * @template-covariant V
  *
  * @implements OuterIterator<K, V>
@@ -302,9 +302,9 @@ abstract class FilterIterator extends IteratorIterator
 }
 
 /**
- * @template K
- * @template V
- * @template TIterator as RecursiveIterator<K, V> = RecursiveIterator<K, V>
+ * @template-covariant K
+ * @template-covariant V
+ * @template-covariant TIterator as RecursiveIterator<K, V> = RecursiveIterator<K, V>
  *
  * @template-extends FilterIterator<K, V, TIterator>
  * @template-implements RecursiveIterator<K, V>
@@ -511,8 +511,8 @@ class CachingIterator extends IteratorIterator implements OuterIterator, ArrayAc
 
 /**
  * @template K
- * @template V
- * @template TIterator as Iterator<K, V> = Iterator<K, V>
+ * @template-covariant V
+ * @template-covariant TIterator as Iterator<K, V> = Iterator<K, V>
  *
  * @template-implements RecursiveIterator<K, V>
  * @template-extends CachingIterator<K, V, TIterator>
@@ -625,9 +625,9 @@ class InfiniteIterator extends IteratorIterator
 }
 
 /**
- * @template K
- * @template V
- * @template TIterator as Iterator<K, V> = Iterator<K, V>
+ * @template-covariant K
+ * @template-covariant V
+ * @template-covariant TIterator as Iterator<K, V> = Iterator<K, V>
  *
  * @template-extends FilterIterator<K, V, TIterator>
  */
@@ -687,9 +687,9 @@ class RegexIterator extends FilterIterator
 }
 
 /**
- * @template K
- * @template V
- * @template TIterator as RecursiveIterator<K, V> = RecursiveIterator<K, V>
+ * @template-covariant K
+ * @template-covariant V
+ * @template-covariant TIterator as RecursiveIterator<K, V> = RecursiveIterator<K, V>
  *
  * @template-implements RecursiveIterator<K, V>
  * @template-extends RegexIterator<K, V, TIterator>
@@ -727,8 +727,8 @@ class RecursiveRegexIterator extends RegexIterator implements RecursiveIterator
 }
 
 /**
- * @template K
- * @template V
+ * @template-covariant K
+ * @template-covariant V
  *
  * @template-extends RecursiveIteratorIterator<K, V>
  * @template-implements OuterIterator<K, V>

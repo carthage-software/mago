@@ -4380,6 +4380,7 @@ test_case!(falsy_branch_null_keeps_mixed_nullable);
 test_case!(saved_condition_forgotten_after_foreach_and_catch);
 test_case!(rebound_reference_in_closure_keeps_outer_type);
 test_case!(string_function_result_narrows_subject);
+test_case!(regex_iterators_are_covariant);
 test_case!(array_spread_in_constant_expressions);
 test_case!(identity_of_literal_and_refined_scalars);
 test_case!(array_flip_duplicate_values);
