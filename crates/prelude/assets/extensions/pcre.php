@@ -142,10 +142,11 @@ function preg_filter(
 
 /**
  * @return (
- *     $flags is 4|5|6|7
- *     ? list<array{string, int<0, max>}>|false
- *     : ($subject is non-empty-string ? list<non-empty-string>|false : list<string>|false)
- * )
+ *     $flags is 5|7 ? list<array{non-empty-string, int<0, max>}>|false : (
+ *     $flags is 4|6 ? non-empty-list<array{string, int<0, max>}>|false : (
+ *     $flags is 1|3 ? list<non-empty-string>|false :
+ *     non-empty-list<string>|false
+ * )))
  *
  * @pure
  */
