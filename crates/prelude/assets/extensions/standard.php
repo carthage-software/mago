@@ -3040,8 +3040,10 @@ function dns_get_mx(string $hostname, &$hosts, &$weights = null): bool {}
 function getmxrr(string $hostname, &$hosts, &$weights = null): bool {}
 
 /**
- * @param-out array $authoritative_name_servers
- * @param-out array $additional_records
+ * @param-out list<array<string, mixed>> $authoritative_name_servers
+ * @param-out list<array<string, mixed>> $additional_records
+ *
+ * @return list<array<string, mixed>>|false
  */
 function dns_get_record(
     string $hostname,
