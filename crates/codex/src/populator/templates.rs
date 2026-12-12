@@ -19,8 +19,12 @@ pub fn extend_template_parameters(
     let parent_name = parent_metadata.name;
 
     if parent_metadata.template_types.is_empty() {
-        // Inherit the parent's extended parameters map directly.
-        metadata.extend_template_extended_parameters(parent_metadata.template_extended_parameters.clone());
+        for (ancestor, parameters) in &parent_metadata.template_extended_parameters {
+            if !metadata.template_extended_offsets.contains_key(ancestor) {
+                metadata.template_extended_parameters.insert(*ancestor, parameters.clone());
+            }
+        }
+
         inherit_template_extended_paths(metadata, parent_metadata);
     } else {
         metadata.template_extended_parameters.entry(parent_name).or_default();
@@ -68,11 +72,15 @@ pub fn extend_template_parameters(
         }
 
         for (grandparent_fqcn, extended_parameters) in &parent_metadata.template_extended_parameters {
+            let bound_by_class = metadata.template_extended_offsets.contains_key(grandparent_fqcn);
             let mut grandparent_path: IndexMap<Word, TUnion, RandomState> = IndexMap::default();
             for (template_name, type_to_resolve_arc) in extended_parameters {
                 let resolved_type = extend_type(type_to_resolve_arc, &current_child_extended_params, codebase);
 
-                metadata.add_template_extended_parameter(*grandparent_fqcn, *template_name, resolved_type.clone());
+                if !bound_by_class {
+                    metadata.add_template_extended_parameter(*grandparent_fqcn, *template_name, resolved_type.clone());
+                }
+
                 grandparent_path.insert(*template_name, resolved_type);
             }
 
