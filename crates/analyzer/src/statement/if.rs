@@ -1031,6 +1031,8 @@ where
         });
     }
 
+    extract_function_constant_existence(else_if_clause.0, artifacts, &mut else_if_block_context, false);
+
     let old_else_if_locals = else_if_block_context.locals.clone();
     let pre_assigned_variable_ids = std::mem::take(&mut else_if_block_context.assigned_variable_ids);
     let pre_possibly_assigned_variable_ids = std::mem::take(&mut else_if_block_context.possibly_assigned_variable_ids);
