@@ -692,6 +692,39 @@ where
                             );
                         }
                     }
+                } else if let [TAtomic::Array(TArray::List(list))] = argument_value_type.types.as_ref()
+                    && list.known_elements.is_none()
+                    && !list.element_type.is_never()
+                {
+                    for parameter_position in current_parameter_position..invocation.target.parameter_count() {
+                        let parameter = invocation.target.get_parameter(parameter_position);
+                        let parameter_type = get_parameter_type(
+                            context,
+                            parameter,
+                            base_class_metadata,
+                            calling_class_like_metadata,
+                            calling_instance_type,
+                            method_class_type,
+                            false,
+                        );
+
+                        if !parameter_type.has_template_types() {
+                            continue;
+                        }
+
+                        let default_type = parameter.and_then(|parameter| parameter.get_default_type());
+                        for supplied_type in std::iter::once(list.element_type.as_ref()).chain(default_type) {
+                            infer_parameter_templates_from_argument(
+                                context,
+                                &parameter_type,
+                                supplied_type,
+                                template_result,
+                                parameter_position,
+                                argument_expression.span(),
+                                false,
+                            );
+                        }
+                    }
                 }
 
                 current_parameter_position += argument_value_type
