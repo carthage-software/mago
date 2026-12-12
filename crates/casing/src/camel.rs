@@ -11,6 +11,7 @@ const OPTIONS: CamelLikeOptions = CamelLikeOptions {
     has_separator: false,
     inverted: false,
     concat_num: true,
+    keep_case_after_digit: true,
 };
 
 /// Converts input bytes to canonical ASCII `camelCase`.
@@ -71,6 +72,31 @@ mod tests {
         assert!(!is_camel_case("foo_bar_string_that_is_really_really_long"));
         assert!(!is_camel_case("Foo bar string that is really really long"));
         assert!(!is_camel_case("Foo Bar Is A Really Really Long String"));
+    }
+
+    #[test]
+    fn accepts_any_letter_case_after_digit() {
+        for name in ["isB2b", "isB2B", "p2shAddress", "b2bUser", "x5c", "sha256Hash", "user2", "v1Name", "fooBar3baz"] {
+            assert!(is_camel_case(name), "`{name}` should be camel case");
+            assert!(matches!(to_camel_case(name), std::borrow::Cow::Borrowed(_)), "`{name}` should not be rewritten");
+        }
+    }
+
+    #[test]
+    fn rejects_non_camel_names_containing_digits() {
+        for name in ["Is2b", "IsB2b", "P2shAddress", "is_b2b", "p2sh_address", "SHA256_HASH", "sha-256-hash"] {
+            assert!(!is_camel_case(name), "`{name}` should not be camel case");
+        }
+    }
+
+    #[test]
+    fn converts_names_containing_digits() {
+        assert_eq!(to_camel_case("is_b2b").as_ref(), b"isB2b");
+        assert_eq!(to_camel_case("p2sh_address").as_ref(), b"p2shAddress");
+        assert_eq!(to_camel_case("B2bUser").as_ref(), b"b2bUser");
+        assert_eq!(to_camel_case("sha_256_hash").as_ref(), b"sha256Hash");
+        assert_eq!(to_camel_case("SHA_256_HASH").as_ref(), b"sha256Hash");
+        assert_eq!(to_camel_case("HTML5Parser").as_ref(), b"html5Parser");
     }
 
     #[test]
