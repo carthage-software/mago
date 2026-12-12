@@ -7,6 +7,7 @@ use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::combine_union_types_rc;
 use mago_codex::ttype::get_mixed;
+use mago_codex::ttype::get_null;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -128,7 +129,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Static<'arena> {
                     .and_then(|types| types.get(&variable_name_atom))
                     .cloned()
                     .or(inferred_type)
-                    .unwrap_or_else(|| Rc::new(get_mixed())),
+                    .unwrap_or_else(|| Rc::new(if initial_value.is_some() { get_mixed() } else { get_null() })),
             };
 
             block_context.locals.insert(variable_name_atom, variable_type);
