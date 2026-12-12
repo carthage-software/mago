@@ -91,6 +91,7 @@ impl Plugin for StdlibPlugin {
         registry.register_function_provider(pcre::PregMatchPatternProvider);
 
         registry.register_function_assertion_provider(array::ArrayAllAssertionProvider);
+        registry.register_function_assertion_provider(array::InArrayHaystackProvider);
         registry.register_function_assertion_provider(process::ProcOpenPipesProvider);
 
         registry.register_function_throw_provider(json::JsonEncodeThrowProvider);

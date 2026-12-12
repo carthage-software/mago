@@ -18,6 +18,7 @@ mod array_shift_pop;
 mod array_sum;
 mod compact;
 pub(crate) mod count;
+mod in_array;
 mod range;
 
 pub use array_all::ArrayAllAssertionProvider;
@@ -40,4 +41,5 @@ pub use array_sum::ArrayProductProvider;
 pub use array_sum::ArraySumProvider;
 pub use compact::CompactProvider;
 pub use count::CountProvider;
+pub use in_array::InArrayHaystackProvider;
 pub use range::RangeProvider;
