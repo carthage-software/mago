@@ -3,6 +3,8 @@ use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
+use mago_codex::ttype::comparator::ComparisonResult;
+use mago_codex::ttype::comparator::union_comparator::is_contained_by;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::union::TUnion;
@@ -149,6 +151,35 @@ where
         let declared_return_type = return_type.clone();
         let mut resulting_type = resolve_invocation_type(context, invocation, template_result, parameters, return_type);
         read_void_template_as_null(&declared_return_type, &mut resulting_type);
+
+        if let [TAtomic::Object(TObject::Named(declared))] = declared_return_type.types.as_ref()
+            && declared.is_this
+            && let Some(this_out_type) = invocation
+                .target
+                .get_function_like_metadata()
+                .and_then(|metadata| metadata.method_metadata.as_ref())
+                .and_then(|method| method.this_out_type.as_ref())
+        {
+            let this_out_type = resolve_invocation_type(
+                context,
+                invocation,
+                template_result,
+                parameters,
+                this_out_type.type_union.clone(),
+            );
+
+            if is_contained_by(
+                context.codebase,
+                &this_out_type,
+                &resulting_type,
+                false,
+                false,
+                false,
+                &mut ComparisonResult::default(),
+            ) {
+                resulting_type.types = this_out_type.types;
+            }
+        }
 
         resulting_type
     } else if invocation.target.get_function_like_metadata().is_some_and(|metadata| metadata.flags.has_yield()) {
