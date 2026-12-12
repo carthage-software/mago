@@ -671,6 +671,7 @@ where
     }
 
     block_context.references_possibly_from_confusing_scope.remove(&target_variable_id);
+    block_context.references_to_external_scope.remove(&target_variable_id);
     block_context.add_conditionally_referenced_variable(target_variable_id.as_bytes());
     block_context.references_in_scope.insert(target_variable_id, referenced_variable_id);
     block_context.referenced_counts.entry(referenced_variable_id).and_modify(|count| *count += 1).or_insert(1);
