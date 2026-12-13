@@ -32,9 +32,17 @@ where
 
         let mut entries = self.new_vec::<CallableTypeParameter<'arena>>();
         while !self.stream.is_at(TokenKind::RightParenthesis) {
+            // A leading variable is the name of an untyped parameter only when
+            // the parameter ends right after it; otherwise it starts a type such
+            // as `$x is null ? int : string`.
+            let is_untyped_named = self.stream.is_at(TokenKind::Variable)
+                && matches!(
+                    self.stream.peek_kind(1),
+                    Some(TokenKind::Comma | TokenKind::RightParenthesis | TokenKind::Equals)
+                );
             let parameter_type = if self.stream.is_at(TokenKind::Ellipsis)
                 || self.stream.is_at(TokenKind::Ampersand)
-                || self.stream.is_at(TokenKind::Variable)
+                || is_untyped_named
             {
                 None
             } else {

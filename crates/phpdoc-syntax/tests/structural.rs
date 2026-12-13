@@ -724,3 +724,35 @@ fn callable_parameter_keeps_an_equals_after_its_name() {
     assert!(parameters[1].equals.is_none());
     assert!(parameters[1].trailing_equals.is_some());
 }
+
+#[test]
+fn callable_parameter_can_be_a_conditional_type() {
+    let arena = LocalArena::new();
+    let document = parse(&arena, b"/** @return \\Closure($value is null ? int : string): void */");
+    let tag = first_tag(&document);
+
+    let TagValue::Return(r#return) = &tag.value else { panic!("expected return, got {:?}", tag.value) };
+    let Type::Callable(callable) = r#return.r#type else { panic!("expected callable, got {:?}", r#return.r#type) };
+    let Some(specification) = callable.specification.as_ref() else { panic!() };
+    let parameters: Vec<_> = specification.parameters.entries.iter().collect();
+
+    assert_eq!(parameters.len(), 1);
+    assert!(matches!(parameters[0].parameter_type, Some(Type::Conditional(_))));
+    assert!(parameters[0].variable.is_none());
+}
+
+#[test]
+fn callable_parameter_is_untyped_when_its_variable_ends_it() {
+    let arena = LocalArena::new();
+    let document = parse(&arena, b"/** @param callable($a, $b=, $c): void $f */");
+    let tag = first_tag(&document);
+
+    let TagValue::Param(param) = &tag.value else { panic!() };
+    let Type::Callable(callable) = param.r#type else { panic!("expected callable, got {:?}", param.r#type) };
+    let Some(specification) = callable.specification.as_ref() else { panic!() };
+    let parameters: Vec<_> = specification.parameters.entries.iter().collect();
+
+    assert_eq!(parameters.len(), 3);
+    assert!(parameters.iter().all(|parameter| parameter.parameter_type.is_none() && parameter.variable.is_some()));
+    assert!(parameters[1].is_optional());
+}
