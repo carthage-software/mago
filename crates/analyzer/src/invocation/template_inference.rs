@@ -1556,8 +1556,6 @@ pub fn infer_templates_for_method_call<'ctx, A>(
 /// * `template_result`: The map where inferred template types are stored.
 /// * `argument_offset`: The numerical position of the argument in the call.
 /// * `argument_span`: The source code location of the argument, for error reporting.
-/// * `is_callable_argument`: A flag indicating if the argument is a callable, which
-///   can influence inference strategy.
 pub fn infer_parameter_templates_from_argument<A>(
     context: &mut Context<'_, '_, A>,
     parameter_type: &TUnion,
@@ -1565,7 +1563,6 @@ pub fn infer_parameter_templates_from_argument<A>(
     template_result: &mut TemplateResult,
     argument_offset: usize,
     argument_span: Span,
-    is_callable_argument: bool,
 ) where
     A: Arena,
 {
@@ -1575,11 +1572,7 @@ pub fn infer_parameter_templates_from_argument<A>(
         parameter_type,
         argument_type,
         template_result,
-        InferenceOptions {
-            infer_only_if_new: is_callable_argument,
-            argument_offset: Some(argument_offset),
-            ..Default::default()
-        },
+        InferenceOptions { argument_offset: Some(argument_offset), ..Default::default() },
         &mut violations,
     );
 

@@ -330,7 +330,6 @@ where
                     template_result,
                     *argument_offset,
                     argument_type.1,
-                    false,
                 );
             }
         }
@@ -436,7 +435,6 @@ where
                             template_result,
                             *parameter_offset,
                             argument_expression.span(),
-                            false,
                         );
                     }
                 }
@@ -588,7 +586,6 @@ where
                 template_result,
                 *argument_offset,
                 argument_type.1,
-                true,
             );
         }
     }
@@ -688,7 +685,6 @@ where
                                 template_result,
                                 parameter_position,
                                 argument_expression.span(),
-                                false,
                             );
                         }
                     }
@@ -721,7 +717,6 @@ where
                                 template_result,
                                 parameter_position,
                                 argument_expression.span(),
-                                false,
                             );
                         }
                     }
@@ -1667,7 +1662,6 @@ fn infer_generic_callable_arguments<'ctx, 'arena, A>(
                         template_result,
                         argument_offset,
                         *argument_span,
-                        false,
                     );
                 }
             }

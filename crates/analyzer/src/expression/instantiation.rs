@@ -713,15 +713,7 @@ where
 
             let found_type = get_most_specific_type_from_bounds(bounds, context.codebase);
             let mut inner_result = TemplateResult::default();
-            infer_parameter_templates_from_argument(
-                context,
-                extended_type,
-                &found_type,
-                &mut inner_result,
-                0,
-                span,
-                false,
-            );
+            infer_parameter_templates_from_argument(context, extended_type, &found_type, &mut inner_result, 0, span);
 
             if let Some(bounds) = inner_result.get_lower_bounds_for_class_like(template_name, metadata.name) {
                 return Some(get_most_specific_type_from_bounds(bounds, context.codebase));
