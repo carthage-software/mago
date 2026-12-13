@@ -1111,6 +1111,7 @@ where
                 )?;
 
                 block_context.assigned_variable_ids.insert(argument_id, argument.start_offset());
+                block_context.possibly_assigned_variable_ids.insert(argument_id);
                 block_context.by_reference_constraints.insert(
                     argument_id,
                     ReferenceConstraint::new(
@@ -1119,8 +1120,6 @@ where
                         Some(Rc::clone(&new_type)),
                     ),
                 );
-
-                record_by_reference_mutation_in_loop(artifacts, argument_id, new_type);
             } else {
                 if let Some(argument_id) = &argument_id
                     && let Some(existing_type) = block_context.locals.get(argument_id).cloned()
@@ -1144,7 +1143,7 @@ where
 
                 if let Some(argument_id) = argument_id {
                     block_context.assigned_variable_ids.insert(argument_id, argument.start_offset());
-                    record_by_reference_mutation_in_loop(artifacts, argument_id, new_type);
+                    block_context.possibly_assigned_variable_ids.insert(argument_id);
                 }
             }
         }
@@ -1262,19 +1261,6 @@ fn refresh_array_root_type<A>(
         && let Some(root_type) = block_context.locals.get(&root_id)
     {
         artifacts.set_rc_expression_type(root, Rc::clone(root_type));
-    }
-}
-
-/// Records a by-reference mutation in the enclosing loop scope so the multi-pass
-/// analysis widens the variable's type on the next pass.
-fn record_by_reference_mutation_in_loop(artifacts: &mut AnalysisArtifacts, variable_id: Word, new_type: Rc<TUnion>) {
-    let Some(loop_scope) = artifacts.get_loop_scope_mut() else {
-        return;
-    };
-
-    if loop_scope.parent_context_variables.contains_key(&variable_id) {
-        loop_scope.possibly_redefined_loop_parent_variables.insert(variable_id, Rc::clone(&new_type));
-        loop_scope.by_reference_loop_mutations.insert(variable_id, new_type);
     }
 }
 

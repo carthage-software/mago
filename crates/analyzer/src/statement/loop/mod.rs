@@ -1014,35 +1014,6 @@ where
 
                         previous_pass_types.insert(variable_id, current_type);
                     }
-
-                    // Include widened types from by-reference mutations so they
-                    // propagate to subsequent iterations. This uses a dedicated
-                    // field separate from `possibly_redefined_loop_parent_variables`
-                    // to avoid leaking break-path types into the continue context.
-                    if let Some(byref_type) = loop_scope.by_reference_loop_mutations.get(&variable_id) {
-                        let existing = continue_context.locals.get(&variable_id).cloned();
-                        let combined = match existing {
-                            Some(existing_type) if existing_type.as_ref() != byref_type.as_ref() => {
-                                if !has_self_descending_reference {
-                                    has_changes = true;
-                                }
-                                simplify_generic_subset_arrays(combine_loop_types(
-                                    &existing_type,
-                                    byref_type,
-                                    codebase,
-                                    CombinerOptions {
-                                        fold_empty_array: always_enters_loop.get(),
-                                        ..CombinerOptions::default()
-                                    },
-                                    has_self_descending_reference,
-                                ))
-                            }
-                            Some(existing_type) => (*existing_type).clone(),
-                            None => (**byref_type).clone(),
-                        };
-
-                        continue_context.locals.insert(variable_id, Rc::new(combined));
-                    }
                 } else {
                     if !recorded_issues.is_empty() && (is_do || !nested_loop_variables.contains(&variable_id)) {
                         has_changes = true;

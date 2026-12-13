@@ -23,7 +23,6 @@ pub struct LoopScope {
     pub variables_defined_at_every_break: Option<WordSet>,
     pub variables_defined_at_every_continue: Option<WordSet>,
     pub variables_defined_by_condition: WordSet,
-    pub by_reference_loop_mutations: WordMap<Rc<TUnion>>,
     pub assignment_targets: WordSet,
     pub tracks_assignment_targets: bool,
     /// The `foreach` key and value targets, which the loop header assigns again before every pass.
@@ -51,7 +50,6 @@ impl LoopScope {
             variables_defined_at_every_break: None,
             variables_defined_at_every_continue: None,
             variables_defined_by_condition: WordSet::default(),
-            by_reference_loop_mutations: WordMap::default(),
             assignment_targets: WordSet::default(),
             tracks_assignment_targets: false,
             header_assigned_variables: WordSet::default(),

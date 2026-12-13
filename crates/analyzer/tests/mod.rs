@@ -4371,6 +4371,7 @@ test_case!(issue_3111, {
     s
 });
 test_case!(issue_3125);
+test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);
 test_case!(template_keeps_ignored_falsable_and_nullable);
 test_case!(this_out_narrows_returned_this);
