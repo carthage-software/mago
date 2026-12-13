@@ -13,6 +13,7 @@ use mago_syntax::cst::Expression;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
 use mago_syntax::cst::Statement;
+use mago_syntax::cst::Try;
 use mago_syntax::cst::Variable;
 use mago_syntax::walker::MutWalker;
 use mago_text_edit::TextEdit;
@@ -184,6 +185,10 @@ impl LintRule for InlineVariableReturnRule {
                 continue;
             }
 
+            if is_inside_try_with_finally(ctx) {
+                continue;
+            }
+
             let rhs_bytes = &ctx.source_file.contents[assignment.rhs.span().to_range_usize()];
             let Some(rhs_text) = std::str::from_utf8(rhs_bytes).ok().map(str::to_owned) else { continue };
 
@@ -210,6 +215,24 @@ impl LintRule for InlineVariableReturnRule {
             });
         }
     }
+}
+
+fn is_inside_try_with_finally<A>(ctx: &LintContext<'_, '_, A>) -> bool
+where
+    A: Arena,
+{
+    let mut depth = 0;
+    while let Some(parent) = ctx.get_nth_parent(depth) {
+        match parent {
+            Node::Function(_) | Node::Method(_) | Node::Closure(_) | Node::PropertyHook(_) => return false,
+            Node::Try(Try { finally_clause: Some(_), .. }) => return true,
+            _ => {}
+        }
+
+        depth += 1;
+    }
+
+    false
 }
 
 /// Check if the expression is by reference,
@@ -512,6 +535,90 @@ mod tests {
             function getValue() {
                 $result = function() use (&$other) { return $other; };
                 return $result;
+            }
+        "}
+    }
+
+    test_lint_success! {
+        name = valid_variable_used_in_enclosing_finally,
+        rule = InlineVariableReturnRule,
+        code = indoc! {r"
+            <?php
+
+            function getValue($condition) {
+                try {
+                    if ($condition) {
+                        $result = new stdClass();
+                        return $result;
+                    }
+                } finally {
+                    $result->done = true;
+                }
+            }
+        "}
+    }
+
+    test_lint_failure! {
+        name = top_level_variable_return,
+        rule = InlineVariableReturnRule,
+        code = indoc! {r"
+            <?php
+
+            $result = computeResult();
+            return $result;
+        "}
+    }
+
+    test_lint_failure! {
+        name = enclosing_try_without_finally,
+        rule = InlineVariableReturnRule,
+        code = indoc! {r"
+            <?php
+
+            function getValue() {
+                try {
+                    $result = computeResult();
+                    return $result;
+                } catch (Exception $exception) {
+                    return null;
+                }
+            }
+        "}
+    }
+
+    test_lint_failure! {
+        name = function_like_inside_try_with_finally,
+        rule = InlineVariableReturnRule,
+        count = 4,
+        code = indoc! {r"
+            <?php
+
+            try {
+                function getValue() {
+                    $result = computeResult();
+                    return $result;
+                }
+
+                $object = new class {
+                    public int $value {
+                        get {
+                            $result = computeResult();
+                            return $result;
+                        }
+                    }
+
+                    public function getValue() {
+                        $result = computeResult();
+                        return $result;
+                    }
+                };
+
+                $closure = function () {
+                    $result = computeResult();
+                    return $result;
+                };
+            } finally {
+                echo $result;
             }
         "}
     }
