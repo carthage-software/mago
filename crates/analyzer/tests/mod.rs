@@ -4370,6 +4370,8 @@ test_case!(issue_3111, {
     s.find_overly_wide_return_types = true;
     s
 });
+test_case!(issue_3115);
+test_case!(issue_3116);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);

@@ -349,7 +349,9 @@ where
                     add_captured_types(context, block_context, static_local_types);
                 }
 
+                let inferred_types = artifacts.static_local_types.clone();
                 analyze_statements(statements, context, block_context, &mut artifacts)?;
+                artifacts.static_local_types = inferred_types;
             }
             FunctionLikeBody::Expression(value) => {
                 block_context.flags.set_inside_return(true);

@@ -299,7 +299,14 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Closure<'arena> {
         }
 
         for referenced_variable in inner_block_context.references_to_external_scope {
-            let Some(inner_type) = inner_block_context.locals.remove(&referenced_variable) else {
+            let inferred_type = inner_artifacts
+                .static_local_types
+                .as_ref()
+                .filter(|_| block_context.locals.contains_key(&referenced_variable))
+                .and_then(|types| types.get(&referenced_variable));
+            let Some(inner_type) =
+                inferred_type.cloned().or_else(|| inner_block_context.locals.remove(&referenced_variable))
+            else {
                 continue;
             };
 
@@ -357,7 +364,10 @@ fn is_closure_itself(variable_type: &TUnion, file: &File, span: Span) -> bool {
 
 pub(crate) fn widen_by_reference_type(union: &mut TUnion) {
     union.widen_literal_values();
+    widen_by_reference_arrays(union);
+}
 
+pub(crate) fn widen_by_reference_arrays(union: &mut TUnion) {
     for atomic in union.types.to_mut() {
         if let TAtomic::Array(array) = atomic {
             if array.is_empty() {

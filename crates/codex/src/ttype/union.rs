@@ -1591,9 +1591,7 @@ fn widened_scalar(scalar: &TScalar, kind: WidenKind) -> Option<TScalar> {
         (TScalar::Float(TFloat::Literal(_) | TFloat::UnspecifiedLiteral), WidenKind::LiteralValues) => {
             Some(TScalar::Float(TFloat::Float))
         }
-        (TScalar::Bool(boolean), WidenKind::Scalars | WidenKind::Literals) if !boolean.is_general() => {
-            Some(TScalar::Bool(TBool::general()))
-        }
+        (TScalar::Bool(boolean), _) if !boolean.is_general() => Some(TScalar::Bool(TBool::general())),
         _ => None,
     }
 }
