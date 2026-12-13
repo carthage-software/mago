@@ -340,7 +340,7 @@ impl<'src> TextEditor<'src> {
                 if old.range.overlaps(&new.range) {
                     return ApplyResult::Overlap;
                 }
-                if old.range.start < new.range.start {
+                if old.range.end <= new.range.end {
                     next_old = old_iter.next();
                 } else {
                     next_new = new_iter.next();
@@ -718,6 +718,69 @@ mod tests {
         assert_eq!(res, ApplyResult::Applied);
 
         assert_eq!(editor.finish(), b"01XABC56789");
+    }
+
+    #[test]
+    fn test_replace_overlapping_replace_after_insert_at_same_start_overlaps() {
+        let mut editor = TextEditor::new(b"0123456789");
+
+        let res = editor.apply_batch(vec![TextEdit::insert(2, "X")], None::<fn(&[u8]) -> bool>);
+        assert_eq!(res, ApplyResult::Applied);
+
+        let res = editor.apply_batch(vec![TextEdit::replace(2..5, "ABC")], None::<fn(&[u8]) -> bool>);
+        assert_eq!(res, ApplyResult::Applied);
+
+        let res = editor.apply_batch(vec![TextEdit::replace(2..5, "abc")], None::<fn(&[u8]) -> bool>);
+        assert_eq!(res, ApplyResult::Overlap);
+
+        assert_eq!(editor.finish(), b"01XABC56789");
+    }
+
+    #[test]
+    fn test_replace_overlapping_later_replace_after_insert_at_same_start_overlaps() {
+        let mut editor = TextEditor::new(b"0123456789");
+
+        let res = editor.apply_batch(vec![TextEdit::insert(2, "X")], None::<fn(&[u8]) -> bool>);
+        assert_eq!(res, ApplyResult::Applied);
+
+        let res = editor.apply_batch(vec![TextEdit::replace(3..5, "AB")], None::<fn(&[u8]) -> bool>);
+        assert_eq!(res, ApplyResult::Applied);
+
+        let res = editor.apply_batch(vec![TextEdit::replace(2..4, "ab")], None::<fn(&[u8]) -> bool>);
+        assert_eq!(res, ApplyResult::Overlap);
+
+        assert_eq!(editor.finish(), b"01X2AB56789");
+    }
+
+    #[test]
+    fn test_batch_edit_overlapping_applied_replace_after_earlier_batch_edit_overlaps() {
+        let mut editor = TextEditor::new(b"0123456789");
+
+        let res = editor.apply_batch(vec![TextEdit::replace(5..8, "ABC")], None::<fn(&[u8]) -> bool>);
+        assert_eq!(res, ApplyResult::Applied);
+
+        let batch = vec![TextEdit::replace(0..1, "a"), TextEdit::replace(6..7, "b")];
+        let res = editor.apply_batch(batch, None::<fn(&[u8]) -> bool>);
+        assert_eq!(res, ApplyResult::Overlap);
+
+        assert_eq!(editor.finish(), b"01234ABC89");
+    }
+
+    #[test]
+    fn test_batch_insert_inside_applied_replace_after_shared_insert_overlaps() {
+        let mut editor = TextEditor::new(b"0123456789");
+
+        let res = editor.apply_batch(vec![TextEdit::insert(2, "X")], None::<fn(&[u8]) -> bool>);
+        assert_eq!(res, ApplyResult::Applied);
+
+        let res = editor.apply_batch(vec![TextEdit::replace(2..4, "AB")], None::<fn(&[u8]) -> bool>);
+        assert_eq!(res, ApplyResult::Applied);
+
+        let batch = vec![TextEdit::insert(2, "Y"), TextEdit::insert(3, "Z")];
+        let res = editor.apply_batch(batch, None::<fn(&[u8]) -> bool>);
+        assert_eq!(res, ApplyResult::Overlap);
+
+        assert_eq!(editor.finish(), b"01XAB456789");
     }
 
     #[test]
