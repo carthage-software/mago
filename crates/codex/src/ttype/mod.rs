@@ -1359,6 +1359,20 @@ fn intersect_atomic_types(
         return Some(result);
     }
 
+    if let (
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { kind, constraint: left })),
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { kind: right_kind, constraint: right })),
+    ) = (type_1, type_2)
+        && kind == right_kind
+    {
+        let constraint = intersect_atomic_types(left, right, codebase, intersection_performed)?;
+
+        return Some(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType {
+            kind: *kind,
+            constraint: Arc::new(constraint),
+        })));
+    }
+
     if let (TAtomic::Array(left_array), TAtomic::Array(right_array)) = (type_1, type_2) {
         let array_has_known_shape = |array: &TArray| match array {
             TArray::List(list) => list.known_elements.is_some(),
