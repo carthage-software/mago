@@ -267,6 +267,23 @@ where
                     if !*new_is_optional {
                         has_non_optional = true;
                     }
+                } else if let Some((parameter_key, parameter_value)) = &existing_keyed_array.parameters {
+                    match intersect_union_with_union(context, &key.to_union(), parameter_key)
+                        .and_then(|_| intersect_union_with_union(context, parameter_value, new_item_type))
+                    {
+                        Some(intersected) if !intersected.is_never() => {
+                            Arc::make_mut(&mut new_known_items).insert(*key, (*new_is_optional, intersected));
+                        }
+                        _ if *new_is_optional => {}
+                        _ => {
+                            variant_compatible = false;
+                            break;
+                        }
+                    }
+
+                    if !*new_is_optional {
+                        has_non_optional = true;
+                    }
                 }
             }
 
