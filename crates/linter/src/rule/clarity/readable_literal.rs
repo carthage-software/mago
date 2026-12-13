@@ -112,6 +112,10 @@ impl LintRule for ReadableLiteralRule {
             return;
         }
 
+        if is_interpolated_offset(ctx) {
+            return;
+        }
+
         let suggested = suggest_separated_literal(raw);
 
         let issue = Issue::new(self.cfg.level(), "Numeric literal could use underscore separators for readability.")
@@ -126,6 +130,22 @@ impl LintRule for ReadableLiteralRule {
             edits.push(TextEdit::replace(span, suggested));
         });
     }
+}
+
+fn is_interpolated_offset<A>(ctx: &LintContext<'_, '_, A>) -> bool
+where
+    A: Arena,
+{
+    let mut depth = 0;
+    while let Some(parent) = ctx.get_nth_parent(depth) {
+        match parent {
+            Node::Expression(_) | Node::Literal(_) | Node::UnaryPrefix(_) | Node::ArrayAccess(_) => depth += 1,
+            Node::StringPart(_) => return true,
+            _ => return false,
+        }
+    }
+
+    false
 }
 
 /// Count the number of significant digits in a numeric literal.
@@ -475,5 +495,38 @@ mod tests {
 
             $a = 012345;
         "}
+    }
+
+    test_lint_success! {
+        name = offset_in_simple_interpolation,
+        rule = ReadableLiteralRule,
+        code = indoc! {r#"
+            <?php
+
+            echo "$names[10000] $names[-10000]";
+            echo <<<TEXT
+                $names[10000]
+                TEXT;
+        "#}
+    }
+
+    test_lint_failure! {
+        name = offset_in_braced_interpolation,
+        rule = ReadableLiteralRule,
+        code = indoc! {r#"
+            <?php
+
+            echo "{$names[10000]}";
+        "#}
+    }
+
+    test_lint_failure! {
+        name = offset_in_dollar_brace_interpolation,
+        rule = ReadableLiteralRule,
+        code = indoc! {r#"
+            <?php
+
+            echo "${names[10000]}";
+        "#}
     }
 }
