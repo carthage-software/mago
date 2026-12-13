@@ -131,12 +131,21 @@ impl LintRule for PreferEarlyContinueRule {
 
         let Some(if_stmt) = if_statement else { return };
 
+        let body_is_if = match node {
+            Node::For(for_loop) => matches!(for_loop.body, ForBody::Statement(Statement::If(_))),
+            Node::Foreach(foreach_loop) => matches!(foreach_loop.body, ForeachBody::Statement(Statement::If(_))),
+            Node::While(while_loop) => matches!(while_loop.body, WhileBody::Statement(Statement::If(_))),
+            Node::DoWhile(do_while) => matches!(do_while.statement, Statement::If(_)),
+            _ => false,
+        };
+
         check_early_exit(
             ctx,
             self.cfg.level(),
             if_stmt,
             loop_span,
             self.cfg.max_allowed_statements,
+            body_is_if,
             &EarlyExitPattern {
                 keyword: "continue",
                 code: self.meta.code,
@@ -287,6 +296,138 @@ mod tests {
                 if (!(is_array($node))) { continue; }
              /* keep */ process($node);
             }
+        "}
+    }
+
+    test_lint_fix! {
+        name = fix_keeps_braceless_foreach_body_in_loop,
+        rule = PreferEarlyContinueRule,
+        code = indoc! {r"
+            <?php
+
+            foreach ($nodes as $node)
+                if (is_array($node)) {
+                    process($node);
+                }
+        "},
+        fixed = indoc! {r"
+            <?php
+
+            foreach ($nodes as $node)
+                { if (!(is_array($node))) { continue; }
+
+            process($node); }
+        "}
+    }
+
+    test_lint_fix! {
+        name = fix_keeps_braceless_for_body_in_loop,
+        rule = PreferEarlyContinueRule,
+        code = indoc! {r"
+            <?php
+
+            for ($i = 0; $i < 10; $i++)
+                if (is_array($nodes[$i]))
+                    process($nodes[$i]);
+        "},
+        fixed = indoc! {r"
+            <?php
+
+            for ($i = 0; $i < 10; $i++)
+                { if (!(is_array($nodes[$i]))) { continue; }
+
+            process($nodes[$i]); }
+        "}
+    }
+
+    test_lint_fix! {
+        name = fix_keeps_braceless_while_body_in_loop,
+        rule = PreferEarlyContinueRule,
+        code = indoc! {r"
+            <?php
+
+            while ($node = next($nodes))
+                if (is_array($node)):
+                    process($node);
+                endif;
+        "},
+        fixed = indoc! {r"
+            <?php
+
+            while ($node = next($nodes))
+                { if (!(is_array($node))){ continue; }
+
+            process($node); }
+        "}
+    }
+
+    test_lint_fix! {
+        name = fix_keeps_braceless_do_while_body_in_loop,
+        rule = PreferEarlyContinueRule,
+        code = indoc! {r"
+            <?php
+
+            do
+                if (is_array($node)) {
+                    process($node);
+                }
+            while ($node = next($nodes));
+        "},
+        fixed = indoc! {r"
+            <?php
+
+            do
+                { if (!(is_array($node))) { continue; }
+
+            process($node); }
+            while ($node = next($nodes));
+        "}
+    }
+
+    test_lint_fix! {
+        name = fix_does_not_wrap_braced_loop_bodies,
+        rule = PreferEarlyContinueRule,
+        code = indoc! {r"
+            <?php
+
+            for ($i = 0; $i < 10; $i++) {
+                if (is_array($nodes[$i])) {
+                    process($nodes[$i]);
+                }
+            }
+
+            while ($node = next($nodes)) {
+                if (is_array($node)) {
+                    process($node);
+                }
+            }
+
+            do {
+                if (is_array($node)) {
+                    process($node);
+                }
+            } while ($node = next($nodes));
+        "},
+        fixed = indoc! {r"
+            <?php
+
+            for ($i = 0; $i < 10; $i++) {
+                if (!(is_array($nodes[$i]))) { continue; }
+
+            process($nodes[$i]);
+            }
+
+            while ($node = next($nodes)) {
+                if (!(is_array($node))) { continue; }
+
+            process($node);
+            }
+
+            do {
+                if (!(is_array($node))) { continue; }
+
+            process($node);
+            } while ($node = next($nodes));
         "}
     }
 }

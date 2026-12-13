@@ -33,6 +33,7 @@ pub fn check_early_exit<A>(
     if_stmt: &If,
     subject_span: Span,
     max_allowed_statements: usize,
+    wrap_in_block: bool,
     pattern: &EarlyExitPattern,
 ) where
     A: Arena,
@@ -192,6 +193,11 @@ pub fn check_early_exit<A>(
                     edits.push(TextEdit::replace(range, exit_block));
                 }
             }
+        }
+
+        if wrap_in_block {
+            edits.push(TextEdit::insert(if_stmt.start_offset(), "{ "));
+            edits.push(TextEdit::insert(if_stmt.end_offset(), " }"));
         }
     });
 }

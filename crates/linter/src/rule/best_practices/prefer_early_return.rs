@@ -126,6 +126,7 @@ impl LintRule for PreferEarlyReturnRule {
             if_stmt,
             function_span,
             self.cfg.max_allowed_statements,
+            false,
             &EarlyExitPattern {
                 keyword: "return",
                 code: self.meta.code,
