@@ -33,7 +33,7 @@ use crate::expression::assignment::forget_stable_method_results;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_root_expression_id;
 use crate::visibility::ProtectedMember;
-use crate::visibility::is_member_visible_from_scope;
+use crate::visibility::is_member_visible_from_block;
 use mago_word::concat_word;
 use mago_word::word;
 
@@ -547,12 +547,12 @@ fn check_property_unset<'ctx, 'arena, A>(
             && property_metadata.write_visibility != property_metadata.read_visibility
             && let Some(declaring_class) =
                 context.codebase.get_declaring_property_class(class_name.as_bytes(), qualified_property_name.as_bytes())
-            && !is_member_visible_from_scope(
+            && !is_member_visible_from_block(
                 context.codebase,
+                block_context,
                 property_metadata.write_visibility,
                 declaring_class.as_bytes(),
-                ProtectedMember::Property(qualified_property_name),
-                block_context.scope.get_class_like_name(),
+                Some(ProtectedMember::Property(qualified_property_name)),
             )
         {
             let visibility = property_metadata.write_visibility;

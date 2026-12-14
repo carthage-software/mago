@@ -7,6 +7,9 @@ use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::class_like_constant::ClassLikeConstantMetadata;
 use mago_codex::metadata::property::PropertyMetadata;
+use mago_codex::ttype::TType;
+use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::visibility::Visibility;
 use mago_php_version::PHPVersion;
 use mago_php_version::feature::Feature;
@@ -58,8 +61,13 @@ pub(crate) fn check_class_constant_visibility<A>(
     }
 
     let calling_class = block_context.scope.get_class_like_name();
-    let is_visible =
-        is_visible_from_scope(context.codebase, visibility, declaring_class.name.as_bytes(), calling_class);
+    let is_visible = is_member_visible_from_block(
+        context.codebase,
+        block_context,
+        visibility,
+        declaring_class.name.as_bytes(),
+        None,
+    );
     if !is_visible {
         let constant_name = constant_metadata.name;
         let class_name = declaring_class.original_name;
@@ -84,7 +92,7 @@ pub(crate) fn check_class_constant_visibility<A>(
 /// # Arguments
 ///
 /// * `context` - The global analysis context.
-/// * `calling_class` - The class the access occurs in, or `None` for the global scope.
+/// * `block_context` - The block the access occurs in, or `None` for the global scope.
 /// * `method_id` - The class and method on which the call occurs.
 /// * `access_span` - The span of the entire method call/access expression (e.g., `$obj->method()`).
 /// * `method_name_span` - The span of just the method name identifier (e.g., `method`).
@@ -95,7 +103,7 @@ pub(crate) fn check_class_constant_visibility<A>(
 /// context buffer if the method is not visible.
 pub(crate) fn check_method_visibility_by_id<A>(
     context: &mut Context<'_, '_, A>,
-    calling_class: Option<Word>,
+    block_context: Option<&BlockContext<'_>>,
     method_id: &MethodIdentifier,
     access_span: Span,
     member_span: Option<Span>,
@@ -103,6 +111,7 @@ pub(crate) fn check_method_visibility_by_id<A>(
 where
     A: Arena,
 {
+    let calling_class = block_context.and_then(|block_context| block_context.scope.get_class_like_name());
     let lookup_id = MethodIdentifier::new(
         method_id.get_class_name().to_ascii_lowercase(),
         method_id.get_method_name().to_ascii_lowercase(),
@@ -122,13 +131,17 @@ where
 
     let declaring_class =
         context.codebase.get_declaring_method_class_by_id(&lookup_id).unwrap_or_else(|| method_id.get_class_name());
-    let is_visible = is_member_visible_from_scope(
-        context.codebase,
-        visibility,
-        declaring_class.as_bytes(),
-        ProtectedMember::Method(lookup_id.get_method_name()),
-        calling_class,
-    );
+    let member = ProtectedMember::Method(lookup_id.get_method_name());
+    let is_visible = match block_context {
+        Some(block_context) => is_member_visible_from_block(
+            context.codebase,
+            block_context,
+            visibility,
+            declaring_class.as_bytes(),
+            Some(member),
+        ),
+        None => is_member_visible_from_scope(context.codebase, visibility, declaring_class.as_bytes(), member, None),
+    };
     if !is_visible {
         let declaring_class_name = context
             .codebase
@@ -194,12 +207,12 @@ where
     let declaring_class =
         context.codebase.get_declaring_method_class_by_id(&lookup_id).unwrap_or_else(|| method_id.get_class_name());
 
-    is_member_visible_from_scope(
+    is_member_visible_from_block(
         context.codebase,
+        block_context,
         visibility,
         declaring_class.as_bytes(),
-        ProtectedMember::Method(lookup_id.get_method_name()),
-        block_context.scope.get_class_like_name(),
+        Some(ProtectedMember::Method(lookup_id.get_method_name())),
     )
 }
 
@@ -304,12 +317,12 @@ where
     }
 
     let visibility = property_metadata.read_visibility;
-    let is_visible = is_member_visible_from_scope(
+    let is_visible = is_member_visible_from_block(
         context.codebase,
+        block_context,
         visibility,
         declaring_class_metadata.name.as_bytes(),
-        ProtectedMember::Property(property_name),
-        block_context.scope.get_class_like_name(),
+        Some(ProtectedMember::Property(property_name)),
     );
 
     if !is_visible {
@@ -394,12 +407,12 @@ where
 
     let visibility = effective_write_visibility(property_metadata, context.settings.version);
 
-    let is_visible = is_member_visible_from_scope(
+    let is_visible = is_member_visible_from_block(
         context.codebase,
+        block_context,
         visibility,
         declaring_class_metadata.name.as_bytes(),
-        ProtectedMember::Property(property_name),
-        block_context.scope.get_class_like_name(),
+        Some(ProtectedMember::Property(property_name)),
     );
     if !is_visible {
         if property_metadata.flags.is_readonly() {
@@ -569,6 +582,116 @@ pub(crate) fn is_member_visible_from_scope(
                 .keys()
                 .any(|parent| is_visible_from_scope(codebase, visibility, parent.as_bytes(), current_class_opt))
         }),
+    }
+}
+
+/// The block-aware form of [`is_member_visible_from_scope`]: a protected member is also visible
+/// inside a trait where `$this` is narrowed to a class that inherits the member.
+pub(crate) fn is_member_visible_from_block(
+    codebase: &CodebaseMetadata,
+    block_context: &BlockContext<'_>,
+    visibility: Visibility,
+    declaring_class_id: &[u8],
+    member: Option<ProtectedMember>,
+) -> bool {
+    let current_class_opt = block_context.scope.get_class_like_name();
+    let is_visible = match member {
+        Some(member) => {
+            is_member_visible_from_scope(codebase, visibility, declaring_class_id, member, current_class_opt)
+        }
+        None => is_visible_from_scope(codebase, visibility, declaring_class_id, current_class_opt),
+    };
+
+    is_visible || is_visible_via_narrowed_this(codebase, block_context, visibility, declaring_class_id, member)
+}
+
+/// Checks if a protected member is accessible inside a trait because `$this` is narrowed to a
+/// class, as after `assert($this instanceof Base)`.
+///
+/// The object is an instance of the class that uses the trait, so that class and the narrowed
+/// class are in one inheritance chain.  PHP therefore allows the access to every protected
+/// member the narrowed class inherits, whatever the receiver, as it does for a trait that
+/// declares `@require-extends`.
+pub(crate) fn is_visible_via_narrowed_this(
+    codebase: &CodebaseMetadata,
+    block_context: &BlockContext<'_>,
+    visibility: Visibility,
+    declaring_class_id: &[u8],
+    member: Option<ProtectedMember>,
+) -> bool {
+    if visibility != Visibility::Protected {
+        return false;
+    }
+
+    let Some(current_class_id) = block_context.scope.get_class_like_name() else {
+        return false;
+    };
+
+    if !codebase.trait_exists(current_class_id.as_bytes()) {
+        return false;
+    }
+
+    let Some(this_type) = block_context.locals.get(&word(b"$this")) else {
+        return false;
+    };
+
+    let inherits_from = |class_name: Word, declaring_class_id: &[u8]| {
+        codebase.is_instance_of(class_name.as_bytes(), declaring_class_id)
+            || codebase.class_uses_trait(class_name.as_bytes(), declaring_class_id)
+    };
+
+    let inherits_member = |class_name: Word| {
+        if class_name.as_bytes().eq_ignore_ascii_case(current_class_id.as_bytes()) {
+            return false;
+        }
+
+        if inherits_from(class_name, declaring_class_id) {
+            return true;
+        }
+
+        let Some(declaring_metadata) = codebase.get_class_like(declaring_class_id) else {
+            return false;
+        };
+
+        match member {
+            Some(ProtectedMember::Property(name)) => declaring_metadata
+                .overridden_property_ids
+                .get(&name)
+                .is_some_and(|parents| parents.iter().any(|parent| inherits_from(class_name, parent.as_bytes()))),
+            Some(ProtectedMember::Method(name)) => declaring_metadata
+                .overridden_method_ids
+                .get(&name)
+                .is_some_and(|parents| parents.keys().any(|parent| inherits_from(class_name, parent.as_bytes()))),
+            None => false,
+        }
+    };
+
+    !this_type.types.is_empty()
+        && this_type.types.iter().all(|atomic| {
+            let TAtomic::Object(object) = atomic else {
+                return false;
+            };
+
+            let mut class_names = Vec::new();
+            collect_object_class_names(object, &mut class_names);
+
+            class_names.into_iter().any(&inherits_member)
+        })
+}
+
+/// Collects the names of the classes `object` is an instance of, including the members of its
+/// intersection.
+fn collect_object_class_names(object: &TObject, class_names: &mut Vec<Word>) {
+    match object {
+        TObject::Named(named_object) => class_names.push(named_object.name),
+        TObject::Enum(enum_object) => class_names.push(enum_object.name),
+        _ => {}
+    }
+
+    for intersected in object.get_intersection_types().unwrap_or_default() {
+        if let TAtomic::Object(intersected_object) = intersected {
+            collect_object_class_names(intersected_object, class_names);
+        }
     }
 }
 

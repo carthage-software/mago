@@ -234,13 +234,7 @@ pub fn analyze_implicit_method_call<'ctx, 'arena, A>(
 where
     A: Arena,
 {
-    if !check_method_visibility_by_id(
-        context,
-        block_context.scope.get_class_like_name(),
-        &method_identifier,
-        span,
-        None,
-    ) {
+    if !check_method_visibility_by_id(context, Some(block_context), &method_identifier, span, None) {
         return Ok(get_never()); // Not visible, return never type.
     }
 

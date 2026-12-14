@@ -56,10 +56,12 @@ use crate::resolver::selector::resolve_member_selector;
 use crate::utils::names::display_class_like_name;
 use crate::utils::symbol_existence::is_static_property_proven;
 use crate::utils::template::get_template_types_for_class_member;
+use crate::visibility::ProtectedMember;
 use crate::visibility::check_resolved_property_read_visibility;
 use crate::visibility::check_resolved_property_write_visibility;
 use crate::visibility::effective_write_visibility;
 use crate::visibility::is_visible_from_scope;
+use crate::visibility::is_visible_via_narrowed_this;
 use crate::visibility::private_member_scope;
 
 /// Represents a successfully resolved instance property.
@@ -2171,9 +2173,29 @@ where
                 };
 
                 // Intersection-member access is external, so a non-public real property defers
-                // to a magic `@property*` annotation when one is documented.
+                // to a magic `@property*` annotation when one is documented.  The exception is
+                // `$this` narrowed to a class inside a trait, which reaches the protected
+                // properties of that class.
                 let Some(resolution) =
-                    resolve_property_for_external_access(context.codebase, class_metadata, prop_name)
+                    resolve_property_for_external_access(context.codebase, class_metadata, prop_name).or_else(|| {
+                        resolve_declared_property(
+                            context.codebase,
+                            class_metadata,
+                            prop_name,
+                            true, // `instance_access`
+                            block_context.scope.get_class_like_name(),
+                        )
+                        .filter(|resolution| {
+                            !resolution.is_magic()
+                                && is_visible_via_narrowed_this(
+                                    context.codebase,
+                                    block_context,
+                                    resolution.property.read_visibility,
+                                    resolution.declaring_class.name.as_bytes(),
+                                    Some(ProtectedMember::Property(prop_name)),
+                                )
+                        })
+                    })
                 else {
                     continue;
                 };
