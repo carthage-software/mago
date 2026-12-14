@@ -68,6 +68,7 @@ test_case!(opening_tag_on_own_line_disabled);
 test_case!(combine_opening_tag_and_declare);
 test_case!(combine_opening_tag_and_declare_with_comment);
 test_case!(callee_needs_parens);
+test_case!(binary_before_static_access);
 test_case!(php83_instantiation_with_member_access_parentheses, PHPVersion::PHP83);
 test_case!(php84_instantiation_with_member_access_parentheses, PHPVersion::PHP84);
 test_case!(php83_instantiation_with_member_access_parentheses_disabled, PHPVersion::PHP83);
