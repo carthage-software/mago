@@ -599,6 +599,29 @@ test_case!(idempotency_sort_class_methods);
 test_case!(issue_2806);
 
 #[test]
+fn trailing_closing_tag_as_braceless_body() {
+    let cases: &[(&[u8], &[u8])] = &[
+        (b"<?php\n\nif ($a) ?>\n", b"<?php\n\nif ($a)\n    ?>\n"),
+        (b"<?php\n\nif ($a) echo 1; elseif ($b) ?>\n", b"<?php\n\nif ($a)\n    echo 1;\nelseif ($b)\n    ?>\n"),
+        (b"<?php\n\nif ($a) echo 1; else ?>\n", b"<?php\n\nif ($a)\n    echo 1;\nelse\n    ?>\n"),
+        (b"<?php\n\nwhile ($a) ?>\n", b"<?php\n\nwhile ($a)\n    ?>\n"),
+        (b"<?php\n\nfor (;;) ?>\n", b"<?php\n\nfor (;;)\n    ?>\n"),
+        (b"<?php\n\nforeach ($items as $item) ?>\n", b"<?php\n\nforeach ($items as $item)\n    ?>\n"),
+        (b"<?php\n\ndeclare(ticks=1) ?>\n", b"<?php\n\ndeclare(ticks=1)\n    ?>\n"),
+    ];
+
+    for &(code, expected) in cases {
+        let arena = LocalArena::new();
+        let formatter = Formatter::new(&arena, PHPVersion::PHP84, FormatSettings::default());
+        let first = formatter.format_code(Cow::Borrowed(b"code.php"), Cow::Borrowed(code)).unwrap();
+        assert_code_eq(expected, first, "Formatted code does not match expected");
+
+        let second = formatter.format_code(Cow::Borrowed(b"code.php"), Cow::Owned(first.to_vec())).unwrap();
+        assert_code_eq(first, second, "Formatted code is not idempotent");
+    }
+}
+
+#[test]
 fn issue_2475_2491_and_2524_settings() {
     let cases: &[(&str, &[u8])] = &[
         ("condition", include_bytes!("cases/issue_2475_condition/before.php")),
