@@ -139,8 +139,25 @@ impl LintRule for NoEmptyLoopRule {
             .with_note("Empty loops are often a sign of a logic error or dead code.")
             .with_help("Consider removing this loop or adding meaningful logic to its body.");
 
+        let is_braceless_body = matches!(
+            ctx.get_nth_parent(1),
+            Some(
+                Node::WhileBody(_)
+                    | Node::ForBody(_)
+                    | Node::ForeachBody(_)
+                    | Node::DeclareBody(_)
+                    | Node::DoWhile(_)
+                    | Node::IfStatementBody(_)
+                    | Node::IfStatementBodyElseIfClause(_)
+                    | Node::IfStatementBodyElseClause(_)
+            )
+        );
+
         ctx.collector.propose(issue, |edits| {
-            edits.push(TextEdit::delete(node.span()).with_safety(Safety::Unsafe));
+            let edit =
+                if is_braceless_body { TextEdit::replace(node.span(), "{}") } else { TextEdit::delete(node.span()) };
+
+            edits.push(edit.with_safety(Safety::Unsafe));
         });
     }
 }
@@ -168,6 +185,7 @@ mod tests {
     use crate::rule::tests::collect_issues;
     use crate::settings::Settings;
     use crate::test_lint_failure;
+    use crate::test_lint_fix;
     use crate::test_lint_success;
 
     test_lint_success! {
@@ -216,5 +234,36 @@ mod tests {
             assert_eq!(edits[0].len(), 1);
             assert_eq!(edits[0][0].safety, Safety::Unsafe);
         }
+    }
+
+    test_lint_fix! {
+        name = fix_keeps_a_body_for_a_braceless_parent,
+        rule = NoEmptyLoopRule,
+        code = indoc! {r"
+            <?php
+
+            foreach ([] as $x);
+            while ($a) while (false);
+            for ($i = 0; $i < 1; $i++) for (; false;);
+            foreach ($items as $item) foreach ([] as $x);
+            declare(ticks=1) while (false);
+            do while (false); while ($a);
+            if ($a) while (false);
+            elseif ($b) while (false);
+            else while (false);
+        "},
+        fixed = indoc! {r"
+            <?php
+
+
+            while ($a) {}
+            for ($i = 0; $i < 1; $i++) {}
+            foreach ($items as $item) {}
+            declare(ticks=1) {}
+            do {} while ($a);
+            if ($a) {}
+            elseif ($b) {}
+            else {}
+        "}
     }
 }
