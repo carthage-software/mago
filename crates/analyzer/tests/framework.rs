@@ -17,6 +17,7 @@ use mago_codex::populator::populate_codebase;
 use mago_codex::scanner::scan_program;
 use mago_database::DatabaseReader;
 use mago_database::file::File;
+use mago_database::file::FileType;
 use mago_names::resolver::NameResolver;
 use mago_prelude::Prelude;
 use mago_syntax::parser::parse_file;
@@ -31,6 +32,7 @@ static PLUGIN_REGISTRY: LazyLock<PluginRegistry> = LazyLock::new(PluginRegistry:
 pub struct TestCase<'src> {
     name: &'src str,
     content: &'src [u8],
+    vendored: Option<&'static [u8]>,
     settings: Option<Settings>,
     expected_property_reads: Vec<(&'src str, &'src str, usize)>,
     expected_symbol_references: Vec<(&'src str, &'src str, usize)>,
@@ -43,11 +45,19 @@ impl<'src> TestCase<'src> {
         Self {
             name,
             content,
+            vendored: None,
             settings: None,
             expected_property_reads: Vec::new(),
             expected_symbol_references: Vec::new(),
             expected_issue_counts: Vec::new(),
         }
+    }
+
+    /// Scans `content` as a vendored file before the case, without analyzing it.
+    #[must_use]
+    pub fn vendored(mut self, content: &'static [u8]) -> Self {
+        self.vendored = Some(content);
+        self
     }
 
     #[must_use]
@@ -136,6 +146,18 @@ pub fn check_missing_type_hints_settings() -> Settings {
 
 fn run_test_case_inner(config: TestCase) {
     let Prelude { mut database, mut metadata, mut symbol_references } = PRELUDE.clone();
+    let settings = config.settings.unwrap_or_else(default_test_settings);
+
+    if let Some(vendored) = config.vendored {
+        let file = File::new(Cow::Borrowed(b"vendor/library.php"), FileType::Vendored, None, Cow::Borrowed(vendored));
+        let file_id = database.add(file);
+        let vendored_file = database.get_ref(&file_id).expect("File just added should exist");
+        let arena = LocalArena::new();
+        let program = parse_file(&arena, vendored_file);
+        assert!(!program.has_errors(), "Parse failed: {:?}", program.errors);
+        let resolved_names = NameResolver::new(&arena).resolve(program);
+        metadata.extend(scan_program(&arena, vendored_file, program, &resolved_names, settings.version));
+    }
 
     let file = File::ephemeral(Cow::Owned(config.name.as_bytes().to_vec()), Cow::Owned(config.content.to_vec()));
     let file_id = database.add(file);
@@ -147,8 +169,6 @@ fn run_test_case_inner(config: TestCase) {
 
     let resolver = NameResolver::new(&arena);
     let resolved_names = resolver.resolve(program);
-
-    let settings = config.settings.unwrap_or_else(default_test_settings);
 
     metadata.extend(scan_program(&arena, source_file, program, &resolved_names, settings.version));
 

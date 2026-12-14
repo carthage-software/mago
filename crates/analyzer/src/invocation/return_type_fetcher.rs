@@ -135,7 +135,7 @@ where
             }
             Some(return_metadata) => {
                 return_metadata.from_docblock
-                    && metadata.flags.is_user_defined()
+                    && !metadata.flags.is_built_in()
                     && !uses_native_return
                     && metadata
                         .return_type_declaration_metadata

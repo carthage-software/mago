@@ -55,6 +55,14 @@ macro_rules! test_case {
             test.run();
         }
     };
+    ($test_name:ident, vendored) => {
+        #[test]
+        fn $test_name() {
+            let content = include_bytes!(concat!("cases/", stringify!($test_name), ".php"));
+            let vendored = include_bytes!(concat!("cases/vendored/", stringify!($test_name), ".php"));
+            $crate::framework::TestCase::new(stringify!($test_name), content).vendored(vendored).run();
+        }
+    };
     ($test_name:ident, $settings:expr) => {
         #[test]
         fn $test_name() {
@@ -4375,6 +4383,7 @@ test_case!(issue_3116);
 test_case!(issue_1985);
 test_case!(issue_3117);
 test_case!(issue_3119);
+test_case!(issue_3120, vendored);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);
