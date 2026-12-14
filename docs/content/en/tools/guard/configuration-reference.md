@@ -139,17 +139,23 @@ reason = "Controllers must stay in the HTTP layer."
 [[guard.perimeter.restrictions]]
 dependency = "Illuminate\\Foundation\\Bus\\Dispatchable"
 deny-from = ["App\\"]
+
+[[guard.perimeter.restrictions]]
+dependency = "App\\Billing\\"
+not-dependency = ["App\\Billing\\Application\\", "App\\Billing\\Domain\\Event\\*Event"]
+allow-from = ["App\\Billing\\"]
 ```
 
 | Key | Description |
 | :--- | :--- |
 | `dependency` | Required symbol selector. Accepts an exact fully qualified name, a namespace ending in `\`, or a glob pattern. |
+| `not-dependency` | Optional list of symbol selectors excluding dependencies that would otherwise match `dependency`. |
 | `allow-from` | Optional source namespace patterns. When non-empty, matching dependencies are only allowed from these namespaces. |
 | `deny-from` | Optional source namespace patterns. Matching dependencies are forbidden from these namespaces. |
 | `kinds` | Optional dependency-kind filter. Values: `class-like`, `function`, `constant`, `attribute`. An empty list applies to every kind. |
 | `reason` | Optional human-readable explanation shown in error messages. |
 
-Restrictions are evaluated before ordinary `permit` rules and layering, so a permit cannot override a restriction. If both `allow-from` and `deny-from` match, `deny-from` wins. Matching `allow-from` only satisfies the restriction; ordinary perimeter rules and layering must still allow the dependency when configured. A configuration containing only restrictions allows unrelated dependencies; restrictions do not create an implicit allowlist.
+Restrictions are evaluated before ordinary `permit` rules and layering, so a permit cannot override a restriction. A dependency that matches `not-dependency` is not checked by that restriction at all; another restriction can still target it. If both `allow-from` and `deny-from` match, `deny-from` wins. Matching `allow-from` only satisfies the restriction; ordinary perimeter rules and layering must still allow the dependency when configured. A configuration containing only restrictions allows unrelated dependencies; restrictions do not create an implicit allowlist.
 
 ## Structural guard
 

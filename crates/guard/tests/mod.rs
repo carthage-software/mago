@@ -684,6 +684,7 @@ pub fn test_dependency_restriction_allows_only_configured_source_namespaces() {
         perimeter: PerimeterSettings {
             restrictions: vec![DependencyRestriction {
                 dependency: SymbolSelector::Symbol("App\\Http\\Controllers\\Controller".to_string()),
+                not_dependency: vec![],
                 allow_from: vec!["App\\Http\\Controllers\\".to_string()],
                 deny_from: vec!["App\\Http\\Controllers\\Internal\\".to_string()],
                 kinds: vec![],
@@ -773,6 +774,7 @@ pub fn test_dependency_restriction_takes_precedence_over_permits() {
             restrictions: vec![
                 DependencyRestriction {
                     dependency: SymbolSelector::Symbol("Illuminate\\Foundation\\Bus\\Dispatchable".to_string()),
+                    not_dependency: vec![],
                     allow_from: vec![],
                     deny_from: vec!["App\\".to_string()],
                     kinds: vec![PermittedDependencyKind::ClassLike],
@@ -780,6 +782,7 @@ pub fn test_dependency_restriction_takes_precedence_over_permits() {
                 },
                 DependencyRestriction {
                     dependency: SymbolSelector::Symbol("Illuminate\\Foundation\\Bus\\dispatch".to_string()),
+                    not_dependency: vec![],
                     allow_from: vec![],
                     deny_from: vec!["App\\".to_string()],
                     kinds: vec![PermittedDependencyKind::Function],
@@ -800,6 +803,182 @@ pub fn test_dependency_restriction_takes_precedence_over_permits() {
     assert!(result.boundary_breaches.iter().any(|breach| {
         breach.dependency_fqn == b"Illuminate\\Foundation\\Bus\\dispatch" && breach.vector == BreachVector::FunctionCall
     }));
+    assert!(
+        result
+            .boundary_breaches
+            .iter()
+            .all(|breach| matches!(&breach.reason, BreachReason::ForbiddenByRestriction { .. }))
+    );
+}
+
+#[test]
+pub fn test_dependency_restriction_not_dependency_excludes() {
+    let code = indoc! {r"
+        <?php
+
+        namespace App\Billing\Application { class InvoiceFacade {} }
+        namespace App\Billing\Domain\Event { class InvoicePaidEvent {} class EventAbstract {} class EventHelper {} }
+
+        namespace App\Shop {
+            class Consumer {
+                public function facade(\App\Billing\Application\InvoiceFacade $facade): void {}
+                public function event(\App\Billing\Domain\Event\InvoicePaidEvent $event): void {}
+                public function base(\App\Billing\Domain\Event\EventAbstract $event): void {}
+                public function helper(\App\Billing\Domain\Event\EventHelper $helper): void {}
+            }
+        }
+    "};
+
+    let settings = Settings {
+        perimeter: PerimeterSettings {
+            restrictions: vec![DependencyRestriction {
+                dependency: SymbolSelector::Namespace(NamespacePath::Specific("App\\Billing\\".to_string())),
+                not_dependency: vec![
+                    SymbolSelector::Namespace(NamespacePath::Specific("App\\Billing\\Application\\".to_string())),
+                    SymbolSelector::Pattern("App\\Billing\\Domain\\Event\\{*Event,EventAbstract}".to_string()),
+                ],
+                allow_from: vec!["App\\Billing\\".to_string()],
+                deny_from: vec![],
+                kinds: vec![],
+                reason: None,
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let result = test_guard("dependency_restriction_not_dependency_excludes", code, settings);
+    let breaches: Vec<_> = result
+        .boundary_breaches
+        .iter()
+        .map(|breach| (breach.source_namespace.as_slice(), breach.dependency_fqn.as_slice()))
+        .collect();
+
+    assert_eq!(
+        breaches,
+        [(b"App\\Shop".as_slice(), b"App\\Billing\\Domain\\Event\\EventHelper".as_slice())],
+        "Expected only dependencies outside `not-dependency` to breach the restriction"
+    );
+    assert!(
+        result
+            .boundary_breaches
+            .iter()
+            .all(|breach| matches!(&breach.reason, BreachReason::ForbiddenByRestriction { .. }))
+    );
+}
+
+#[test]
+pub fn test_dependency_restriction_not_dependency_keeps_other_restrictions() {
+    let code = indoc! {r"
+        <?php
+
+        namespace App\Billing\Domain { class LegacyCollection {} }
+
+        namespace App\Shop {
+            class Consumer {
+                public function legacy(\App\Billing\Domain\LegacyCollection $collection): void {}
+            }
+        }
+
+        namespace Legacy\Controller {
+            class Consumer {
+                public function legacy(\App\Billing\Domain\LegacyCollection $collection): void {}
+            }
+        }
+    "};
+
+    let settings = Settings {
+        perimeter: PerimeterSettings {
+            restrictions: vec![
+                DependencyRestriction {
+                    dependency: SymbolSelector::Namespace(NamespacePath::Specific("App\\Billing\\".to_string())),
+                    not_dependency: vec![SymbolSelector::Symbol("App\\Billing\\Domain\\LegacyCollection".to_string())],
+                    allow_from: vec!["App\\Billing\\".to_string()],
+                    deny_from: vec![],
+                    kinds: vec![],
+                    reason: None,
+                },
+                DependencyRestriction {
+                    dependency: SymbolSelector::Symbol("App\\Billing\\Domain\\LegacyCollection".to_string()),
+                    not_dependency: vec![],
+                    allow_from: vec!["App\\Billing\\".to_string(), "Legacy\\".to_string()],
+                    deny_from: vec![],
+                    kinds: vec![],
+                    reason: None,
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let result = test_guard("dependency_restriction_not_dependency_other_restrictions", code, settings);
+    let breaches: Vec<_> = result
+        .boundary_breaches
+        .iter()
+        .map(|breach| {
+            let BreachReason::ForbiddenByRestriction { dependency } = &breach.reason else {
+                panic!("Expected a restriction breach, found: {:?}", breach.reason);
+            };
+
+            (breach.source_namespace.as_slice(), breach.dependency_fqn.as_slice(), dependency.clone())
+        })
+        .collect();
+
+    assert_eq!(
+        breaches,
+        [(
+            b"App\\Shop".as_slice(),
+            b"App\\Billing\\Domain\\LegacyCollection".as_slice(),
+            SymbolSelector::Symbol("App\\Billing\\Domain\\LegacyCollection".to_string()),
+        )],
+        "Expected an excluded dependency to be checked only by the restriction that targets it"
+    );
+}
+
+#[test]
+pub fn test_dependency_restriction_not_dependency_skips_deny_from() {
+    let code = indoc! {r"
+        <?php
+
+        namespace Vendor\Safe { class Helper {} }
+        namespace Vendor\Other { class Service {} }
+
+        namespace App\Jobs {
+            class Job {
+                public function helper(\Vendor\Safe\Helper $helper): void {}
+                public function service(\Vendor\Other\Service $service): void {}
+            }
+        }
+    "};
+
+    let settings = Settings {
+        perimeter: PerimeterSettings {
+            restrictions: vec![DependencyRestriction {
+                dependency: SymbolSelector::Namespace(NamespacePath::Specific("Vendor\\".to_string())),
+                not_dependency: vec![SymbolSelector::Namespace(NamespacePath::Specific("Vendor\\Safe\\".to_string()))],
+                allow_from: vec![],
+                deny_from: vec!["App\\".to_string()],
+                kinds: vec![],
+                reason: None,
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let result = test_guard("dependency_restriction_not_dependency_deny_from", code, settings);
+    let breaches: Vec<_> = result
+        .boundary_breaches
+        .iter()
+        .map(|breach| (breach.source_namespace.as_slice(), breach.dependency_fqn.as_slice()))
+        .collect();
+
+    assert_eq!(
+        breaches,
+        [(b"App\\Jobs".as_slice(), b"Vendor\\Other\\Service".as_slice())],
+        "Expected an excluded dependency not to be checked against `deny-from`"
+    );
     assert!(
         result
             .boundary_breaches
@@ -1001,6 +1180,7 @@ pub fn test_restriction_reason_is_attached_to_issue() {
         perimeter: PerimeterSettings {
             restrictions: vec![DependencyRestriction {
                 dependency: SymbolSelector::Symbol("App\\Http\\Controllers\\Controller".to_string()),
+                not_dependency: vec![],
                 allow_from: vec!["App\\Http\\Controllers\\".to_string()],
                 deny_from: vec![],
                 kinds: vec![],
@@ -1040,6 +1220,7 @@ pub fn test_restriction_without_reason_has_no_explanation() {
         perimeter: PerimeterSettings {
             restrictions: vec![DependencyRestriction {
                 dependency: SymbolSelector::Symbol("App\\Http\\Controllers\\Controller".to_string()),
+                not_dependency: vec![],
                 allow_from: vec!["App\\Http\\Controllers\\".to_string()],
                 deny_from: vec![],
                 kinds: vec![],

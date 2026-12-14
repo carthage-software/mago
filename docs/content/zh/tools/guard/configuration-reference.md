@@ -139,17 +139,23 @@ reason = "Controllers must stay in the HTTP layer."
 [[guard.perimeter.restrictions]]
 dependency = "Illuminate\\Foundation\\Bus\\Dispatchable"
 deny-from = ["App\\"]
+
+[[guard.perimeter.restrictions]]
+dependency = "App\\Billing\\"
+not-dependency = ["App\\Billing\\Application\\", "App\\Billing\\Domain\\Event\\*Event"]
+allow-from = ["App\\Billing\\"]
 ```
 
 | 键 | 说明 |
 | :--- | :--- |
 | `dependency` | 必填的符号选择器。接受精确的完全限定名、以 `\` 结尾的命名空间或 glob 模式。 |
+| `not-dependency` | 可选的符号选择器列表,排除原本会被 `dependency` 匹配到的依赖。 |
 | `allow-from` | 可选的来源命名空间模式。列表非空时,匹配的依赖只能从这些命名空间使用。 |
 | `deny-from` | 可选的来源命名空间模式。匹配的依赖禁止从这些命名空间使用。 |
 | `kinds` | 可选的依赖种类过滤器。取值为 `class-like`、`function`、`constant`、`attribute`。空列表表示适用于所有种类。 |
 | `reason` | 可选的人类可读说明,会显示在错误消息中。 |
 
-限制会在普通 `permit` 规则和 layering 之前求值,因此权限不能覆盖限制。如果 `allow-from` 和 `deny-from` 同时匹配,以 `deny-from` 为准。匹配 `allow-from` 只表示满足该限制;如果配置了普通边界规则或 layering,它们仍然必须允许该依赖。仅包含限制的配置会允许无关依赖;限制不会建立隐式允许列表。
+限制会在普通 `permit` 规则和 layering 之前求值,因此权限不能覆盖限制。匹配 `not-dependency` 的依赖完全不会被该限制检查;其他限制仍然可以匹配它。如果 `allow-from` 和 `deny-from` 同时匹配,以 `deny-from` 为准。匹配 `allow-from` 只表示满足该限制;如果配置了普通边界规则或 layering,它们仍然必须允许该依赖。仅包含限制的配置会允许无关依赖;限制不会建立隐式允许列表。
 
 ## 结构 guard
 

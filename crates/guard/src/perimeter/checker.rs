@@ -147,6 +147,7 @@ fn violates_restriction(
 ) -> bool {
     if (!restriction.kinds.is_empty() && !restriction.kinds.contains(&dependency_kind))
         || !matches_selector(patterns, target_fqn, &restriction.dependency)
+        || restriction.not_dependency.iter().any(|excluded| matches_selector(patterns, target_fqn, excluded))
     {
         return false;
     }

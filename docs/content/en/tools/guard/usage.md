@@ -81,6 +81,18 @@ deny-from = ["App\\"]
 
 Restrictions are useful for focused bans. When no ordinary perimeter rules or layering are configured, dependencies that do not match a restriction remain allowed.
 
+To protect a whole namespace while exposing part of it, exclude the exposed symbols with `not-dependency`. This rule keeps `App\Billing\` private to itself, except for its application layer and its events:
+
+```toml
+[[guard.perimeter.restrictions]]
+dependency = "App\\Billing\\"
+not-dependency = [
+    "App\\Billing\\Application\\",
+    "App\\Billing\\Domain\\Event\\*Event",
+]
+allow-from = ["App\\Billing\\"]
+```
+
 ### Structural flaw
 
 Given this rule:
