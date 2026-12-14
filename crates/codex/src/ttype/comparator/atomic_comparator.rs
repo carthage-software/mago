@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::str::from_utf8;
 use std::sync::Arc;
 
@@ -42,6 +43,35 @@ use crate::ttype::union::TUnion;
 
 use super::iterable_comparator;
 
+thread_local! {
+    static COMPARED_ALIASES: RefCell<Vec<(*const TAtomic, *const TAtomic)>> = const { RefCell::new(Vec::new()) };
+}
+
+struct AliasComparisonGuard;
+
+impl AliasComparisonGuard {
+    fn try_new(input_type_part: &TAtomic, container_type_part: &TAtomic) -> Option<Self> {
+        COMPARED_ALIASES.with(|compared| {
+            let mut compared = compared.borrow_mut();
+            if compared.iter().any(|&(input, container)| {
+                std::ptr::eq(input, input_type_part) && std::ptr::eq(container, container_type_part)
+            }) {
+                return None;
+            }
+
+            compared.push((std::ptr::from_ref(input_type_part), std::ptr::from_ref(container_type_part)));
+
+            Some(Self)
+        })
+    }
+}
+
+impl Drop for AliasComparisonGuard {
+    fn drop(&mut self) {
+        COMPARED_ALIASES.with(|compared| compared.borrow_mut().pop());
+    }
+}
+
 pub fn is_contained_by(
     codebase: &CodebaseMetadata,
     input_type_part: &TAtomic,
@@ -63,6 +93,10 @@ pub fn is_contained_by(
             return false;
         };
 
+        let Some(_guard) = AliasComparisonGuard::try_new(input_type_part, container_type_part) else {
+            return false;
+        };
+
         for container_atomic in container_union.types.iter() {
             if container_atomic == container_type_part {
                 continue;
@@ -80,6 +114,10 @@ pub fn is_contained_by(
     if let TAtomic::Alias(alias) = input_type_part {
         let Some(input_union) = alias.resolve(codebase) else {
             return false;
+        };
+
+        let Some(_guard) = AliasComparisonGuard::try_new(input_type_part, container_type_part) else {
+            return true;
         };
 
         for input_atomic in input_union.types.iter() {
@@ -1395,16 +1433,20 @@ fn can_atomic_be_closure(atomic: &TAtomic, codebase: &CodebaseMetadata) -> bool 
 
 #[cfg(test)]
 mod tests {
+    use mago_word::ascii_lowercase_word;
     use mago_word::word;
 
     use crate::ttype::atomic::TAtomic;
+    use crate::ttype::atomic::alias::TAlias;
     use crate::ttype::atomic::scalar::TScalar;
     use crate::ttype::atomic::scalar::class_like_string::TClassLikeString;
     use crate::ttype::atomic::scalar::class_like_string::TClassLikeStringKind;
     use crate::ttype::atomic::scalar::string::TString;
+    use crate::ttype::comparator::ComparisonResult;
     use crate::ttype::comparator::tests::create_test_codebase;
 
     use super::can_be_identical;
+    use super::is_contained_by;
 
     fn class_string_literal(name: &str) -> TAtomic {
         TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::literal(word(name))))
@@ -1470,5 +1512,27 @@ mod tests {
 
         assert!(can_be_identical(&codebase, &class_string, &string, false, false));
         assert!(can_be_identical(&codebase, &string, &class_string, false, false));
+    }
+
+    #[test]
+    fn aliases_of_aliases_are_compared_member_by_member() {
+        let codebase = create_test_codebase(
+            "<?php
+            /**
+             * @psalm-type A = B|C
+             * @psalm-type B = int
+             * @psalm-type C = string
+             */
+            final class Foo {}
+            ",
+        );
+        let alias = TAtomic::Alias(TAlias::new(ascii_lowercase_word(b"foo"), word("A")));
+        let int = TAtomic::Scalar(TScalar::int());
+        let string = general_string();
+
+        for _ in 0..2 {
+            assert!(is_contained_by(&codebase, &string, &alias, false, &mut ComparisonResult::new()));
+            assert!(!is_contained_by(&codebase, &alias, &int, false, &mut ComparisonResult::new()));
+        }
     }
 }
