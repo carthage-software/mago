@@ -1058,6 +1058,7 @@ test_case!(type_alias_complex_types);
 test_case!(type_alias_phpstan);
 test_case!(type_alias_syntax);
 test_case!(type_alias_in_class_method_parameters);
+test_case!(type_alias_cycle, expected_issue_counts = [("possibly-invalid-argument", 1)]);
 test_case!(change_private_parent_prop);
 test_case!(class_in_alias);
 test_case!(index_access);
