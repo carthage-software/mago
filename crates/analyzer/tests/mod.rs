@@ -4393,6 +4393,7 @@ test_case!(loose_comparison_of_string_with_stringable_object);
 test_case!(literal_string_offset_partly_in_range);
 test_case!(array_of_never_values_is_empty);
 test_case!(list_count_not_its_required_items);
+test_case!(array_pad_keeps_the_padded_shape);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);

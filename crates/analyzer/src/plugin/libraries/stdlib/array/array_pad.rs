@@ -6,7 +6,7 @@ use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner::CombinerOptions;
-use mago_codex::ttype::get_array_parameters;
+use mago_codex::ttype::get_never;
 use mago_codex::ttype::union::TUnion;
 
 use crate::plugin::context::InvocationInfo;
@@ -65,60 +65,67 @@ impl FunctionReturnTypeProvider for ArrayPadProvider {
         }
 
         let padding_type = context.get_expression_type(value)?;
-        let (_, input_element_type) = get_array_parameters(&array, context.codebase());
-        let element_type =
-            combine_union_types(&input_element_type, padding_type, context.codebase(), CombinerOptions::default());
-        let (result_elements, known_count) = match list.known_count {
-            Some(known_count) => {
-                let padding_count = target_count - known_count;
-                let mut result_elements = BTreeMap::new();
-
-                if length < 0 {
-                    for index in 0..padding_count {
-                        result_elements.insert(index, (false, padding_type.clone()));
-                    }
-
-                    for index in 0..known_count {
-                        let input_type = list
-                            .known_elements
-                            .as_ref()
-                            .and_then(|elements| elements.get(&index))
-                            .map_or_else(|| input_element_type.clone(), |(_, ty)| ty.clone());
-                        result_elements.insert(index + padding_count, (false, input_type));
-                    }
-                } else {
-                    for index in 0..known_count {
-                        let input_type = list
-                            .known_elements
-                            .as_ref()
-                            .and_then(|elements| elements.get(&index))
-                            .map_or_else(|| input_element_type.clone(), |(_, ty)| ty.clone());
-                        result_elements.insert(index, (false, input_type));
-                    }
-
-                    for index in known_count..target_count {
-                        result_elements.insert(index, (false, padding_type.clone()));
-                    }
-                }
-
-                (result_elements, Some(target_count))
-            }
-            None => {
-                let mut result_elements = list.known_elements.as_deref().cloned().unwrap_or_default();
-
-                for index in 0..target_count {
-                    let result_type = if length >= 0 {
-                        result_elements.get(&index).and_then(|(optional, ty)| (!optional).then(|| ty.clone()))
-                    } else {
-                        None
-                    };
-
-                    result_elements.insert(index, (false, result_type.unwrap_or_else(|| element_type.clone())));
-                }
-
-                (result_elements, None)
-            }
+        let codebase = context.codebase();
+        let input_at = |index: usize| {
+            list.known_elements
+                .as_ref()
+                .and_then(|elements| elements.get(&index))
+                .map_or_else(|| (*list.element_type).clone(), |(_, element_type)| element_type.clone())
         };
+
+        let minimum = array.get_minimum_size();
+        let maximum = match list.known_count {
+            Some(known_count) => Some(known_count),
+            None if list.element_type.is_never() => Some(
+                list.known_elements
+                    .as_ref()
+                    .and_then(|elements| elements.keys().next_back())
+                    .map_or(0, |last| last + 1),
+            ),
+            None => None,
+        };
+        let longer = maximum.is_none_or(|maximum| maximum > target_count);
+        let largest_padded = maximum.map_or(target_count, |maximum| maximum.min(target_count));
+
+        let mut result_elements = BTreeMap::new();
+        for position in 0..target_count {
+            let mut position_type: Option<TUnion> = None;
+            let mut add = |item_type: &TUnion| {
+                position_type = Some(match position_type.take() {
+                    Some(existing) => combine_union_types(&existing, item_type, codebase, CombinerOptions::default()),
+                    None => item_type.clone(),
+                });
+            };
+
+            for size in minimum..=largest_padded {
+                let padding = target_count - size;
+                let item =
+                    if length < 0 { position.checked_sub(padding) } else { (position < size).then_some(position) };
+
+                match item {
+                    Some(index) => add(&input_at(index)),
+                    None => add(padding_type),
+                }
+            }
+
+            if longer {
+                add(&input_at(position));
+            }
+
+            result_elements.insert(position, (false, position_type.unwrap_or_else(get_never)));
+        }
+
+        let element_type = if longer {
+            list.known_elements.iter().flat_map(|elements| elements.range(target_count..)).fold(
+                (*list.element_type).clone(),
+                |tail, (_, (_, element_type))| {
+                    combine_union_types(&tail, element_type, codebase, CombinerOptions::default())
+                },
+            )
+        } else {
+            get_never()
+        };
+        let known_count = (!longer).then_some(target_count);
 
         Some(TUnion::from_atomic(TAtomic::Array(TArray::List(TList {
             element_type: Arc::new(element_type),
