@@ -113,6 +113,9 @@ function session_write_close(): bool {}
 
 function session_commit(): bool {}
 
+/**
+ * @return 0|1|2
+ */
 function session_status(): int {}
 
 function session_abort(): bool {}

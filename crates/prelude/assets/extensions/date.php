@@ -127,7 +127,7 @@ function gmstrftime(string $format, ?int $timestamp = null): string|false {}
 function time(): int {}
 
 /**
- * @return array<int|string, int>
+ * @return ($associative is true ? array{tm_sec: int, tm_min: int, tm_hour: int, tm_mday: int, tm_mon: int, tm_year: int, tm_wday: int, tm_yday: int, tm_isdst: int} : ($associative is false ? list{int, int, int, int, int, int, int, int, int} : array{tm_sec: int, tm_min: int, tm_hour: int, tm_mday: int, tm_mon: int, tm_year: int, tm_wday: int, tm_yday: int, tm_isdst: int}|list{int, int, int, int, int, int, int, int, int}))
  */
 function localtime(?int $timestamp = null, bool $associative = false): array {}
 

@@ -2323,7 +2323,7 @@ function getopt(string $short_options, array $long_options = [], ?int &$rest_ind
 function sys_getloadavg(): array|false {}
 
 /**
- * @return ($as_float is true ? float : ($as_float is false ? string : string|float))
+ * @return ($as_float is true ? float : ($as_float is false ? non-falsy-string : non-falsy-string|float))
  */
 function microtime(bool $as_float = false): string|float {}
 
@@ -2963,6 +2963,9 @@ function getallheaders(): array {}
  */
 function connection_aborted(): int {}
 
+/**
+ * @return int<0, 3>
+ */
 function connection_status(): int {}
 
 function ignore_user_abort(?bool $enable = null): int {}
