@@ -132,6 +132,11 @@ where
         resulting_union.types = Cow::Owned(resulting_atomics);
     }
 
+    // A `static` or `$this` that only a template argument brings in names the caller's class, not the receiver.
+    let declares_static = resulting_union.any_child_node(|node| {
+        matches!(node, TypeRef::Atomic(TAtomic::Object(TObject::Named(named))) if named.is_static || named.is_this)
+    });
+
     if !template_result.lower_bounds.is_empty() || resulting_union.has_template_types() {
         // Replace templates first so derived types (e.g. `template-type<T, ...>`)
         // see concrete object/target types before expansion runs their resolution logic.
@@ -146,8 +151,12 @@ where
     let allow_mixin_static_rebind;
 
     if let Some(method_context) = invocation.target.get_method_context() {
-        static_class_type = method_context.class_type.clone();
         allow_mixin_static_rebind = method_context.declaring_object_type.is_some();
+        static_class_type = if declares_static || allow_mixin_static_rebind {
+            method_context.class_type.clone()
+        } else {
+            StaticClassType::default()
+        };
         self_class = Some(method_context.class_like_metadata.name);
 
         if let Some(declaring_method_id) = &method_context.declaring_method_id {
