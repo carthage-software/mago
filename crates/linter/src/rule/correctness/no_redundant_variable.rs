@@ -645,4 +645,30 @@ mod tests {
             }
         "#}
     }
+
+    test_lint_success! {
+        name = write_read_through_by_ref_capture_is_used,
+        rule = NoRedundantVariableRule,
+        code = indoc! {r#"
+            <?php
+
+            function f(): void {
+                $previous = null;
+
+                $previous = set_error_handler(static function () use (&$previous): bool {
+                    return is_callable($previous) && (bool) $previous(...func_get_args());
+                });
+            }
+
+            function g(): int {
+                $n = 0;
+                $c = function () use (&$n): int {
+                    return $n;
+                };
+                $n++;
+
+                return $c();
+            }
+        "#}
+    }
 }

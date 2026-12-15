@@ -4,6 +4,7 @@
 use foldhash::HashMap;
 use foldhash::HashSet;
 
+use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::*;
 use mago_syntax::walker::MutWalker;
@@ -929,6 +930,11 @@ impl<'ast, 'arena, R: Recorder<'arena> + Sync + Send> MutWalker<'ast, 'arena, ()
         if let Some(use_clause) = &c.use_clause {
             for cap in use_clause.variables.iter() {
                 self.rec.record_read(cap.variable.name);
+
+                // A closure that captures by reference may read the variable after any later write.
+                if cap.ampersand.is_some() {
+                    self.rec.record_external_rebind(cap.variable.name, cap.span());
+                }
             }
         }
     }
