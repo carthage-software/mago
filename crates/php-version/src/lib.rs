@@ -283,6 +283,7 @@ impl PHPVersion {
             Feature::FinalConstants
             | Feature::ReadonlyProperties
             | Feature::Enums
+            | Feature::RestrictedGlobalsUsage
             | Feature::PureIntersectionTypes
             | Feature::TentativeReturnTypes
             | Feature::NeverTypeHint

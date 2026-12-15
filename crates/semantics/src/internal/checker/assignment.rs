@@ -6,13 +6,21 @@ use mago_syntax::cst::Assignment;
 use mago_syntax::cst::AssignmentOperator;
 
 use crate::internal::checker::array::check_destructuring_target;
+use crate::internal::checker::globals::check_globals_append;
+use crate::internal::checker::globals::check_globals_reference;
+use crate::internal::checker::globals::check_globals_write;
 use crate::internal::context::Context;
 
 #[inline]
 pub fn check_assignment(assignment: &Assignment, context: &mut Context<'_, '_, '_>) {
     if assignment.operator.is_assign() {
         check_destructuring_target(assignment.lhs, context);
+        check_globals_reference(assignment.rhs, context);
+    } else {
+        check_globals_write(assignment.lhs, context);
     }
+
+    check_globals_append(assignment.lhs, context);
 
     if context.version.is_supported(Feature::NullCoalesceAssign) {
         return;

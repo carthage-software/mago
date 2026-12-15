@@ -2,7 +2,9 @@ use mago_span::HasSpan;
 use mago_syntax::cst::Access;
 use mago_syntax::cst::AnonymousClass;
 use mago_syntax::cst::ArgumentList;
+use mago_syntax::cst::Array;
 use mago_syntax::cst::ArrayAccess;
+use mago_syntax::cst::ArrayElement;
 use mago_syntax::cst::ArrowFunction;
 use mago_syntax::cst::Assignment;
 use mago_syntax::cst::AttributeList;
@@ -41,6 +43,8 @@ use mago_syntax::cst::Switch;
 use mago_syntax::cst::Trait;
 use mago_syntax::cst::TraitUseAliasAdaptation;
 use mago_syntax::cst::Try;
+use mago_syntax::cst::UnaryPostfix;
+use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::UnaryPrefixOperator;
 use mago_syntax::cst::Unset;
 use mago_syntax::walker::Walker;
@@ -332,6 +336,35 @@ impl<'ast, 'arena> Walker<'ast, 'arena, Context<'_, 'ast, 'arena>> for CheckingW
     #[inline]
     fn walk_in_array_access(&self, array_access: &'ast ArrayAccess<'arena>, context: &mut Context<'_, 'ast, 'arena>) {
         checker::expression::check_array_access(array_access, context);
+    }
+
+    #[inline]
+    fn walk_in_unary_prefix(&self, unary_prefix: &'ast UnaryPrefix<'arena>, context: &mut Context<'_, 'ast, 'arena>) {
+        if unary_prefix.operator.is_increment_or_decrement() {
+            checker::globals::check_globals_write(unary_prefix.operand, context);
+        }
+    }
+
+    #[inline]
+    fn walk_in_unary_postfix(
+        &self,
+        unary_postfix: &'ast UnaryPostfix<'arena>,
+        context: &mut Context<'_, 'ast, 'arena>,
+    ) {
+        checker::globals::check_globals_write(unary_postfix.operand, context);
+    }
+
+    #[inline]
+    fn walk_in_array(&self, array: &'ast Array<'arena>, context: &mut Context<'_, 'ast, 'arena>) {
+        for element in array.elements.iter() {
+            match element {
+                ArrayElement::KeyValue(key_value) => {
+                    checker::globals::check_globals_array_item(key_value.value, context)
+                }
+                ArrayElement::Value(value) => checker::globals::check_globals_array_item(value.value, context),
+                _ => {}
+            }
+        }
     }
 
     #[inline]

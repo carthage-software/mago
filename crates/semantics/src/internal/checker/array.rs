@@ -9,9 +9,12 @@ use mago_syntax::cst::List;
 use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::UnaryPrefixOperator;
 
+use crate::internal::checker::globals::check_globals_write;
 use crate::internal::context::Context;
 
 pub fn check_destructuring_target(target: &Expression, context: &mut Context<'_, '_, '_>) {
+    check_globals_write(target, context);
+
     let elements = match target {
         Expression::Array(array) => &array.elements,
         Expression::List(list) => &list.elements,

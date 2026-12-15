@@ -35,6 +35,7 @@ pub mod constant;
 pub mod control_flow;
 pub mod expression;
 pub mod function_like;
+pub mod globals;
 pub mod hint;
 pub mod literal;
 pub mod partial_application;

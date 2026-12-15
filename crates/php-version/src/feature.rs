@@ -39,6 +39,7 @@ pub enum Feature {
     FinalConstants,
     ReadonlyProperties,
     Enums,
+    RestrictedGlobalsUsage,
     PureIntersectionTypes,
     TentativeReturnTypes,
     ClosureCreation,

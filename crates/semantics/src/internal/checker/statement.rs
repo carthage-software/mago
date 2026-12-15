@@ -28,6 +28,7 @@ use mago_syntax::cst::Variable;
 use mago_syntax::walker::Walker;
 
 use crate::internal::checker::check_this_variable;
+use crate::internal::checker::globals::check_globals_write;
 use crate::internal::consts::DECLARE_DIRECTIVES;
 use crate::internal::consts::ENCODING_DECLARE_DIRECTIVE;
 use crate::internal::consts::STRICT_TYPES_DECLARE_DIRECTIVE;
@@ -498,5 +499,7 @@ pub fn check_unset(unset: &Unset, context: &mut Context<'_, '_, '_>) {
         if let Expression::Variable(Variable::Direct(variable)) = value {
             check_this_variable(variable, "Cannot unset `$this`.", context);
         }
+
+        check_globals_write(value, context);
     }
 }
