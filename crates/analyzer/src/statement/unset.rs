@@ -12,6 +12,7 @@ use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::mixed::truthiness::TMixedTruthiness;
 use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::get_int;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
@@ -60,6 +61,39 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
 
             if let Some(value_id) = &value_id {
                 artifacts.record_loop_assignment_target(*value_id);
+
+                // An exception thrown before this `unset()` leaves the variable set in the `catch` and `finally`.
+                if matches!(value, Expression::Variable(_))
+                    && let Some(value_type) = block_context.locals.get(value_id)
+                {
+                    for (scope, from_finally) in
+                        [(&block_context.finally_scope, true), (&block_context.catch_scope, false)]
+                    {
+                        let Some(scope) = scope else {
+                            continue;
+                        };
+
+                        let mut scope = scope.borrow_mut();
+                        let scope_type = match scope.locals.get(value_id) {
+                            Some(existing_type) => combine_union_types(
+                                existing_type,
+                                value_type,
+                                context.codebase,
+                                context.settings.combiner_options(),
+                            ),
+                            None => {
+                                let mut scope_type = (**value_type).clone();
+                                if from_finally {
+                                    scope_type.set_possibly_undefined_from_try(true);
+                                }
+
+                                scope_type
+                            }
+                        };
+
+                        scope.locals.insert(*value_id, Rc::new(scope_type));
+                    }
+                }
 
                 block_context.remove_variable(value_id.as_bytes(), true, context);
                 block_context.remove_possible_reference(value_id.as_bytes());
