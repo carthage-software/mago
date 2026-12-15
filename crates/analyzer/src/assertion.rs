@@ -24,6 +24,7 @@ use mago_codex::ttype::cast::cast_atomic_to_callable;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::atomic_comparator;
 use mago_codex::ttype::comparator::union_comparator;
+use mago_codex::ttype::comparator::union_comparator::can_expression_types_be_identical;
 use mago_codex::ttype::get_array_value_parameter;
 use mago_codex::ttype::get_arraykey;
 use mago_codex::ttype::get_bool;
@@ -338,6 +339,28 @@ where
         }
         _ => vec![],
     }
+}
+
+/// The left side of `$read ?? $fallback` when the compared value can never be the fallback.
+fn coalesce_read_operand<'ast, 'arena, A>(
+    operand: &'ast Expression<'arena>,
+    other: &Expression<'_>,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+) -> Option<&'ast Expression<'arena>>
+where
+    A: Arena,
+{
+    let Expression::Binary(Binary { lhs, operator: BinaryOperator::NullCoalesce(_), rhs }) = unwrap_expression(operand)
+    else {
+        return None;
+    };
+
+    let fallback_type = artifacts.get_expression_type(*rhs)?;
+    let other_type = artifacts.get_expression_type(other)?;
+
+    (!can_expression_types_be_identical(assertion_context.codebase, fallback_type, other_type, false, false))
+        .then_some(*lhs)
 }
 
 /// `isset($object->name)` finds a property its class does not declare, as `property_exists()` does.
@@ -1115,6 +1138,25 @@ pub(super) fn scrape_equality_assertions<A>(
 where
     A: Arena,
 {
+    // `($a['k'] ?? $d) === $v` reads `$a['k']` when `$v` can never be `$d`.
+    if is_identity
+        && let Some((read, other)) = coalesce_read_operand(left, right, artifacts, assertion_context)
+            .map(|read| (read, right))
+            .or_else(|| coalesce_read_operand(right, left, artifacts, assertion_context).map(|read| (read, left)))
+        && let Some(read_id) = assertion_context.get_expression_id(read)
+    {
+        let mut assertions = scrape_equality_assertions(read, true, other, artifacts, assertion_context);
+        if assertions.is_empty() {
+            assertions.push(WordMap::default());
+        }
+
+        for assertion_map in &mut assertions {
+            assertion_map.entry(read_id).or_default().push(vec![Assertion::IsIsset]);
+        }
+
+        return assertions;
+    }
+
     if let Some(assertions) =
         scrape_get_class_or_gettype_equality_assertions(left, right, artifacts, assertion_context, false)
     {
