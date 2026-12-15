@@ -37,6 +37,7 @@ use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::expander::expand_union;
 use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_arraykey;
+use mago_codex::ttype::get_callable_string;
 use mago_codex::ttype::get_int;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_mixed_maybe_from_loop;
@@ -64,6 +65,7 @@ use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::context::scope::var_has_root;
+use crate::reconciler::simple_assertion_reconciler::get_callable_array_shape;
 
 #[derive(Debug, Clone, Copy)]
 pub enum ArrayTarget<'ast, 'arena> {
@@ -277,6 +279,7 @@ where
         );
     }
 
+    let callable_parts = [get_callable_string().get_single_owned(), get_callable_array_shape()];
     let mut array_atomic_types = array_like_type.types.iter().collect::<Vec<_>>();
 
     let mut value_type = None;
@@ -306,6 +309,34 @@ where
 
         if let TAtomic::GenericParameter(parameter) = atomic_var_type {
             array_atomic_types.extend(parameter.constraint.types.as_ref());
+
+            continue;
+        }
+
+        // A callable is a string, an array or an object, and only the object part has no offsets.
+        if let TAtomic::Callable(callable) = atomic_var_type
+            && !callable.is_closure()
+            && !in_assignment
+        {
+            array_atomic_types.extend(callable_parts.iter());
+
+            if !block_context.flags.inside_isset() {
+                let type_id = atomic_var_type.get_id();
+
+                context.collector.report_with_code(
+                    IssueCode::PossiblyInvalidArrayAccess,
+                    Issue::warning(format!(
+                        "Cannot perform array access on value of type `{type_id}` if it is an object."
+                    ))
+                    .with_annotation(Annotation::primary(access_array_span).with_message(format!(
+                        "This callable (type `{type_id}`) may be a `Closure` or an invokable object."
+                    )))
+                    .with_note(
+                        "A callable is a string, an array or an object, and an object cannot be used as an array.",
+                    )
+                    .with_help("Check that the callable is a string or an array before reading an offset of it."),
+                );
+            }
 
             continue;
         }

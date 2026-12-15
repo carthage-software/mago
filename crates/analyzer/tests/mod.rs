@@ -4397,6 +4397,7 @@ test_case!(array_pad_keeps_the_padded_shape);
 test_case!(scalar_does_not_bind_template_intersected_with_interface);
 test_case!(static_call_through_templated_mixin);
 test_case!(is_callable_filters_literal_function_names);
+test_case!(offset_of_callable_reads_string_or_array);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);
