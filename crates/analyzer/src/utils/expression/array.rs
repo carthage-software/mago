@@ -30,6 +30,7 @@ use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
+use mago_codex::ttype::comparator::union_comparator::can_expression_types_be_identical;
 use mago_codex::ttype::comparator::union_comparator::is_contained_by;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
@@ -1860,7 +1861,10 @@ where
         &mut ComparisonResult::new(),
     );
 
-    if index_is_valid {
+    if index_is_valid
+        || (is_literal
+            && can_expression_types_be_identical(context.codebase, index_type, &valid_index_type, false, false))
+    {
         *has_valid_expected_index = true;
     } else {
         expected_index_types.push(valid_index_type);

@@ -4390,6 +4390,7 @@ test_case!(property_fetch_on_non_object_in_isset_empty_and_coalesce);
 test_case!(switch_over_get_class_of_final_classes_is_exhaustive);
 test_case!(order_comparison_with_null_narrows);
 test_case!(loose_comparison_of_string_with_stringable_object);
+test_case!(literal_string_offset_partly_in_range);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);
