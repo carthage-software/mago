@@ -484,13 +484,19 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
             );
         }
 
-        for (variable_id, variable_type) in if_scope.possibly_redefined_variables {
-            let Some(existing_type) = block_context.locals.remove(&variable_id).map(Rc::unwrap_or_clone) else {
-                continue;
-            };
+        // Read every existing type first: merging a variable forgets its descendants, which may be merged too.
+        let possibly_redefined_variables: Vec<_> = if_scope
+            .possibly_redefined_variables
+            .into_iter()
+            .filter_map(|(variable_id, variable_type)| {
+                Some((variable_id, block_context.locals.get(&variable_id).cloned()?, variable_type))
+            })
+            .collect();
 
+        let mut merged_types = Vec::with_capacity(possibly_redefined_variables.len());
+        for (variable_id, existing_type, variable_type) in possibly_redefined_variables {
             if if_scope.updated_variables.contains(&variable_id) {
-                block_context.locals.insert(variable_id, Rc::new(existing_type));
+                merged_types.push((variable_id, existing_type));
 
                 continue;
             }
@@ -502,7 +508,11 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
                 block_context.remove_descendants(context, variable_id, &existing_type, Some(&new_type));
             }
 
-            block_context.locals.insert(variable_id, Rc::new(new_type));
+            merged_types.push((variable_id, Rc::new(new_type)));
+        }
+
+        for (variable_id, merged_type) in merged_types {
+            block_context.locals.insert(variable_id, merged_type);
         }
 
         for (variable_id, variable_type) in branch_descendants {
