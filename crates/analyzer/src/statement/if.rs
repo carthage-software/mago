@@ -1538,6 +1538,12 @@ fn update_if_scope<'ctx, A>(
             for (new_variable, new_variable_type) in new_variables.iter_mut() {
                 if !if_block_context.has_variable_atom(*new_variable) {
                     to_remove.push(*new_variable);
+                } else if !is_plain_variable_id(new_variable.as_bytes())
+                    // SAFETY: has_variable returned true
+                    && unsafe { if_block_context.locals.get(new_variable).unwrap_unchecked() }.is_never()
+                {
+                    // An offset or property that is `never` in this branch is absent from it.
+                    Rc::make_mut(new_variable_type).set_possibly_undefined(true, None);
                 } else {
                     *new_variable_type = Rc::new(combine_union_types(
                         new_variable_type,
