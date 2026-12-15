@@ -48,10 +48,19 @@ pub fn get_assignment_map<'ast, 'arena>(
     (walker.assignment_map, first_variable_id, walker.contains_loop)
 }
 
+/// The variables an expression assigns, writes through `++`/`--` or unsets, leaving out call arguments.
+pub fn get_assigned_variable_ids(expression: &Expression<'_>) -> BTreeMap<Word, BTreeSet<Word>> {
+    let mut walker = AssignmentMapWalker { skip_call_arguments: true, ..Default::default() };
+    walker.walk_expression(expression, &mut ());
+
+    walker.assignment_map
+}
+
 #[derive(Debug, Clone, Default)]
 struct AssignmentMapWalker {
     assignment_map: BTreeMap<Word, BTreeSet<Word>>,
     contains_loop: bool,
+    skip_call_arguments: bool,
 }
 
 impl AssignmentMapWalker {
@@ -111,6 +120,10 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for AssignmentMapWalker {
     }
 
     fn walk_in_argument_list(&mut self, argument_list: &'ast ArgumentList<'arena>, _context: &mut ()) {
+        if self.skip_call_arguments {
+            return;
+        }
+
         for argument in &argument_list.arguments {
             let root_expression_id = get_root_expression_id(argument.value());
 

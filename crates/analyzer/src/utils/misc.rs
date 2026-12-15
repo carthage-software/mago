@@ -1,5 +1,6 @@
 use mago_allocator::Arena;
 use mago_codex::assertion::Assertion;
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use foldhash::HashMap;
@@ -20,12 +21,14 @@ use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::UnaryPrefixOperator;
 
 use mago_word::Word;
+use mago_word::WordSet;
 
 use crate::artifacts::AnalysisArtifacts;
 use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::formula::get_formula;
+use crate::statement::r#loop::assignment_map_visitor::get_assigned_variable_ids;
 
 /// Checks for two types of logical issues between a set of existing assertions (`formula_1`)
 /// and a new set of assertions (`formula_2`) from a conditional expression.
@@ -159,7 +162,7 @@ pub fn check_for_paradoxical_or_operands<'ctx, 'arena, A>(
     let algebra_thresholds = context.settings.algebra_thresholds();
     let mut variable_sets = HashSet::default();
     let mut negated_operand_formulas = Vec::with_capacity(operands.len());
-    for operand in operands {
+    for operand in &operands {
         let Some(formula) = get_formula(
             operand.span(),
             operand.span(),
@@ -190,14 +193,22 @@ pub fn check_for_paradoxical_or_operands<'ctx, 'arena, A>(
         return;
     }
 
-    let dead_operands: Vec<(Span, Clause, Clause)> = negated_operand_formulas
-        .iter()
-        .filter_map(|(span, negated_formula, is_known_false)| {
-            find_implication(&block_context.clauses, negated_formula)
-                .filter(|_| !is_known_false)
-                .map(|(negated_clause, clause)| (*span, clause.clone(), negated_clause.clone()))
-        })
-        .collect();
+    // An operand reads what an earlier one assigned, not what the established clauses said of the old value.
+    let mut established_clauses = Cow::Borrowed(&block_context.clauses);
+    let mut dead_operands: Vec<(Span, Clause, Clause)> = Vec::new();
+    for ((span, negated_formula, is_known_false), operand) in negated_operand_formulas.iter().zip(&operands) {
+        if !is_known_false
+            && let Some((negated_clause, clause)) = find_implication(&established_clauses, negated_formula)
+        {
+            dead_operands.push((*span, clause.clone(), negated_clause.clone()));
+        }
+
+        let assigned = get_assigned_variable_ids(operand).into_keys().collect::<WordSet>();
+        if !assigned.is_empty() {
+            established_clauses =
+                Cow::Owned(BlockContext::remove_reconciled_clause_refs(&established_clauses, &assigned).0);
+        }
+    }
 
     if dead_operands.len() == negated_operand_formulas.len() {
         return;
