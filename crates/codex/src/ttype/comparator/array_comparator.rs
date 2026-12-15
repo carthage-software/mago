@@ -94,16 +94,16 @@ pub(crate) fn is_array_contained_by_array(
     inside_assertion: bool,
     atomic_comparison_result: &mut ComparisonResult,
 ) -> bool {
+    if input_array.is_empty() {
+        return !container_array.is_non_empty() && !has_required_known_entry(container_array);
+    }
+
     if container_array.is_sealed() && !input_array.is_sealed() {
         return false;
     }
 
     if container_array.is_non_empty() && !input_array.is_non_empty() && !has_required_known_entry(input_array) {
         return false;
-    }
-
-    if input_array.is_empty() {
-        return !container_array.is_non_empty() && !has_required_known_entry(container_array);
     }
 
     if container_array.is_list()
