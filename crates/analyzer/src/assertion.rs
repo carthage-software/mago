@@ -220,8 +220,16 @@ where
                         }
                     }
 
-                    if let Some((key_id, assertion)) = get_existing_key_assertion(value, artifacts, assertion_context) {
-                        if_types.entry(key_id).or_default().push(vec![assertion]);
+                    // `isset($a[$x][$y])` holds only for keys that exist at every level of the chain.
+                    let mut access: &Expression = value;
+                    while let Expression::ArrayAccess(array_access) = unwrap_expression(access) {
+                        if let Some((key_id, assertion)) =
+                            get_existing_key_assertion(access, artifacts, assertion_context)
+                        {
+                            if_types.entry(key_id).or_default().push(vec![assertion]);
+                        }
+
+                        access = array_access.array;
                     }
 
                     if let Some((object_id, assertion)) =

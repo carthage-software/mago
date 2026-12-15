@@ -4407,6 +4407,7 @@ test_case!(write_past_end_of_literal_string);
 test_case!(item_may_be_missing_after_if_on_nested_isset);
 test_case!(enum_exists_narrows_to_class_string_of_unit_enum);
 test_case!(receiver_template_argument_this_stays_callers);
+test_case!(isset_narrows_every_key_of_offset_chain);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);
