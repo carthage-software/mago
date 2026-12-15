@@ -1481,6 +1481,7 @@ where
 
     let mut resulting_float_atomics = Vec::new();
     let mut reported_error_for_object = false;
+    let mut is_general_float = false;
 
     for atomic_type in operand_type.types.as_ref() {
         match atomic_type {
@@ -1509,7 +1510,7 @@ where
                         {
                             resulting_float_atomics.push(TAtomic::Scalar(TScalar::finite_float()));
                         } else {
-                            return get_float();
+                            is_general_float = true;
                         }
                     }
                     TScalar::Float(f) => resulting_float_atomics.push(TAtomic::Scalar(TScalar::Float(*f))),
@@ -1527,7 +1528,7 @@ where
                                 );
                             }
                         } else {
-                            return get_float();
+                            is_general_float = true;
                         }
                     }
                     TScalar::ClassLikeString(_) => {
@@ -1543,9 +1544,7 @@ where
 
                         resulting_float_atomics.push(TAtomic::Scalar(TScalar::literal_float(0.0)));
                     }
-                    _ => {
-                        return get_float();
-                    }
+                    _ => is_general_float = true,
                 }
             }
             TAtomic::Array(arr) => {
@@ -1602,7 +1601,7 @@ where
         }
     }
 
-    if resulting_float_atomics.is_empty() {
+    if is_general_float || resulting_float_atomics.is_empty() {
         return get_float();
     }
 
