@@ -4424,6 +4424,7 @@ test_case!(or_operand_reassigning_variable_drops_old_clauses);
 test_case!(elseif_reassigning_variables_drops_old_clauses);
 test_case!(variable_try_assigns_and_unsets_is_possibly_set_after);
 test_case!(named_class_in_function_does_not_see_function_templates);
+test_case!(int_value_of_float_constant_is_float);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);
