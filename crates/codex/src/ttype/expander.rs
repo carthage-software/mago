@@ -1560,6 +1560,22 @@ fn expand_int_mask_of(
 fn mask_combinations(literal_values: &[i64]) -> Vec<TAtomic> {
     let generalization_limit = usize::from(combiner::CombinerOptions::default().integer_combination_threshold) + 1;
     let mut combinations = TIntMask::calculate_smallest_mask_combinations(literal_values, generalization_limit);
+
+    // Too many combinations to list: give the range they span. With only non-negative flags that is from `0`
+    // to all of them set; negative flags are already listed in full.
+    if combinations.len() >= generalization_limit {
+        let (minimum, maximum) = if literal_values.iter().all(|value| *value >= 0) {
+            (0, literal_values.iter().fold(0, |mask, value| mask | value))
+        } else {
+            TIntMask::calculate_mask_combinations(literal_values)
+                .into_iter()
+                .chain(std::iter::once(0))
+                .fold((i64::MAX, i64::MIN), |(minimum, maximum), value| (minimum.min(value), maximum.max(value)))
+        };
+
+        return vec![TAtomic::Scalar(TScalar::Integer(TInteger::from_bounds(Some(minimum), Some(maximum))))];
+    }
+
     if !combinations.contains(&0) {
         combinations.push(0);
     }
@@ -3486,49 +3502,17 @@ mod tests {
     }
 
     #[test]
-    fn bounded_mask_combinations_combine_like_all_combinations() {
-        use crate::ttype::atomic::mixed::truthiness::TMixedTruthiness;
+    fn too_many_mask_combinations_give_their_range() {
+        let range = |minimum, maximum| {
+            vec![TAtomic::Scalar(TScalar::Integer(TInteger::from_bounds(Some(minimum), Some(maximum))))]
+        };
 
-        let codebase = CodebaseMetadata::default();
-        let literal = |value| TAtomic::Scalar(TScalar::literal_int(value));
-        let neighbours: Vec<Vec<TAtomic>> = vec![
-            vec![],
-            vec![TAtomic::Mixed(TMixed::new())],
-            vec![TAtomic::Mixed(TMixed::truthy())],
-            vec![TAtomic::Mixed(TMixed::new().with_truthiness(TMixedTruthiness::Falsy))],
-            vec![TAtomic::Mixed(TMixed::new().with_is_non_null(true))],
-            vec![TAtomic::Mixed(TMixed::isset_from_loop())],
-            vec![TAtomic::Scalar(TScalar::int())],
-            vec![TAtomic::Scalar(TScalar::Integer(TInteger::positive()))],
-            vec![literal(3), literal(-7)],
-            (0..200)
-                .map(|value| TAtomic::Scalar(TScalar::Integer(TInteger::from_bounds(Some(value), Some(value + 10)))))
-                .collect(),
-            vec![TAtomic::Scalar(TScalar::string())],
-            vec![TAtomic::Scalar(TScalar::literal_string(word("a")))],
-            vec![TAtomic::Scalar(TScalar::ArrayKey)],
-            vec![TAtomic::Scalar(TScalar::Numeric)],
-            vec![TAtomic::Scalar(TScalar::Generic)],
-            vec![TAtomic::Scalar(TScalar::bool())],
-            vec![TAtomic::Null],
-            vec![TAtomic::Never],
-        ];
+        assert_eq!(mask_combinations(&[1, 2, 4, 8, 16, 32, 64, 128, 256]), range(0, 511));
 
-        for values in [&[1, 2, 4, 8, 16, 32, 64, 128, 256][..], &[-1024, -512, 1, 2, 4, 8, 16, 32, 64, 128]] {
-            let all: Vec<TAtomic> = TIntMask::calculate_mask_combinations(values).into_iter().map(literal).collect();
-            let bounded = mask_combinations(values);
-            assert!(bounded.len() < all.len());
-
-            for before in &neighbours {
-                for after in &neighbours {
-                    let combine = |mask: &[TAtomic]| {
-                        let types = before.iter().chain(mask).chain(after).cloned().collect();
-                        combiner::combine(types, &codebase, combiner::CombinerOptions::default())
-                    };
-
-                    assert_eq!(combine(&bounded), combine(&all), "{values:?} {before:?} {after:?}");
-                }
-            }
-        }
+        let negative = [-1024, -512, 1, 2, 4, 8, 16, 32, 64, 128];
+        let all = TIntMask::calculate_mask_combinations(&negative);
+        let minimum = all.iter().copied().chain([0]).min().unwrap_or(0);
+        let maximum = all.iter().copied().chain([0]).max().unwrap_or(0);
+        assert_eq!(mask_combinations(&negative), range(minimum, maximum));
     }
 }
