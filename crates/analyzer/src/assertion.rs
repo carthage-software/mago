@@ -3034,6 +3034,19 @@ where
     None
 }
 
+/// PHP compares an object with a string through `__toString()`, which a class that is not final may
+/// gain in a subclass, so such an object may be loosely equal to a string.
+fn may_equal_string_loosely(codebase: &CodebaseMetadata, atomic: &TAtomic) -> bool {
+    match atomic {
+        TAtomic::Object(TObject::Any) => true,
+        TAtomic::Object(TObject::Named(named)) => codebase.get_class_like(named.name.as_bytes()).is_none_or(|class| {
+            !class.kind.is_enum()
+                && (!class.flags.is_final() || codebase.method_exists(named.name.as_bytes(), b"__toString"))
+        }),
+        _ => false,
+    }
+}
+
 fn get_false_equality_assertions<A>(
     left: &Expression,
     is_identity: bool,
@@ -3142,6 +3155,18 @@ where
         && (other_value_type.types.iter().any(TAtomic::is_array)
             || var_type.is_some_and(|var_type| var_type.types.iter().any(TAtomic::is_array)));
     if loosely_compares_arrays {
+        return vec![];
+    }
+
+    let codebase = assertion_context.codebase;
+    let has_string = |union: &TUnion| union.types.iter().any(|atomic| atomic.is_string() || atomic.is_mixed());
+    let has_stringable_object =
+        |union: &TUnion| union.types.iter().any(|atomic| may_equal_string_loosely(codebase, atomic));
+    if !is_identity
+        && let Some(var_type) = var_type
+        && ((has_string(var_type) && has_stringable_object(other_value_type))
+            || (has_stringable_object(var_type) && has_string(other_value_type)))
+    {
         return vec![];
     }
 
