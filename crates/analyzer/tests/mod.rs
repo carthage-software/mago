@@ -4421,6 +4421,7 @@ test_case!(catch_sees_what_a_throwing_branch_assigned);
 test_case!(reference_bound_in_branch_that_ends_is_not_reused);
 test_case!(loop_left_only_through_continue_defines_its_variables);
 test_case!(or_operand_reassigning_variable_drops_old_clauses);
+test_case!(elseif_reassigning_variables_drops_old_clauses);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);

@@ -796,6 +796,15 @@ where
     let mut conditionally_referenced_variable_ids = if_conditional_scope.conditionally_referenced_variable_ids;
     let assigned_in_conditional_variable_ids = if_conditional_scope.assigned_in_conditional_variable_ids;
 
+    // The earlier branches' clauses describe the old value of a variable this condition reassigns.
+    if !assigned_in_conditional_variable_ids.is_empty() {
+        else_if_block_context.clauses = BlockContext::remove_reconciled_clause_refs(
+            &else_if_block_context.clauses,
+            &assigned_in_conditional_variable_ids.keys().copied().collect::<WordSet>(),
+        )
+        .0;
+    }
+
     let post_condition_context = if_conditional_scope.post_if_context;
     for variable_id in &post_condition_context.possibly_undefined_variable_ids {
         if !else_block_context.locals.contains_key(variable_id)
