@@ -255,6 +255,14 @@ where
                     }
                 }
             }
+            BinaryOperator::GreaterThan(_)
+            | BinaryOperator::GreaterThanOrEqual(_)
+            | BinaryOperator::LessThan(_)
+            | BinaryOperator::LessThanOrEqual(_)
+                if let Some(null_position) = has_null_variable(binary.lhs, binary.rhs, artifacts) =>
+            {
+                return scrape_null_order_assertions(binary, artifacts, assertion_context, null_position);
+            }
             BinaryOperator::GreaterThan(_) | BinaryOperator::GreaterThanOrEqual(_) => {
                 let mut assertions = scrape_greater_than_assertions(
                     binary.lhs,
@@ -288,6 +296,33 @@ where
     }
 
     if if_types.is_empty() { vec![] } else { vec![if_types] }
+}
+
+/// PHP compares a value with `null` through `""` or `false`, so `$x > null` holds where `$x != null`
+/// does and `$x <= null` where `$x == null` does, while `>=` always holds and `<` never does.
+fn scrape_null_order_assertions<A>(
+    binary: &Binary,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+    null_position: OtherValuePosition,
+) -> Vec<WordMap<AssertionSet>>
+where
+    A: Arena,
+{
+    let greater = matches!(binary.operator, BinaryOperator::GreaterThan(_) | BinaryOperator::GreaterThanOrEqual(_))
+        == matches!(null_position, OtherValuePosition::Right);
+    let or_equal =
+        matches!(binary.operator, BinaryOperator::GreaterThanOrEqual(_) | BinaryOperator::LessThanOrEqual(_));
+
+    match (greater, or_equal) {
+        (true, false) => {
+            get_null_inequality_assertions(binary.lhs, false, binary.rhs, artifacts, assertion_context, null_position)
+        }
+        (false, true) => {
+            get_null_equality_assertions(binary.lhs, false, binary.rhs, artifacts, assertion_context, null_position)
+        }
+        _ => vec![],
+    }
 }
 
 /// A destructuring that is truthy had an array for its source: a variable whose item every array
