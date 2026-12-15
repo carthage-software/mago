@@ -1251,6 +1251,27 @@ fn infer_templates_from_input_and_container_types<A>(
                 .cloned()
                 .collect();
 
+            // Only an object can be part of `T&Countable`, so a scalar, array or `null` does not bind `T`.
+            let unmatched: Vec<TAtomic> =
+                if container_generic.intersection_types.as_ref().is_some_and(|types| !types.is_empty()) {
+                    unmatched
+                        .into_iter()
+                        .filter(|atomic| {
+                            !matches!(
+                                atomic,
+                                TAtomic::Scalar(_)
+                                    | TAtomic::Array(_)
+                                    | TAtomic::Resource(_)
+                                    | TAtomic::Null
+                                    | TAtomic::Void
+                                    | TAtomic::Never
+                            )
+                        })
+                        .collect()
+                } else {
+                    unmatched
+                };
+
             if unmatched.is_empty() {
                 continue;
             }

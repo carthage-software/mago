@@ -303,6 +303,20 @@ fn replace_template_parameter(
         }
     }
 
+    // A template that nothing bound leaves only the types it is intersected with: `T&Countable` is `Countable`.
+    if template_type.is_none()
+        && constraint.is_mixed()
+        && let Some([first, rest @ ..]) = intersection_types.map(Vec::as_slice)
+        && !intersection_types.is_some_and(|types| types.iter().any(TAtomic::is_generic_parameter))
+    {
+        let mut intersected = first.clone();
+        for part in rest {
+            intersected.add_intersection_type(part.clone());
+        }
+
+        template_type = Some(wrap_atomic(intersected));
+    }
+
     template_type
 }
 
