@@ -19,6 +19,7 @@ use crate::ttype::atomic::reference::TReference;
 use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use crate::ttype::atomic::scalar::class_like_string::TClassLikeStringKind;
+use crate::ttype::atomic::scalar::float::TFloat;
 use crate::ttype::atomic::scalar::int::TInteger;
 use crate::ttype::atomic::scalar::string::TString;
 use crate::ttype::atomic::scalar::string::TStringCasing;
@@ -696,6 +697,28 @@ pub fn get_arraykey() -> TUnion {
 #[must_use]
 pub fn get_bool() -> TUnion {
     TUnion::from_single(Cow::Borrowed(BOOL_ATOMIC))
+}
+
+/// PHP stores an int written to a slot declared `float` (and not `int`) as a float: a typed property, or a class
+/// constant.
+#[must_use]
+pub fn store_ints_as_floats(declared: &TUnion, value: TUnion) -> TUnion {
+    if !declared.has_float() || declared.types.iter().any(TAtomic::is_int) || !value.types.iter().any(TAtomic::is_int) {
+        return value;
+    }
+
+    let types = value
+        .types
+        .iter()
+        .map(|atomic| match atomic {
+            TAtomic::Scalar(TScalar::Integer(integer)) => TAtomic::Scalar(TScalar::Float(
+                integer.get_literal_value().map_or_else(TFloat::general, |literal| TFloat::literal(literal as f64)),
+            )),
+            atomic => atomic.clone(),
+        })
+        .collect();
+
+    TUnion::from_vec(types)
 }
 
 #[inline]

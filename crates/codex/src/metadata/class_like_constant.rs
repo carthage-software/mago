@@ -10,15 +10,13 @@ use crate::metadata::attribute::AttributeMetadata;
 use crate::metadata::flags::MetadataFlags;
 use crate::metadata::ttype::TypeMetadata;
 use crate::metadata::version_constraint::VersionConstraint;
-use crate::ttype::atomic::TAtomic;
-use crate::ttype::atomic::scalar::TScalar;
-use crate::ttype::atomic::scalar::float::TFloat;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
 use crate::ttype::expander::StaticClassType;
 use crate::ttype::expander::TypeExpansionOptions;
 use crate::ttype::expander::expand_union;
 use crate::ttype::intersect_union_types;
+use crate::ttype::store_ints_as_floats;
 use crate::ttype::union::TUnion;
 use crate::visibility::Visibility;
 
@@ -82,28 +80,7 @@ impl ClassLikeConstantMetadata {
             },
         );
 
-        // PHP stores the int value of a constant declared `float` (and not `int`) as a float.
-        let value = if declared.has_float()
-            && !declared.types.iter().any(TAtomic::is_int)
-            && value.types.iter().any(TAtomic::is_int)
-        {
-            TUnion::from_vec(
-                value
-                    .types
-                    .iter()
-                    .map(|atomic| match atomic {
-                        TAtomic::Scalar(TScalar::Integer(integer)) => TAtomic::Scalar(TScalar::Float(
-                            integer
-                                .get_literal_value()
-                                .map_or_else(TFloat::general, |literal| TFloat::literal(literal as f64)),
-                        )),
-                        atomic => atomic.clone(),
-                    })
-                    .collect(),
-            )
-        } else {
-            value
-        };
+        let value = store_ints_as_floats(&declared, value);
 
         let contained = |input: &TUnion, container: &TUnion| {
             union_comparator::is_contained_by(
