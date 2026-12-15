@@ -19,6 +19,20 @@ use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::union::TUnion;
 
+/// The arrays a value may be, reading a template through its constraint; `None` if it may be anything else.
+fn collect_arrays(ty: &TUnion) -> Option<Vec<&TArray>> {
+    let mut arrays = vec![];
+    for atomic in ty.types.iter() {
+        match atomic {
+            TAtomic::Array(array) => arrays.push(array),
+            TAtomic::GenericParameter(parameter) => arrays.extend(collect_arrays(&parameter.constraint)?),
+            _ => return None,
+        }
+    }
+
+    Some(arrays)
+}
+
 /// Extract a `TInteger` from a union type by computing the combined bounds of all integer atomics.
 /// Returns `None` if any atomic in the union is not an integer.
 #[allow(clippy::similar_names)]

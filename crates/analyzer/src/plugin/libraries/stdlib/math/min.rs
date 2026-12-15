@@ -7,6 +7,7 @@ use mago_codex::ttype::union::TUnion;
 
 use crate::plugin::context::InvocationInfo;
 use crate::plugin::context::ProviderContext;
+use crate::plugin::libraries::stdlib::math::collect_arrays;
 use crate::plugin::libraries::stdlib::math::collect_integers;
 use crate::plugin::libraries::stdlib::math::get_integer_from_type;
 use crate::plugin::libraries::stdlib::math::get_known_element_integers;
@@ -62,11 +63,7 @@ impl FunctionReturnTypeProvider for MinProvider {
         }
 
         let mut resulting_type = None;
-        for atomic in value_type.types.iter() {
-            let TAtomic::Array(array_type) = atomic else {
-                return None;
-            };
-
+        for array_type in collect_arrays(value_type)? {
             resulting_type = Some(add_optional_union_type(
                 get_array_value_parameter(array_type, context.codebase),
                 resulting_type.as_ref(),
