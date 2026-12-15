@@ -665,6 +665,7 @@ where
     let assigned_variable_ids = std::mem::take(&mut if_block_context.assigned_variable_ids);
     let possibly_assigned_variable_ids = std::mem::take(&mut if_block_context.possibly_assigned_variable_ids);
 
+    let references_before_body = if_block_context.get_reference_ids();
     analyze_statements(if_statement.body.statements(), context, &mut if_block_context, artifacts)?;
 
     for variable_id in if_block_context
@@ -766,7 +767,11 @@ where
         }
     }
 
-    outer_block_context.update_references_possibly_from_confusing_scope(&if_block_context);
+    outer_block_context.update_references_after_branch(
+        &if_block_context,
+        references_before_body,
+        has_ending_statements,
+    );
 
     Ok(())
 }
@@ -1049,6 +1054,7 @@ where
     let pre_assigned_variable_ids = std::mem::take(&mut else_if_block_context.assigned_variable_ids);
     let pre_possibly_assigned_variable_ids = std::mem::take(&mut else_if_block_context.possibly_assigned_variable_ids);
 
+    let references_before_body = else_if_block_context.get_reference_ids();
     analyze_statements(else_if_clause.1, context, &mut else_if_block_context, artifacts)?;
 
     for variable_id in else_if_block_context
@@ -1163,7 +1169,11 @@ where
         .negated_clauses
         .saturate_with(negated_formula.into_iter().map(Rc::new), &context.settings.algebra_thresholds());
 
-    outer_block_context.update_references_possibly_from_confusing_scope(&else_if_block_context);
+    outer_block_context.update_references_after_branch(
+        &else_if_block_context,
+        references_before_body,
+        has_ending_statements,
+    );
 
     Ok(())
 }
@@ -1306,6 +1316,7 @@ where
     let pre_assigned_variable_ids = std::mem::take(&mut else_block_context.assigned_variable_ids);
     let pre_possibly_assigned_variable_ids = std::mem::take(&mut else_block_context.possibly_assigned_variable_ids);
 
+    let references_before_body = else_block_context.get_reference_ids();
     if let Some(statements) = else_statements {
         analyze_statements(statements, context, else_block_context, artifacts)?;
     }
@@ -1376,7 +1387,11 @@ where
         }
     }
 
-    outer_block_context.update_references_possibly_from_confusing_scope(else_block_context);
+    outer_block_context.update_references_after_branch(
+        else_block_context,
+        references_before_body,
+        has_ending_statements,
+    );
 
     Ok(())
 }
