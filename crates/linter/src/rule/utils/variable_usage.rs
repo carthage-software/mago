@@ -885,9 +885,30 @@ impl<'ast, 'arena, R: Recorder<'arena> + Sync + Send> MutWalker<'ast, 'arena, ()
         }
     }
 
+    // An included file or eval'd code may read any variable in scope.
+    fn walk_in_include_construct(&mut self, _: &'ast IncludeConstruct<'arena>, _: &mut ()) {
+        self.rec.bail();
+    }
+
+    fn walk_in_include_once_construct(&mut self, _: &'ast IncludeOnceConstruct<'arena>, _: &mut ()) {
+        self.rec.bail();
+    }
+
+    fn walk_in_require_construct(&mut self, _: &'ast RequireConstruct<'arena>, _: &mut ()) {
+        self.rec.bail();
+    }
+
+    fn walk_in_require_once_construct(&mut self, _: &'ast RequireOnceConstruct<'arena>, _: &mut ()) {
+        self.rec.bail();
+    }
+
+    fn walk_in_eval_construct(&mut self, _: &'ast EvalConstruct<'arena>, _: &mut ()) {
+        self.rec.bail();
+    }
+
     fn walk_function_call(&mut self, fc: &'ast FunctionCall<'arena>, ctx: &mut ()) {
         if let Some(name) = simple_function_name(fc.function) {
-            if name.eq_ignore_ascii_case(b"extract") {
+            if name.eq_ignore_ascii_case(b"extract") || name.eq_ignore_ascii_case(b"get_defined_vars") {
                 self.rec.bail();
                 return;
             }

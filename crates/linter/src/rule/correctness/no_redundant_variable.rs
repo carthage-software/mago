@@ -671,4 +671,25 @@ mod tests {
             }
         "#}
     }
+
+    test_lint_success! {
+        name = get_defined_vars_and_include_read_every_variable,
+        rule = NoRedundantVariableRule,
+        code = indoc! {r#"
+            <?php
+
+            function uses_get_defined_vars(): array {
+                $unused = 1;
+                $used = 2;
+
+                return get_defined_vars();
+            }
+
+            function includes_template(string $title): void {
+                $unused = 1;
+
+                require __DIR__ . '/template.php';
+            }
+        "#}
+    }
 }
