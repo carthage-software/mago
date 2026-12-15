@@ -373,6 +373,75 @@ impl StructuralSettings {
 }
 
 impl Settings {
+    /// Returns every pattern of the settings, with `true` if the guard reads it as a namespace.
+    #[must_use]
+    pub(crate) fn patterns(&self) -> Vec<(&str, bool)> {
+        fn push_namespace<'settings>(patterns: &mut Vec<(&'settings str, bool)>, namespace: &'settings NamespacePath) {
+            if let NamespacePath::Specific(namespace) = namespace {
+                patterns.push((namespace, true));
+            }
+        }
+
+        fn push_selector<'settings>(patterns: &mut Vec<(&'settings str, bool)>, selector: &'settings SymbolSelector) {
+            match selector {
+                SymbolSelector::Namespace(namespace) => push_namespace(patterns, namespace),
+                SymbolSelector::Symbol(_) => {}
+                SymbolSelector::Pattern(pattern) => patterns.push((pattern, false)),
+            }
+        }
+
+        fn push_path<'settings>(patterns: &mut Vec<(&'settings str, bool)>, path: &'settings Path) {
+            if let Path::Selector(selector) = path {
+                push_selector(patterns, selector);
+            }
+        }
+
+        let mut patterns = Vec::new();
+        let perimeter = &self.perimeter;
+
+        for path in perimeter.layers.values().flatten() {
+            push_path(&mut patterns, path);
+        }
+
+        for namespace in &perimeter.layering {
+            push_namespace(&mut patterns, namespace);
+        }
+
+        for rule in &perimeter.rules {
+            push_namespace(&mut patterns, &rule.namespace);
+
+            for permitted in &rule.permit {
+                match permitted {
+                    PermittedDependency::Dependency(path) | PermittedDependency::DependencyOfKind { path, .. } => {
+                        push_path(&mut patterns, path);
+                    }
+                }
+            }
+        }
+
+        for restriction in &perimeter.restrictions {
+            push_selector(&mut patterns, &restriction.dependency);
+
+            for pattern in restriction.allow_from.iter().chain(&restriction.deny_from) {
+                patterns.push((pattern, true));
+            }
+        }
+
+        for rule in &self.structural.rules {
+            patterns.push((&rule.on, true));
+
+            if let Some(not_on) = &rule.not_on {
+                patterns.push((not_on, true));
+            }
+
+            if let Some(must_be_named) = &rule.must_be_named {
+                patterns.push((must_be_named, false));
+            }
+        }
+
+        patterns
+    }
+
     /// Returns true if perimeter guard has configuration.
     #[must_use]
     pub fn has_perimeter_config(&self) -> bool {

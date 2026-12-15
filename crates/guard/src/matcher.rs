@@ -1,200 +1,243 @@
-//! A high-performance, allocation-minimal pattern matcher for fully qualified names (FQNs).
+//! A matcher for fully qualified names. Patterns are compiled once, when the guard is created.
 //!
-//! This module provides a replacement for regex-based matching to improve performance
-//! by using a segment-based matching approach.
+//! # Pattern semantics
+//!
+//! - `*` matches one segment, or a part of one segment (`*Repository`, `My*Repository`).
+//! - `**` matches any number of segments, including none.
+//! - `{a,b}` matches any of its alternatives. Alternatives may nest and may contain separators.
+//! - An alternative without `*` matches a namespace and the names under it when the pattern is read as a namespace
+//!   or when the alternative ends with `\`, and one exact name otherwise. An empty one matches only the empty name.
+//! - Names compare ASCII case-insensitively. For a constant, the last segment compares case-sensitively against an
+//!   exact name or a pattern with `*`.
+//! - Apart from a trailing `\` above, leading and trailing separators are ignored.
 
+use foldhash::HashMap;
 use mago_word::starts_with_ignore_case;
 
 /// The separator for namespace segments.
 pub const SEPARATOR: u8 = b'\\';
 
-/// Checks if a fully qualified name (`fqcn`) matches a given `pattern`.
-///
-/// # Arguments
-///
-/// * `fqcn`: The fully qualified name to check (e.g., `App\\Domain\\Model\\User`).
-/// * `pattern`: The pattern to match against. It can contain wildcards:
-///   - `*`: Matches any single segment.
-///   - `**`: Matches any number of segments (including zero).
-///   - Segments can also contain `*` for partial matches (e.g., `*Repository`).
-/// * `is_constant`: If `true`, the last segment of the FQN is matched case-sensitively.
-/// * `treat_as_namespace`: If `true`, the pattern is treated as a namespace, meaning it matches
-///   any FQN that starts with the pattern.
-///
-/// # Returns
-///
-/// `true` if the `fqcn` matches the `pattern`, `false` otherwise.
-pub fn matches(fqcn: &[u8], pattern: &[u8], is_constant: bool, treat_as_namespace: bool) -> bool {
-    if pattern.contains(&b'{') {
-        let expanded = expand_braces(pattern);
-        if !matches!(expanded.as_slice(), [only] if only.as_slice() == pattern) {
-            return expanded.iter().any(|p| matches(fqcn, p, is_constant, treat_as_namespace));
+/// Patterns compiled once and looked up by their text.
+#[derive(Debug)]
+pub struct CompiledPatterns {
+    namespaces: HashMap<Box<[u8]>, CompiledPattern>,
+    symbols: HashMap<Box<[u8]>, CompiledPattern>,
+}
+
+impl CompiledPatterns {
+    /// Compiles each pattern, read as a namespace if its flag is `true`.
+    #[must_use]
+    pub fn compile<'pattern>(patterns: impl IntoIterator<Item = (&'pattern str, bool)>) -> Self {
+        let mut compiled = Self { namespaces: HashMap::default(), symbols: HashMap::default() };
+
+        for (pattern, treat_as_namespace) in patterns {
+            compiled
+                .table_mut(treat_as_namespace)
+                .entry(pattern.as_bytes().into())
+                .or_insert_with(|| CompiledPattern::compile(pattern.as_bytes(), treat_as_namespace));
+        }
+
+        compiled
+    }
+
+    /// Returns `true` if `fqn` matches `pattern`, which must have been compiled with the same `treat_as_namespace`.
+    /// A pattern that was not compiled fails a debug assertion, and is compiled for this call in release builds.
+    #[must_use]
+    pub fn matches(&self, fqn: &[u8], pattern: &[u8], is_constant: bool, treat_as_namespace: bool) -> bool {
+        match self.table(treat_as_namespace).get(pattern) {
+            Some(compiled) => compiled.is_match(fqn, is_constant),
+            None => {
+                debug_assert!(false, "pattern `{}` was not compiled", String::from_utf8_lossy(pattern));
+
+                CompiledPattern::compile(pattern, treat_as_namespace).is_match(fqn, is_constant)
+            }
         }
     }
 
-    if !pattern.contains(&b'*') {
-        let p = trim_separator(pattern);
-        let f = trim_separator(fqcn);
+    fn table(&self, treat_as_namespace: bool) -> &HashMap<Box<[u8]>, CompiledPattern> {
+        if treat_as_namespace { &self.namespaces } else { &self.symbols }
+    }
 
-        if p.is_empty() {
-            return f.is_empty();
-        }
+    fn table_mut(&mut self, treat_as_namespace: bool) -> &mut HashMap<Box<[u8]>, CompiledPattern> {
+        if treat_as_namespace { &mut self.namespaces } else { &mut self.symbols }
+    }
+}
 
-        if treat_as_namespace || pattern.last() == Some(&SEPARATOR) {
-            if !starts_with_ignore_case(f, p) {
-                return false;
-            }
+/// A pattern for fully qualified names.
+#[derive(Debug)]
+struct CompiledPattern {
+    alternatives: Box<[Alternative]>,
+}
 
-            return f.len() == p.len() || f.get(p.len()) == Some(&SEPARATOR);
-        }
+/// One brace alternative of a pattern.
+#[derive(Debug)]
+enum Alternative {
+    /// Empty once separators are trimmed: matches only the empty name.
+    Empty,
+    /// `App\Domain\`, or `App\Domain` read as a namespace: the namespace and the names under it.
+    Namespace(Box<[u8]>),
+    /// `App\Domain\User`, not read as a namespace: only this name.
+    Exact(Box<[u8]>),
+    /// `**`: any name.
+    DoubleStar,
+    /// `*`: any name without a separator.
+    Star,
+    /// A pattern with `*` in some segments.
+    Glob(Box<[Segment]>),
+}
 
-        if is_constant {
-            let f_last = rsplit_once_separator(f);
-            let p_last = rsplit_once_separator(p);
+/// One segment of a pattern with `*`.
+#[derive(Debug)]
+enum Segment {
+    /// `**`: any number of segments, including none.
+    DoubleStar,
+    /// `*`: one segment.
+    Star,
+    /// `Domain`: one segment without `*`.
+    Literal(Box<[u8]>),
+    /// `*Repository`, `My*Repository`: one segment with `*` and other characters.
+    Wildcard { prefix: Box<[u8]>, inner: Box<[Box<[u8]>]>, suffix: Box<[u8]> },
+}
 
-            return match (f_last, p_last) {
-                (Some((f_ns, f_name)), Some((p_ns, p_name))) => f_ns.eq_ignore_ascii_case(p_ns) && f_name == p_name,
-                (None, None) => f == p,
-                _ => false,
+impl CompiledPattern {
+    /// Compiles `pattern`, read as a namespace if `treat_as_namespace` is `true`.
+    fn compile(pattern: &[u8], treat_as_namespace: bool) -> Self {
+        let alternatives = expand_braces(pattern)
+            .iter()
+            .map(|alternative| Alternative::compile(alternative, treat_as_namespace))
+            .collect();
+
+        Self { alternatives }
+    }
+
+    /// Returns `true` if `fqn` matches any alternative of the pattern.
+    ///
+    /// If `is_constant` is `true`, the last segment of `fqn` is matched case-sensitively against an exact name
+    /// or a pattern with `*`.
+    fn is_match(&self, fqn: &[u8], is_constant: bool) -> bool {
+        let fqn = trim_separator(fqn);
+
+        self.alternatives.iter().any(|alternative| alternative.is_match(fqn, is_constant))
+    }
+}
+
+impl Alternative {
+    fn compile(pattern: &[u8], treat_as_namespace: bool) -> Self {
+        let trimmed = trim_separator(pattern);
+
+        if !pattern.contains(&b'*') {
+            return if trimmed.is_empty() {
+                Self::Empty
+            } else if treat_as_namespace || pattern.last() == Some(&SEPARATOR) {
+                Self::Namespace(trimmed.into())
+            } else {
+                Self::Exact(trimmed.into())
             };
         }
-        return f.eq_ignore_ascii_case(p);
-    }
 
-    let fqcn = trim_separator(fqcn);
-    let pattern = trim_separator(pattern);
-
-    if pattern == b"**" {
-        return true;
-    }
-
-    if pattern == b"*" {
-        return !fqcn.contains(&SEPARATOR);
-    }
-
-    if fqcn.is_empty() || pattern.is_empty() {
-        return fqcn == pattern;
-    }
-
-    do_match(Some(fqcn), Some(pattern), is_constant)
-}
-
-fn trim_separator(s: &[u8]) -> &[u8] {
-    let mut start = 0;
-    let mut end = s.len();
-    while start < end && s[start] == SEPARATOR {
-        start += 1;
-    }
-    while end > start && s[end - 1] == SEPARATOR {
-        end -= 1;
-    }
-    &s[start..end]
-}
-
-fn split_first_separator(s: &[u8]) -> (&[u8], Option<&[u8]>) {
-    match s.iter().position(|&b| b == SEPARATOR) {
-        Some(position) => (&s[..position], Some(&s[position + 1..])),
-        None => (s, None),
-    }
-}
-
-fn rsplit_once_separator(s: &[u8]) -> Option<(&[u8], &[u8])> {
-    let pos = s.iter().rposition(|&b| b == SEPARATOR)?;
-    Some((&s[..pos], &s[pos + 1..]))
-}
-
-/// The recursive matching engine.
-fn do_match(fqcn: Option<&[u8]>, pattern: Option<&[u8]>, is_constant: bool) -> bool {
-    match (fqcn.map(split_first_separator), pattern.map(split_first_separator)) {
-        (None, None) => true,
-        (_, Some((b"**", pattern_rest))) => {
-            if pattern_rest.is_none() {
-                return true;
-            }
-
-            do_match(fqcn, pattern_rest, is_constant)
-                || fqcn.is_some_and(|fqcn| do_match(split_first_separator(fqcn).1, pattern, is_constant))
+        match trimmed {
+            b"**" => Self::DoubleStar,
+            b"*" => Self::Star,
+            _ => Self::Glob(trimmed.split(|&byte| byte == SEPARATOR).map(Segment::compile).collect()),
         }
-        (Some((f_part, fqcn_rest)), Some((p_part, pattern_rest))) => {
-            let is_last = fqcn_rest.is_none() && pattern_rest.is_none();
-            let case_sensitive = is_constant && is_last;
+    }
 
-            segment_matches(f_part, p_part, case_sensitive) && do_match(fqcn_rest, pattern_rest, is_constant)
+    /// Returns `true` if `fqn` matches the alternative. `fqn` must already be trimmed of separators.
+    fn is_match(&self, fqn: &[u8], is_constant: bool) -> bool {
+        match self {
+            Self::Empty => fqn.is_empty(),
+            Self::Namespace(namespace) => {
+                starts_with_ignore_case(fqn, namespace)
+                    && (fqn.len() == namespace.len() || fqn.get(namespace.len()) == Some(&SEPARATOR))
+            }
+            Self::Exact(name) if is_constant => match (rsplit_once_separator(fqn), rsplit_once_separator(name)) {
+                (Some((fqn_namespace, fqn_name)), Some((namespace, name))) => {
+                    fqn_namespace.eq_ignore_ascii_case(namespace) && fqn_name == name
+                }
+                (None, None) => fqn == name.as_ref(),
+                _ => false,
+            },
+            Self::Exact(name) => fqn.eq_ignore_ascii_case(name),
+            Self::DoubleStar => true,
+            Self::Star => !fqn.contains(&SEPARATOR),
+            Self::Glob(segments) => !fqn.is_empty() && match_segments(Some(fqn), segments, is_constant),
+        }
+    }
+}
+
+impl Segment {
+    fn compile(segment: &[u8]) -> Self {
+        if segment == b"**" {
+            return Self::DoubleStar;
+        }
+
+        if segment == b"*" {
+            return Self::Star;
+        }
+
+        if !segment.contains(&b'*') {
+            return Self::Literal(segment.into());
+        }
+
+        let mut chunks = segment.split(|&byte| byte == b'*');
+        let prefix = chunks.next().unwrap_or_default().into();
+        let suffix = chunks.next_back().unwrap_or_default().into();
+        let inner = chunks.filter(|chunk| !chunk.is_empty()).map(Into::into).collect();
+
+        Self::Wildcard { prefix, inner, suffix }
+    }
+
+    /// Returns `true` if `part`, one segment of a name, matches this segment.
+    fn is_match(&self, part: &[u8], case_sensitive: bool) -> bool {
+        let eq = |left: &[u8], right: &[u8]| {
+            if case_sensitive { left == right } else { left.eq_ignore_ascii_case(right) }
+        };
+
+        match self {
+            Self::DoubleStar | Self::Star => true,
+            Self::Literal(literal) => eq(part, literal),
+            Self::Wildcard { prefix, inner, suffix } => {
+                if part.len() < prefix.len() + suffix.len() {
+                    return false;
+                }
+
+                let (head, rest) = part.split_at(prefix.len());
+                let (mut rest, tail) = rest.split_at(rest.len() - suffix.len());
+                if !eq(head, prefix) || !eq(tail, suffix) {
+                    return false;
+                }
+
+                for chunk in inner {
+                    let Some(position) = rest.windows(chunk.len()).position(|window| eq(window, chunk)) else {
+                        return false;
+                    };
+
+                    rest = &rest[position + chunk.len()..];
+                }
+
+                true
+            }
+        }
+    }
+}
+
+/// Returns `true` if the segments of `fqn` match `segments`. `fqn` is `None` once every segment of the name
+/// is consumed.
+fn match_segments(fqn: Option<&[u8]>, segments: &[Segment], is_constant: bool) -> bool {
+    match (fqn.map(split_first_separator), segments.split_first()) {
+        (None, None) => true,
+        (_, Some((Segment::DoubleStar, rest))) => {
+            rest.is_empty()
+                || match_segments(fqn, rest, is_constant)
+                || fqn.is_some_and(|fqn| match_segments(split_first_separator(fqn).1, segments, is_constant))
+        }
+        (Some((part, fqn_rest)), Some((segment, rest))) => {
+            let is_last = fqn_rest.is_none() && rest.is_empty();
+
+            segment.is_match(part, is_constant && is_last) && match_segments(fqn_rest, rest, is_constant)
         }
         _ => false,
     }
-}
-
-/// Checks if a single FQN segment matches a single pattern segment.
-fn segment_matches(fqcn_part: &[u8], pattern_part: &[u8], case_sensitive: bool) -> bool {
-    if pattern_part == b"*" {
-        return true;
-    }
-
-    if !pattern_part.contains(&b'*') {
-        return if case_sensitive { fqcn_part == pattern_part } else { fqcn_part.eq_ignore_ascii_case(pattern_part) };
-    }
-
-    let mut chunks = pattern_part.split(|&b| b == b'*');
-    let first_chunk = chunks.next().unwrap_or_default();
-    let last_chunk = chunks.next_back().unwrap_or_default();
-    let mut remainder: &[u8] = fqcn_part;
-
-    if !first_chunk.is_empty() {
-        if remainder.len() < first_chunk.len() {
-            return false;
-        }
-
-        let prefix = &remainder[..first_chunk.len()];
-        if !(if case_sensitive { prefix == first_chunk } else { prefix.eq_ignore_ascii_case(first_chunk) }) {
-            return false;
-        }
-
-        remainder = &remainder[first_chunk.len()..];
-    }
-
-    if !last_chunk.is_empty() {
-        if remainder.len() < last_chunk.len() {
-            return false;
-        }
-
-        let suffix = &remainder[remainder.len() - last_chunk.len()..];
-        if !(if case_sensitive { suffix == last_chunk } else { suffix.eq_ignore_ascii_case(last_chunk) }) {
-            return false;
-        }
-
-        remainder = &remainder[..remainder.len() - last_chunk.len()];
-    }
-
-    for chunk in chunks {
-        if chunk.is_empty() {
-            continue;
-        }
-
-        let found =
-            if case_sensitive { find_subslice(remainder, chunk) } else { find_ignore_ascii_case(remainder, chunk) };
-        if let Some(pos) = found {
-            remainder = &remainder[pos + chunk.len()..];
-        } else {
-            return false;
-        }
-    }
-
-    true
-}
-
-fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    if needle.is_empty() {
-        return Some(0);
-    }
-    haystack.windows(needle.len()).position(|window| window == needle)
-}
-
-fn find_ignore_ascii_case(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    if needle.is_empty() {
-        return Some(0);
-    }
-    haystack.windows(needle.len()).position(|window| window.eq_ignore_ascii_case(needle))
 }
 
 /// Expands brace expressions in a pattern into all possible variants.
@@ -262,9 +305,37 @@ fn expand_braces(pattern: &[u8]) -> Vec<Vec<u8>> {
     results
 }
 
+fn trim_separator(s: &[u8]) -> &[u8] {
+    let mut start = 0;
+    let mut end = s.len();
+    while start < end && s[start] == SEPARATOR {
+        start += 1;
+    }
+    while end > start && s[end - 1] == SEPARATOR {
+        end -= 1;
+    }
+    &s[start..end]
+}
+
+fn split_first_separator(s: &[u8]) -> (&[u8], Option<&[u8]>) {
+    match s.iter().position(|&b| b == SEPARATOR) {
+        Some(position) => (&s[..position], Some(&s[position + 1..])),
+        None => (s, None),
+    }
+}
+
+fn rsplit_once_separator(s: &[u8]) -> Option<(&[u8], &[u8])> {
+    let pos = s.iter().rposition(|&b| b == SEPARATOR)?;
+    Some((&s[..pos], &s[pos + 1..]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn matches(fqn: &[u8], pattern: &[u8], is_constant: bool, treat_as_namespace: bool) -> bool {
+        CompiledPattern::compile(pattern, treat_as_namespace).is_match(fqn, is_constant)
+    }
 
     #[test]
     fn test_exact_match() {
@@ -467,5 +538,55 @@ mod tests {
             expand_braces(b"{A,B}\\{C,D}"),
             vec![b"A\\C".to_vec(), b"A\\D".to_vec(), b"B\\C".to_vec(), b"B\\D".to_vec()]
         );
+    }
+
+    #[test]
+    fn test_whole_pattern_wildcards() {
+        assert!(matches(b"", b"**", false, false));
+        assert!(matches(b"", b"*", false, false));
+        assert!(!matches(b"", b"App\\*", false, false));
+    }
+
+    #[test]
+    fn test_namespace_mode_does_not_apply_to_wildcard_patterns() {
+        assert!(matches(b"App\\User", b"App", false, true));
+        assert!(!matches(b"App\\User\\Role", b"App\\*", false, true));
+        assert!(!matches(b"App\\User", b"*", false, true));
+    }
+
+    #[test]
+    fn test_brace_expansion_with_separators() {
+        assert!(matches(b"App\\Domain\\Model\\User", b"App\\{Domain\\Model,Services}\\*", false, false));
+        assert!(matches(b"App\\Services\\Mailer", b"App\\{Domain\\Model,Services}\\*", false, false));
+        assert!(!matches(b"App\\Domain\\User", b"App\\{Domain\\Model,Services}\\*", false, false));
+    }
+
+    #[test]
+    fn test_brace_expansion_nested() {
+        assert!(matches(b"App\\Domain\\User\\Created", b"App\\{Domain\\{User,Order},Infrastructure}\\*", false, false));
+        assert!(matches(b"App\\Domain\\Order\\Placed", b"App\\{Domain\\{User,Order},Infrastructure}\\*", false, false));
+        assert!(matches(
+            b"App\\Infrastructure\\Mailer",
+            b"App\\{Domain\\{User,Order},Infrastructure}\\*",
+            false,
+            false
+        ));
+        assert!(!matches(b"App\\Domain\\Invoice", b"App\\{Domain\\{User,Order},Infrastructure}\\*", false, false));
+    }
+
+    #[test]
+    fn test_compiled_patterns_keep_namespace_and_symbol_readings_apart() {
+        let patterns = CompiledPatterns::compile([("App\\Domain", true), ("App\\Domain", false)]);
+        assert!(patterns.matches(b"App\\Domain\\User", b"App\\Domain", false, true));
+        assert!(!patterns.matches(b"App\\Domain\\User", b"App\\Domain", false, false));
+        assert!(patterns.matches(b"App\\Domain", b"App\\Domain", false, false));
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "was not compiled")]
+    fn test_uncompiled_pattern_fails_debug_assertion() {
+        let patterns = CompiledPatterns::compile([("App\\Domain", true)]);
+        let _ = patterns.matches(b"App\\Domain\\User", b"App\\Domain", false, false);
     }
 }
