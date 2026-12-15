@@ -1736,6 +1736,18 @@ fn resolve_atomic_unbound_templates(atomic: &TAtomic) -> TAtomic {
             };
             TAtomic::Callable(new_callable)
         }
+        // Free templates may bind to any argument, so an invariant one accepts whatever fits its constraint.
+        TAtomic::Object(TObject::Named(named)) if named.type_parameters.is_some() => {
+            let mut named = named.clone();
+            let parameters = named.get_type_parameters_mut().unwrap_or_default();
+            for parameter in parameters.iter_mut() {
+                *parameter = resolve_unbound_templates_to_constraints(parameter);
+            }
+
+            named.variances = Some(Box::new(vec![Variance::Covariant; parameters.len()]));
+
+            TAtomic::Object(TObject::Named(named))
+        }
         _ => atomic.clone(),
     }
 }
