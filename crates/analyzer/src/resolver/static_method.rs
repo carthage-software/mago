@@ -9,6 +9,7 @@ use mago_word::word;
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::ttype::TypeMetadata;
+use mago_codex::misc::GenericParent;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
@@ -1007,7 +1008,20 @@ where
     for mixin_type in mixins {
         for mixin_atomic in mixin_type.type_union.types.as_ref() {
             let candidates = match mixin_atomic {
-                TAtomic::GenericParameter(TGenericParameter { constraint, .. }) => constraint.types.as_ref(),
+                TAtomic::GenericParameter(TGenericParameter {
+                    parameter_name, constraint, defining_entity, ..
+                }) => {
+                    if let (Some(carrier), TObject::Named(named), GenericParent::ClassLike(defining_class)) =
+                        (carrier, host, defining_entity)
+                        && named.name.as_bytes().eq_ignore_ascii_case(defining_class.as_bytes())
+                        && let Some(index) = carrier.get_template_index_for_name(*parameter_name)
+                        && let Some(argument) = named.get_type_parameters().and_then(|arguments| arguments.get(index))
+                    {
+                        argument.types.as_ref()
+                    } else {
+                        constraint.types.as_ref()
+                    }
+                }
                 atomic => std::slice::from_ref(atomic),
             };
 
