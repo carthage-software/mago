@@ -469,6 +469,7 @@ where
 
     if let Some(missing_properties) = result.missing_isset_properties.take()
         && result.properties.is_empty()
+        && !result.has_possibly_defined_property
     {
         for (class_id, prop_name) in missing_properties {
             report_non_existent_property(
