@@ -4403,6 +4403,7 @@ test_case!(isset_finds_undeclared_property_on_object);
 test_case!(template_in_array_or_bare_binds_through_items);
 test_case!(offset_reads_only_reachable_items);
 test_case!(array_slice_keeps_list_shape);
+test_case!(write_past_end_of_literal_string);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);

@@ -389,6 +389,7 @@ where
                     context,
                     atomic_var_type.clone(),
                     index_type,
+                    in_assignment,
                     &mut has_valid_expected_index,
                     &mut expected_index_types,
                 );
@@ -1925,6 +1926,7 @@ pub(crate) fn handle_array_access_on_string<A>(
     context: &Context<'_, '_, A>,
     string: TAtomic,
     index_type: &TUnion,
+    in_assignment: bool,
     has_valid_expected_index: &mut bool,
     expected_index_types: &mut Vec<TUnion>,
 ) -> TUnion
@@ -1940,7 +1942,10 @@ where
         if let Some(TStringLiteral::Value(val)) = scalar_string.literal {
             is_literal = true;
 
-            if val.is_empty() {
+            // A write past the end pads the string with spaces.
+            if in_assignment {
+                TUnion::from_atomic(TAtomic::Scalar(TScalar::Integer(TInteger::From(-(val.len() as i64)))))
+            } else if val.is_empty() {
                 get_never()
             } else {
                 TUnion::from_atomic(TAtomic::Scalar(TScalar::Integer(TInteger::Range(
