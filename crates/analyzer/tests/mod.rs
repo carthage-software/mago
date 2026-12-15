@@ -4415,6 +4415,7 @@ test_case!(array_key_needs_whole_int_and_string);
 test_case!(settype_gives_the_cast_type);
 test_case!(curl_getinfo_types_its_option);
 test_case!(builtin_time_and_status_return_types);
+test_case!(class_exists_drops_literals_that_are_not_classes);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);

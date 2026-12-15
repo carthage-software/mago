@@ -519,6 +519,29 @@ where
         ))));
     }
 
+    // A literal passes `class_exists()` and its siblings only when it names a class-like of that kind.
+    if let (
+        TAtomic::Scalar(TScalar::String(string)),
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any { kind })),
+    )
+    | (
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any { kind })),
+        TAtomic::Scalar(TScalar::String(string)),
+    ) = (first_type, second_type)
+        && let Some(name) = string.get_known_literal_value()
+    {
+        let metadata = context.codebase.get_class_like(name.strip_prefix(b"\\").unwrap_or(name))?;
+        let is_kind = match kind {
+            TClassLikeStringKind::Class => metadata.kind.is_class() || metadata.kind.is_enum(),
+            TClassLikeStringKind::Interface => metadata.kind.is_interface(),
+            TClassLikeStringKind::Enum => metadata.kind.is_enum(),
+            TClassLikeStringKind::Trait => metadata.kind.is_trait(),
+        };
+
+        return is_kind
+            .then(|| TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::literal(metadata.original_name))));
+    }
+
     // `enum-string` narrowed to `class-string<C>` names an enum that is a `C`.
     if let (
         TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any { kind: TClassLikeStringKind::Enum })),
