@@ -164,6 +164,31 @@ where
 {
     let expression = unwrap_expression(conditional);
 
+    // `boolval($x)` is true exactly when `(bool) $x` is.
+    if let Expression::Call(Call::Function(call)) = expression
+        && let Expression::Identifier(name) = call.function
+        && let [Argument::Positional(argument)] = call.argument_list.arguments.as_slice()
+        && argument.ellipsis.is_none()
+        && {
+            let resolved_name = assertion_context.resolved_names.get(name);
+            resolved_name.eq_ignore_ascii_case(b"boolval")
+                || (name.is_local()
+                    && !assertion_context.resolved_names.is_imported(name)
+                    && name.value().eq_ignore_ascii_case(b"boolval")
+                    && assertion_context.codebase.get_function(resolved_name).is_none())
+        }
+    {
+        return get_base_formula(
+            conditional_object_id,
+            creating_object_id,
+            argument.value,
+            assertion_context,
+            artifacts,
+            algebra_thresholds,
+            formula_size_threshold,
+        );
+    }
+
     if let Expression::UnaryPrefix(UnaryPrefix {
         operator: UnaryPrefixOperator::BoolCast(..) | UnaryPrefixOperator::BooleanCast(..),
         operand,
