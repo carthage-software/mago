@@ -1230,6 +1230,13 @@ fn infer_templates_from_input_and_container_types<A>(
             _ => false,
         };
 
+        // In `array<K, T>|T`, an argument the array matches binds `T` through its items, not as a whole.
+        let holds_this_template = |node: TypeRef<'_>| {
+            matches!(node, TypeRef::Atomic(TAtomic::GenericParameter(TGenericParameter { parameter_name, defining_entity, .. }))
+                if *parameter_name == container_generic.parameter_name
+                    && *defining_entity == container_generic.defining_entity)
+        };
+
         let residual_input_type = {
             let unmatched: Vec<TAtomic> = residual_input_type
                 .types
@@ -1237,8 +1244,9 @@ fn infer_templates_from_input_and_container_types<A>(
                 .filter(|input_atomic| {
                     !generic_container_parts.iter().any(|sibling| {
                         !sibling.is_generic_parameter()
-                            && !mentions_other_template(TypeRef::Atomic(sibling))
-                            && !sibling.any_child_node(mentions_other_template)
+                            && (sibling.any_child_node(holds_this_template)
+                                || (!mentions_other_template(TypeRef::Atomic(sibling))
+                                    && !sibling.any_child_node(mentions_other_template)))
                             && atomic_comparator::is_contained_by(
                                 context.codebase,
                                 input_atomic,
