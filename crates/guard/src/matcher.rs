@@ -26,7 +26,10 @@ pub const SEPARATOR: u8 = b'\\';
 /// `true` if the `fqcn` matches the `pattern`, `false` otherwise.
 pub fn matches(fqcn: &[u8], pattern: &[u8], is_constant: bool, treat_as_namespace: bool) -> bool {
     if pattern.contains(&b'{') {
-        return expand_braces(pattern).iter().any(|p| matches(fqcn, p, is_constant, treat_as_namespace));
+        let expanded = expand_braces(pattern);
+        if !matches!(expanded.as_slice(), [only] if only.as_slice() == pattern) {
+            return expanded.iter().any(|p| matches(fqcn, p, is_constant, treat_as_namespace));
+        }
     }
 
     if !pattern.contains(&b'*') {
@@ -439,6 +442,14 @@ mod tests {
     #[test]
     fn test_brace_expansion_single_alternative() {
         assert!(matches(b"App\\Domain\\User", b"App\\{Domain}\\User", false, false));
+    }
+
+    #[test]
+    fn test_unclosed_brace_does_not_expand() {
+        assert!(!matches(b"App\\Foo", b"App\\{Foo", false, false));
+        assert!(!matches(b"App\\Foo", b"App\\{Foo", false, true));
+        assert!(!matches(b"App\\Foo\\Bar", b"App\\{Foo*", false, false));
+        assert!(!matches(b"App\\Foo\\Bar", b"App\\{Foo,Bar}\\{", false, false));
     }
 
     #[test]

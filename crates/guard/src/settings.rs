@@ -66,10 +66,10 @@ pub struct DependencyRestriction {
     /// The symbol, namespace, or pattern being restricted.
     pub dependency: SymbolSelector,
     /// Source namespace patterns from which the dependency may be used.
-    #[cfg_attr(feature = "serde", serde(default))]
+    #[cfg_attr(feature = "serde", serde(default, deserialize_with = "deserialize_patterns"))]
     pub allow_from: Vec<String>,
     /// Source namespace patterns from which the dependency may not be used.
-    #[cfg_attr(feature = "serde", serde(default))]
+    #[cfg_attr(feature = "serde", serde(default, deserialize_with = "deserialize_patterns"))]
     pub deny_from: Vec<String>,
     /// Optional dependency kinds to which this restriction applies. An empty list means all kinds.
     #[cfg_attr(feature = "serde", serde(default))]
@@ -111,14 +111,17 @@ pub struct StructuralSettings {
 #[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
 pub struct StructuralRule {
     /// The namespace pattern this rule applies to.
+    #[cfg_attr(feature = "serde", serde(deserialize_with = "deserialize_pattern"))]
     pub on: String,
     /// An optional exclusion pattern; if the namespace matches this, the rule is skipped.
+    #[cfg_attr(feature = "serde", serde(deserialize_with = "deserialize_optional_pattern"))]
     pub not_on: Option<String>,
     /// The kind of symbol this policy applies to (e.g., "class").
     pub target: Option<StructuralSymbolKind>,
     /// Restricts the namespace to only contain the specified symbol kinds.
     pub must_be: Option<Vec<StructuralSymbolKind>>,
     /// Optional naming pattern the symbol's name must match.
+    #[cfg_attr(feature = "serde", serde(deserialize_with = "deserialize_optional_pattern"))]
     pub must_be_named: Option<String>,
     /// If true, the symbol must be declared `final`.
     pub must_be_final: Option<bool>,
@@ -449,6 +452,59 @@ impl GuardMode {
     }
 }
 
+#[cfg(feature = "serde")]
+const UNCLOSED_BRACE_ERROR: &str = "Invalid pattern: every '{' must be closed by a '}'.";
+
+#[cfg(feature = "serde")]
+fn has_unclosed_brace(pattern: &str) -> bool {
+    let mut depth = 0usize;
+
+    for byte in pattern.bytes() {
+        match byte {
+            b'{' => depth += 1,
+            b'}' if depth > 0 => depth -= 1,
+            _ => {}
+        }
+    }
+
+    depth > 0
+}
+
+#[cfg(feature = "serde")]
+fn deserialize_pattern<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let pattern = String::deserialize(deserializer)?;
+    if has_unclosed_brace(&pattern) { Err(de::Error::custom(UNCLOSED_BRACE_ERROR)) } else { Ok(pattern) }
+}
+
+#[cfg(feature = "serde")]
+fn deserialize_optional_pattern<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let pattern = Option::<String>::deserialize(deserializer)?;
+    if pattern.as_deref().is_some_and(has_unclosed_brace) {
+        Err(de::Error::custom(UNCLOSED_BRACE_ERROR))
+    } else {
+        Ok(pattern)
+    }
+}
+
+#[cfg(feature = "serde")]
+fn deserialize_patterns<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let patterns = Vec::<String>::deserialize(deserializer)?;
+    if patterns.iter().any(|pattern| has_unclosed_brace(pattern)) {
+        Err(de::Error::custom(UNCLOSED_BRACE_ERROR))
+    } else {
+        Ok(patterns)
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -496,6 +552,24 @@ mod tests {
             settings.structural.rules[0].only_public_methods,
             Some(vec!["__construct".to_string(), "__invoke".to_string()])
         );
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn rejects_unclosed_braces_in_patterns() {
+        for toml in [
+            "[[structural.rules]]\non = 'App\\{Foo'",
+            "[[structural.rules]]\non = 'App\\**'\nnot-on = 'App\\{Foo'",
+            "[[structural.rules]]\non = 'App\\**'\nmust-be-named = '{Foo'",
+            "[[perimeter.restrictions]]\ndependency = 'App\\Thing'\nallow-from = ['App\\{Http']",
+            "[[perimeter.restrictions]]\ndependency = 'App\\Thing'\ndeny-from = ['App\\Http\\', 'App\\{Http']",
+        ] {
+            let error = toml::from_str::<Settings>(toml).unwrap_err();
+            assert!(error.to_string().contains(UNCLOSED_BRACE_ERROR), "{toml}");
+        }
+
+        let toml = "[[structural.rules]]\non = 'App\\{Http,Domain}\\*'\nnot-on = 'App\\Foo}'\nmust-be-named = '{Foo,Bar}*'\n\n[[perimeter.restrictions]]\ndependency = 'App\\Thing'\nallow-from = ['App\\{Http,Console}\\']\ndeny-from = ['App\\{Domain}\\']";
+        toml::from_str::<Settings>(toml).unwrap();
     }
 
     #[cfg_attr(feature = "serde", derive(serde::Deserialize))]
