@@ -2270,28 +2270,54 @@ fn bitwise_not_result<A>(atomics: &[TAtomic], context: &Context<'_, '_, A>) -> T
 where
     A: Arena,
 {
-    let results =
-        atomics
-            .iter()
-            .map(|atomic| match atomic {
-                TAtomic::Scalar(TScalar::Integer(integer)) => match integer.get_literal_value() {
-                    Some(value) => TAtomic::Scalar(TScalar::literal_int(!value)),
-                    None => TAtomic::Scalar(TScalar::int()),
-                },
-                TAtomic::Scalar(TScalar::Float(float)) => match float.get_literal_value() {
-                    Some(value) if value.is_finite() && value.abs() < 9.2e18 => {
-                        TAtomic::Scalar(TScalar::literal_int(!(value as i64)))
-                    }
-                    _ => TAtomic::Scalar(TScalar::int()),
-                },
-                TAtomic::Scalar(TScalar::String(string)) => TAtomic::Scalar(TScalar::String(
-                    TString::general_with_props(false, false, string.is_non_empty(), false, TStringCasing::Unspecified),
-                )),
-                other => other.clone(),
-            })
-            .collect::<Vec<_>>();
+    let mut results = Vec::with_capacity(atomics.len());
+    bitwise_not_atomics(atomics, &mut results);
 
     TUnion::from_vec(combine(results, context.codebase, CombinerOptions::default()))
+}
+
+/// `~` flips every bit: an int range is mirrored, and a string keeps only its length and literal origin.
+fn bitwise_not_atomics(atomics: &[TAtomic], results: &mut Vec<TAtomic>) {
+    for atomic in atomics {
+        match atomic {
+            TAtomic::Scalar(TScalar::Integer(integer)) => {
+                results.push(TAtomic::Scalar(TScalar::Integer(match integer.get_literal_value() {
+                    Some(value) => TInteger::literal(!value),
+                    None if integer.is_unspecified_literal() => TInteger::unspecified_literal(),
+                    None => TInteger::from_bounds(
+                        integer.get_maximum_value().map(|maximum| !maximum),
+                        integer.get_minimum_value().map(|minimum| !minimum),
+                    ),
+                })))
+            }
+            TAtomic::Scalar(TScalar::Float(float)) => results.push(match float.get_literal_value() {
+                Some(value) if value.is_finite() && value.abs() < 9.2e18 => {
+                    TAtomic::Scalar(TScalar::literal_int(!(value as i64)))
+                }
+                _ => TAtomic::Scalar(TScalar::int()),
+            }),
+            TAtomic::Scalar(TScalar::String(string)) => {
+                results.push(TAtomic::Scalar(TScalar::String(if string.is_literal_origin() {
+                    TString::unspecified_literal(string.is_non_empty())
+                } else {
+                    TString::general_with_props(false, false, string.is_non_empty(), false, TStringCasing::Unspecified)
+                })))
+            }
+            TAtomic::Scalar(TScalar::ClassLikeString(_)) => {
+                results.push(TAtomic::Scalar(TScalar::non_empty_string()));
+            }
+            TAtomic::Scalar(TScalar::Numeric) => {
+                results.push(TAtomic::Scalar(TScalar::int()));
+                results.push(TAtomic::Scalar(TScalar::non_empty_string()));
+            }
+            TAtomic::Scalar(TScalar::ArrayKey) => {
+                results.push(TAtomic::Scalar(TScalar::int()));
+                results.push(TAtomic::Scalar(TScalar::string()));
+            }
+            TAtomic::GenericParameter(parameter) => bitwise_not_atomics(&parameter.constraint.types, results),
+            other => results.push(other.clone()),
+        }
+    }
 }
 
 /// Whether this pass of the loop assigned the variable on every path before the operation, so its value does not
