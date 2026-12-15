@@ -5,6 +5,7 @@ use mago_word::word;
 
 use crate::metadata::CodebaseMetadata;
 use crate::symbol::SymbolKind;
+use crate::ttype::TType;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::object::r#enum::TEnum;
@@ -81,10 +82,21 @@ pub fn is_contained_by(
             Cow::Owned(class_name_object(codebase, *string_value))
         }
         TScalar::ClassLikeString(input_class_string) => match input_class_string {
+            // Every enum implements `UnitEnum`.
+            TClassLikeString::Any { kind: TClassLikeStringKind::Enum } => Cow::Owned(unit_enum_object()),
             TClassLikeString::Any { .. } => {
                 return matches!(fake_container_type.as_ref(), TAtomic::Object(TObject::Any));
             }
             TClassLikeString::Literal { value } => Cow::Owned(class_name_object(codebase, *value)),
+            TClassLikeString::Generic { kind: TClassLikeStringKind::Enum, constraint, .. }
+            | TClassLikeString::OfType { kind: TClassLikeStringKind::Enum, constraint } => {
+                let mut constraint = constraint.as_ref().clone();
+                if constraint.can_be_intersected() {
+                    constraint.add_intersection_type(unit_enum_object());
+                }
+
+                Cow::Owned(constraint)
+            }
             TClassLikeString::Generic { constraint, .. } | TClassLikeString::OfType { constraint, .. } => {
                 Cow::Borrowed(constraint.as_ref())
             }
@@ -101,6 +113,10 @@ pub fn is_contained_by(
         inside_assertion,
         atomic_comparison_result,
     )
+}
+
+fn unit_enum_object() -> TAtomic {
+    TAtomic::Object(TObject::Named(TNamedObject::new(word("UnitEnum"))))
 }
 
 fn without_type_parameters(object: Cow<'_, TAtomic>) -> Cow<'_, TAtomic> {
