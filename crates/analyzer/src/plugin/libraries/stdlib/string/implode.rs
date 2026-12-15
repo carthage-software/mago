@@ -73,7 +73,9 @@ impl FunctionReturnTypeProvider for ImplodeProvider {
             })
         });
 
-        (!all_non_empty && (any_non_empty || (separator_non_empty && required_pieces.len() >= 2)))
+        // With a separator, the stub already types an array of only non-empty pieces; without one it cannot.
+        ((separator_type.is_none() || !all_non_empty)
+            && (any_non_empty || (separator_non_empty && required_pieces.len() >= 2)))
             .then(get_non_empty_string)
     }
 }
