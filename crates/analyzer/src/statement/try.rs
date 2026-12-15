@@ -324,13 +324,21 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
 
             if let Some(catch_scope) = &catch_scope {
                 for (variable_id, thrown_type) in &catch_scope.borrow().locals {
-                    if catch_block_context.locals.contains_key(variable_id) {
-                        continue;
-                    }
+                    let catch_type = match catch_block_context.locals.get(variable_id) {
+                        Some(existing_type) => ttype::combine_union_types(
+                            existing_type,
+                            thrown_type,
+                            context.codebase,
+                            CombinerOptions::default(),
+                        ),
+                        None => {
+                            let mut possibly_undefined_type = (**thrown_type).clone();
+                            possibly_undefined_type.set_possibly_undefined(true, Some(true));
+                            possibly_undefined_type
+                        }
+                    };
 
-                    let mut possibly_undefined_type = (**thrown_type).clone();
-                    possibly_undefined_type.set_possibly_undefined(true, Some(true));
-                    catch_block_context.locals.insert(*variable_id, Rc::new(possibly_undefined_type));
+                    catch_block_context.locals.insert(*variable_id, Rc::new(catch_type));
                 }
             }
 

@@ -4417,6 +4417,7 @@ test_case!(curl_getinfo_types_its_option);
 test_case!(builtin_time_and_status_return_types);
 test_case!(class_exists_drops_literals_that_are_not_classes);
 test_case!(isset_of_undeclared_property_on_nullable_object);
+test_case!(catch_sees_what_a_throwing_branch_assigned);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);
