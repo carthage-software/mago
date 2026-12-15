@@ -751,11 +751,36 @@ where
         let name = ascii_lowercase_word(method.name.value);
 
         if class_like_metadata.methods.contains(&name) {
-            if class_like_metadata.pseudo_methods.contains(&name)
-                && let Some(existing_method) = self.codebase.function_likes.get_mut(&(class_like_metadata.name, name))
-            {
-                class_like_metadata.pseudo_methods.remove(&name);
-                existing_method.flags.remove(MetadataFlags::MAGIC_METHOD);
+            if class_like_metadata.pseudo_methods.contains(&name) {
+                // The real method runs, so calls are checked against its parameters; the tag may still narrow the
+                // return type.
+                let mut type_resolution_context = self.get_current_type_resolution_context();
+                for alias_name in class_like_metadata.type_aliases.keys() {
+                    type_resolution_context = type_resolution_context.with_type_alias(*alias_name);
+                }
+
+                for (alias_name, (source_class, original_name, _span)) in &class_like_metadata.imported_type_aliases {
+                    type_resolution_context =
+                        type_resolution_context.with_imported_type_alias(*alias_name, *source_class, *original_name);
+                }
+
+                let real_parameters = scan_method(
+                    (class_like_metadata.name, name),
+                    method,
+                    &class_like_metadata,
+                    context,
+                    &self.scope,
+                    Some(type_resolution_context),
+                )
+                .map(|real_method| real_method.parameters);
+
+                if let Some(existing_method) = self.codebase.function_likes.get_mut(&(class_like_metadata.name, name)) {
+                    class_like_metadata.pseudo_methods.remove(&name);
+                    existing_method.flags.remove(MetadataFlags::MAGIC_METHOD);
+                    if let Some(real_parameters) = real_parameters {
+                        existing_method.parameters = real_parameters;
+                    }
+                }
             }
 
             self.codebase.class_likes.insert(current_class, class_like_metadata);

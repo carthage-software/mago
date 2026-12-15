@@ -4432,6 +4432,7 @@ test_case!(boolval_narrows_like_bool_cast);
 test_case!(large_int_mask_is_a_range);
 test_case!(array_key_operand_is_possibly_invalid);
 test_case!(bitwise_not_flips_ranges_and_strings);
+test_case!(real_method_overrides_method_tag_of_same_name);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);
