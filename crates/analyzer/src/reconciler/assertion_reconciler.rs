@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use mago_allocator::Arena;
 use mago_codex::assertion::Assertion;
+use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::misc::GenericParent;
@@ -13,6 +14,7 @@ use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
+use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::derived::TDerived;
 use mago_codex::ttype::atomic::derived::intersection::TDerivedIntersection;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
@@ -1115,6 +1117,22 @@ where
     A: Arena,
 {
     if let TAtomic::Scalar(TScalar::String(string)) = atomic {
+        if string.get_known_literal_value().is_some()
+            && !cast_atomic_to_callable(atomic, context.codebase, None).is_some_and(|callable| {
+                match callable.as_ref() {
+                    TCallable::Alias(FunctionLikeIdentifier::Function(name)) => {
+                        context.codebase.function_exists(name.as_bytes())
+                    }
+                    TCallable::Alias(FunctionLikeIdentifier::Method(class, method)) => {
+                        context.codebase.method_exists(class.as_bytes(), method.as_bytes())
+                    }
+                    _ => true,
+                }
+            })
+        {
+            return None;
+        }
+
         return Some(TAtomic::Scalar(TScalar::String(string.as_callable())));
     }
 
