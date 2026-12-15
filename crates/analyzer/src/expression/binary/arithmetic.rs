@@ -79,6 +79,8 @@ where
 
     let left_type = generic_bound(&left_type).map_or(left_type, Rc::new);
     let right_type = generic_bound(&right_type).map_or(right_type, Rc::new);
+    let left_type = split_array_key(&left_type).map_or(left_type, Rc::new);
+    let right_type = split_array_key(&right_type).map_or(right_type, Rc::new);
 
     if left_type.is_never() || right_type.is_never() {
         assign_arithmetic_type(artifacts, get_never(), binary);
@@ -628,6 +630,28 @@ fn is_same_template(left: &TUnion, right: &TUnion) -> bool {
         ([TAtomic::GenericParameter(left)], [TAtomic::GenericParameter(right)])
             if left.parameter_name == right.parameter_name && left.defining_entity == right.defining_entity
     )
+}
+
+/// An `array-key` operand is an `int` or a `string`, so only its string half is invalid.
+fn split_array_key(union: &TUnion) -> Option<TUnion> {
+    if !union.types.iter().any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::ArrayKey))) {
+        return None;
+    }
+
+    let mut split = union.clone();
+    split.types = split
+        .types
+        .iter()
+        .flat_map(|atomic| match atomic {
+            TAtomic::Scalar(TScalar::ArrayKey) => {
+                vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::string())]
+            }
+            atomic => vec![atomic.clone()],
+        })
+        .collect::<Vec<_>>()
+        .into();
+
+    Some(split)
 }
 
 fn generic_bound(union: &TUnion) -> Option<TUnion> {
