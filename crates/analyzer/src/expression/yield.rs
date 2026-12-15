@@ -1,3 +1,6 @@
+use std::rc::Rc;
+
+use mago_algebra::clause::Clause;
 use mago_allocator::Arena;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::add_optional_union_type;
@@ -20,6 +23,8 @@ use mago_syntax::cst::Yield;
 use mago_syntax::cst::YieldFrom;
 use mago_syntax::cst::YieldPair;
 use mago_syntax::cst::YieldValue;
+use mago_word::Word;
+use mago_word::concat_word;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
@@ -41,11 +46,48 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Yield<'arena> {
         A: Arena,
     {
         match self {
-            Yield::Value(yield_value) => yield_value.analyze(context, block_context, artifacts),
-            Yield::Pair(yield_pair) => yield_pair.analyze(context, block_context, artifacts),
-            Yield::From(yield_from) => yield_from.analyze(context, block_context, artifacts),
+            Yield::Value(yield_value) => yield_value.analyze(context, block_context, artifacts)?,
+            Yield::Pair(yield_pair) => yield_pair.analyze(context, block_context, artifacts)?,
+            Yield::From(yield_from) => yield_from.analyze(context, block_context, artifacts)?,
         }
+
+        forget_this_while_suspended(context, block_context);
+
+        Ok(())
     }
+}
+
+/// Whoever resumes a generator may have changed `$this` while it was suspended, as with `Fiber::suspend()`.
+fn forget_this_while_suspended<A>(context: &Context<'_, '_, A>, block_context: &mut BlockContext<'_>)
+where
+    A: Arena,
+{
+    block_context.stable_method_call_assertions.clear();
+    block_context.stable_method_calls.clear();
+
+    let Some(class_metadata) = block_context.scope.get_class_like() else {
+        return;
+    };
+
+    let forgets = |variable_id: Word| {
+        let Some(property) = variable_id.as_bytes().strip_prefix(b"$this->") else {
+            return false;
+        };
+
+        let property =
+            &property[..property.iter().position(|byte| matches!(byte, b'-' | b'[')).unwrap_or(property.len())];
+
+        !class_metadata.flags.is_readonly()
+            && !context
+                .codebase
+                .get_declaring_property(class_metadata.name.as_bytes(), concat_word!(b"$", property).as_bytes())
+                .is_some_and(|property| property.flags.is_readonly())
+    };
+
+    block_context.locals.retain(|variable_id, _| !forgets(*variable_id));
+    let retains = |clause: &Rc<Clause>| clause.wedge || !clause.possibilities.keys().copied().any(forgets);
+    block_context.clauses.retain(retains);
+    block_context.reconciled_expression_clauses.retain(retains);
 }
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldValue<'arena> {
