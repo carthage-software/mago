@@ -962,6 +962,63 @@ where
             }
         }
 
+        // A union of literal indexes reads only the elements it names.
+        let literal_indexes: Option<Vec<i64>> = dim_type
+            .types
+            .iter()
+            .map(|atomic| match atomic {
+                TAtomic::Scalar(scalar) => scalar.get_literal_int_value(),
+                _ => None,
+            })
+            .collect();
+
+        if !in_assignment && let Some(literal_indexes) = literal_indexes.filter(|indexes| indexes.len() > 1) {
+            let mut resulting_type: Option<TUnion> = None;
+            let mut possibly_missing = false;
+            for index in literal_indexes {
+                let (optional, value) = match usize::try_from(index).ok().and_then(|index| known_elements.get(&index)) {
+                    Some((optional, value)) => (*optional, value),
+                    None if !element_type.is_never() => (true, element_type.as_ref()),
+                    None => {
+                        possibly_missing = true;
+                        continue;
+                    }
+                };
+
+                possibly_missing |= optional;
+                resulting_type =
+                    Some(add_optional_union_type(value.clone(), resulting_type.as_ref(), context.codebase));
+            }
+
+            if let Some(mut resulting_type) = resulting_type {
+                *has_valid_expected_index = true;
+
+                if possibly_missing {
+                    if !block_context.flags.inside_isset()
+                        && !block_context.flags.inside_unset()
+                        && let Some(span) = span
+                    {
+                        context.collector.report_with_code(
+                            IssueCode::PossiblyUndefinedIntArrayIndex,
+                            Issue::warning(format!(
+                                "Possibly undefined array key `{}` accessed on `{}`.",
+                                dim_type.get_id(),
+                                list.get_id()
+                            ))
+                            .with_annotation(Annotation::primary(span).with_message("Some of these keys might not exist."))
+                            .with_help("Ensure the keys are set before accessing them, or use `isset()` or the null coalesce operator (`??`) to handle missing keys."),
+                        );
+
+                        resulting_type = resulting_type.as_nullable();
+                    } else {
+                        resulting_type.set_possibly_undefined(true, None);
+                    }
+                }
+
+                return resulting_type;
+            }
+        }
+
         if !in_assignment
             && type_param.is_never()
             && !block_context.flags.inside_isset()
@@ -1443,6 +1500,22 @@ where
             let index_may_be_string = index_type.types.iter().any(|atomic| {
                 atomic.is_any_string() || atomic.is_array_key() || atomic.is_mixed() || atomic.is_generic_parameter()
             });
+
+            // An int offset never reads a string key: PHP stores a numeric string key as an int.
+            if let Some((fallback_key, _)) = keyed_array.get_generic_parameters() {
+                let fallback_may_be = |is_kind: fn(&TAtomic) -> bool| {
+                    fallback_key.types.iter().any(|atomic| {
+                        is_kind(atomic) || atomic.is_array_key() || atomic.is_mixed() || atomic.is_generic_parameter()
+                    })
+                };
+
+                let fallback_may_be_int = fallback_may_be(TAtomic::is_int);
+                if !(index_may_be_int && fallback_may_be_int)
+                    && !(index_may_be_string && (fallback_may_be_int || fallback_may_be(TAtomic::is_any_string)))
+                {
+                    value_parameter = Cow::Owned(get_never());
+                }
+            }
 
             for (key, (_, known_item)) in known_items.iter() {
                 let key_is_reachable = match key {
