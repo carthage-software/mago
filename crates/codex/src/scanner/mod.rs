@@ -201,6 +201,9 @@ struct Scanner {
     codebase: CodebaseMetadata,
     stack: Vec<Word>,
     template_constraints: Vec<TemplateConstraintList>,
+    /// For each class-like being scanned, the first template frame it can see: a named class-like
+    /// cannot see the templates of the functions around it, an anonymous class can.
+    visible_template_starts: Vec<usize>,
     scope: NamespaceScope,
     has_constructor: bool,
     file_type_aliases: WordSet,
@@ -271,7 +274,8 @@ impl Scanner {
             context = context.with_imported_type_alias(*local_name, *source_class, *original_name);
         }
 
-        for template_constraint_list in self.template_constraints.iter().rev() {
+        let visible_start = self.visible_template_starts.last().copied().unwrap_or(0);
+        for template_constraint_list in self.template_constraints[visible_start..].iter().rev() {
             for (name, constraint) in template_constraint_list {
                 if !context.has_template_definition(*name) {
                     context = context.with_template_definition(*name, vec![constraint.clone()]);
@@ -653,6 +657,7 @@ where
             self.file_type_aliases.extend(type_aliases);
             self.file_imported_aliases.extend(imported_aliases);
             self.stack.push(id);
+            self.visible_template_starts.push(self.visible_template_starts.last().copied().unwrap_or(0));
             self.template_constraints.push(template_definition);
 
             walk_anonymous_class_mut(self, anonymous_class, context);
@@ -679,6 +684,7 @@ where
             self.file_type_aliases.extend(type_aliases);
             self.file_imported_aliases.extend(imported_aliases);
             self.stack.push(id);
+            self.visible_template_starts.push(self.template_constraints.len());
             self.template_constraints.push(templates);
 
             walk_class_mut(self, class, context);
@@ -695,6 +701,7 @@ where
             self.file_type_aliases.extend(type_aliases);
             self.file_imported_aliases.extend(imported_aliases);
             self.stack.push(id);
+            self.visible_template_starts.push(self.template_constraints.len());
             self.template_constraints.push(templates);
 
             walk_trait_mut(self, r#trait, context);
@@ -711,6 +718,7 @@ where
             self.file_type_aliases.extend(type_aliases);
             self.file_imported_aliases.extend(imported_aliases);
             self.stack.push(id);
+            self.visible_template_starts.push(self.template_constraints.len());
             self.template_constraints.push(templates);
 
             walk_enum_mut(self, r#enum, context);
@@ -727,6 +735,7 @@ where
             self.file_type_aliases.extend(type_aliases);
             self.file_imported_aliases.extend(imported_aliases);
             self.stack.push(id);
+            self.visible_template_starts.push(self.template_constraints.len());
             self.template_constraints.push(templates);
 
             walk_interface_mut(self, interface, context);
@@ -877,6 +886,7 @@ where
     ) {
         self.stack.pop().expect("Expected class stack to be non-empty");
         self.template_constraints.pop().expect("Expected template stack to be non-empty");
+        self.visible_template_starts.pop();
         self.leave_alias_scope();
     }
 
@@ -911,6 +921,7 @@ where
 
     let class_like_id = scanner.stack.pop().expect("Expected class stack to be non-empty");
     scanner.template_constraints.pop().expect("Expected template stack to be non-empty");
+    scanner.visible_template_starts.pop();
     scanner.leave_alias_scope();
 
     if has_constructor {
