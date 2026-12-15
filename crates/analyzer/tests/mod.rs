@@ -4399,6 +4399,7 @@ test_case!(static_call_through_templated_mixin);
 test_case!(is_callable_filters_literal_function_names);
 test_case!(offset_of_callable_reads_string_or_array);
 test_case!(write_under_computed_key_in_branch_keeps_other_keys);
+test_case!(isset_finds_undeclared_property_on_object);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);

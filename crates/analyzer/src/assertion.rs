@@ -50,6 +50,7 @@ use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Call;
 use mago_syntax::cst::ClassConstantAccess;
 use mago_syntax::cst::ClassLikeConstantSelector;
+use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::Construct;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::FunctionCall;
@@ -222,6 +223,12 @@ where
                     if let Some((key_id, assertion)) = get_existing_key_assertion(value, artifacts, assertion_context) {
                         if_types.entry(key_id).or_default().push(vec![assertion]);
                     }
+
+                    if let Some((object_id, assertion)) =
+                        get_found_property_assertion(value, artifacts, assertion_context)
+                    {
+                        if_types.entry(object_id).or_default().push(vec![assertion]);
+                    }
                 }
             }
             _ => {}
@@ -323,6 +330,39 @@ where
         }
         _ => vec![],
     }
+}
+
+/// `isset($object->name)` finds a property its class does not declare, as `property_exists()` does.
+fn get_found_property_assertion<A>(
+    value: &Expression,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+) -> Option<(Word, Assertion)>
+where
+    A: Arena,
+{
+    let Expression::Access(Access::Property(access)) = unwrap_expression(value) else {
+        return None;
+    };
+
+    let ClassLikeMemberSelector::Identifier(name) = &access.property else {
+        return None;
+    };
+
+    let property_id = concat_word!("$", name.value);
+    let object_type = artifacts.get_expression_type(access.object)?;
+    let declares_nowhere = object_type.types.iter().all(|atomic| {
+        matches!(atomic, TAtomic::Object(TObject::Named(named))
+            if !assertion_context.codebase.property_exists(named.name.as_bytes(), property_id.as_bytes()))
+    });
+
+    if !declares_nowhere {
+        return None;
+    }
+
+    let object_id = assertion_context.get_expression_id(access.object)?;
+
+    Some((object_id, Assertion::IsType(TAtomic::Object(TObject::new_has_property(word(name.value))))))
 }
 
 /// A destructuring that is truthy had an array for its source: a variable whose item every array

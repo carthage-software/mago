@@ -1255,6 +1255,8 @@ where
 
         match result.missing_isset_properties.as_mut() {
             Some(missing_properties) => missing_properties.push((class_id, prop_name)),
+            // `isset()` checks whether a property a subclass may declare is there.
+            None if !for_assignment && block_context.flags.inside_isset() && result.has_possibly_defined_property => {}
             None => {
                 report_non_existent_property(context, class_id, prop_name, selector.span(), object_expr.span(), false)
             }
