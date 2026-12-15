@@ -1647,7 +1647,7 @@ where
     let mut new_var_type = existing_var_type.clone();
     let mut acceptable_types = vec![];
 
-    for atomic in new_var_type.types.to_mut().drain(..) {
+    for mut atomic in new_var_type.types.to_mut().drain(..) {
         if let TAtomic::Array(TArray::List(TList { known_count, .. })) = atomic {
             if let Some(known_count) = &known_count {
                 if *known_count == count {
@@ -1656,6 +1656,21 @@ where
                 }
             } else if !atomic.is_falsy() {
                 did_remove_type = true;
+            }
+
+            // A list whose required items number `count` has one more when its count is not `count`.
+            if let TAtomic::Array(TArray::List(list)) = &mut atomic
+                && let Some(known_elements) = list.known_elements.as_mut()
+                && known_elements.values().take_while(|(optional, _)| !optional).count() == count
+            {
+                match Arc::make_mut(known_elements).get_mut(&count) {
+                    Some((optional, _)) => {
+                        *optional = false;
+                        list.non_empty = true;
+                    }
+                    None if list.element_type.is_never() => continue,
+                    None => {}
+                }
             }
         } else if atomic.is_keyed_array() && !atomic.is_false() {
             did_remove_type = true;
