@@ -402,6 +402,24 @@ fn inherit_loop_block_context<'ctx, A>(
             }
         }
 
+        // A loop that is always entered and whose body never reaches its end is only left after a `continue`.
+        if always_enters_loop
+            && !has_break
+            && !loop_scope.body_end_is_reached
+            && let Some(defined_at_every_continue) = &loop_scope.variables_defined_at_every_continue
+        {
+            for (variable, continue_type) in &loop_scope.possibly_defined_loop_variables {
+                if defined_at_every_continue.contains(variable)
+                    && !loop_scope.parent_context_variables.contains_key(variable)
+                    && block_context.locals.get(variable).is_none_or(|existing| existing.possibly_undefined())
+                {
+                    block_context.locals.insert(*variable, Rc::clone(continue_type));
+                    block_context.possibly_undefined_variable_ids.remove(variable);
+                    block_context.variables_possibly_in_scope.insert(*variable);
+                }
+            }
+        }
+
         if has_break && known_infinite_loop {
             for (variable, variable_type) in &loop_scope.possibly_redefined_loop_parent_variables {
                 if block_context.locals.contains_key(variable) {
@@ -1757,6 +1775,12 @@ where
 
     // Track references set in the loop to make sure they aren't reused later
     loop_parent_context.update_references_possibly_from_confusing_scope(&continue_context);
+
+    // Checked again now that the body's calls to `never` functions are known.
+    loop_scope.body_end_is_reached = body_end_is_reached
+        && (loop_scope.variables_defined_at_every_continue.is_none()
+            || ControlAction::from_statements(statements.iter().collect(), vec![], Some(artifacts), true)
+                .contains(ControlAction::None));
 
     Ok((continue_context, loop_scope))
 }
