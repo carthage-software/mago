@@ -1926,7 +1926,13 @@ where
                     if let Some(value) = integer.get_literal_value() {
                         possibilities.push(TAtomic::Scalar(TScalar::literal_string(i64_word(value))));
                     } else {
-                        possibilities.push(TAtomic::Scalar(TScalar::numeric_string()));
+                        possibilities.push(TAtomic::Scalar(TScalar::String(TString::general_with_props(
+                            true,
+                            integer.is_positive() || integer.is_negative(),
+                            true,
+                            false,
+                            TStringCasing::Lowercase,
+                        ))));
                     }
                 }
                 TScalar::Float(float) => {

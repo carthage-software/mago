@@ -4427,6 +4427,7 @@ test_case!(named_class_in_function_does_not_see_function_templates);
 test_case!(int_value_of_float_constant_is_float);
 test_case!(yield_forgets_this_property_narrowings);
 test_case!(float_cast_checks_every_union_member);
+test_case!(interpolation_and_concatenation_agree);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);

@@ -501,8 +501,11 @@ fn fold_concat_operands(operands: &[&Expression<'_>], artifacts: &AnalysisArtifa
             TStringCasing::Unspecified
         };
 
+        // Only a string concatenated with `''` keeps its numeric flag; joining two drops it.
+        let is_numeric = current_strings.iter().all(|s| s.is_numeric);
+
         // lose the callable flag on concat.
-        return get_string_with_props(false, is_truthy, is_non_empty, false, casing);
+        return get_string_with_props(is_numeric, is_truthy, is_non_empty, false, casing);
     }
 
     TUnion::new(current_strings.into_iter().map(|string| TAtomic::Scalar(TScalar::String(string))).collect())
@@ -510,6 +513,15 @@ fn fold_concat_operands(operands: &[&Expression<'_>], artifacts: &AnalysisArtifa
 
 /// Concatenates two lists of string types, producing all possible combinations.
 fn concat_string_lists(left_strings: Vec<TString>, right_strings: &[TString], threshold: u16) -> Vec<TString> {
+    let is_empty_literal = |string: &TString| string.get_known_literal_value() == Some(b"");
+    if right_strings.iter().all(is_empty_literal) {
+        return left_strings;
+    }
+
+    if left_strings.iter().all(is_empty_literal) {
+        return right_strings.to_vec();
+    }
+
     let has_literals =
         left_strings.iter().any(|s| s.literal.is_some()) || right_strings.iter().any(|s| s.literal.is_some());
 
