@@ -17,6 +17,7 @@ use crate::metadata::CodebaseMetadata;
 use crate::metadata::class_like::TemplateTypes;
 use crate::metadata::flags::MetadataFlags;
 use crate::metadata::function_like::FunctionLikeMetadata;
+use crate::metadata::parameter::FunctionLikeParameterMetadata;
 use crate::metadata::ttype::TypeMetadata;
 use crate::misc::GenericParent;
 use crate::ttype::TType;
@@ -561,6 +562,7 @@ struct MethodInheritance {
     assertions: Option<BTreeMap<Word, Vec<Assertion>>>,
     if_true_assertions: Option<BTreeMap<Word, Vec<Assertion>>>,
     if_false_assertions: Option<BTreeMap<Word, Vec<Assertion>>>,
+    extra_parameters: Vec<FunctionLikeParameterMetadata>,
 }
 
 /// Sorts and applies docblock inheritance work items.
@@ -878,7 +880,17 @@ fn resolve_method_inheritance(
         )
     };
 
-    if !should_inherit_return
+    // An `@method` tag that lists fewer parameters than the real method it overrides keeps the rest of them.
+    let extra_parameters = codebase
+        .function_likes
+        .get(&child_method_id)
+        .filter(|child_method| child_method.flags.is_magic_method())
+        .and_then(|child_method| parent_parameters.get(child_method.parameters.len()..))
+        .map(<[FunctionLikeParameterMetadata]>::to_vec)
+        .unwrap_or_default();
+
+    if extra_parameters.is_empty()
+        && !should_inherit_return
         && !params_to_inherit.iter().any(|inherit| *inherit)
         && !parent_parameters.iter().any(|parameter| parameter.out_type.is_some())
         && !should_inherit_templates
@@ -1026,6 +1038,7 @@ fn resolve_method_inheritance(
         assertions: parent_assertions_to_apply,
         if_true_assertions: parent_if_true_assertions_to_apply,
         if_false_assertions: parent_if_false_assertions_to_apply,
+        extra_parameters,
     })
 }
 
@@ -1033,6 +1046,8 @@ fn apply_method_inheritance(codebase: &mut CodebaseMetadata, inheritance: Method
     let Some(child_method) = codebase.function_likes.get_mut(&inheritance.child_method_id) else {
         return;
     };
+
+    child_method.parameters.extend(inheritance.extra_parameters);
 
     if let Some(narrowed_return) = inheritance.return_type {
         child_method.return_type_metadata = Some(narrowed_return);
