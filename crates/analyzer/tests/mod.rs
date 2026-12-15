@@ -4386,6 +4386,7 @@ test_case!(issue_1985);
 test_case!(issue_3117);
 test_case!(issue_3119);
 test_case!(issue_3120, vendored);
+test_case!(property_fetch_on_non_object_in_isset_empty_and_coalesce);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);

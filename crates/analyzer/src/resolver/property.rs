@@ -207,7 +207,7 @@ where
                     result.encountered_mixed = true;
                 }
 
-                if !block_context.flags.inside_isset() || !object_atomic.is_mixed() {
+                if !block_context.flags.inside_isset() {
                     report_access_on_non_object(
                         context,
                         &object_type,
