@@ -28,6 +28,8 @@ use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::ArrayElement;
+use mago_syntax::cst::Binary;
+use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Literal;
 use mago_syntax::cst::Match;
@@ -357,6 +359,11 @@ where
             self.context.codebase,
         )
         .is_some();
+        // An arm of `match ($a['k'] ?? $d)` that its fallback cannot match reads `$a['k']`.
+        let subject_is_coalesce = matches!(
+            unwrap_expression(self.stmt.expression),
+            Expression::Binary(Binary { operator: BinaryOperator::NullCoalesce(_), .. })
+        );
         let mut earlier_strings: HashSet<&[u8]> = HashSet::default();
         for (i, expression_arm) in expression_arms.iter().enumerate() {
             is_exhaustive = is_exhaustive || {
@@ -385,7 +392,9 @@ where
             let apply_original_subject_assertions = if assignment_target.is_some() {
                 narrows_assignment_target
             } else {
-                subject_queries_type || (can_apply_original_subject_assertions && has_boolean_literal_conditions)
+                subject_queries_type
+                    || subject_is_coalesce
+                    || (can_apply_original_subject_assertions && has_boolean_literal_conditions)
             };
             let (arm_status, new_else_clauses, new_original_else_clauses) = self.analyze_expression_arm(
                 &subject_for_conditions,
