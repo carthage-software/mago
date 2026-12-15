@@ -323,33 +323,26 @@ fn is_contained_by_atomic(
         return true;
     }
 
-    if matches!(input_type_part, TAtomic::Scalar(TScalar::ArrayKey)) {
-        if container_type.has_int_and_string() {
-            return true;
-        }
+    if matches!(input_type_part, TAtomic::Scalar(TScalar::ArrayKey))
+        && [TScalar::int(), TScalar::string()].into_iter().all(|scalar| {
+            let part = TAtomic::Scalar(scalar);
+            let fits = |container_atomic_type: &TAtomic| {
+                atomic_comparator::is_contained_by(
+                    codebase,
+                    &part,
+                    container_atomic_type,
+                    inside_assertion,
+                    &mut ComparisonResult::new(),
+                )
+            };
 
-        let mut has_int = false;
-        let mut has_string = false;
-
-        for container_atomic_type in container_atomic_types {
-            if let TAtomic::GenericParameter(TGenericParameter { constraint, .. }) = container_atomic_type {
-                if constraint.has_int_and_string() {
-                    return true;
-                }
-
-                if constraint.has_int() {
-                    has_int = true;
-                }
-
-                if constraint.has_string() {
-                    has_string = true;
-                }
-            }
-        }
-
-        if has_int && has_string {
-            return true;
-        }
+            container_atomic_types.iter().any(|container_atomic_type| match container_atomic_type {
+                TAtomic::GenericParameter(TGenericParameter { constraint, .. }) => constraint.types.iter().any(fits),
+                _ => fits(container_atomic_type),
+            })
+        })
+    {
+        return true;
     }
 
     if matches!(input_type_part, TAtomic::Scalar(TScalar::Numeric))

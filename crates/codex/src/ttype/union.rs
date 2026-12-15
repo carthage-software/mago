@@ -463,29 +463,6 @@ impl TUnion {
     }
 
     #[must_use]
-    pub fn has_int_and_string(&self) -> bool {
-        let mut has_int = false;
-        let mut has_string = false;
-
-        for atomic in self.types.as_ref() {
-            if atomic.is_int() {
-                has_int = true;
-            } else if atomic.is_string() {
-                has_string = true;
-            } else if atomic.is_array_key() {
-                has_int = true;
-                has_string = true;
-            }
-
-            if has_int && has_string {
-                return true;
-            }
-        }
-
-        false
-    }
-
-    #[must_use]
     pub fn has_int(&self) -> bool {
         for atomic in self.types.as_ref() {
             if atomic.is_int() || atomic.is_array_key() || atomic.is_numeric() {

@@ -4411,6 +4411,7 @@ test_case!(isset_narrows_every_key_of_offset_chain);
 test_case!(coalesce_compared_with_value_narrows_its_array);
 test_case!(match_on_coalesce_subject_narrows_arms);
 test_case!(generic_object_in_union_binds_template_through_its_argument);
+test_case!(array_key_needs_whole_int_and_string);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);
