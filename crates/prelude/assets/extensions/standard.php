@@ -2408,6 +2408,8 @@ function gettype(mixed $value): string {}
 
 /**
  * @param 'bool'|'boolean'|'int'|'integer'|'float'|'double'|'string'|'array'|'object'|'null' $type
+ *
+ * @param-out ($type is 'int'|'integer' ? int : ($type is 'float'|'double' ? float : ($type is 'string' ? string : ($type is 'bool'|'boolean' ? bool : ($type is 'array' ? array<array-key, mixed> : ($type is 'object' ? object : ($type is 'null' ? null : mixed))))))) $var
  */
 function settype(mixed &$var, string $type): bool {}
 
