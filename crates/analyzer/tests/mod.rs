@@ -4435,6 +4435,7 @@ test_case!(bitwise_not_flips_ranges_and_strings);
 test_case!(real_method_overrides_method_tag_of_same_name);
 test_case!(int_assigned_to_float_property_is_float);
 test_case!(method_tag_keeps_remaining_parameters_of_overridden_method);
+test_case!(intersection_real_property_beats_pseudo_property);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);

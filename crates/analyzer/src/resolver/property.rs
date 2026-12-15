@@ -997,6 +997,28 @@ where
             )
     });
 
+    // A real property of another member of the intersection answers before this class's `@property`.
+    let resolution = match resolution {
+        Some(magic) if magic.is_magic() => Some(
+            object
+                .get_intersection_types()
+                .into_iter()
+                .flatten()
+                .filter_map(|atomic| match atomic {
+                    TAtomic::Object(TObject::Named(TNamedObject { name, .. })) => {
+                        context.codebase.get_class_like(name.as_bytes())
+                    }
+                    _ => None,
+                })
+                .find_map(|member_metadata| {
+                    resolve_property_for_external_access(context.codebase, member_metadata, prop_name)
+                        .filter(|member_resolution| !member_resolution.is_magic())
+                })
+                .unwrap_or(magic),
+        ),
+        resolution => resolution,
+    };
+
     let Some(resolution) = resolution else {
         for required_class in class_metadata.require_extends.iter().chain(class_metadata.require_implements.iter()) {
             let Some(required_metadata) = context.codebase.get_class_like(required_class.as_bytes()) else {
