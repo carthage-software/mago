@@ -1106,10 +1106,17 @@ where
         let subject_id = mago_word::word(&subject_id_str);
         self.block_context.locals.insert(subject_id, Rc::clone(subject_type));
 
-        if get_builtin_get_class_or_gettype_call(switch.expression, self.context.resolved_names, self.context.codebase)
-            .is_some()
+        if let Some((_, argument)) =
+            get_builtin_get_class_or_gettype_call(switch.expression, self.context.resolved_names, self.context.codebase)
         {
-            (true, subject_id, None, switch.expression.clone())
+            let argument_id = get_expression_id(
+                argument,
+                self.block_context.scope.get_class_like_name(),
+                self.context.resolved_names,
+                Some(self.context.codebase),
+            );
+
+            (true, subject_id, argument_id, switch.expression.clone())
         } else {
             let subject_for_conditions =
                 new_synthetic_variable(self.context.arena, subject_id_str.as_bytes(), switch.expression.span());
