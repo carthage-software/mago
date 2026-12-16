@@ -2264,6 +2264,8 @@ function spl_autoload_functions(): array {}
 function spl_autoload_call(string $class): void {}
 
 /**
+ * @return non-falsy-string
+ *
  * @pure
  */
 #[Deprecated(since: '8.6', message: 'consider using spl_object_id() instead')]

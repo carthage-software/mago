@@ -1144,7 +1144,7 @@ function get_html_translation_table(
 ): array {}
 
 /**
- * @return non-empty-string
+ * @return non-falsy-string
  *
  * @pure
  */
@@ -1156,7 +1156,7 @@ function sha1(string $string, bool $binary = false): string {}
 function sha1_file(string $filename, bool $binary = false): string|false {}
 
 /**
- * @return non-empty-string
+ * @return non-falsy-string
  *
  * @pure
  */
@@ -2249,16 +2249,22 @@ function hexdec(string $hex_string): int|float {}
 function octdec(string $octal_string): int|float {}
 
 /**
+ * @return numeric-string
+ *
  * @pure
  */
 function decbin(int $num): string {}
 
 /**
+ * @return numeric-string
+ *
  * @pure
  */
 function decoct(int $num): string {}
 
 /**
+ * @return non-empty-lowercase-string
+ *
  * @pure
  */
 function dechex(int $num): string {}
@@ -2269,6 +2275,8 @@ function dechex(int $num): string {}
 function base_convert(string $num, int $from_base, int $to_base): string {}
 
 /**
+ * @return non-empty-string
+ *
  * @pure
  */
 function number_format(
