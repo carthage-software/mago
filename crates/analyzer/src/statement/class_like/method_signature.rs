@@ -354,6 +354,37 @@ pub fn validate_method_signature_compatibility(
 
             return issues;
         }
+
+        if let (Some(parent_native), Some(child_native)) =
+            (&parent_param.type_declaration_metadata, &child_param.type_declaration_metadata)
+            && !parent_native.from_docblock
+            && !child_native.from_docblock
+        {
+            let mut parent_native_type = parent_native.type_union.clone();
+            let mut child_native_type = child_native.type_union.clone();
+            expand_union(codebase, &mut parent_native_type, &parent_expansion_options);
+            replace_used_trait_with_class(codebase, &mut child_native_type, child_class_name);
+            expand_union(codebase, &mut child_native_type, &child_expansion_options);
+
+            if !union_comparator::is_contained_by(
+                codebase,
+                &parent_native_type,
+                &child_native_type,
+                false,
+                false,
+                false,
+                &mut ComparisonResult::new(),
+            ) || native_int_only_fits_as_float(Some(&parent_native.type_union), Some(&child_native.type_union))
+            {
+                issues.push(SignatureCompatibilityIssue::IncompatibleParameterType {
+                    parameter_index: index,
+                    child_type: child_native_type.get_id(),
+                    parent_type: parent_native_type.get_id(),
+                });
+
+                return issues;
+            }
+        }
     }
 
     for (index, parent_param) in parent_method.parameters.iter().enumerate() {

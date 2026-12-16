@@ -1516,7 +1516,10 @@ class SplFileObject extends SplFileInfo implements RecursiveIterator, SeekableIt
     #[Deprecated(since: '8.6')]
     public function getCsvControl(): array {}
 
-    public function flock(int $operation, int &$wouldBlock = null): bool {}
+    /**
+     * @param-out int $wouldBlock
+     */
+    public function flock(int $operation, &$wouldBlock = null): bool {}
 
     public function fflush(): bool {}
 
