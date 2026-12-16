@@ -11,6 +11,7 @@ use mago_bytes::BytesDisplay;
 use mago_bytes::trim_start_byte;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
+use mago_codex::misc::GenericParent;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::TypeRef;
 use mago_codex::ttype::add_union_type;
@@ -456,7 +457,8 @@ where
     let global_closure_bind_scope = detect_closure_bind_scope(context, invocation, &analyzed_argument_types);
     let previous_bind_scope = artifacts.closure_bind_scope.take();
 
-    for (argument_offset, parameter) in &closure_arguments {
+    let ordered_closure_arguments = order_closures_by_bound_templates(&closure_arguments, template_result);
+    for (argument_offset, parameter) in &ordered_closure_arguments {
         let Some(argument) = invocation.arguments_source.get_argument(*argument_offset) else {
             continue;
         };
@@ -1707,6 +1709,65 @@ fn remove_template_bounds_from_argument(template_result: &mut TemplateResult, ar
 }
 
 /// Gets the effective parameter type, expanding class-relative types based on call context.
+/// Orders closure arguments so that a closure whose parameters wait for a template another closure's
+/// return binds comes after that closure: in `maptwice(fn($b) => ..., fn($a) => ..., $list)` the second
+/// closure is typed from `$list` first, and its return then types the first.
+fn order_closures_by_bound_templates<'target>(
+    closure_arguments: &[(usize, Option<(usize, InvocationTargetParameter<'target>)>)],
+    template_result: &TemplateResult,
+) -> Vec<(usize, Option<(usize, InvocationTargetParameter<'target>)>)> {
+    if closure_arguments.len() < 2 {
+        return closure_arguments.to_vec();
+    }
+
+    let templates = |union: Option<&TUnion>, into: &mut Vec<(Word, GenericParent)>| {
+        for atomic in union.map(TUnion::get_template_types).unwrap_or_default() {
+            if let TAtomic::GenericParameter(parameter) = atomic {
+                into.push((parameter.parameter_name, parameter.defining_entity));
+            }
+        }
+    };
+
+    let mut pending: Vec<_> = closure_arguments
+        .iter()
+        .map(|argument| {
+            let (mut waits, mut binds) = (Vec::new(), Vec::new());
+            for atomic in
+                argument.1.and_then(|(_, parameter)| parameter.get_type()).iter().flat_map(|union| union.types.iter())
+            {
+                if let TAtomic::Callable(TCallable::Signature(signature)) = atomic {
+                    for callable_parameter in signature.get_parameters() {
+                        templates(callable_parameter.get_type_signature(), &mut waits);
+                    }
+
+                    templates(signature.get_return_type(), &mut binds);
+                }
+            }
+
+            waits.retain(|(name, entity)| {
+                template_result.lower_bounds.get(name).and_then(|bounds| bounds.get(entity)).is_none_or(Vec::is_empty)
+            });
+
+            (*argument, waits, binds)
+        })
+        .collect();
+
+    let mut ordered = Vec::with_capacity(pending.len());
+    while !pending.is_empty() {
+        let index = (0..pending.len())
+            .find(|&index| {
+                !pending[index].1.iter().any(|template| {
+                    pending.iter().enumerate().any(|(other, (_, _, binds))| other != index && binds.contains(template))
+                })
+            })
+            .unwrap_or(0);
+
+        ordered.push(pending.remove(index).0);
+    }
+
+    ordered
+}
+
 fn get_parameter_type<'ctx, A>(
     context: &Context<'ctx, '_, A>,
     invocation_target_parameter: Option<InvocationTargetParameter<'_>>,
