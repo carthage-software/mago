@@ -24,6 +24,7 @@ use mago_codex::ttype::atomic::scalar::float::php_float_to_int;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner;
+use mago_codex::ttype::get_int;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_mixed_maybe_from_loop;
 use mago_codex::ttype::get_never;
@@ -609,7 +610,7 @@ where
         infer_subtraction_type_from_active_relation(context, block_context, binary, &left_type, &right_type)
             .unwrap_or_else(|| {
                 if result_atomic_types.is_empty() {
-                    get_mixed()
+                    if matches!(binary.operator, BinaryOperator::Modulo(_)) { get_int() } else { get_mixed() }
                 } else {
                     TUnion::from_vec(combiner::combine(
                         result_atomic_types,
