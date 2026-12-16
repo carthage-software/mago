@@ -16,6 +16,8 @@ use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
+use mago_codex::ttype::atomic::scalar::string::TStringCasing;
+use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner;
 use mago_codex::ttype::combiner::CombinerOptions;
@@ -160,6 +162,12 @@ where
             array_target.span(),
             root_var_id.is_none_or(|id| !block_context.references_in_scope.contains_key(&id)),
         )
+    } else {
+        root_array_type
+    };
+
+    let root_array_type = if root_is_string && writes_container_directly {
+        write_string_offset(root_array_type, index_type.as_deref(), assign_value_type)
     } else {
         root_array_type
     };
@@ -1305,4 +1313,58 @@ where
 
     let code = if possibly { IssueCode::PossiblyArrayAppendOverflow } else { IssueCode::ArrayAppendOverflow };
     context.collector.report_with_code(code, issue);
+}
+
+/// `$string[$offset] = $value` writes the first byte of `$value` at `$offset`, padding with spaces
+/// past the end; a negative offset counts from the end, and one before the start changes nothing.
+fn write_string_offset(string_type: TUnion, offset_type: Option<&TUnion>, value_type: &TUnion) -> TUnion {
+    const MAX_PADDED_LENGTH: usize = 1024;
+
+    let offset = offset_type.and_then(TUnion::get_single_literal_int_value);
+    let written = value_type.get_single_literal_string_value().and_then(|value| value.first().copied());
+    let value_is_literal = value_type
+        .types
+        .iter()
+        .all(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::String(TString { literal: Some(_), .. }))));
+
+    let types = string_type
+        .types
+        .iter()
+        .map(|atomic| {
+            let TAtomic::Scalar(TScalar::String(string)) = atomic else {
+                return atomic.clone();
+            };
+
+            if let (Some(TStringLiteral::Value(value)), Some(offset), Some(written)) =
+                (&string.literal, offset, written)
+            {
+                let mut bytes = value.as_bytes().to_vec();
+                let position =
+                    if offset < 0 { i64::try_from(bytes.len()).ok().map(|len| len + offset) } else { Some(offset) };
+                match position.and_then(|position| usize::try_from(position).ok()) {
+                    None => return atomic.clone(),
+                    Some(position) if position < bytes.len() => bytes[position] = written,
+                    Some(position) if position < MAX_PADDED_LENGTH => {
+                        bytes.resize(position, b' ');
+                        bytes.push(written);
+                    }
+                    Some(_) => return TAtomic::Scalar(TScalar::String(TString::non_empty())),
+                }
+
+                return TAtomic::Scalar(TScalar::String(TString::known_literal(word(&bytes))));
+            }
+
+            let literal = (string.literal.is_some() && value_is_literal).then_some(TStringLiteral::Unspecified);
+            TAtomic::Scalar(TScalar::String(TString::new(
+                literal,
+                false,
+                false,
+                true,
+                false,
+                TStringCasing::Unspecified,
+            )))
+        })
+        .collect();
+
+    TUnion::from_vec(types)
 }
