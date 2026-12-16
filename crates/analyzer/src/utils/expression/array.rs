@@ -27,6 +27,7 @@ use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
+use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
@@ -506,6 +507,39 @@ where
                                 .with_help("Ensure the variable holds an array before accessing it."),
                         );
                     }
+                }
+
+                has_valid_expected_index = true;
+            }
+            // An `array-key`, `numeric` or `scalar` may be a string, whose offset is a character;
+            // its other parts read as `null` with a warning.
+            TAtomic::Scalar(scalar @ (TScalar::ArrayKey | TScalar::Numeric | TScalar::Generic)) if !in_assignment => {
+                let string_part =
+                    if matches!(scalar, TScalar::Numeric) { TString::numeric() } else { TString::general() };
+                let new_type = handle_array_access_on_string(
+                    context,
+                    TAtomic::Scalar(TScalar::String(string_part)),
+                    index_type,
+                    false,
+                    &mut has_valid_expected_index,
+                    &mut expected_index_types,
+                );
+
+                accumulate_value_type(&mut value_type, new_type, context.codebase, preserve_array_shapes);
+                accumulate_value_type(&mut value_type, get_null(), context.codebase, preserve_array_shapes);
+
+                if !block_context.flags.inside_isset() && !block_context.flags.inside_unset() {
+                    let type_id = atomic_var_type.get_id();
+                    context.collector.report_with_code(
+                        IssueCode::PossiblyInvalidArrayAccess,
+                        Issue::warning(format!("Cannot perform array access on the non-string part of `{type_id}`."))
+                            .with_annotation(
+                                Annotation::primary(access_array_span)
+                                    .with_message(format!("The expression is `{type_id}` here.")),
+                            )
+                            .with_note("Reading an offset of an `int`, `float` or `bool` gives `null` with a warning.")
+                            .with_help("Ensure the value is a string or an array before accessing it."),
+                    );
                 }
 
                 has_valid_expected_index = true;
