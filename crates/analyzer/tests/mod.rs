@@ -4483,6 +4483,7 @@ test_case!(method_template_shadows_class_template);
 test_case!(new_keeps_literal_template_argument_within_bound);
 test_case!(literal_builtin_calls_are_folded);
 test_case!(unary_on_numeric_literal_string);
+test_case!(spaceship_on_literal_strings);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;

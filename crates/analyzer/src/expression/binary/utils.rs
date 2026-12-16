@@ -8,6 +8,7 @@ use mago_codex::ttype::union::TUnion;
 use mago_php_version::PHPVersion;
 
 use crate::utils::php_emulation::numeric_string_equals_int;
+use crate::utils::php_emulation::str_is_numeric_bytes as str_is_numeric;
 use crate::utils::php_emulation::strings_loosely_equal;
 
 /// A template's value lies within its constraint, so the bounds of `T of int<0, 3>` are those of `int<0, 3>`.
@@ -90,6 +91,10 @@ pub fn is_always_less_than(lhs: &TUnion, rhs: &TUnion) -> bool {
     let lhs_atomic = lhs.get_single();
     let rhs_atomic = rhs.get_single();
 
+    if let Some(order) = non_numeric_string_order(lhs_atomic, rhs_atomic) {
+        return order.is_lt();
+    }
+
     match (lhs_atomic, rhs_atomic) {
         (TAtomic::Scalar(TScalar::Float(l)), TAtomic::Scalar(TScalar::Float(r))) => match (l, r) {
             (TFloat::Literal(l_val), TFloat::Literal(r_val)) => return l_val < r_val,
@@ -119,6 +124,10 @@ pub fn is_always_greater_than(lhs: &TUnion, rhs: &TUnion) -> bool {
     let lhs_atomic = lhs.get_single();
     let rhs_atomic = rhs.get_single();
 
+    if let Some(order) = non_numeric_string_order(lhs_atomic, rhs_atomic) {
+        return order.is_gt();
+    }
+
     match (lhs_atomic, rhs_atomic) {
         (TAtomic::Scalar(TScalar::Float(l)), TAtomic::Scalar(TScalar::Float(r))) => match (l, r) {
             (TFloat::Literal(l_val), TFloat::Literal(r_val)) => return l_val > r_val,
@@ -128,6 +137,13 @@ pub fn is_always_greater_than(lhs: &TUnion, rhs: &TUnion) -> bool {
     }
 
     false
+}
+
+/// PHP compares two strings byte by byte unless both are numeric.
+fn non_numeric_string_order(lhs: &TAtomic, rhs: &TAtomic) -> Option<std::cmp::Ordering> {
+    let (lhs, rhs) = (lhs.get_literal_string_value()?, rhs.get_literal_string_value()?);
+
+    (!(str_is_numeric(lhs) && str_is_numeric(rhs))).then(|| lhs.cmp(rhs))
 }
 
 pub fn is_always_identical_to(lhs: &TUnion, rhs: &TUnion) -> bool {
