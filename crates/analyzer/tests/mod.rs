@@ -4438,6 +4438,7 @@ test_case!(method_tag_keeps_remaining_parameters_of_overridden_method);
 test_case!(intersection_real_property_beats_pseudo_property);
 test_case!(max_min_of_templated_array);
 test_case!(implode_of_single_array_keeps_non_empty);
+test_case!(yield_in_void_send_generator_is_null);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);

@@ -175,7 +175,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldValue<'arena> {
             context.collector.report_with_code(IssueCode::InvalidYieldKeyType, issue);
         }
 
-        let sent_type = get_yielded_objects_sent_type(context, &value_type).unwrap_or(s);
+        let sent_type = get_yielded_objects_sent_type(context, &value_type)
+            .unwrap_or_else(|| if s.is_void() { get_null() } else { s });
 
         artifacts.inferred_yield_key_types.push(key_type);
         artifacts.inferred_yield_value_types.push(value_type);
@@ -277,7 +278,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldPair<'arena> {
             context.collector.report_with_code(IssueCode::InvalidYieldKeyType, issue);
         }
 
-        let sent_type = get_yielded_objects_sent_type(context, &value_type).unwrap_or(s);
+        let sent_type = get_yielded_objects_sent_type(context, &value_type)
+            .unwrap_or_else(|| if s.is_void() { get_null() } else { s });
 
         artifacts.inferred_yield_key_types.push(key_type);
         artifacts.inferred_yield_value_types.push(value_type);
