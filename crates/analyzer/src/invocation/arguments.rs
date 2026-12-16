@@ -34,6 +34,7 @@ use mago_syntax::cst::Expression;
 use mago_syntax::cst::Literal;
 use mago_syntax::cst::LiteralInteger;
 use mago_syntax::cst::LiteralString;
+use mago_syntax::cst::Variable;
 use mago_word::word;
 
 use crate::analyzable::Analyzable;
@@ -211,6 +212,22 @@ where
                 item_type.set_possibly_undefined(false, None);
                 item_type.types.to_mut().push(TAtomic::Null);
                 artifacts.set_expression_type(argument_expression, item_type);
+            }
+        }
+        Expression::Variable(Variable::Direct(variable)) if referenced_parameter => {
+            argument_expression.analyze(context, block_context, artifacts)?;
+
+            // Binding a reference to a variable that may not exist creates it as `null`.
+            if let Some(variable_type) = artifacts.get_expression_type(argument_expression)
+                && (variable_type.possibly_undefined_from_try()
+                    || (variable_type.possibly_undefined()
+                        && block_context.possibly_undefined_variable_ids.contains(&word(variable.name))))
+                && !variable_type.is_nullable()
+            {
+                let mut variable_type = variable_type.clone();
+                variable_type.set_possibly_undefined(false, None);
+                variable_type.types.to_mut().push(TAtomic::Null);
+                artifacts.set_expression_type(argument_expression, variable_type);
             }
         }
         _ => argument_expression.analyze(context, block_context, artifacts)?,
