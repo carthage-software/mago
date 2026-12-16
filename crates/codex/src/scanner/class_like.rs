@@ -100,7 +100,7 @@ where
     let span = class.span();
     let name = get_anonymous_class_name(context.file, span);
 
-    let class_like_metadata = scan_class_like(
+    let mut class_like_metadata = scan_class_like(
         codebase,
         name,
         SymbolKind::Class,
@@ -117,6 +117,9 @@ where
         context,
         scope,
     )?;
+
+    // An anonymous class has no name to extend.
+    class_like_metadata.flags |= MetadataFlags::FINAL;
 
     finish_registration(codebase, class_like_metadata)
 }
