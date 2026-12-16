@@ -105,6 +105,21 @@ where
     match expression {
         Expression::Assignment(Assignment { lhs, operator: AssignmentOperator::Assign(_), rhs }) => {
             if_types.extend(get_destructuring_assertions(lhs, rhs, artifacts, assertion_context));
+
+            // `$a = ($b = $c)` gives both variables the same truthy value.
+            let mut inner = unwrap_expression(rhs);
+            while let Expression::Assignment(Assignment {
+                lhs: inner_lhs,
+                operator: AssignmentOperator::Assign(_),
+                rhs: inner_rhs,
+            }) = inner
+            {
+                if let Some(variable_id) = assertion_context.get_expression_id(inner_lhs) {
+                    if_types.insert(variable_id, vec![vec![Assertion::Truthy]]);
+                }
+
+                inner = unwrap_expression(inner_rhs);
+            }
         }
         Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Not(_), operand }) => {
             let assertions = scrape_assertions(operand, artifacts, assertion_context);
