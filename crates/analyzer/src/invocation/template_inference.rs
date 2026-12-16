@@ -1392,7 +1392,9 @@ fn infer_templates_from_input_and_container_types<A>(
         let mut constraint_has_unresolved_templates = false;
 
         if let Some(template_types) = template_result.template_types.get(template_parameter_name) {
-            for template in template_types {
+            for template in
+                template_types.iter().filter(|template| template.defining_entity == container_generic.defining_entity)
+            {
                 let replaced_template_type =
                     inferred_type_replacer::replace(&template.constraint, template_result, context.codebase);
 
