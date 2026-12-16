@@ -4459,6 +4459,7 @@ test_case!(array_map_resolves_callback_computed_return);
 test_case!(closure_issue_on_union_receiver_needs_every_receiver);
 test_case!(static_constant_in_docblock_may_be_redefined);
 test_case!(provider_typed_call_keeps_return_by_reference);
+test_case!(invoke_on_object_narrowed_callable_uses_signature);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);

@@ -9,6 +9,7 @@ use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::function_like::FunctionLikeMetadata;
+use mago_codex::ttype::TType;
 use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
@@ -412,6 +413,31 @@ where
             MethodInvocationKind::Instance,
             &mut invocation_targets,
         )?;
+    }
+
+    // `is_object()` on a `callable(...)` keeps the signature next to `has-method<'__invoke'>`.
+    if let ClassLikeMemberSelector::Identifier(method) = selector
+        && method.value.eq_ignore_ascii_case(b"__invoke")
+        && let Some(object_type) = artifacts.get_expression_type(object)
+    {
+        for atomic in object_type.types.iter() {
+            let TAtomic::Object(object @ TObject::HasMethod(_)) = atomic else {
+                continue;
+            };
+
+            for intersected in object.get_intersection_types().into_iter().flatten() {
+                if let TAtomic::Callable(callable) = intersected
+                    && let Some(signature) = callable.get_signature()
+                {
+                    invocation_targets.push(InvocationTarget::Callable {
+                        source: None,
+                        signature: signature.clone(),
+                        effective_signature: None,
+                        span,
+                    });
+                }
+            }
+        }
     }
 
     let has_resolved_methods = !invocation_targets.is_empty();
