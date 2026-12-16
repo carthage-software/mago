@@ -889,13 +889,21 @@ fn collect_conditional_assertions_inner(
             formula_size_threshold,
         ),
         Expression::Assignment(assignment) if matches!(assignment.operator, AssignmentOperator::Assign(_)) => {
-            collect_conditional_assertions_inner(
+            let mut assertions = collect_conditional_assertions_inner(
                 assignment.rhs,
                 when_true,
                 artifacts,
                 include_non_equality,
                 formula_size_threshold,
-            )
+            );
+
+            // The right side speaks of the old value of what the assignment overwrites.
+            if let Expression::Variable(Variable::Direct(target)) = unwrap_expression(assignment.lhs) {
+                let target = word(target.name);
+                assertions.retain(|variable, _| !var_has_root(*variable, target));
+            }
+
+            assertions
         }
         Expression::Binary(binary)
             if matches!(
