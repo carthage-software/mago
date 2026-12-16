@@ -1506,13 +1506,15 @@ function rtrim(string $string, string $characters = " \n\r\t\v\0"): string {}
  *   $subject is array ? array<K, string> : string|array<K, string>
  * ))
  *
+ * @param-out non-negative-int $count
+ *
  * @pure
  */
 function str_replace(
     array|string $search,
     array|string $replace,
     array|string $subject,
-    ?int &$count = null,
+    &$count = null,
 ): array|string {}
 
 /**
@@ -1526,13 +1528,15 @@ function str_replace(
  *   $subject is array ? array<K, string> : string|array<K, string>
  * ))
  *
+ * @param-out non-negative-int $count
+ *
  * @pure
  */
 function str_ireplace(
     array|string $search,
     array|string $replace,
     array|string $subject,
-    ?int &$count = null,
+    &$count = null,
 ): array|string {}
 
 /**
