@@ -535,6 +535,7 @@ pub fn verify_argument_type<'arena, A>(
                                                         .count();
 
                                         arity_fits
+                                            && (!container_signature.is_pure() || signature.is_pure())
                                             && variadic_accepts_remaining_parameters(context, &signature, parameters)
                                     }
                                     _ => true,
