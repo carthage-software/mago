@@ -49,6 +49,7 @@ use crate::common::synthetic::new_synthetic_variable;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::context::utils::inherit_branch_context_properties;
+use crate::context::utils::inherit_thrown_exceptions;
 use crate::error::AnalysisError;
 use crate::formula::add_access_base_clauses;
 use crate::formula::get_formula;
@@ -487,9 +488,8 @@ where
             }
 
             arm_body_types.push(Rc::new(get_never()));
-            if !finite_array_coverage.as_ref().is_some_and(FiniteArrayMatchCoverage::is_exhaustive) {
-                arm_exit_contexts.push(running_else_context);
-            }
+            // Matching no arm throws, so only the exceptions leave this path.
+            inherit_thrown_exceptions(self.context, self.block_context, &running_else_context);
         }
 
         self.merge_match_contexts(&arm_exit_contexts);
