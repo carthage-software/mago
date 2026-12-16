@@ -11,11 +11,17 @@ use crate::plugin::provider::ProviderMeta;
 use crate::plugin::provider::function::FunctionReturnTypeProvider;
 use crate::plugin::provider::function::FunctionTarget;
 
-static SHIFT_META: ProviderMeta =
-    ProviderMeta::new("php::array::array_shift", "array_shift", "Returns the known first item of a list");
+static SHIFT_META: ProviderMeta = ProviderMeta::new(
+    "php::array::array_shift",
+    "array_shift",
+    "Returns the known first item of a list, for array_shift(), array_first() and reset()",
+);
 
-static POP_META: ProviderMeta =
-    ProviderMeta::new("php::array::array_pop", "array_pop", "Returns the known last item of a sealed list");
+static POP_META: ProviderMeta = ProviderMeta::new(
+    "php::array::array_pop",
+    "array_pop",
+    "Returns the known last item of a sealed list, for array_pop(), array_last() and end()",
+);
 
 #[derive(Default)]
 pub struct ArrayShiftProvider;
@@ -50,7 +56,7 @@ fn list_argument<'ctx>(
 
 impl FunctionReturnTypeProvider for ArrayShiftProvider {
     fn targets() -> FunctionTarget {
-        FunctionTarget::Exact(b"array_shift")
+        FunctionTarget::ExactMultiple(&[b"array_shift", b"array_first", b"reset"])
     }
 
     fn get_return_type(
@@ -66,7 +72,7 @@ impl FunctionReturnTypeProvider for ArrayShiftProvider {
 
 impl FunctionReturnTypeProvider for ArrayPopProvider {
     fn targets() -> FunctionTarget {
-        FunctionTarget::Exact(b"array_pop")
+        FunctionTarget::ExactMultiple(&[b"array_pop", b"array_last", b"end"])
     }
 
     fn get_return_type(
