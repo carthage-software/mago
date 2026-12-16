@@ -18,9 +18,9 @@ function default_filter(string $value): string
 }
 
 /**
- * @param array<int> $values
+ * @param array<int>|string $values
  */
-function array_input(array $values): string
+function array_input(array|string $values): string
 {
     $filtered = filter_var($values, FILTER_DEFAULT);
     if ($filtered === false) {

@@ -4449,6 +4449,7 @@ test_case!(int_cast_of_curl_handle_is_its_id);
 test_case!(unary_plus_and_minus_give_numbers);
 test_case!(modulo_of_string_is_int);
 test_case!(replace_count_is_non_negative_int);
+test_case!(filter_var_default_and_shape);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);

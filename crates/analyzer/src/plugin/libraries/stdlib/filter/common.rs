@@ -11,6 +11,7 @@ use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::get_mixed_keyed_array;
 use mago_codex::ttype::union::TUnion;
+use mago_word::word;
 
 use crate::plugin::context::InvocationInfo;
 use crate::plugin::context::ProviderContext;
@@ -56,10 +57,13 @@ pub fn resolve_filter_return_type(
         None => FILTER_DEFAULT,
     };
 
+    let default = get_default(context, invocation, options_index);
+    let default = default.as_ref();
+
     let Some(flags) = get_flags(context, invocation, options_index) else {
         let null_on_failure =
-            resolve_filter_flags(context, invocation, value_index, filter_value, FILTER_NULL_ON_FAILURE)?;
-        let plain = resolve_filter_flags(context, invocation, value_index, filter_value, 0)?;
+            resolve_filter_flags(context, invocation, value_index, filter_value, FILTER_NULL_ON_FAILURE, default)?;
+        let plain = resolve_filter_flags(context, invocation, value_index, filter_value, 0, default)?;
         let codebase = context.codebase();
 
         return Some(add_union_type(
@@ -70,7 +74,7 @@ pub fn resolve_filter_return_type(
         ));
     };
 
-    resolve_filter_flags(context, invocation, value_index, filter_value, flags)
+    resolve_filter_flags(context, invocation, value_index, filter_value, flags, default)
 }
 
 fn resolve_filter_flags(
@@ -79,20 +83,49 @@ fn resolve_filter_flags(
     value_index: Option<usize>,
     filter_value: i64,
     flags: i64,
+    default: Option<&TUnion>,
 ) -> Option<TUnion> {
     let null_on_failure = flags & FILTER_NULL_ON_FAILURE != 0;
     if flags & FILTER_FORCE_ARRAY != 0 {
         return Some(get_mixed_keyed_array());
     }
 
+    let value_type = value_index
+        .and_then(|value_index| invocation.get_argument(value_index, &[b"value"]))
+        .and_then(|value| context.get_expression_type(value));
+    let may_be_array = value_type.is_none_or(|value_type| value_type.types.iter().any(may_be_array));
+    let may_be_scalar = value_type.is_none_or(|value_type| value_type.types.iter().any(|atomic| !atomic.is_array()));
+
+    // A value of the wrong shape fails whatever the default is.
     if flags & FILTER_REQUIRE_ARRAY != 0 {
+        if !may_be_array {
+            return Some(TUnion::from_atomic(failure_type(null_on_failure)));
+        }
+
         let mut result = get_mixed_keyed_array();
-        result.types.to_mut().push(failure_type(null_on_failure));
+        if may_be_scalar {
+            result.types.to_mut().push(failure_type(null_on_failure));
+        }
 
         return Some(result);
     }
 
+    if !may_be_scalar {
+        return Some(TUnion::from_atomic(failure_type(null_on_failure)));
+    }
+
     let mut result = get_filter_return_type(filter_value, null_on_failure)?;
+    if let Some(default) = default
+        && !is_sanitize_filter(filter_value)
+    {
+        let failure = failure_type(null_on_failure);
+        result.types.to_mut().retain(|atomic| *atomic != failure);
+        result = add_union_type(result, default, context.codebase(), CombinerOptions::default());
+        if may_be_array {
+            result.types.to_mut().push(failure);
+        }
+    }
+
     if is_sanitize_filter(filter_value) {
         if filter_value == FILTER_DEFAULT && flags & FILTER_FLAG_EMPTY_STRING_NULL != 0 {
             result.types.to_mut().push(TAtomic::Null);
@@ -171,6 +204,41 @@ fn get_flags(
         Some((false, value)) => value.get_single_literal_int_value(),
         Some((true, _)) => None,
         None => options.parameters.is_none().then_some(0),
+    }
+}
+
+fn may_be_array(atomic: &TAtomic) -> bool {
+    match atomic {
+        TAtomic::Array(_) | TAtomic::Mixed(_) | TAtomic::Iterable(_) => true,
+        TAtomic::GenericParameter(parameter) => parameter.constraint.types.iter().any(may_be_array),
+        _ => false,
+    }
+}
+
+/// Reads `options['default']`, the value a scalar that fails validation gives instead of the failure type.
+fn get_default(
+    context: &ProviderContext<'_, '_, '_>,
+    invocation: &InvocationInfo<'_, '_, '_>,
+    options_index: usize,
+) -> Option<TUnion> {
+    let options_type = invocation
+        .get_argument(options_index, &[b"options"])
+        .and_then(|options| context.get_expression_type(options))?;
+    let [TAtomic::Array(TArray::Keyed(options))] = options_type.types.as_ref() else {
+        return None;
+    };
+
+    let (false, inner) = options.get_known_items()?.get(&ArrayKey::String(word("options")))? else {
+        return None;
+    };
+
+    let [TAtomic::Array(TArray::Keyed(inner))] = inner.types.as_ref() else {
+        return None;
+    };
+
+    match inner.get_known_items()?.get(&ArrayKey::String(word("default")))? {
+        (false, default) => Some(default.clone()),
+        (true, _) => None,
     }
 }
 
