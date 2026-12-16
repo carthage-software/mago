@@ -259,13 +259,16 @@ where
         },
         Expression::Binary(binary) => match binary.operator {
             BinaryOperator::Equal(_) | BinaryOperator::Identical(_) => {
-                return scrape_equality_assertions(
+                let mut assertions = scrape_equality_assertions(
                     binary.lhs,
                     binary.operator.is_identity(),
                     binary.rhs,
                     artifacts,
                     assertion_context,
                 );
+                add_count_bound_assertions(binary, artifacts, assertion_context, &mut assertions);
+
+                return assertions;
             }
             BinaryOperator::NotEqual(_) | BinaryOperator::NotIdentical(_) | BinaryOperator::AngledNotEqual(_) => {
                 return scrape_inequality_assertions(
@@ -303,6 +306,7 @@ where
                     assertion_context,
                 );
                 add_not_nan_assertions(binary.lhs, binary.rhs, artifacts, assertion_context, &mut assertions);
+                add_count_bound_assertions(binary, artifacts, assertion_context, &mut assertions);
 
                 return assertions;
             }
@@ -315,6 +319,7 @@ where
                     assertion_context,
                 );
                 add_not_nan_assertions(binary.lhs, binary.rhs, artifacts, assertion_context, &mut assertions);
+                add_count_bound_assertions(binary, artifacts, assertion_context, &mut assertions);
 
                 return assertions;
             }
@@ -2109,6 +2114,60 @@ fn add_not_nan_assertions<A>(
                 and_clauses.push(vec![Assertion::IsNotType(TAtomic::Scalar(TScalar::Float(TFloat::Nan)))]);
             }
         }
+    }
+}
+
+/// `count($a)` equal to, or at least, a variable known to be positive makes `$a` non-empty.
+/// Literal bounds are handled where the count comparison is resolved.
+fn add_count_bound_assertions<A>(
+    binary: &Binary,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+    assertions: &mut Vec<WordMap<AssertionSet>>,
+) where
+    A: Arena,
+{
+    let (count, bound, count_on_left) = if is_count_or_size_of_call(binary.lhs, artifacts, assertion_context) {
+        (binary.lhs, binary.rhs, true)
+    } else if is_count_or_size_of_call(binary.rhs, artifacts, assertion_context) {
+        (binary.rhs, binary.lhs, false)
+    } else {
+        return;
+    };
+
+    if get_expression_integer_value(artifacts, bound).and_then(|integer| integer.get_literal_value()).is_some() {
+        return;
+    }
+
+    let Some(minimum) = artifacts
+        .get_expression_type(bound)
+        .filter(|bound_type| !bound_type.types.is_empty() && bound_type.types.iter().all(TAtomic::is_int))
+        .and_then(TUnion::get_minimum_int_value)
+    else {
+        return;
+    };
+
+    let required_minimum = match (&binary.operator, count_on_left) {
+        (BinaryOperator::Equal(_) | BinaryOperator::Identical(_), _) => 1,
+        (BinaryOperator::GreaterThan(_), true) | (BinaryOperator::LessThan(_), false) => 0,
+        (BinaryOperator::GreaterThanOrEqual(_), true) | (BinaryOperator::LessThanOrEqual(_), false) => 1,
+        _ => return,
+    };
+
+    if minimum < required_minimum {
+        return;
+    }
+
+    let Some(array_variable_id) = get_first_argument_expression_id(assertion_context, count) else {
+        return;
+    };
+
+    if assertions.is_empty() {
+        assertions.push(WordMap::default());
+    }
+
+    for if_types in assertions {
+        if_types.entry(array_variable_id).or_default().push(vec![Assertion::NonEmptyCountable(false)]);
     }
 }
 

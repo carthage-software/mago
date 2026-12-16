@@ -512,6 +512,7 @@ impl Assertion {
                 | Self::IsLessThanOrEqualFromBound(_)
                 | Self::IsGreaterThanFromBound(_)
                 | Self::IsGreaterThanOrEqualFromBound(_)
+                | Self::NonEmptyCountable(false)
         )
     }
 

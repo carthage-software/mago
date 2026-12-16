@@ -4477,6 +4477,7 @@ test_case!(template_with_truthy_mixed_bound_is_truthy);
 test_case!(non_empty_mixed_condition_follows_truthiness);
 test_case!(isset_offset_of_callable_or_array_key);
 test_case!(anonymous_class_is_final);
+test_case!(count_compared_to_positive_variable_is_non_empty);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;
