@@ -223,6 +223,18 @@ where
         array_like_type
     };
 
+    // A recursive alias stays an alias one level down: unfold it where it is read.
+    let unfolded_aliases;
+    let array_like_type = if array_like_type.types.iter().any(|atomic| matches!(atomic, TAtomic::Alias(_))) {
+        let mut unfolded = array_like_type.clone();
+        expand_union(context.codebase, &mut unfolded, &TypeExpansionOptions::default());
+        unfolded_aliases = unfolded;
+
+        &unfolded_aliases
+    } else {
+        array_like_type
+    };
+
     let only_objects = array_like_type.types.iter().all(TAtomic::is_object_type);
     if index_type.is_null() && !index_type.is_keyed_array() && !only_objects {
         context.collector.report_with_code(

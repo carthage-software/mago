@@ -84,6 +84,15 @@ where
     A: Arena,
 {
     let from_docblock = existing_var_type.is_some_and(TUnion::from_docblock);
+    // A recursive alias stays an alias one level down: unfold it before narrowing it.
+    let unfolded_aliases = existing_var_type
+        .filter(|existing| existing.types.iter().any(|atomic| matches!(atomic, TAtomic::Alias(_))))
+        .map(|existing| {
+            let mut unfolded = existing.clone();
+            expander::expand_union(context.codebase, &mut unfolded, &TypeExpansionOptions::default());
+            unfolded
+        });
+    let existing_var_type = unfolded_aliases.as_ref().or(existing_var_type);
     let previous = std::mem::replace(&mut context.reconciling_docblock_type, from_docblock);
     let mut result =
         reconcile_existing(context, assertion, existing_var_type, key, inside_loop, span, can_report_issues, negated);
