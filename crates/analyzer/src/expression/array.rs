@@ -753,18 +753,16 @@ pub(crate) fn merge_spread_members(
         return Some(TUnion::from_atomic(TAtomic::Array(TArray::Keyed(keyed))));
     }
 
-    if spread_type
-        .types
-        .iter()
-        .all(|atomic| matches!(atomic, TAtomic::Array(TArray::List(list)) if list.element_type.is_never()))
-    {
+    if spread_type.types.iter().all(|atomic| {
+        matches!(atomic, TAtomic::Array(TArray::List(list)) if list.element_type.is_never()) || atomic.is_empty_array()
+    }) {
         let mut merged: BTreeMap<usize, (bool, TUnion)> = BTreeMap::new();
         for (member, atomic) in spread_type.types.iter().enumerate() {
-            let TAtomic::Array(TArray::List(list)) = atomic else {
-                return None;
+            let elements = match atomic {
+                TAtomic::Array(TArray::List(list)) => list.known_elements.as_deref(),
+                _ => None,
             };
 
-            let elements = list.known_elements.as_deref();
             for (index, (optional, value)) in merged.iter_mut() {
                 match elements.and_then(|elements| elements.get(index)) {
                     Some((element_optional, element_value)) => {
@@ -783,6 +781,36 @@ pub(crate) fn merge_spread_members(
         let mut list = TList::new(Arc::new(get_never()));
         list.non_empty = merged.values().any(|(optional, _)| !optional);
         list.known_elements = (!merged.is_empty()).then(|| merged.into());
+
+        return Some(TUnion::from_atomic(TAtomic::Array(TArray::List(list))));
+    }
+
+    if spread_type
+        .types
+        .iter()
+        .all(|atomic| matches!(atomic, TAtomic::Array(TArray::List(_))) || atomic.is_empty_array())
+    {
+        let mut element_type: Option<TUnion> = None;
+        let mut non_empty = true;
+        for atomic in spread_type.types.iter() {
+            let TAtomic::Array(TArray::List(list)) = atomic else {
+                non_empty = false;
+                continue;
+            };
+
+            non_empty &= list.non_empty;
+            let values = std::iter::once(list.element_type.as_ref())
+                .chain(list.known_elements.iter().flat_map(|elements| elements.values().map(|(_, value)| value)));
+            for value in values.filter(|value| !value.is_never()) {
+                element_type = Some(match element_type {
+                    Some(existing) => combine(&existing, value),
+                    None => value.clone(),
+                });
+            }
+        }
+
+        let mut list = TList::new(Arc::new(element_type.unwrap_or_else(get_never)));
+        list.non_empty = non_empty;
 
         return Some(TUnion::from_atomic(TAtomic::Array(TArray::List(list))));
     }

@@ -4451,6 +4451,7 @@ test_case!(modulo_of_string_is_int);
 test_case!(replace_count_is_non_negative_int);
 test_case!(filter_var_default_and_shape);
 test_case!(parse_url_negative_component_gives_all);
+test_case!(array_merge_in_loop_keeps_list);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);

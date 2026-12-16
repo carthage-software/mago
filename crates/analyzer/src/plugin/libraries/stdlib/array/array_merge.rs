@@ -87,6 +87,10 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
                 return None;
             }
 
+            if argument_type.is_never() {
+                continue;
+            }
+
             let argument_type = if invocation_argument.is_unpacked() {
                 let inner = get_iterable_parameters(argument_type.get_single(), codebase);
                 let (_, value_type) = inner?;
@@ -133,7 +137,7 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
             if let TAtomic::Array(array) = iterable {
                 match array {
                     TArray::Keyed(keyed) => {
-                        let is_empty_array = keyed.known_items.is_none() && keyed.parameters.is_none();
+                        let is_empty_array = iterable.is_empty_array();
 
                         if !is_empty_array {
                             all_arguments_are_lists = false;
