@@ -3978,7 +3978,7 @@ function array_product(array $array): int|float {}
  * @template V
  *
  * @param array<K, V> $array
- * @param null|(callable(V, K): bool)|(callable(V): bool)|(callable(K): bool) $callback
+ * @param null|(callable(V, K): mixed)|(callable(V): mixed)|(callable(K): mixed) $callback
  *
  * @return array<K, V>
  */
