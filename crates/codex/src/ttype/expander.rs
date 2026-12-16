@@ -617,7 +617,7 @@ fn expand_member_reference(
         let (static_class, is_exact) = match &options.static_class_type {
             StaticClassType::Exact(name) => (Some(*name), true),
             StaticClassType::Name(name) => (Some(*name), false),
-            StaticClassType::Object(TObject::Named(named)) => (Some(named.name), !named.is_static),
+            StaticClassType::Object(TObject::Named(named)) => (Some(named.name), false),
             StaticClassType::Object(TObject::Enum(enumeration)) => (Some(enumeration.name), true),
             _ => (options.self_class, false),
         };
