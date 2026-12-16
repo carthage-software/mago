@@ -10,6 +10,8 @@ use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::callable::TCallableSignature;
 use mago_codex::ttype::atomic::callable::parameter::TCallableParameter;
@@ -99,6 +101,27 @@ fn is_empty_container_construction(expression: &Expression) -> bool {
     }
 }
 
+/// Whether a shape may lack the item `key`: it is optional, or the shape is closed and does not have it.
+fn item_may_be_missing(atomic: &TAtomic, key: &ArrayKey) -> bool {
+    match atomic {
+        TAtomic::Array(TArray::Keyed(keyed)) => match keyed.known_items.as_ref().and_then(|items| items.get(key)) {
+            Some((optional, _)) => *optional,
+            None => keyed.parameters.is_none(),
+        },
+        TAtomic::Array(TArray::List(list)) => {
+            let ArrayKey::Integer(index) = key else {
+                return true;
+            };
+
+            match usize::try_from(*index).ok().and_then(|index| list.known_elements.as_ref()?.get(&index)) {
+                Some((optional, _)) => *optional,
+                None => list.element_type.is_never(),
+            }
+        }
+        _ => false,
+    }
+}
+
 /// Analyzes an argument expression and stores its inferred type.
 pub fn analyze_and_store_argument_type<'ctx, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
@@ -170,6 +193,21 @@ where
             block_context.flags.set_inside_reference(true);
             argument_expression.analyze(context, block_context, artifacts)?;
             block_context.flags.set_inside_reference(was_inside_reference);
+
+            // Binding a reference to a missing item creates it as `null`.
+            if let Expression::ArrayAccess(access) = argument_expression
+                && let Some(key) = artifacts.get_expression_type(access.index).and_then(TUnion::get_single_array_key)
+                && artifacts
+                    .get_expression_type(access.array)
+                    .is_some_and(|array_type| array_type.types.iter().any(|atomic| item_may_be_missing(atomic, &key)))
+                && let Some(item_type) = artifacts.get_expression_type(argument_expression)
+                && !item_type.is_nullable()
+            {
+                let mut item_type = item_type.clone();
+                item_type.set_possibly_undefined(false, None);
+                item_type.types.to_mut().push(TAtomic::Null);
+                artifacts.set_expression_type(argument_expression, item_type);
+            }
         }
         _ => argument_expression.analyze(context, block_context, artifacts)?,
     }
