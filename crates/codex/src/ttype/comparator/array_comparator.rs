@@ -6,6 +6,7 @@ use crate::metadata::CodebaseMetadata;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::array::TArray;
 use crate::ttype::atomic::array::key::ArrayKey;
+use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::int::TInteger;
 use crate::ttype::comparator::ComparisonResult;
@@ -87,6 +88,37 @@ fn known_items_view(array: &TArray) -> Option<KnownItems<'_>> {
     }
 }
 
+/// An `array<'a'|'b', V>` holds only the keys `'a'` and `'b'`, so it is the shape `array{'a'?: V, 'b'?: V}`;
+/// when it is non-empty and has a single key, that key is always there.
+fn as_literal_keyed_shape(array: &TArray) -> Option<TArray> {
+    let TArray::Keyed(keyed) = array else {
+        return None;
+    };
+
+    if keyed.known_items.is_some() {
+        return None;
+    }
+
+    let (key_type, value_type) = keyed.parameters.as_ref()?;
+    if key_type.types.len() > 64 {
+        return None;
+    }
+
+    let optional = !(keyed.non_empty && key_type.types.len() == 1);
+    let mut items = BTreeMap::new();
+    for key in key_type.types.iter() {
+        let key = match (key.get_literal_string_value(), key.get_literal_int_value()) {
+            (Some(value), _) => ArrayKey::String(mago_word::word(value)),
+            (_, Some(value)) => ArrayKey::Integer(value),
+            _ => return None,
+        };
+
+        items.insert(key, (optional, (**value_type).clone()));
+    }
+
+    Some(TArray::Keyed(TKeyedArray::new().with_known_items(items).with_non_empty(keyed.non_empty)))
+}
+
 pub(crate) fn is_array_contained_by_array(
     codebase: &CodebaseMetadata,
     input_array: &TArray,
@@ -99,7 +131,9 @@ pub(crate) fn is_array_contained_by_array(
     }
 
     if container_array.is_sealed() && !input_array.is_sealed() {
-        return false;
+        return as_literal_keyed_shape(input_array).is_some_and(|shape| {
+            is_array_contained_by_array(codebase, &shape, container_array, inside_assertion, atomic_comparison_result)
+        });
     }
 
     if container_array.is_non_empty() && !input_array.is_non_empty() && !has_required_known_entry(input_array) {
