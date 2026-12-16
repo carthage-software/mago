@@ -31,6 +31,10 @@ use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::Expression;
+use mago_syntax::cst::Literal;
+use mago_syntax::cst::LiteralInteger;
+use mago_syntax::cst::LiteralString;
+use mago_word::word;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
@@ -800,8 +804,10 @@ fn register_element_closure_hints<A>(
         return;
     };
 
+    let mut next_index = Some(0i64);
     for element in elements.iter() {
         if element.is_variadic() {
+            next_index = None;
             continue;
         }
 
@@ -809,14 +815,64 @@ fn register_element_closure_hints<A>(
             continue;
         };
 
+        let key = match element.get_key() {
+            Some(key) => literal_array_key(key),
+            None => next_index.map(ArrayKey::Integer),
+        };
+
+        if let Some(ArrayKey::Integer(index)) = key {
+            next_index = next_index.map(|next| next.max(index.saturating_add(1)));
+        }
+
+        let item_type = key.and_then(|key| expected_item_type(context, expected_type, &key));
+        let item_type = item_type.as_ref().unwrap_or(&value_type);
+
         match value.unparenthesized() {
             closure @ (Expression::Closure(_) | Expression::ArrowFunction(_)) => {
-                artifacts.closure_signature_hints.insert(closure.span(), closure_signature_hints(context, &value_type));
+                artifacts.closure_signature_hints.insert(closure.span(), closure_signature_hints(context, item_type));
                 registered.push(closure.span());
             }
-            nested => register_element_closure_hints(context, artifacts, nested, &value_type, registered),
+            nested => register_element_closure_hints(context, artifacts, nested, item_type, registered),
         }
     }
+}
+
+fn literal_array_key(key: &Expression<'_>) -> Option<ArrayKey> {
+    match key.unparenthesized() {
+        Expression::Literal(Literal::String(LiteralString { value: Some(value), .. })) => {
+            Some(ArrayKey::from_string(word(value)))
+        }
+        Expression::Literal(Literal::Integer(LiteralInteger { value: Some(value), .. })) => {
+            i64::try_from(*value).ok().map(ArrayKey::Integer)
+        }
+        _ => None,
+    }
+}
+
+/// The type a shape or list expects at `key`, joined over its alternatives.
+fn expected_item_type<A>(context: &Context<'_, '_, A>, expected_type: &TUnion, key: &ArrayKey) -> Option<TUnion>
+where
+    A: Arena,
+{
+    let mut item_type: Option<TUnion> = None;
+    for atomic in expected_type.types.iter() {
+        let found = match (atomic, key) {
+            (TAtomic::Array(TArray::Keyed(keyed)), _) => keyed.known_items.as_ref().and_then(|items| items.get(key)),
+            (TAtomic::Array(TArray::List(list)), ArrayKey::Integer(index)) => usize::try_from(*index)
+                .ok()
+                .and_then(|index| list.known_elements.as_ref().and_then(|elements| elements.get(&index))),
+            _ => None,
+        };
+
+        if let Some((_, found)) = found {
+            item_type = Some(match item_type {
+                Some(existing) => add_union_type(existing, found, context.codebase, CombinerOptions::default()),
+                None => found.clone(),
+            });
+        }
+    }
+
+    item_type
 }
 
 /// Whether an argument evaluates to a closure through its branches or holds closures as array elements.
