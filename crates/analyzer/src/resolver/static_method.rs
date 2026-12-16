@@ -387,14 +387,20 @@ where
             .filter_map(|id| context.codebase.get_class_like_by_name(id).map(|metadata| (id, metadata)))
             .find(|(_, metadata)| !metadata.mixins.is_empty())
     {
-        let host = match classname.get_object_type(context.codebase) {
-            TAtomic::Object(TObject::Named(named))
+        let named_host = |atomic: &TAtomic| match atomic {
+            TAtomic::Object(object @ TObject::Named(named))
                 if named.name.as_bytes().eq_ignore_ascii_case(fq_class_id.as_bytes()) =>
             {
-                TObject::Named(named)
+                Some(object.clone())
             }
-            _ => TObject::Named(TNamedObject::new(class_metadata.original_name)),
+            _ => None,
         };
+        // A `class-string<T>` names the class of `T`'s bound, with its type arguments.
+        let host = match classname.get_object_type(context.codebase) {
+            TAtomic::GenericParameter(parameter) => parameter.constraint.types.iter().find_map(named_host),
+            atomic => named_host(&atomic),
+        }
+        .unwrap_or_else(|| TObject::Named(TNamedObject::new(class_metadata.original_name)));
         let mixin_methods = find_static_method_in_mixins(
             context,
             block_context,
