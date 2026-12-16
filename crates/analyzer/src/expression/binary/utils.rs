@@ -95,12 +95,8 @@ pub fn is_always_less_than(lhs: &TUnion, rhs: &TUnion) -> bool {
         return order.is_lt();
     }
 
-    match (lhs_atomic, rhs_atomic) {
-        (TAtomic::Scalar(TScalar::Float(l)), TAtomic::Scalar(TScalar::Float(r))) => match (l, r) {
-            (TFloat::Literal(l_val), TFloat::Literal(r_val)) => return l_val < r_val,
-            _ => return false,
-        },
-        _ => {}
+    if let (Some(l), Some(r)) = (single_literal_float(lhs), single_literal_float(rhs)) {
+        return l < r;
     }
 
     false
@@ -128,15 +124,20 @@ pub fn is_always_greater_than(lhs: &TUnion, rhs: &TUnion) -> bool {
         return order.is_gt();
     }
 
-    match (lhs_atomic, rhs_atomic) {
-        (TAtomic::Scalar(TScalar::Float(l)), TAtomic::Scalar(TScalar::Float(r))) => match (l, r) {
-            (TFloat::Literal(l_val), TFloat::Literal(r_val)) => return l_val > r_val,
-            _ => return false,
-        },
-        _ => {}
+    if let (Some(l), Some(r)) = (single_literal_float(lhs), single_literal_float(rhs)) {
+        return l > r;
     }
 
     false
+}
+
+/// The value of a literal float, or of a template bounded by one (`T of 1.5`).
+fn single_literal_float(union: &TUnion) -> Option<f64> {
+    match union.types.as_ref() {
+        [TAtomic::Scalar(TScalar::Float(TFloat::Literal(value)))] => Some(value.into_inner()),
+        [TAtomic::GenericParameter(parameter)] => single_literal_float(&parameter.constraint),
+        _ => None,
+    }
 }
 
 /// PHP compares two strings byte by byte unless both are numeric.
@@ -177,7 +178,7 @@ pub fn is_always_identical_to(lhs: &TUnion, rhs: &TUnion) -> bool {
         return l == r;
     }
 
-    if let (Some(l), Some(r)) = (lhs.get_single_literal_float_value(), rhs.get_single_literal_float_value()) {
+    if let (Some(l), Some(r)) = (single_literal_float(lhs), single_literal_float(rhs)) {
         return l == r;
     }
 
