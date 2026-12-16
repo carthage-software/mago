@@ -216,6 +216,29 @@ impl FunctionReturnTypeProvider for ArrayMapProvider {
 
                 Some(TAtomic::Array(TArray::List(result)))
             }
+            TArray::List(list) if own_template.is_some() => {
+                let element_type = resolve_for(&list.element_type);
+                if element_type.has_template_types() {
+                    return None;
+                }
+
+                let mut result = TList::new(Arc::new(element_type));
+                result.non_empty = list.non_empty;
+
+                Some(TAtomic::Array(TArray::List(result)))
+            }
+            TArray::Keyed(keyed) if own_template.is_some() => {
+                let (key_type, value_type) = keyed.parameters.as_ref()?;
+                let value_type = resolve_for(value_type);
+                if value_type.has_template_types() {
+                    return None;
+                }
+
+                Some(TAtomic::Array(TArray::Keyed(
+                    TKeyedArray::new_with_parameters(Arc::clone(key_type), Arc::new(value_type))
+                        .with_non_empty(keyed.is_non_empty()),
+                )))
+            }
             _ => None,
         };
 
