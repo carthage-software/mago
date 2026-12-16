@@ -1885,10 +1885,10 @@ fn populate_parameter_types_from_unpacked<A>(
                     continue;
                 };
 
-                for (key, (is_optional, element_type)) in known_items.iter() {
+                for (key, (is_optional, element_type)) in renumber_unpacked_items(context, known_items) {
                     let parameter_offset = match key {
                         ArrayKey::Integer(offset) => {
-                            usize::try_from(*offset).ok().map(|offset| starting_parameter_position + offset)
+                            usize::try_from(offset).ok().map(|offset| starting_parameter_position + offset)
                         }
                         ArrayKey::String(name) => find_named_parameter_offset(invocation_target, name.as_bytes()),
                         ArrayKey::ClassLikeConstant { .. } => None,
@@ -1899,8 +1899,8 @@ fn populate_parameter_types_from_unpacked<A>(
                             context,
                             invocation_target,
                             parameter_offset,
-                            element_type,
-                            !*is_optional && !element_type.possibly_undefined(),
+                            &element_type,
+                            !is_optional && !element_type.possibly_undefined(),
                             &mut branch_types,
                         );
                     }
@@ -1937,6 +1937,51 @@ fn populate_parameter_types_from_unpacked<A>(
             parameter_types.insert(parameter_name, candidate_type);
         }
     }
+}
+
+/// Renumbers the integer keys of an unpacked shape to the argument positions PHP gives them.
+///
+/// An item after an optional one can land on more than one position, so each position holds
+/// the union of the items that can reach it, and is optional unless enough required items precede it.
+fn renumber_unpacked_items<A>(
+    context: &Context<'_, '_, A>,
+    known_items: &std::collections::BTreeMap<ArrayKey, (bool, TUnion)>,
+) -> Vec<(ArrayKey, (bool, TUnion))>
+where
+    A: Arena,
+{
+    let mut positions: Vec<Option<TUnion>> = Vec::new();
+    let mut required_count = 0;
+    let mut others = Vec::new();
+
+    for (key, (is_optional, element_type)) in known_items {
+        if !matches!(key, ArrayKey::Integer(_)) {
+            others.push((*key, (*is_optional, element_type.clone())));
+            continue;
+        }
+
+        positions.push(None);
+        for position in &mut positions[required_count..] {
+            *position = Some(match position.take() {
+                Some(existing) => add_union_type(existing, element_type, context.codebase, CombinerOptions::default()),
+                None => element_type.clone(),
+            });
+        }
+
+        if !*is_optional && !element_type.possibly_undefined() {
+            required_count += 1;
+        }
+    }
+
+    let mut items: Vec<(ArrayKey, (bool, TUnion))> = positions
+        .into_iter()
+        .zip(0i64..)
+        .filter_map(|(element_type, position)| {
+            Some((ArrayKey::Integer(position), (position >= required_count as i64, element_type?)))
+        })
+        .collect();
+    items.extend(others);
+    items
 }
 
 fn insert_unpacked_parameter_type<A>(
@@ -2139,11 +2184,12 @@ fn validate_keyed_array_elements<'ctx, 'arena, A>(
         return;
     };
 
-    for (array_key, (_, element_type)) in known_items.iter() {
+    for (array_key, (_, element_type)) in renumber_unpacked_items(context, known_items) {
+        let element_type = &element_type;
         let parameter_name = match array_key {
             ArrayKey::String(key_str) => concat_word!(b"$", key_str.as_bytes()),
             ArrayKey::Integer(key_int) => {
-                let Ok(key_offset) = usize::try_from(*key_int) else {
+                let Ok(key_offset) = usize::try_from(key_int) else {
                     continue;
                 };
                 if let Some(parameter_ref) = invocation_target.get_parameter(starting_parameter_position + key_offset) {
