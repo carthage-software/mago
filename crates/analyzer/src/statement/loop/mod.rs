@@ -1475,7 +1475,12 @@ where
         for (variable_id, variable_type) in loop_parent_context.locals.clone() {
             if let Some(continue_context_type) = continue_context.locals.get_mut(&variable_id) {
                 if continue_context_type.is_mixed() {
-                    let exit_type = if variable_type.has_mixed() {
+                    let exit_type = if variable_type.has_mixed()
+                        || !continue_context_type
+                            .types
+                            .iter()
+                            .all(|atomic| matches!(atomic, TAtomic::Mixed(mixed) if mixed.is_vanilla()))
+                    {
                         Rc::new(combine_union_types(
                             &variable_type,
                             continue_context_type,
