@@ -259,15 +259,14 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                                 }
                             },
                             TScalar::String(string) => {
-                                if string.is_numeric {
-                                    // numeric-string → valid, produces int|float
-                                    resulting_types.push(TAtomic::Scalar(TScalar::int()));
-                                    resulting_types.push(TAtomic::Scalar(TScalar::float()));
-                                } else if let Some(TStringLiteral::Value(value)) = &string.literal {
+                                if let Some(TStringLiteral::Value(value)) = &string.literal {
                                     // literal string with known value → check if numeric
                                     if str_is_numeric_bytes(value.as_bytes()) {
-                                        resulting_types.push(TAtomic::Scalar(TScalar::int()));
-                                        resulting_types.push(TAtomic::Scalar(TScalar::float()));
+                                        resulting_types.extend(
+                                            adjust_numeric_string(Some(value.as_bytes()), 0)
+                                                .into_iter()
+                                                .map(negate_literal_number),
+                                        );
                                     } else {
                                         // non-numeric literal string → FATAL in PHP
                                         invalid_operand_messages.push((
@@ -275,6 +274,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                                             operand_span,
                                         ));
                                     }
+                                } else if string.is_numeric {
+                                    // numeric-string → valid, produces int|float
+                                    resulting_types.push(TAtomic::Scalar(TScalar::int()));
+                                    resulting_types.push(TAtomic::Scalar(TScalar::float()));
                                 } else {
                                     // general string (could be numeric at runtime) → possibly invalid
                                     invalid_operand_messages.push((
@@ -591,6 +594,16 @@ fn adjust_numeric_string(value: Option<&[u8]>, adjustment: i64) -> Vec<TAtomic> 
     }
 
     vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::float())]
+}
+
+fn negate_literal_number(number: TAtomic) -> TAtomic {
+    match (number.get_literal_int_value(), number.get_literal_float_value()) {
+        (Some(value), _) => TAtomic::Scalar(
+            value.checked_neg().map_or_else(|| TScalar::literal_float(-(value as f64)), TScalar::literal_int),
+        ),
+        (_, Some(value)) => TAtomic::Scalar(TScalar::literal_float(-value)),
+        _ => number,
+    }
 }
 
 fn report_deprecated_string_increment<A>(context: &mut Context<'_, '_, A>, operand_span: Span, value: &[u8])
@@ -1737,10 +1750,15 @@ where
                 resulting_types.push(TAtomic::Scalar(TScalar::literal_int(1)));
             }
             TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_)) => resulting_types.push(operand_part.clone()),
-            TAtomic::Scalar(_) => {
-                resulting_types.push(TAtomic::Scalar(TScalar::int()));
-                resulting_types.push(TAtomic::Scalar(TScalar::float()));
-            }
+            TAtomic::Scalar(_) => match operand_part.get_literal_string_value() {
+                Some(value) if str_is_numeric_bytes(value) => {
+                    resulting_types.extend(adjust_numeric_string(Some(value), 0));
+                }
+                _ => {
+                    resulting_types.push(TAtomic::Scalar(TScalar::int()));
+                    resulting_types.push(TAtomic::Scalar(TScalar::float()));
+                }
+            },
             TAtomic::GenericParameter(parameter) if !parameter.constraint.is_int_or_float() => {
                 operand_parts.extend(parameter.constraint.types.iter());
             }
