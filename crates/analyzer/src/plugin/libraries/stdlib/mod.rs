@@ -51,6 +51,7 @@ impl Plugin for StdlibPlugin {
         registry.register_function_provider(string::ImplodeProvider);
         registry.register_function_provider(string::SprintfProvider);
         registry.register_function_provider(date::DateProvider);
+        registry.register_method_provider(date::DateTimeFormatProvider);
         registry.register_function_provider(curl::CurlGetinfoProvider);
         registry.register_function_provider(json::JsonEncodeProvider);
         registry.register_function_provider(random::RandProvider);
