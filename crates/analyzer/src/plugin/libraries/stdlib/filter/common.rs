@@ -153,6 +153,9 @@ fn is_string_filterable(context: &ProviderContext<'_, '_, '_>, atomic: &TAtomic)
         TAtomic::Object(TObject::Named(named)) => {
             context.codebase().method_exists(named.name.as_bytes(), b"__toString")
         }
+        TAtomic::GenericParameter(parameter) => {
+            parameter.constraint.types.iter().all(|atomic| is_string_filterable(context, atomic))
+        }
         _ => false,
     }
 }

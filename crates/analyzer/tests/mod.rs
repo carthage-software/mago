@@ -4488,6 +4488,7 @@ test_case!(non_empty_string_builtins);
 test_case!(str_getcsv_blank_line);
 test_case!(date_format_numeric_string);
 test_case!(array_filter_use_key_and_both);
+test_case!(filter_var_of_template);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;
