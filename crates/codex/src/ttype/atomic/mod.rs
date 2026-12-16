@@ -582,6 +582,12 @@ impl TAtomic {
                 true
             }
             TAtomic::Object(_) | TAtomic::Callable(_) => true,
+            // A truthy `mixed` bound keeps the value truthy whatever it is intersected with.
+            TAtomic::GenericParameter(parameter) => {
+                parameter.constraint.is_always_truthy()
+                    && (parameter.constraint.types.iter().all(TAtomic::is_mixed)
+                        || parameter.intersection_types.iter().flatten().all(TAtomic::is_truthy))
+            }
             _ => false,
         }
     }
