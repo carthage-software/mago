@@ -1023,6 +1023,7 @@ fn handle_variadic_array_element<'arena, A>(
                 let Some((iterable_key, iterable_value)) = get_iterable_parameters(atomic, context.codebase) else {
                     array_creation_info.can_create_objectlike = false;
                     array_creation_info.is_list = false;
+                    array_creation_info.known_int_offset = false;
                     array_creation_info.item_key_atomic_types.push(TAtomic::Scalar(TScalar::ArrayKey));
                     array_creation_info.item_value_atomic_types.push(TAtomic::Mixed(TMixed::new()));
 
@@ -1050,6 +1051,7 @@ fn handle_variadic_array_element<'arena, A>(
                 }
 
                 array_creation_info.can_create_objectlike = false;
+                array_creation_info.known_int_offset = false;
 
                 (Some(Cow::Owned(iterable_key)), Cow::Owned(iterable_value))
             }
@@ -1059,7 +1061,7 @@ fn handle_variadic_array_element<'arena, A>(
             continue;
         }
 
-        if let Some(key_type) = key_type {
+        if let Some(mut key_type) = key_type {
             if key_type.is_never() {
                 continue;
             }
@@ -1106,7 +1108,32 @@ fn handle_variadic_array_element<'arena, A>(
                     .with_help("Consider using an array or a traversable object with appropriate key types.")
                 );
 
-                continue;
+                let accepted_keys: Vec<TAtomic> = key_type
+                    .types
+                    .iter()
+                    .filter(|atomic| {
+                        matches!(
+                            atomic,
+                            TAtomic::Scalar(
+                                TScalar::ArrayKey
+                                    | TScalar::Integer(_)
+                                    | TScalar::String(_)
+                                    | TScalar::ClassLikeString(_)
+                            )
+                        )
+                    })
+                    .cloned()
+                    .collect();
+
+                if accepted_keys.is_empty() {
+                    continue;
+                }
+
+                if !accepted_keys.iter().all(TAtomic::is_int) {
+                    array_creation_info.is_list = false;
+                }
+
+                key_type = Cow::Owned(TUnion::from_vec(accepted_keys));
             }
 
             for (k, v) in &mut array_creation_info.property_types {
