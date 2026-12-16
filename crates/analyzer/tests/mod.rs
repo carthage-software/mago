@@ -4469,6 +4469,7 @@ test_case!(assertion_on_overwritten_variable_says_nothing_of_new_value);
 test_case!(property_narrowed_in_try_is_unknown_in_catch);
 test_case!(call_in_loop_drops_clauses_on_forgotten_property);
 test_case!(loop_assigning_narrowed_mixed_keeps_pre_loop_type);
+test_case!(nullsafe_dynamic_property_name_sees_non_null_receiver);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;

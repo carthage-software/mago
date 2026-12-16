@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::rc::Rc;
 
 use foldhash::HashMap;
 use indexmap::IndexMap;
@@ -53,6 +54,7 @@ use crate::resolver::class_name::report_non_existent_class_like;
 use crate::resolver::method::collect_mixin_types;
 use crate::resolver::method::has_incomplete_hierarchy;
 use crate::resolver::selector::resolve_member_selector;
+use crate::utils::expression::get_block_expression_id;
 use crate::utils::names::display_class_like_name;
 use crate::utils::symbol_existence::is_static_property_proven;
 use crate::utils::template::get_template_types_for_class_member;
@@ -126,7 +128,28 @@ where
         block_context.flags.set_inside_general_use(was_inside_general_use);
     }
 
-    let selectors = resolve_member_selector(context, block_context, artifacts, property_selector, true)?;
+    // The name in `$a?->{...}` is only read once `$a` is known not to be null.
+    let narrowed_receiver = if is_null_safe
+        && matches!(property_selector, ClassLikeMemberSelector::Expression(_))
+        && let Some(object_id) = get_block_expression_id(object_expression, context, block_context)
+        && let Some(object_type) = artifacts.get_rc_expression_type(object_expression).filter(|t| t.can_be_null())
+    {
+        let narrowed = Rc::new(object_type.to_non_nullable());
+        Some((object_id, block_context.locals.insert(object_id, narrowed)))
+    } else {
+        None
+    };
+
+    let selectors = resolve_member_selector(context, block_context, artifacts, property_selector, true);
+
+    if let Some((object_id, previous_type)) = narrowed_receiver {
+        match previous_type {
+            Some(previous_type) => block_context.locals.insert(object_id, previous_type),
+            None => block_context.locals.remove(&object_id),
+        };
+    }
+
+    let selectors = selectors?;
 
     let Some(object_type) = artifacts.get_rc_expression_type(object_expression).cloned() else {
         return Ok(result);
