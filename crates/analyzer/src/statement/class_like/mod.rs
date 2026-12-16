@@ -5,6 +5,7 @@ use indexmap::IndexMap;
 use itertools::Itertools;
 use mago_allocator::Arena;
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use mago_bytes::BytesDisplay;
 use mago_codex::context::ScopeContext;
@@ -19,9 +20,12 @@ use mago_codex::reference::ReferenceOrigin;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::TypeRef;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::combine_union_types;
@@ -32,8 +36,12 @@ use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::expander::expand_union;
 use mago_codex::ttype::get_array_parameters;
+use mago_codex::ttype::get_arraykey;
+use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_never;
+use mago_codex::ttype::get_null;
 use mago_codex::ttype::intersect_union_types;
+use mago_codex::ttype::store_ints_as_floats;
 use mago_codex::ttype::template::GenericTemplate;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::definition_type_replacer;
@@ -3071,41 +3079,69 @@ fn check_property_compatibility(prop1: &PropertyMetadata, prop2: &PropertyMetada
         return Err(PropertyConflict::Readonly(prop1.flags.is_readonly(), prop2.flags.is_readonly()));
     }
 
-    match (&prop1.type_declaration_metadata, &prop2.type_declaration_metadata) {
+    let declared1 = prop1.type_declaration_metadata.as_ref().map(|t| normalize_property_type(&t.type_union));
+    let declared2 = prop2.type_declaration_metadata.as_ref().map(|t| normalize_property_type(&t.type_union));
+    match (&declared1, &declared2) {
         (Some(t1), Some(t2)) => {
-            let t1_id = t1.type_union.get_id();
-            let t2_id = t2.type_union.get_id();
-            if t1_id != t2_id {
-                return Err(PropertyConflict::Type(Some(t1_id), Some(t2_id)));
+            let sorted_ids = |union: &TUnion| union.types.iter().map(TAtomic::get_id).sorted().collect::<Vec<_>>();
+            let equivalent = sorted_ids(t1) == sorted_ids(t2);
+            if !equivalent {
+                return Err(PropertyConflict::Type(Some(t1.get_id()), Some(t2.get_id())));
             }
         }
         (Some(t1), None) => {
-            return Err(PropertyConflict::Type(Some(t1.type_union.get_id()), None));
+            return Err(PropertyConflict::Type(Some(t1.get_id()), None));
         }
         (None, Some(t2)) => {
-            return Err(PropertyConflict::Type(None, Some(t2.type_union.get_id())));
+            return Err(PropertyConflict::Type(None, Some(t2.get_id())));
         }
         (None, None) => {}
     }
 
-    match (&prop1.default_type_metadata, &prop2.default_type_metadata) {
+    // An untyped property without a default holds `null`; an int default of a float property is a float.
+    let effective_default =
+        |property: &PropertyMetadata, declared: Option<&TUnion>| match (&property.default_type_metadata, declared) {
+            (Some(default), Some(declared)) => Some(store_ints_as_floats(declared, default.type_union.clone())),
+            (Some(default), None) => Some(default.type_union.clone()),
+            (None, None) => Some(get_null()),
+            (None, Some(_)) => None,
+        };
+
+    match (effective_default(prop1, declared1.as_ref()), effective_default(prop2, declared2.as_ref())) {
         (Some(d1), Some(d2)) => {
-            let d1_id = d1.type_union.get_id();
-            let d2_id = d2.type_union.get_id();
-            if d1_id != d2_id {
-                return Err(PropertyConflict::Default(Some(d1_id), Some(d2_id)));
+            if d1.get_id() != d2.get_id() {
+                return Err(PropertyConflict::Default(Some(d1.get_id()), Some(d2.get_id())));
             }
         }
         (Some(d1), None) => {
-            return Err(PropertyConflict::Default(Some(d1.type_union.get_id()), None));
+            return Err(PropertyConflict::Default(Some(d1.get_id()), None));
         }
         (None, Some(d2)) => {
-            return Err(PropertyConflict::Default(None, Some(d2.type_union.get_id())));
+            return Err(PropertyConflict::Default(None, Some(d2.get_id())));
         }
         (None, None) => {}
     }
 
     Ok(())
+}
+
+/// PHP compares `iterable` as `Traversable|array`.
+fn normalize_property_type(declared: &TUnion) -> TUnion {
+    let mut types = Vec::with_capacity(declared.types.len());
+    for atomic in declared.types.iter() {
+        match atomic {
+            TAtomic::Iterable(_) => {
+                types.push(TAtomic::Object(TObject::Named(TNamedObject::new(word("Traversable")))));
+                types.push(TAtomic::Array(TArray::Keyed(TKeyedArray::new_with_parameters(
+                    Arc::new(get_arraykey()),
+                    Arc::new(get_mixed()),
+                ))));
+            }
+            _ => types.push(atomic.clone()),
+        }
+    }
+
+    TUnion::from_vec(types)
 }
 
 fn report_trait_property_conflict<A>(

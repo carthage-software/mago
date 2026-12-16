@@ -89,8 +89,8 @@ class C5
     use T9, T10;
 }
 
-// Test 6: Null vs no default (ERROR)
-// PHP: Fatal error
+// Test 6: Null vs no default (OK)
+// PHP: No error, an untyped property without a default holds null
 trait T11
 {
     public $prop = null;
@@ -103,7 +103,6 @@ trait T12
 
 class C6
 {
-    // @mago-expect analysis:incompatible-property-default
     use T11, T12;
 }
 

@@ -4471,6 +4471,7 @@ test_case!(call_in_loop_drops_clauses_on_forgotten_property);
 test_case!(loop_assigning_narrowed_mixed_keeps_pre_loop_type);
 test_case!(nullsafe_dynamic_property_name_sees_non_null_receiver);
 test_case!(offset_of_array_key_reads_its_string_part);
+test_case!(trait_property_equivalent_declarations);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;
