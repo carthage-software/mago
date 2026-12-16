@@ -1767,7 +1767,15 @@ where
 
                 TAtomic::Scalar(TScalar::literal_int(1))
             }
-            TAtomic::Object(object) if casts_to_number(object, context) => return get_int(),
+            TAtomic::Object(object)
+                if casts_to_number(object, context)
+                    || object.get_name().is_some_and(|name| {
+                        name.as_bytes().eq_ignore_ascii_case(b"CurlHandle")
+                            || name.as_bytes().eq_ignore_ascii_case(b"CurlMultiHandle")
+                    }) =>
+            {
+                return get_int();
+            }
             TAtomic::Object(_) => TAtomic::Scalar(TScalar::literal_int(1)),
             TAtomic::Callable(callable)
                 if callable
