@@ -24,6 +24,7 @@ use mago_codex::ttype::atomic::mixed::TMixed;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::bool::TBool;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
@@ -36,7 +37,6 @@ use mago_codex::ttype::get_bool;
 use mago_codex::ttype::get_false;
 use mago_codex::ttype::get_float;
 use mago_codex::ttype::get_int;
-use mago_codex::ttype::get_int_or_float;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_named_object;
 use mago_codex::ttype::get_never;
@@ -187,10 +187,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                         OverloadedOperator::Arithmetic,
                     );
 
-                    if operand_type.is_numeric() && !operand_type.is_int_or_float() {
-                        artifacts.set_expression_type(self, get_int_or_float());
-                    } else {
+                    if operand_type.is_int_or_float() {
                         artifacts.set_rc_expression_type(self, operand_type);
+                    } else {
+                        artifacts.set_expression_type(self, unary_plus_type(context, &operand_type));
                     }
                 } else {
                     artifacts.set_expression_type(self, get_mixed());
@@ -210,7 +210,11 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                 let mut invalid_operand_messages: Vec<(String, Span)> = vec![];
                 let operand_span = self.operand.span();
 
-                for operand_part in operand_type.as_ref().map(|o| o.types.as_ref()).unwrap_or_default() {
+                let mut operand_parts: Vec<&TAtomic> =
+                    operand_type.as_ref().map(|o| o.types.iter().collect()).unwrap_or_default();
+                let mut part_index = 0;
+                while let Some(&operand_part) = operand_parts.get(part_index) {
+                    part_index += 1;
                     match operand_part {
                         TAtomic::Null | TAtomic::Void => {
                             // -null results in int(0).
@@ -290,19 +294,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                         TAtomic::GenericParameter(parameter) => {
                             if parameter.constraint.is_int_or_float() {
                                 resulting_types.push(TAtomic::GenericParameter(parameter.clone()));
-                            } else if parameter.constraint.is_numeric() {
-                                // numeric constraint includes numeric-string
-                                resulting_types.push(TAtomic::Scalar(TScalar::int()));
-                                resulting_types.push(TAtomic::Scalar(TScalar::float()));
                             } else {
-                                invalid_operand_messages.push((
-                                    format!(
-                                        "Cannot negate template parameter `{}` with constraint `{}`",
-                                        parameter.parameter_name,
-                                        parameter.constraint.get_id()
-                                    ),
-                                    operand_span,
-                                ));
+                                operand_parts.extend(parameter.constraint.types.iter());
                             }
                         }
                         TAtomic::Array(_) => {
@@ -1720,6 +1713,42 @@ impl NumericInterval {
 
         Some(TInteger::from_bounds(Some(minimum as i64), Some(maximum as i64)))
     }
+}
+
+/// The type of `+$operand`, which PHP computes as `$operand * 1`.
+fn unary_plus_type<A>(context: &Context<'_, '_, A>, operand_type: &TUnion) -> TUnion
+where
+    A: Arena,
+{
+    let mut operand_parts: Vec<&TAtomic> = operand_type.types.iter().collect();
+    let mut resulting_types = vec![];
+    let mut part_index = 0;
+    while let Some(&operand_part) = operand_parts.get(part_index) {
+        part_index += 1;
+        match operand_part {
+            TAtomic::Null | TAtomic::Void | TAtomic::Scalar(TScalar::Bool(TBool { value: Some(false) })) => {
+                resulting_types.push(TAtomic::Scalar(TScalar::literal_int(0)));
+            }
+            TAtomic::Scalar(TScalar::Bool(TBool { value: Some(true) })) => {
+                resulting_types.push(TAtomic::Scalar(TScalar::literal_int(1)));
+            }
+            TAtomic::Scalar(TScalar::Bool(_)) => {
+                resulting_types.push(TAtomic::Scalar(TScalar::literal_int(0)));
+                resulting_types.push(TAtomic::Scalar(TScalar::literal_int(1)));
+            }
+            TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_)) => resulting_types.push(operand_part.clone()),
+            TAtomic::Scalar(_) => {
+                resulting_types.push(TAtomic::Scalar(TScalar::int()));
+                resulting_types.push(TAtomic::Scalar(TScalar::float()));
+            }
+            TAtomic::GenericParameter(parameter) if !parameter.constraint.is_int_or_float() => {
+                operand_parts.extend(parameter.constraint.types.iter());
+            }
+            _ => resulting_types.push(operand_part.clone()),
+        }
+    }
+
+    TUnion::from_vec(combine(resulting_types, context.codebase, context.settings.combiner_options()))
 }
 
 fn casts_to_number<A>(object: &TObject, context: &Context<'_, '_, A>) -> bool
