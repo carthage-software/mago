@@ -296,6 +296,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
         }
 
         let mut original_block_context = try_block_context.clone();
+        // The try body may have thrown before it read a property or method result, so the catch does not know it.
+        original_block_context.locals.retain(|variable_id, _| {
+            is_plain_variable_id(variable_id.as_bytes())
+                || old_block_context_locals.contains_key(variable_id)
+                || newly_assigned_variable_ids.contains_key(variable_id)
+        });
         let mut definitely_newly_assigned_var_ids = newly_assigned_variable_ids;
         let mut previously_caught_classes = WordSet::default();
 
