@@ -4461,6 +4461,7 @@ test_case!(static_constant_in_docblock_may_be_redefined);
 test_case!(provider_typed_call_keeps_return_by_reference);
 test_case!(invoke_on_object_narrowed_callable_uses_signature);
 test_case!(closure_in_array_argument_uses_its_key_type);
+test_case!(builtin_callable_for_variadic_callable);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);

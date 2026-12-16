@@ -62,7 +62,12 @@ pub(crate) fn is_contained_by(
     let container_params = container_signature.get_parameters();
     let input_params = input_signature.get_parameters();
     let input_has_variadic = input_params.last().is_some_and(|p| p.is_variadic());
-    if !input_has_variadic && container_params.len() > input_params.len() {
+    if !input_has_variadic
+        && (container_params.len() > input_params.len()
+            || container_params.last().is_some_and(|p| {
+                p.is_variadic() && p.get_type_signature().is_some_and(|parameter_type| !parameter_type.is_mixed())
+            }))
+    {
         let input_is_strict = match input_callable.as_ref() {
             TCallable::Alias(identifier) => {
                 codebase.get_function_like(identifier).is_some_and(|m| m.flags.is_built_in())
