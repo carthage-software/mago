@@ -175,10 +175,7 @@ fn get_component_return_type(component: i64) -> TUnion {
                 TAtomic::Scalar(TScalar::Integer(TInteger::Range(0, 0xFFFF))),
             ])
         }
-        -1 => {
-            // -1 is equivalent to no component - return full array
-            get_full_array_return_type()
-        }
+        ..=-1 => get_full_array_return_type(),
         _ => TUnion::from_vec(vec![false_type]),
     }
 }
