@@ -1204,28 +1204,52 @@ fn expand_or_fill_type_parameters(
 
         if supplied_count < template_count {
             let mut params = named.type_parameters.take().unwrap_or_default().into_vec();
-            for template in class_metadata.template_types.values().skip(supplied_count) {
-                let mut filled = template.default.as_ref().unwrap_or(&template.constraint).clone();
-                if filled.has_template_types() {
-                    let mut earlier_arguments = TemplateResult::default();
-                    for (parameter_name, argument) in class_metadata.template_types.keys().zip(&params) {
-                        earlier_arguments.add_lower_bound(
-                            *parameter_name,
-                            GenericParent::ClassLike(class_metadata.name),
-                            argument.clone(),
-                        );
-                    }
+            params.extend(
+                class_metadata
+                    .template_types
+                    .values()
+                    .skip(supplied_count)
+                    .map(|template| template.default.as_ref().unwrap_or(&template.constraint).clone()),
+            );
 
-                    filled = inferred_type_replacer::replace(&filled, &earlier_arguments, codebase);
+            // A default may name any template of the class, before or after it: resolve them against
+            // each other until they settle, one round per template at most.
+            for _ in 0..template_count {
+                if !params[supplied_count..].iter().any(TUnion::has_template_types) {
+                    break;
                 }
 
+                let mut arguments = TemplateResult::default();
+                for (parameter_name, argument) in class_metadata.template_types.keys().zip(&params) {
+                    arguments.add_lower_bound(
+                        *parameter_name,
+                        GenericParent::ClassLike(class_metadata.name),
+                        argument.clone(),
+                    );
+                }
+
+                let mut changed = false;
+                for filled in params[supplied_count..].iter_mut().filter(|filled| filled.has_template_types()) {
+                    let resolved = inferred_type_replacer::replace(filled, &arguments, codebase);
+                    if resolved != *filled {
+                        *filled = resolved;
+                        changed = true;
+                    }
+                }
+
+                if !changed {
+                    break;
+                }
+            }
+
+            for (filled, template) in
+                params[supplied_count..].iter_mut().zip(class_metadata.template_types.values().skip(supplied_count))
+            {
                 if template.default.is_some() {
                     filled.set_from_template_default(true);
                 } else {
                     filled.set_from_unspecified_template(true);
                 }
-
-                params.push(filled);
             }
 
             named.type_parameters = Some(params.into_boxed_slice());
