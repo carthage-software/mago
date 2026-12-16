@@ -4454,6 +4454,7 @@ test_case!(parse_url_negative_component_gives_all);
 test_case!(array_merge_in_loop_keeps_list);
 test_case!(missing_item_passed_by_reference_is_null);
 test_case!(intersection_real_method_beats_mixin_method);
+test_case!(array_function_of_array_or_false_keeps_list);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);

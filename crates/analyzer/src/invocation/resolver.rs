@@ -28,6 +28,7 @@ use mago_codex::ttype::template::TemplateBound;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
+use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::empty_word;
 
@@ -625,8 +626,12 @@ where
         return then_type.types.iter().chain(otherwise_type.types.iter()).cloned().collect();
     }
 
-    let subject = inferred_type_replacer::replace(&subject, template_result, context.codebase);
+    let mut subject = inferred_type_replacer::replace(&subject, template_result, context.codebase);
     let target = inferred_type_replacer::replace(&target, template_result, context.codebase);
+
+    if let [TAtomic::Variable(parameter_name)] = conditional.subject.types.as_ref() {
+        drop_rejected_arguments(context, invocation, *parameter_name, &mut subject);
+    }
 
     if [&subject, &target]
         .iter()
@@ -730,6 +735,53 @@ where
     }
 
     add_union_type(then_type, &otherwise_type, context.codebase, CombinerOptions::default()).types.into_owned()
+}
+
+/// A call that returns was given an argument its parameter accepts. Only a native type of arrays,
+/// objects and callables is trusted here: a scalar type may coerce what it is given.
+fn drop_rejected_arguments<A>(
+    context: &Context<'_, '_, A>,
+    invocation: &Invocation<'_, '_, '_>,
+    parameter_name: Word,
+    subject: &mut TUnion,
+) where
+    A: Arena,
+{
+    let Some(native) = invocation
+        .target
+        .get_function_like_metadata()
+        .and_then(|metadata| metadata.parameters.iter().find(|parameter| parameter.name.0 == parameter_name))
+        .and_then(|parameter| parameter.type_declaration_metadata.as_ref())
+        .filter(|declaration| !declaration.from_docblock)
+        .map(|declaration| &declaration.type_union)
+    else {
+        return;
+    };
+
+    if !native.types.iter().all(|atomic| {
+        matches!(atomic, TAtomic::Array(_) | TAtomic::Iterable(_) | TAtomic::Object(_) | TAtomic::Callable(_))
+    }) {
+        return;
+    }
+
+    let accepted: Vec<TAtomic> = subject
+        .types
+        .iter()
+        .filter(|atomic| {
+            union_comparator::can_expression_types_be_identical(
+                context.codebase,
+                &TUnion::from_atomic((*atomic).clone()),
+                native,
+                false,
+                false,
+            )
+        })
+        .cloned()
+        .collect();
+
+    if !accepted.is_empty() && accepted.len() < subject.types.len() {
+        *subject = TUnion::from_vec(accepted);
+    }
 }
 
 fn shapes_are_disjoint<A>(context: &Context<'_, '_, A>, subject: &TUnion, target: &TUnion) -> bool

@@ -47,8 +47,10 @@ impl FunctionReturnTypeProvider for ArrayPadProvider {
         let length = invocation.get_argument(1, &[b"length"])?;
         let value = invocation.get_argument(2, &[b"value"])?;
 
-        let array_type = context.get_expression_type(array)?;
-        let TArray::List(list) = array_type.get_single_array()? else {
+        // `false` or `null` throws, so a call that returns padded the array part.
+        let mut arrays =
+            context.get_expression_type(array)?.types.iter().filter(|atomic| !atomic.is_null() && !atomic.is_false());
+        let (Some(TAtomic::Array(TArray::List(list))), None) = (arrays.next(), arrays.next()) else {
             return None;
         };
 
@@ -57,7 +59,7 @@ impl FunctionReturnTypeProvider for ArrayPadProvider {
         let array = TArray::List(list.clone());
 
         if target_count <= array.get_minimum_size() {
-            return Some(array_type.clone());
+            return Some(TUnion::from_atomic(TAtomic::Array(array)));
         }
 
         if target_count > MAX_TRACKED_ELEMENTS {
