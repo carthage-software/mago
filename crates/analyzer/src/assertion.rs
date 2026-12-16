@@ -1651,9 +1651,10 @@ where
 fn is_bare_class_constant_access<'arena>(expression: &'arena Expression<'arena>) -> Option<&'arena Expression<'arena>> {
     if let Expression::Access(Access::ClassConstant(ClassConstantAccess {
         class,
-        constant: ClassLikeConstantSelector::Identifier(LocalIdentifier { value: b"class", .. }),
+        constant: ClassLikeConstantSelector::Identifier(LocalIdentifier { value, .. }),
         ..
     })) = unwrap_expression(expression)
+        && value.eq_ignore_ascii_case(b"class")
     {
         match &**class {
             Expression::Identifier(_) => Some(class),
@@ -1670,9 +1671,10 @@ fn is_bare_class_constant_access<'arena>(expression: &'arena Expression<'arena>)
 fn is_class_constant_access<'arena>(expr: &'arena Expression<'arena>) -> Option<&'arena Expression<'arena>> {
     if let Expression::Access(Access::ClassConstant(ClassConstantAccess {
         class,
-        constant: ClassLikeConstantSelector::Identifier(LocalIdentifier { value: b"class", .. }),
+        constant: ClassLikeConstantSelector::Identifier(LocalIdentifier { value, .. }),
         ..
     })) = unwrap_expression(expr)
+        && value.eq_ignore_ascii_case(b"class")
     {
         Some(class)
     } else {
