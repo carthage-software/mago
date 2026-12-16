@@ -337,6 +337,11 @@ where
                     )
                     .with_help("Check that the callable is a string or an array before reading an offset of it."),
                 );
+            } else {
+                // `isset()` on an offset of a `Closure` or an invokable object is `false`.
+                let mut missing = get_null();
+                missing.set_possibly_undefined(true, None);
+                accumulate_value_type(&mut value_type, missing, context.codebase, preserve_array_shapes);
             }
 
             continue;

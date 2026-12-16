@@ -2723,7 +2723,12 @@ where
                 }
             }
             TAtomic::Scalar(TScalar::Generic | TScalar::ArrayKey) if matches!(key_name, ArrayKey::Integer(_)) => {
-                acceptable_types.push(TAtomic::Scalar(TScalar::string()));
+                acceptable_types.push(TAtomic::Scalar(TScalar::non_empty_string()));
+            }
+            // Only the string and array forms of a callable have offsets.
+            TAtomic::Callable(callable) if !callable.is_closure() && matches!(key_name, ArrayKey::Integer(0 | 1)) => {
+                acceptable_types.push(get_callable_string().get_single_owned());
+                acceptable_types.push(get_callable_array_shape());
             }
             TAtomic::Scalar(TScalar::Numeric) if matches!(key_name, ArrayKey::Integer(_)) => {
                 acceptable_types.push(TAtomic::Scalar(TScalar::numeric_string()));
