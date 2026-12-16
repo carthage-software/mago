@@ -4493,6 +4493,7 @@ test_case!(reference_to_possibly_undefined_variable);
 test_case!(template_bounded_by_template_given_mixed);
 test_case!(inherited_conditional_return_with_renamed_parameter);
 test_case!(callable_template_bound_narrows_wider_parameter);
+test_case!(array_merge_reads_template_bound);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;
