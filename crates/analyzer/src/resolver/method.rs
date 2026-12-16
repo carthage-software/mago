@@ -133,6 +133,8 @@ pub struct MethodCandidate<'ctx> {
     /// The receiver object when the method was reached through `@mixin`, so
     /// `$this`/`static` bind to the calling object instead of the mixin class.
     pub receiver_object: Option<TObject>,
+    /// Whether the method was found through `@mixin`.
+    pub from_mixin: bool,
 }
 
 /// Holds the results of resolving a method call, including valid targets and summary flags.
@@ -497,6 +499,7 @@ where
             classname,
             mixin_without_magic_method,
             receiver_object,
+            from_mixin: _,
         } = candidate;
         let declaring_class_metadata =
             context.codebase.get_class_like_by_name(declaring_method_id.get_class_name()).unwrap_or(metadata);
@@ -714,6 +717,7 @@ where
             classname: name,
             mixin_without_magic_method: None,
             receiver_object: is_intersection_member.then(|| outer_object.clone()),
+            from_mixin: false,
         });
     } else if !class_metadata.require_extends.is_empty() || !class_metadata.require_implements.is_empty() {
         for required_class in class_metadata.require_extends.iter().chain(class_metadata.require_implements.iter()) {
@@ -735,6 +739,7 @@ where
                     classname: *required_class,
                     mixin_without_magic_method: None,
                     receiver_object: None,
+                    from_mixin: false,
                 });
                 break;
             }
@@ -796,6 +801,7 @@ where
                     classname: mixin_class_name,
                     mixin_without_magic_method: mixin_info,
                     receiver_object: Some(outer_object.clone()),
+                    from_mixin: true,
                 });
             }
         }
@@ -847,6 +853,11 @@ where
     }
 
     if candidates.len() > 1 {
+        // PHP calls a method another member of the intersection declares without reaching `__call()`.
+        if candidates.iter().any(|candidate| !candidate.from_mixin) {
+            candidates.retain(|candidate| !candidate.from_mixin);
+        }
+
         let mut seen = HashSet::default();
         candidates.retain(|candidate| seen.insert(candidate.method_identifier));
 
