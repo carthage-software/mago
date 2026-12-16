@@ -268,7 +268,7 @@ class ReflectionZendExtension implements Reflector
 }
 
 /**
- * @template T of object
+ * @template-covariant T of object
  */
 class ReflectionAttribute implements Reflector
 {

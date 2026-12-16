@@ -4444,6 +4444,7 @@ test_case!(uppercase_class_constant_narrows);
 test_case!(unpacked_shape_keys_are_renumbered);
 test_case!(override_cannot_narrow_native_parameter_type);
 test_case!(ldap_exop_sync_may_return_result);
+test_case!(reflection_attribute_is_covariant);
 test_case!(issue_3125);
 test_case!(issue_3126);
 test_case!(static_calls_after_method_exists_on_static);
