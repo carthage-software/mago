@@ -243,7 +243,13 @@ fn replace_template_parameter(
         let mut template_type_inner = if !constraint.is_mixed()
             && (traversed_type.is_mixed() || (polarity == Variance::Contravariant && traversed_type.is_placeholder()))
         {
-            if constraint.is_array_key() { wrap_atomic(TAtomic::Scalar(TScalar::ArrayKey)) } else { constraint.clone() }
+            if constraint.is_array_key() {
+                wrap_atomic(TAtomic::Scalar(TScalar::ArrayKey))
+            } else if constraint.has_template_types() {
+                replace(constraint, template_result, codebase)
+            } else {
+                constraint.clone()
+            }
         } else {
             traversed_type
         };
