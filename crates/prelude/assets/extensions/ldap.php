@@ -41,7 +41,7 @@ namespace {
         ?array $controls = null,
         &$response_data = null,
         &$response_oid = null,
-    ): bool {}
+    ): Result|bool {}
 
     #[Mago\AvailableSince(80300)]
     function ldap_connect_wallet(
@@ -302,15 +302,6 @@ namespace {
     ): bool {}
 
     function ldap_count_references(LDAP\Connection $ldap, LDAP\Result $result): int {}
-
-    function ldap_exop_sync(
-        LDAP\Connection $ldap,
-        string $request_oid,
-        ?string $request_data = null,
-        ?array $controls = null,
-        &$response_data = null,
-        &$response_oid = null,
-    ): Result|bool {}
 
     const LDAP_ESCAPE_FILTER = 1;
 

@@ -453,6 +453,7 @@ namespace {
     /**
      * @return array<string, string|null>
      */
+    #[Mago\AvailableSince(80300)]
     function pg_jit(?PgSql\Connection $connection = null): array {}
 
     function pg_service(?PgSql\Connection $connection = null): string {}
@@ -809,21 +810,12 @@ namespace {
      */
     function pg_socket(PgSql\Connection $connection) {}
 
-    #[Mago\AvailableSince(80100)]
-    function pg_socket_poll($socket, int $read, int $write, int $timeout = -1): int {}
-
     function pg_consume_input(PgSql\Connection $connection): bool {}
 
     function pg_flush(PgSql\Connection $connection): int|bool {}
 
     #[Mago\AvailableSince(80200)]
     function pg_result_memory_size(PgSql\Result $result): int {}
-
-    #[Mago\AvailableSince(80300)]
-    function pg_change_password(PgSql\Connection $connection, string $user, string $password): bool {}
-
-    #[Mago\AvailableSince(80300)]
-    function pg_jit(PgSql\Connection $connection): array|false {}
 
     /**
      * @return array<string, array>|false
@@ -869,9 +861,6 @@ namespace {
     ): array|string|false {}
 
     function pg_set_error_context_visibility(PgSql\Connection $connection, int $visibility): int {}
-
-    #[Mago\AvailableSince(80200)]
-    function pg_result_memory_size(PgSql\Result $result): int {}
 
     #[Mago\AvailableSince(80300)]
     function pg_change_password(
