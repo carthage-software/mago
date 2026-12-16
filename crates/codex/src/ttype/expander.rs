@@ -1632,6 +1632,22 @@ fn expand_alias(alias: &TAlias, codebase: &CodebaseMetadata, options: &TypeExpan
 
     let _guard = AliasExpansionGuard::new(class_name, alias_name);
 
+    // Outside the declaring class and its descendants, its templates mean nothing but their bounds.
+    if expanded_union.has_template_types()
+        && options
+            .self_class
+            .is_some_and(|self_class| !codebase.is_instance_of(self_class.as_bytes(), class_name.as_bytes()))
+        && let Some(declaring_class) = codebase.get_class_like(class_name.as_bytes())
+        && !declaring_class.template_types.is_empty()
+    {
+        let mut bounds = crate::ttype::template::TemplateResult::default();
+        for (name, template) in &declaring_class.template_types {
+            bounds.add_lower_bound(*name, template.defining_entity, template.constraint.clone());
+        }
+
+        expanded_union = crate::ttype::template::inferred_type_replacer::replace(&expanded_union, &bounds, codebase);
+    }
+
     expand_union(codebase, &mut expanded_union, options);
 
     expanded_union.types.into_owned()

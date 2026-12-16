@@ -4500,6 +4500,7 @@ test_case!(static_property_class_template_is_its_bound);
 test_case!(closure_chain_binds_templates_in_order);
 test_case!(literal_keyed_array_compared_as_shape);
 test_case!(recursive_type_alias_unfolds_on_access);
+test_case!(imported_alias_binds_declaring_template_to_bound);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;
