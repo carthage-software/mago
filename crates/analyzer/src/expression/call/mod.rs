@@ -190,6 +190,24 @@ where
         artifacts.if_false_assertions.remove(&assertion_range);
     }
 
+    // A closure argument is analysed once per target; an issue in it holds only if every target raises it.
+    let closure_argument_spans: Vec<Span> = match invocation_arguments {
+        InvocationArgumentsSource::ArgumentList(arguments) if pre_invocation_locals.is_some() => arguments
+            .arguments
+            .iter()
+            .map(|argument| argument.value())
+            .filter(|value| {
+                matches!(
+                    value.unparenthesized(),
+                    mago_syntax::cst::Expression::Closure(_) | mago_syntax::cst::Expression::ArrowFunction(_)
+                )
+            })
+            .map(HasSpan::span)
+            .collect(),
+        _ => Vec::new(),
+    };
+    let mut closure_issues_per_target: Vec<Vec<Issue>> = Vec::new();
+
     let mut merged_locals: Option<WordMap<std::rc::Rc<TUnion>>> = None;
     let mut merged_if_true_assertions: Option<WordMap<AssertionSet>> = None;
     let mut merged_if_false_assertions: Option<WordMap<AssertionSet>> = None;
@@ -244,16 +262,40 @@ where
         let mut invocation: Invocation<'ctx, 'ast, 'arena> = Invocation::new(target, invocation_arguments, call_span);
         let mut argument_types = WordMap::default();
 
-        analyze_invocation(
-            context,
-            block_context,
-            artifacts,
-            &mut invocation,
-            None,
-            class_related_argument_variables.as_ref(),
-            &mut template_result,
-            &mut argument_types,
-        )?;
+        if closure_argument_spans.is_empty() {
+            analyze_invocation(
+                context,
+                block_context,
+                artifacts,
+                &mut invocation,
+                None,
+                class_related_argument_variables.as_ref(),
+                &mut template_result,
+                &mut argument_types,
+            )?;
+        } else {
+            let (result, issues) = context.record(|context| {
+                analyze_invocation(
+                    context,
+                    block_context,
+                    artifacts,
+                    &mut invocation,
+                    None,
+                    class_related_argument_variables.as_ref(),
+                    &mut template_result,
+                    &mut argument_types,
+                )
+            });
+            result?;
+
+            let (closure_issues, other_issues): (Vec<Issue>, Vec<Issue>) = issues.into_iter().partition(|issue| {
+                issue
+                    .primary_span()
+                    .is_some_and(|span| closure_argument_spans.iter().any(|closure| closure.contains(&span)))
+            });
+            context.collector.extend(other_issues);
+            closure_issues_per_target.push(closure_issues);
+        }
 
         let return_type = fetch_invocation_return_type(
             context,
@@ -311,6 +353,19 @@ where
                 }
             }
         }
+    }
+
+    if let Some((first, rest)) = closure_issues_per_target.split_first() {
+        let common: Vec<Issue> = first
+            .iter()
+            .filter(|issue| {
+                rest.iter().all(|issues| {
+                    issues.iter().any(|other| other.code == issue.code && other.primary_span() == issue.primary_span())
+                })
+            })
+            .cloned()
+            .collect();
+        context.collector.extend(common);
     }
 
     if let Some(merged_locals) = merged_locals {
