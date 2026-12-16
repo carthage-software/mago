@@ -19,7 +19,6 @@ use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_never;
 use mago_codex::ttype::union::TUnion;
 
-use super::with_template_bounds;
 use crate::expression::array::merge_spread_members;
 use crate::plugin::context::InvocationInfo;
 use crate::plugin::context::ProviderContext;
@@ -27,6 +26,7 @@ use crate::plugin::provider::Provider;
 use crate::plugin::provider::ProviderMeta;
 use crate::plugin::provider::function::FunctionReturnTypeProvider;
 use crate::plugin::provider::function::FunctionTarget;
+use crate::utils::template::with_template_bounds;
 
 static META: ProviderMeta =
     ProviderMeta::new("php::array::array_merge", "array_merge", "Returns merged array with combined types");

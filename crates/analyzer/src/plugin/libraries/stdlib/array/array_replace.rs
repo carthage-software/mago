@@ -10,7 +10,6 @@ use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::combiner::combine;
 use mago_codex::ttype::union::TUnion;
 
-use super::with_template_bounds;
 use crate::expression::array::merge_spread_members;
 use crate::expression::binary::arithmetic::compose_keyed_plus;
 use crate::plugin::context::InvocationInfo;
@@ -19,6 +18,7 @@ use crate::plugin::provider::Provider;
 use crate::plugin::provider::ProviderMeta;
 use crate::plugin::provider::function::FunctionReturnTypeProvider;
 use crate::plugin::provider::function::FunctionTarget;
+use crate::utils::template::with_template_bounds;
 
 static META: ProviderMeta =
     ProviderMeta::new("php::array::array_replace", "array_replace", "Returns the shape of the replaced array");

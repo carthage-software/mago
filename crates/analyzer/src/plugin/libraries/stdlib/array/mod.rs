@@ -46,27 +46,3 @@ pub use compact::CompactProvider;
 pub use count::CountProvider;
 pub use in_array::InArrayHaystackProvider;
 pub use range::RangeProvider;
-
-use std::borrow::Cow;
-
-use mago_codex::ttype::atomic::TAtomic;
-use mago_codex::ttype::union::TUnion;
-
-/// The type a template argument stands for: each template in `union` replaced by its bound.
-fn with_template_bounds(union: &TUnion) -> Cow<'_, TUnion> {
-    if !union.types.iter().any(|atomic| matches!(atomic, TAtomic::GenericParameter(_))) {
-        return Cow::Borrowed(union);
-    }
-
-    let mut types = Vec::with_capacity(union.types.len());
-    for atomic in union.types.iter() {
-        match atomic {
-            TAtomic::GenericParameter(parameter) => {
-                types.extend(with_template_bounds(&parameter.constraint).types.iter().cloned());
-            }
-            atomic => types.push(atomic.clone()),
-        }
-    }
-
-    Cow::Owned(TUnion::from_vec(types))
-}

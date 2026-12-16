@@ -68,6 +68,7 @@ use crate::invocation::template_result::get_class_template_parameters_from_resul
 use crate::invocation::template_result::populate_template_result_from_invocation;
 use crate::invocation::template_result::refine_template_result_for_function_like;
 use crate::utils::expression::get_block_expression_id;
+use crate::utils::template::with_template_bounds;
 
 fn narrow_class_related_argument<A>(
     context: &Context<'_, '_, A>,
@@ -1214,8 +1215,9 @@ where
                         )?;
                     }
 
-                    let argument_value_type =
-                        artifacts.get_expression_type(argument_expression).cloned().unwrap_or_else(get_mixed); // Get type of the iterable
+                    let argument_value_type = artifacts
+                        .get_expression_type(argument_expression)
+                        .map_or_else(get_mixed, |argument_type| with_template_bounds(argument_type).into_owned());
 
                     let (minimum_unpacked_size, has_keyed_array_with_named_args) = argument_value_type
                         .types
@@ -1316,8 +1318,9 @@ where
                             )?;
                         }
 
-                        let argument_value_type =
-                            artifacts.get_expression_type(argument_expression).cloned().unwrap_or_else(get_mixed);
+                        let argument_value_type = artifacts
+                            .get_expression_type(argument_expression)
+                            .map_or_else(get_mixed, |argument_type| with_template_bounds(argument_type).into_owned());
 
                         // Count the number of elements that would be unpacked
                         let unpacked_count = argument_value_type

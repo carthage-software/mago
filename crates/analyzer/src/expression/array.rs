@@ -818,6 +818,32 @@ pub(crate) fn merge_spread_members(
     None
 }
 
+/// What spreading `atomic` reads: a template stands for its bound, or for the iterable it is intersected with.
+fn collect_spread_atomics<'atomic>(
+    atomic: &'atomic TAtomic,
+    codebase: &CodebaseMetadata,
+    spread_atomics: &mut Vec<&'atomic TAtomic>,
+) {
+    let TAtomic::GenericParameter(parameter) = atomic else {
+        spread_atomics.push(atomic);
+        return;
+    };
+
+    if let Some(iterable) = parameter
+        .intersection_types
+        .iter()
+        .flatten()
+        .find(|intersection| get_iterable_parameters(intersection, codebase).is_some())
+    {
+        spread_atomics.push(iterable);
+        return;
+    }
+
+    for bound in parameter.constraint.types.iter() {
+        collect_spread_atomics(bound, codebase, spread_atomics);
+    }
+}
+
 fn handle_variadic_array_element<'arena, A>(
     context: &mut Context<'_, 'arena, A>,
     array_creation_info: &mut ArrayCreationInfo,
@@ -846,14 +872,10 @@ fn handle_variadic_array_element<'arena, A>(
         merge_spread_members(variadic_array_element_type, context.codebase, context.settings.combiner_options());
     let variadic_array_element_type = merged_members.as_ref().unwrap_or(variadic_array_element_type);
 
-    let spread_atomics: Vec<&TAtomic> = variadic_array_element_type
-        .types
-        .iter()
-        .flat_map(|atomic| match atomic {
-            TAtomic::GenericParameter(parameter) => parameter.constraint.types.iter().collect(),
-            atomic => vec![atomic],
-        })
-        .collect();
+    let mut spread_atomics: Vec<&TAtomic> = Vec::with_capacity(variadic_array_element_type.types.len());
+    for atomic in variadic_array_element_type.types.iter() {
+        collect_spread_atomics(atomic, context.codebase, &mut spread_atomics);
+    }
 
     for atomic_type in spread_atomics {
         if atomic_type.is_null()

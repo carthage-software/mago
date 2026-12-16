@@ -407,3 +407,22 @@ pub fn get_generic_parameter_for_offset(
 
     None
 }
+
+/// The type a template argument stands for: each template in `union` replaced by its bound.
+pub(crate) fn with_template_bounds(union: &TUnion) -> std::borrow::Cow<'_, TUnion> {
+    if !union.types.iter().any(|atomic| matches!(atomic, TAtomic::GenericParameter(_))) {
+        return std::borrow::Cow::Borrowed(union);
+    }
+
+    let mut types = Vec::with_capacity(union.types.len());
+    for atomic in union.types.iter() {
+        match atomic {
+            TAtomic::GenericParameter(parameter) => {
+                types.extend(with_template_bounds(&parameter.constraint).types.iter().cloned());
+            }
+            atomic => types.push(atomic.clone()),
+        }
+    }
+
+    std::borrow::Cow::Owned(TUnion::from_vec(types))
+}
