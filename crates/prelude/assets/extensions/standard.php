@@ -1794,6 +1794,8 @@ function ord(string $character): int {}
 function parse_str(string $string, &$result): void {}
 
 /**
+ * @return ($string is ''|"\n"|"\r"|"\r\n" ? array{null} : non-empty-list<string>)
+ *
  * @pure
  */
 function str_getcsv(string $string, string $separator = ',', string $enclosure = '"', string $escape = "\\"): array {}
