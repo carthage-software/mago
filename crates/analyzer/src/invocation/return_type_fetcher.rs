@@ -30,7 +30,12 @@ pub fn fetch_invocation_return_type<'ctx, 'arena, A>(
 where
     A: Arena,
 {
-    if let Some(return_type) = fetch_invocation_provider_return_type(context, block_context, artifacts, invocation) {
+    if let Some(mut return_type) = fetch_invocation_provider_return_type(context, block_context, artifacts, invocation)
+    {
+        if invocation.target.get_function_like_metadata().is_some_and(|metadata| metadata.flags.is_by_reference()) {
+            return_type.set_by_reference(true);
+        }
+
         return Ok(return_type.with_from_docblock(parameters.values().any(TUnion::from_docblock)));
     }
 
