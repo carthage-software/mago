@@ -2143,6 +2143,10 @@ pub(crate) fn narrowing_keeps_property(
     object_id: &[u8],
     property_id: &[u8],
 ) -> bool {
+    if property_id.strip_prefix(object_id).is_some_and(|rest| rest.starts_with(b"::in_array(")) {
+        return true;
+    }
+
     let Some(before) = before else {
         return false;
     };

@@ -1928,7 +1928,8 @@ where
 
     if let Some(key) = key
         && let Some(span) = span
-        && ((!did_remove_type && !assertion.has_equality()) || acceptable_types.is_empty())
+        && ((!did_remove_type && !assertion.has_equality() && *assertion != Assertion::NonEmptyCountable(false))
+            || acceptable_types.is_empty())
     {
         let old_var_type_atom = existing_var_type.get_id();
 

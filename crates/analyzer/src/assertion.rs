@@ -618,6 +618,14 @@ where
         return if_types;
     }
 
+    // An array `in_array()` finds a value in is not empty; not finding one says nothing about its size.
+    if ((should_check_against_unresolved && function_name.as_bytes() == b"in_array")
+        || resolved_function_name.as_bytes() == b"in_array")
+        && let Some(haystack_id) = argument(1).and_then(|haystack| assertion_context.get_expression_id(haystack))
+    {
+        if_types.insert(haystack_id, vec![vec![Assertion::NonEmptyCountable(false)]]);
+    }
+
     let (argument_variable_id_position, function_assertions) = if resolved_function_name
         .as_bytes()
         .starts_with(b"psl\\")

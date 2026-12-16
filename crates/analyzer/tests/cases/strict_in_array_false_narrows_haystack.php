@@ -29,7 +29,7 @@ function haystack_narrowing(array $values, array $map): void
         haystack_needs_string_map($map);
     }
 
-    if (in_array(false, $values, true) && $values !== []) {
+    if (in_array(false, $values, true)) {
         // @mago-expect analysis:possibly-false-argument
         haystack_needs_int($values[0]);
     }
