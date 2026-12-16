@@ -765,20 +765,55 @@ fn infer_templates_from_input_and_container_types<A>(
                             Cow::Borrowed(input_parameter_type)
                         };
 
+                        // A callback taking a wider type than the bound, like `?Version` for `T of Comparable`,
+                        // binds `T` to the part of it that fits the bound.
                         let input_param_for_inference = match container_parameter_type.types.as_ref() {
-                            [TAtomic::GenericParameter(parameter)]
-                                if !parameter.constraint.is_mixed()
-                                    && union_comparator::is_contained_by(
+                            [TAtomic::GenericParameter(parameter)] if !parameter.constraint.is_mixed() => {
+                                let fits = |input: &TUnion, container: &TUnion| {
+                                    union_comparator::is_contained_by(
                                         context.codebase,
-                                        &parameter.constraint,
-                                        &input_param_for_inference,
+                                        input,
+                                        container,
                                         false,
                                         false,
                                         false,
                                         &mut ComparisonResult::default(),
-                                    ) =>
-                            {
-                                Cow::Owned((*parameter.constraint).clone())
+                                    )
+                                };
+
+                                if fits(&parameter.constraint, &input_param_for_inference) {
+                                    Cow::Owned((*parameter.constraint).clone())
+                                } else {
+                                    let fitting: Vec<TAtomic> = input_param_for_inference
+                                        .types
+                                        .iter()
+                                        .filter(|atomic| {
+                                            let candidate = TUnion::from_atomic((*atomic).clone());
+                                            let mut candidate_bounds = TemplateResult::default();
+                                            candidate_bounds.add_lower_bound(
+                                                parameter.parameter_name,
+                                                parameter.defining_entity,
+                                                candidate.clone(),
+                                            );
+
+                                            fits(
+                                                &candidate,
+                                                &inferred_type_replacer::replace(
+                                                    &parameter.constraint,
+                                                    &candidate_bounds,
+                                                    context.codebase,
+                                                ),
+                                            )
+                                        })
+                                        .cloned()
+                                        .collect();
+
+                                    if fitting.is_empty() || fitting.len() == input_param_for_inference.types.len() {
+                                        input_param_for_inference
+                                    } else {
+                                        Cow::Owned(TUnion::from_vec(fitting))
+                                    }
+                                }
                             }
                             _ => input_param_for_inference,
                         };
