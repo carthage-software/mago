@@ -3,6 +3,7 @@
 mod change_case;
 mod implode;
 mod length;
+mod literal;
 mod sprintf;
 mod str_contains;
 mod strlen;
@@ -13,6 +14,7 @@ pub use implode::ImplodeProvider;
 pub use length::MAXIMUM_STRING_LENGTH;
 pub use length::StringLengthProvider;
 pub use length::StringPositionProvider;
+pub use literal::LiteralCallProvider;
 pub use sprintf::SprintfProvider;
 pub use sprintf::resolve_sprintf;
 pub use str_contains::StrContainsProvider;

@@ -46,6 +46,7 @@ impl Plugin for StdlibPlugin {
         registry.register_function_provider(string::StringLengthProvider);
         registry.register_function_provider(string::StringPositionProvider);
         registry.register_function_provider(string::ChangeCaseProvider);
+        registry.register_function_provider(string::LiteralCallProvider);
         registry.register_function_provider(string::StrvalProvider);
         registry.register_function_provider(string::ImplodeProvider);
         registry.register_function_provider(string::SprintfProvider);
