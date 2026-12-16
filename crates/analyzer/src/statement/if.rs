@@ -1114,8 +1114,12 @@ where
             if_scope,
             &mut else_if_block_context,
             outer_block_context,
-            new_assigned_variable_ids.into_iter().chain(assigned_in_conditional_variable_ids).collect(),
-            new_possibly_assigned_variable_ids.clone(),
+            new_assigned_variable_ids.into_iter().chain(assigned_in_conditional_variable_ids.clone()).collect(),
+            new_possibly_assigned_variable_ids
+                .iter()
+                .copied()
+                .chain(assigned_in_conditional_variable_ids.keys().copied())
+                .collect(),
             &newly_reconciled_variable_ids,
             true,
         );

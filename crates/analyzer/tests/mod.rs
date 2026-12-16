@@ -4464,6 +4464,7 @@ test_case!(closure_in_array_argument_uses_its_key_type);
 test_case!(builtin_callable_for_variadic_callable);
 test_case!(callable_string_of_impure_method_is_not_pure);
 test_case!(string_offset_write_updates_string);
+test_case!(elseif_condition_assignment_survives_the_if);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;
