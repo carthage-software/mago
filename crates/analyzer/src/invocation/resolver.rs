@@ -650,6 +650,27 @@ where
         return if negated { then_type.types.into_owned() } else { otherwise_type.types.into_owned() };
     }
 
+    // `is non-empty-mixed` asks whether the value is truthy, which containment in `mixed` cannot answer.
+    if !subject.is_never()
+        && target.types.iter().all(|atomic| matches!(atomic, TAtomic::Mixed(mixed) if mixed.is_truthy()))
+    {
+        let holds = if subject.is_always_truthy() {
+            Some(true)
+        } else if subject.is_always_falsy() {
+            Some(false)
+        } else {
+            None
+        };
+
+        return match holds.map(|holds| holds != negated) {
+            Some(true) => then_type.types.into_owned(),
+            Some(false) => otherwise_type.types.into_owned(),
+            None => add_union_type(then_type, &otherwise_type, context.codebase, CombinerOptions::default())
+                .types
+                .into_owned(),
+        };
+    }
+
     if !subject.is_never() {
         let mut comparison_result = ComparisonResult::new();
         let subject_is_contained = union_comparator::is_contained_by(
