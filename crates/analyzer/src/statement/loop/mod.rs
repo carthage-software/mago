@@ -941,10 +941,18 @@ where
             #[cfg(test)]
             convergence::record_body_pass();
 
-            let mut has_changes = pre_loop_context
+            let forgotten_variable_ids: Vec<Word> = pre_loop_context
                 .locals
-                .iter()
-                .any(|(variable_id, _)| !continue_context.locals.contains_key(variable_id));
+                .keys()
+                .filter(|variable_id| !continue_context.locals.contains_key(*variable_id))
+                .copied()
+                .collect();
+            let mut has_changes = !forgotten_variable_ids.is_empty();
+
+            // A call in the body may have changed what it made the analysis forget, such as a property.
+            for variable_id in forgotten_variable_ids {
+                pre_loop_context.remove_variable_from_conflicting_clauses(context, variable_id, None);
+            }
 
             let mut different_from_pre_loop_types = HashSet::default();
 
