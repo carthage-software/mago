@@ -2358,7 +2358,7 @@ fn extract_class_name_from_atomic(atomic: &TAtomic) -> Option<Word> {
 /// For `array_filter`, narrows the callback parameter type to only the callable signature
 /// matching the `mode` argument, so closure parameters get the correct inferred type.
 ///
-/// mode 0 (default) → `callable(V): bool`, mode 1 → `callable(V, K): bool`, mode 2 → `callable(K): bool`
+/// mode 0 (default) → `callable(V): mixed`, mode 1 → `callable(V, K): mixed`, mode 2 → `callable(K): mixed`
 fn filter_array_filter_callback_type(
     target: &InvocationTarget<'_>,
     parameter_type: &mut TUnion,
