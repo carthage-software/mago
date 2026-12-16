@@ -1571,13 +1571,7 @@ where
                 Some(ArrayKey::Integer(_)) => IssueCode::PossiblyUndefinedIntArrayIndex,
                 Some(ArrayKey::String(_)) => IssueCode::PossiblyUndefinedStringArrayIndex,
                 Some(ArrayKey::ClassLikeConstant { .. }) => IssueCode::PossiblyUndefinedArrayIndex,
-                None => {
-                    if index_type.types.iter().any(|t| matches!(t, TAtomic::Scalar(TScalar::String(_)))) {
-                        IssueCode::PossiblyUndefinedStringArrayIndex
-                    } else {
-                        IssueCode::PossiblyUndefinedIntArrayIndex
-                    }
-                }
+                None => non_literal_index_code(index_type),
             };
 
             context.collector.report_with_code(
@@ -1638,13 +1632,7 @@ where
                             Some(ArrayKey::Integer(_)) => IssueCode::PossiblyUndefinedIntArrayIndex,
                             Some(ArrayKey::String(_)) => IssueCode::PossiblyUndefinedStringArrayIndex,
                             Some(ArrayKey::ClassLikeConstant { .. }) => IssueCode::PossiblyUndefinedArrayIndex,
-                            None => {
-                                if index_type.types.iter().any(|t| matches!(t, TAtomic::Scalar(TScalar::String(_)))) {
-                                    IssueCode::PossiblyUndefinedStringArrayIndex
-                                } else {
-                                    IssueCode::PossiblyUndefinedIntArrayIndex
-                                }
-                            }
+                            None => non_literal_index_code(index_type),
                         };
 
                         context.collector.report_with_code(
@@ -2096,4 +2084,29 @@ fn without_late_static_class_strings(index_type: &TUnion) -> Cow<'_, TUnion> {
     }
 
     Cow::Owned(index_type)
+}
+
+/// The possibly-undefined code for a key that is not one literal: by what the key can be at runtime.
+fn non_literal_index_code(index_type: &TUnion) -> IssueCode {
+    fn classify(union: &TUnion, int: &mut bool, string: &mut bool) {
+        for atomic in union.types.iter() {
+            match atomic {
+                TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_) | TScalar::Bool(_)) => *int = true,
+                TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_)) | TAtomic::Null => *string = true,
+                TAtomic::GenericParameter(parameter) => classify(&parameter.constraint, int, string),
+                _ => {
+                    *int = true;
+                    *string = true;
+                }
+            }
+        }
+    }
+
+    let (mut int, mut string) = (false, false);
+    classify(index_type, &mut int, &mut string);
+    match (int, string) {
+        (true, false) => IssueCode::PossiblyUndefinedIntArrayIndex,
+        (false, true) => IssueCode::PossiblyUndefinedStringArrayIndex,
+        _ => IssueCode::PossiblyUndefinedArrayIndex,
+    }
 }
