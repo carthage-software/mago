@@ -798,7 +798,7 @@ mod tests {
                 string_to_int(...)
             );
         "},
-        issues = [IssueCode::PossiblyInvalidArgument]
+        issues = [IssueCode::InvalidArgument]
     }
 
     test_analysis! {

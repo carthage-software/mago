@@ -818,6 +818,23 @@ fn infer_templates_from_input_and_container_types<A>(
                             _ => input_param_for_inference,
                         };
 
+                        // A callable parameter is an input, so the type it accepts caps the template.
+                        if let [TAtomic::GenericParameter(parameter)] = container_parameter_type.types.as_ref()
+                            && !input_signature.is_closure()
+                            && input_signature.get_source().is_none()
+                            && !input_param_for_inference.is_mixed()
+                            && !input_param_for_inference.has_template_types()
+                        {
+                            insert_upper_bound_type(
+                                template_result,
+                                parameter.parameter_name,
+                                &parameter.defining_entity,
+                                input_param_for_inference.clone().into_owned(),
+                                1,
+                                options.argument_offset,
+                            );
+                        }
+
                         infer_templates_from_input_and_container_types(
                             context,
                             container_parameter_type,

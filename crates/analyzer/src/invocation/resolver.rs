@@ -27,6 +27,7 @@ use mago_codex::ttype::get_never;
 use mago_codex::ttype::template::TemplateBound;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
+use mago_codex::ttype::template::variance::Variance;
 use mago_codex::ttype::union::TUnion;
 use mago_word::Word;
 use mago_word::WordMap;
@@ -142,7 +143,12 @@ where
         // Replace templates first so derived types (e.g. `template-type<T, ...>`)
         // see concrete object/target types before expansion runs their resolution logic.
         // Running expansion first would eagerly walk the abstract `T`'s constraint and lose the substitution site.
-        resulting_union = inferred_type_replacer::replace(&resulting_union, template_result, context.codebase);
+        let upper_only = with_upper_bounds_for_input_only_templates(context, &resulting_union, template_result);
+        resulting_union = inferred_type_replacer::replace(
+            &resulting_union,
+            upper_only.as_ref().unwrap_or(template_result),
+            context.codebase,
+        );
 
         expander::expand_union(context.codebase, &mut resulting_union, &TypeExpansionOptions::default());
     }
@@ -837,6 +843,118 @@ where
             })
         })
     })
+}
+
+/// A template the result only takes as input, like `T` in `callable(T): void`, accepts what its
+/// upper bound allows, so it resolves to that bound and not to the narrower argument it was given.
+fn with_upper_bounds_for_input_only_templates<A>(
+    context: &Context<'_, '_, A>,
+    return_type: &TUnion,
+    template_result: &TemplateResult,
+) -> Option<TemplateResult>
+where
+    A: Arena,
+{
+    let has_upper_bound = |bounds: &Vec<TemplateBound>| bounds.iter().any(|bound| bound.is_upper);
+    if !template_result.lower_bounds.values().flat_map(|bounds| bounds.values()).any(has_upper_bound) {
+        return None;
+    }
+
+    let mut positions: Vec<((Word, GenericParent), bool, bool)> = Vec::new();
+    collect_template_positions(context, return_type, Variance::Covariant, 0, &mut positions);
+
+    let mut adjusted: Option<TemplateResult> = None;
+    for ((name, entity), covariant, contravariant) in positions {
+        if covariant || !contravariant {
+            continue;
+        }
+
+        let Some(bounds) = template_result.lower_bounds.get(&name).and_then(|bounds| bounds.get(&entity)) else {
+            continue;
+        };
+
+        if !has_upper_bound(bounds) || bounds.iter().all(|bound| bound.is_upper) {
+            continue;
+        }
+
+        let adjusted = adjusted.get_or_insert_with(|| template_result.clone());
+        if let Some(bounds) = adjusted.lower_bounds.get_mut(&name).and_then(|bounds| bounds.get_mut(&entity)) {
+            bounds.retain(|bound| bound.is_upper);
+        }
+    }
+
+    adjusted
+}
+
+fn collect_template_positions<A>(
+    context: &Context<'_, '_, A>,
+    union: &TUnion,
+    polarity: Variance,
+    depth: usize,
+    positions: &mut Vec<((Word, GenericParent), bool, bool)>,
+) where
+    A: Arena,
+{
+    if depth > 16 {
+        return;
+    }
+
+    for atomic in union.types.as_ref() {
+        match atomic {
+            TAtomic::GenericParameter(parameter) => {
+                let key = (parameter.parameter_name, parameter.defining_entity);
+                let index = positions.iter().position(|(existing, _, _)| *existing == key).unwrap_or_else(|| {
+                    positions.push((key, false, false));
+                    positions.len() - 1
+                });
+
+                let (_, covariant, contravariant) = &mut positions[index];
+                *covariant |= !matches!(polarity, Variance::Contravariant);
+                *contravariant |= !matches!(polarity, Variance::Covariant);
+            }
+            TAtomic::Array(array) => {
+                let (key, value) = mago_codex::ttype::get_array_parameters(array, context.codebase);
+                collect_template_positions(context, &key, polarity, depth + 1, positions);
+                collect_template_positions(context, &value, polarity, depth + 1, positions);
+            }
+            TAtomic::Iterable(iterable) => {
+                collect_template_positions(context, &iterable.key_type, polarity, depth + 1, positions);
+                collect_template_positions(context, &iterable.value_type, polarity, depth + 1, positions);
+            }
+            TAtomic::Callable(TCallable::Signature(signature)) => {
+                for parameter in signature.get_parameters() {
+                    if let Some(parameter_type) = parameter.get_type_signature() {
+                        collect_template_positions(context, parameter_type, polarity.flip(), depth + 1, positions);
+                    }
+                }
+
+                if let Some(return_type) = signature.get_return_type() {
+                    collect_template_positions(context, return_type, polarity, depth + 1, positions);
+                }
+            }
+            TAtomic::Object(TObject::Named(named)) => {
+                let Some(type_parameters) = named.get_type_parameters() else {
+                    continue;
+                };
+
+                let metadata = context.codebase.get_class_like_by_name(named.name);
+                for (index, type_parameter) in type_parameters.iter().enumerate() {
+                    let slot = metadata
+                        .and_then(|metadata| metadata.template_variance.get(index).copied())
+                        .unwrap_or(Variance::Invariant);
+
+                    let slot_polarity = match slot {
+                        Variance::Covariant | Variance::Bivariant => polarity,
+                        Variance::Contravariant => polarity.flip(),
+                        Variance::Invariant => Variance::Invariant,
+                    };
+
+                    collect_template_positions(context, type_parameter, slot_polarity, depth + 1, positions);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 #[cfg(test)]
