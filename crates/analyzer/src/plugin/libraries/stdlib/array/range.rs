@@ -54,14 +54,20 @@ impl FunctionReturnTypeProvider for RangeProvider {
         let start_type = context.get_expression_type(start_expr)?;
         let end_type = context.get_expression_type(end_expr)?;
 
-        if !start_type.is_single() || !end_type.is_single() {
-            return None;
-        }
+        // Every item lies between the lowest and the highest bound either argument can take.
+        let element_type = if start_type.types.iter().all(TAtomic::is_int) && end_type.types.iter().all(TAtomic::is_int)
+        {
+            int_type_between(
+                start_type.get_minimum_int_value().zip(end_type.get_minimum_int_value()).map(|(a, b)| a.min(b)),
+                start_type.get_maximum_int_value().zip(end_type.get_maximum_int_value()).map(|(a, b)| a.max(b)),
+            )
+        } else {
+            if !start_type.is_single() || !end_type.is_single() {
+                return None;
+            }
 
-        let start_atomic = start_type.get_single();
-        let end_atomic = end_type.get_single();
-
-        let element_type = infer_range_element_type(start_atomic, end_atomic, context.settings().version)?;
+            infer_range_element_type(start_type.get_single(), end_type.get_single(), context.settings().version)?
+        };
         let element_is_number = element_type.is_int() || element_type.is_float();
         let floats = TAtomic::Scalar(TScalar::Float(TFloat::Finite));
 
@@ -156,11 +162,14 @@ fn classify(atomic: &TAtomic, version: PHPVersion) -> ArgKind {
 
 /// Returns the most precise int type for a range(start, end).
 fn int_element_type(start: Option<i64>, end: Option<i64>) -> TAtomic {
-    let (min, max) = match (start, end) {
-        (Some(a), Some(b)) => (Some(a.min(b)), Some(a.max(b))),
-        _ => (None, None),
-    };
+    match (start, end) {
+        (Some(a), Some(b)) => int_type_between(Some(a.min(b)), Some(a.max(b))),
+        _ => int_type_between(None, None),
+    }
+}
 
+/// The int type of the values from `min` to `max`, either side open when unknown.
+fn int_type_between(min: Option<i64>, max: Option<i64>) -> TAtomic {
     let int = match (min, max) {
         (Some(min), Some(max)) if min == max => TInteger::Literal(min),
         (Some(min), Some(max)) if min >= 1 => TInteger::Range(min, max),
