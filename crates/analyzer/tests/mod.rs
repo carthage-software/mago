@@ -4491,6 +4491,7 @@ test_case!(array_filter_use_key_and_both);
 test_case!(filter_var_of_template);
 test_case!(reference_to_possibly_undefined_variable);
 test_case!(template_bounded_by_template_given_mixed);
+test_case!(inherited_conditional_return_with_renamed_parameter);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;

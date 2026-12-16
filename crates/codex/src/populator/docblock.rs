@@ -903,10 +903,28 @@ fn resolve_method_inheritance(
         return None;
     }
 
+    let renamed_parameters: Vec<(Word, Word)> = codebase
+        .function_likes
+        .get(&child_method_id)
+        .map(|child_method| {
+            parent_parameters
+                .iter()
+                .zip(&child_method.parameters)
+                .map(|(parent, child)| (parent.get_name().0, child.get_name().0))
+                .filter(|(parent, child)| parent != child)
+                .collect()
+        })
+        .unwrap_or_default();
+
     let substituted_return_type = parent_return_type.filter(|_| should_inherit_return).map(|metadata| {
         let metadata = metadata.into_owned();
+        let type_union = if renamed_parameters.is_empty() {
+            metadata.type_union
+        } else {
+            rename_conditional_parameters(&metadata.type_union, &renamed_parameters)
+        };
 
-        (metadata.type_union, metadata.span, metadata.from_docblock)
+        (type_union, metadata.span, metadata.from_docblock)
     });
 
     let substituted_param_types: Vec<Option<(TUnion, Span, bool)>> = parent_parameters
@@ -1040,6 +1058,36 @@ fn resolve_method_inheritance(
         if_false_assertions: parent_if_false_assertions_to_apply,
         extra_parameters,
     })
+}
+
+/// A conditional return type reads parameters by name, so an override that renames them needs the new names.
+fn rename_conditional_parameters(union: &TUnion, renamed: &[(Word, Word)]) -> TUnion {
+    union.clone_with_types(
+        union
+            .types
+            .iter()
+            .map(|atomic| match atomic {
+                TAtomic::Variable(name) => renamed
+                    .iter()
+                    .find(|(parent, _)| parent == name)
+                    .map_or_else(|| atomic.clone(), |(_, child)| TAtomic::Variable(*child)),
+                TAtomic::Conditional(conditional) => {
+                    let mut conditional = conditional.clone();
+                    for part in [
+                        &mut conditional.subject,
+                        &mut conditional.target,
+                        &mut conditional.then,
+                        &mut conditional.otherwise,
+                    ] {
+                        *part = Arc::new(rename_conditional_parameters(part, renamed));
+                    }
+
+                    TAtomic::Conditional(conditional)
+                }
+                atomic => atomic.clone(),
+            })
+            .collect::<Vec<_>>(),
+    )
 }
 
 fn apply_method_inheritance(codebase: &mut CodebaseMetadata, inheritance: MethodInheritance) {
