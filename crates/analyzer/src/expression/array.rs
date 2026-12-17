@@ -39,6 +39,7 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::Access;
 use mago_syntax::cst::Array;
 use mago_syntax::cst::ArrayElement;
 use mago_syntax::cst::Expression;
@@ -57,6 +58,8 @@ use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::assignment::PropertyWriteKind;
+use crate::expression::assignment::assign_to_expression;
 use crate::expression::binary::arithmetic::report_fractional_float_operand;
 use crate::resolver::method::collect_asserted_descendant_method_references;
 use crate::resolver::method::type_has_method_assertion;
@@ -392,6 +395,29 @@ where
         block_context.flags.set_inside_general_use(true);
         value.analyze(context, block_context, artifacts)?;
         block_context.flags.set_inside_general_use(was_inside_general_use);
+
+        // `[&$object->property]` binds a reference to the property, which PHP treats as a write, as for
+        // `$reference = &$object->property`.
+        if let Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Reference(_), operand }) = value
+            && let Expression::Access(Access::Property(property_access)) = operand
+            && artifacts
+                .get_expression_type(property_access.object)
+                .is_some_and(|object_type| object_type.types.iter().all(TAtomic::is_object_type))
+            && let Some(property_type) = artifacts.get_rc_expression_type(operand).cloned()
+        {
+            let property_id = get_block_expression_id(operand, context, block_context);
+            assign_to_expression(
+                context,
+                block_context,
+                artifacts,
+                operand,
+                property_id,
+                None,
+                property_type,
+                false,
+                PropertyWriteKind::Mutation,
+            )?;
+        }
 
         array_creation_info.can_be_empty = false;
         array_creation_info.is_list &= item_is_list_item;

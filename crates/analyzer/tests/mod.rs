@@ -4532,6 +4532,7 @@ test_case!(offset_of_class_string);
 test_case!(builtin_name_for_variadic_callable);
 test_case!(suspension_forgets_bound_global);
 test_case!(offset_keyed_by_int_cast);
+test_case!(reference_to_readonly_property_in_array);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;
