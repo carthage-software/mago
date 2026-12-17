@@ -391,8 +391,8 @@ where
                     binary.operator,
                     BinaryOperator::BitwiseAnd(_) | BinaryOperator::BitwiseOr(_) | BinaryOperator::BitwiseXor(_)
                 )
-                && left_atomic.is_string()
-                && right_atomic.is_string()
+                && left_atomic.is_any_string()
+                && right_atomic.is_any_string()
             {
                 pair_result_atomics.push(string_bitwise_result(&binary.operator, left_atomic, right_atomic));
                 has_valid_left_operand = true;
