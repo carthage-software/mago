@@ -14,6 +14,7 @@ use crate::ttype::atomic::callable::TCallable;
 use crate::ttype::atomic::derived::TDerived;
 use crate::ttype::atomic::generic::TGenericParameter;
 use crate::ttype::atomic::object::TObject;
+use crate::ttype::atomic::object::named::TNamedObject;
 use crate::ttype::atomic::reference::TReference;
 use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::class_like_string::TClassLikeString;
@@ -106,6 +107,13 @@ pub fn replace_with_polarity(
     let mut new_types = Vec::with_capacity(union.types.len());
 
     for atomic_type in union.types.as_ref() {
+        if let TAtomic::Object(TObject::Named(named)) = atomic_type
+            && let Some(distributed) = distribute_intersections(named, template_result, codebase, polarity)
+        {
+            new_types.extend(distributed);
+            continue;
+        }
+
         let mut atomic_type = atomic_type.clone();
         atomic_type = replace_atomic(atomic_type, template_result, codebase, polarity);
 
@@ -324,6 +332,56 @@ fn replace_template_parameter(
     }
 
     template_type
+}
+
+/// The most intersections a union in an intersection distributes into: `Foo&T` with `T` as `A|B` is `Foo&A|Foo&B`.
+const MAXIMUM_DISTRIBUTED_INTERSECTIONS: usize = 16;
+
+/// Distributes an intersection over a member a template replaces with several types, or `None` when none does.
+fn distribute_intersections(
+    named: &TNamedObject,
+    template_result: &TemplateResult,
+    codebase: &CodebaseMetadata,
+    polarity: Variance,
+) -> Option<Vec<TAtomic>> {
+    let intersection_types = named.intersection_types.as_deref()?;
+    let replaced_members: Vec<Vec<TAtomic>> = intersection_types
+        .iter()
+        .map(|member| {
+            replace_with_polarity(&TUnion::from_atomic(member.clone()), template_result, codebase, polarity)
+                .types
+                .into_owned()
+        })
+        .collect();
+
+    if replaced_members.iter().all(|alternatives| alternatives.len() <= 1)
+        || replaced_members.iter().map(Vec::len).product::<usize>() > MAXIMUM_DISTRIBUTED_INTERSECTIONS
+    {
+        return None;
+    }
+
+    let mut base = named.clone();
+    base.intersection_types = None;
+    let base = replace_atomic(TAtomic::Object(TObject::Named(base)), template_result, codebase, polarity);
+
+    let mut results = vec![base];
+    for alternatives in replaced_members {
+        results = results
+            .iter()
+            .flat_map(|partial| {
+                alternatives.iter().map(move |alternative| {
+                    let mut partial = partial.clone();
+                    if let TAtomic::Object(TObject::Named(partial_named)) = &mut partial {
+                        partial_named.add_intersection_type(alternative.clone());
+                    }
+
+                    partial
+                })
+            })
+            .collect();
+    }
+
+    Some(results)
 }
 
 fn replace_atomic(
