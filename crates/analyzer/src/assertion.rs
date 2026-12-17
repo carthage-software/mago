@@ -769,7 +769,7 @@ where
                     let assertion = if resolved.fqcn.is_some()
                         && (resolved.is_from_literal_class_string() || (resolved.is_final && !names_template))
                     {
-                        Assertion::IsType
+                        if is_subclass_of_call { Assertion::IsStrictSubclassOf } else { Assertion::IsType }
                     } else {
                         Assertion::IsIdentical
                     };

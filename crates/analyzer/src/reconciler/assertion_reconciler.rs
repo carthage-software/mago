@@ -83,6 +83,30 @@ pub fn reconcile<A>(
 where
     A: Arena,
 {
+    match assertion {
+        Assertion::IsStrictSubclassOf(atomic) => {
+            let assertion = Assertion::IsType(atomic.clone());
+
+            return reconcile(
+                context,
+                &assertion,
+                existing_var_type,
+                key,
+                inside_loop,
+                span,
+                can_report_issues,
+                negated,
+            );
+        }
+        Assertion::IsNotStrictSubclassOf(atomic) => {
+            return match existing_var_type {
+                Some(existing) => remove_strict_subclasses(context.codebase, existing, atomic),
+                None => get_mixed(),
+            };
+        }
+        _ => {}
+    }
+
     let from_docblock = existing_var_type.is_some_and(TUnion::from_docblock);
     // A recursive alias stays an alias one level down: unfold it before narrowing it.
     let unfolded_aliases = existing_var_type
@@ -107,6 +131,51 @@ where
     result.set_from_docblock(from_docblock && !determined_by_assertion);
 
     result
+}
+
+/// What fails `is_subclass_of($x, C::class)`: anything but a strict subclass of `C`, so `C` itself stays.
+fn remove_strict_subclasses(codebase: &CodebaseMetadata, existing: &TUnion, target: &TAtomic) -> TUnion {
+    let class_of = |atomic: &TAtomic| -> Option<Word> {
+        match atomic {
+            TAtomic::Object(TObject::Named(named)) => Some(named.name),
+            TAtomic::Object(TObject::Enum(enum_object)) => Some(enum_object.name),
+            TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Literal { value })) => Some(*value),
+            TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. })) => {
+                match constraint.as_ref() {
+                    TAtomic::Object(TObject::Named(named)) => Some(named.name),
+                    TAtomic::Object(TObject::Enum(enum_object)) => Some(enum_object.name),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    };
+
+    let Some(target_class) = class_of(target) else {
+        return existing.clone();
+    };
+
+    let target_is_class_string = matches!(target, TAtomic::Scalar(TScalar::ClassLikeString(_)));
+    let kept: Vec<TAtomic> = existing
+        .types
+        .iter()
+        .filter(|atomic| {
+            matches!(atomic, TAtomic::Scalar(TScalar::ClassLikeString(_))) != target_is_class_string
+                || !class_of(atomic).is_some_and(|class| {
+                    !class.as_bytes().eq_ignore_ascii_case(target_class.as_bytes())
+                        && codebase.is_instance_of(class.as_bytes(), target_class.as_bytes())
+                })
+        })
+        .cloned()
+        .collect();
+
+    if kept.len() == existing.types.len() {
+        existing.clone()
+    } else if kept.is_empty() {
+        get_never()
+    } else {
+        existing.clone_with_types(kept)
+    }
 }
 
 fn reconcile_existing<A>(

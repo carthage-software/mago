@@ -24,6 +24,10 @@ pub enum Assertion {
     Any,
     IsType(TAtomic),
     IsNotType(TAtomic),
+    /// `is_subclass_of()` with a known class: narrows like `IsType`, but its negation removes only
+    /// strict subclasses, since the class itself is not its own subclass.
+    IsStrictSubclassOf(TAtomic),
+    IsNotStrictSubclassOf(TAtomic),
     Falsy,
     Truthy,
     IsIdentical(TAtomic),
@@ -100,6 +104,8 @@ impl Assertion {
             Assertion::NotCountable(_) => word("!countable"),
             Assertion::IsType(atomic) => atomic.get_id(),
             Assertion::IsNotType(atomic) => concat_word!(b"!", atomic.get_id()),
+            Assertion::IsStrictSubclassOf(atomic) => concat_word!(b"subclass-of-", atomic.get_id()),
+            Assertion::IsNotStrictSubclassOf(atomic) => concat_word!(b"!subclass-of-", atomic.get_id()),
             Assertion::IsIdentical(atomic) => concat_word!(b"=", atomic.get_id()),
             Assertion::IsNotIdentical(atomic) => concat_word!(b"!=", atomic.get_id()),
             Assertion::IsEqual(atomic) => concat_word!(b"~", atomic.get_id()),
@@ -185,6 +191,7 @@ impl Assertion {
             self,
             Assertion::Falsy
                 | Assertion::IsNotType(_)
+                | Assertion::IsNotStrictSubclassOf(_)
                 | Assertion::IsNotEqual(_)
                 | Assertion::IsNotIdentical(_)
                 | Assertion::IsNotIsset
@@ -239,6 +246,8 @@ impl Assertion {
         match self {
             Assertion::IsType(_) => Assertion::IsType(atomic),
             Assertion::IsNotType(_) => Assertion::IsNotType(atomic),
+            Assertion::IsStrictSubclassOf(_) => Assertion::IsStrictSubclassOf(atomic),
+            Assertion::IsNotStrictSubclassOf(_) => Assertion::IsNotStrictSubclassOf(atomic),
             Assertion::IsIdentical(_) => Assertion::IsIdentical(atomic),
             Assertion::IsNotIdentical(_) => Assertion::IsNotIdentical(atomic),
             Assertion::IsEqual(_) => Assertion::IsEqual(atomic),
@@ -254,6 +263,8 @@ impl Assertion {
             | Assertion::IsNotIdentical(atomic)
             | Assertion::IsType(atomic)
             | Assertion::IsNotType(atomic)
+            | Assertion::IsStrictSubclassOf(atomic)
+            | Assertion::IsNotStrictSubclassOf(atomic)
             | Assertion::IsEqual(atomic)
             | Assertion::IsNotEqual(atomic) => Some(atomic),
             _ => None,
@@ -266,6 +277,8 @@ impl Assertion {
             | Assertion::IsNotIdentical(atomic)
             | Assertion::IsType(atomic)
             | Assertion::IsNotType(atomic)
+            | Assertion::IsStrictSubclassOf(atomic)
+            | Assertion::IsNotStrictSubclassOf(atomic)
             | Assertion::IsEqual(atomic)
             | Assertion::IsNotEqual(atomic) => Some(atomic),
             _ => None,
@@ -277,6 +290,8 @@ impl Assertion {
         match self {
             Assertion::IsType(atomic)
             | Assertion::IsNotType(atomic)
+            | Assertion::IsStrictSubclassOf(atomic)
+            | Assertion::IsNotStrictSubclassOf(atomic)
             | Assertion::IsIdentical(atomic)
             | Assertion::IsNotIdentical(atomic)
             | Assertion::IsEqual(atomic)
@@ -321,6 +336,14 @@ impl Assertion {
             },
             Assertion::IsNotType(atomic) => match other {
                 Assertion::IsType(other_atomic) => other_atomic == atomic,
+                _ => false,
+            },
+            Assertion::IsStrictSubclassOf(atomic) => match other {
+                Assertion::IsNotStrictSubclassOf(other_atomic) => other_atomic == atomic,
+                _ => false,
+            },
+            Assertion::IsNotStrictSubclassOf(atomic) => match other {
+                Assertion::IsStrictSubclassOf(other_atomic) => other_atomic == atomic,
                 _ => false,
             },
             Assertion::IsIdentical(atomic) => match other {
@@ -446,6 +469,8 @@ impl Assertion {
             Assertion::Falsy => Assertion::Truthy,
             Assertion::IsType(atomic) => Assertion::IsNotType(atomic.clone()),
             Assertion::IsNotType(atomic) => Assertion::IsType(atomic.clone()),
+            Assertion::IsStrictSubclassOf(atomic) => Assertion::IsNotStrictSubclassOf(atomic.clone()),
+            Assertion::IsNotStrictSubclassOf(atomic) => Assertion::IsStrictSubclassOf(atomic.clone()),
             Assertion::Truthy => Assertion::Falsy,
             Assertion::IsIdentical(atomic) => Assertion::IsNotIdentical(atomic.clone()),
             Assertion::IsNotIdentical(atomic) => Assertion::IsIdentical(atomic.clone()),
