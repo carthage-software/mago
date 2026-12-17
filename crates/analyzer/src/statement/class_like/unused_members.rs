@@ -83,6 +83,31 @@ where
     unused_members
 }
 
+/// Whether a parent class declared in another file, or a trait from another file one uses, calls the method on
+/// `$this` or `static`. The analysis of this file sees no references from other files, while one in the same file
+/// leaves its references, which only count calls it can prove.
+fn is_called_by_ancestor_elsewhere(
+    class_like_metadata: &ClassLikeMetadata,
+    method_name: Word,
+    codebase: &CodebaseMetadata,
+) -> bool {
+    let file_id = class_like_metadata.span.file_id;
+    let calls = |ancestor: &ClassLikeMetadata| {
+        ancestor.span.file_id != file_id && ancestor.methods_called_on_this.contains(&method_name)
+    };
+
+    class_like_metadata.all_parent_classes.iter().filter_map(|parent| codebase.get_class_like(parent.as_bytes())).any(
+        |parent| {
+            calls(parent)
+                || parent
+                    .used_traits
+                    .iter()
+                    .filter_map(|used_trait| codebase.get_class_like(used_trait.as_bytes()))
+                    .any(&calls)
+        },
+    )
+}
+
 fn collect_checkable_members(
     class_name: Word,
     class_like_metadata: &ClassLikeMetadata,
@@ -170,6 +195,13 @@ fn collect_checkable_members(
         }
 
         if method_meta.visibility.is_protected() && !is_final {
+            continue;
+        }
+
+        // An ancestor may call it on `$this`, as after `method_exists($this, ...)`.
+        if method_meta.visibility.is_protected()
+            && is_called_by_ancestor_elsewhere(class_like_metadata, *method_name, codebase)
+        {
             continue;
         }
 

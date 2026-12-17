@@ -93,6 +93,10 @@ pub struct ClassLikeMetadata {
     pub methods: WordSet,
     pub pseudo_methods: WordSet,
     pub static_pseudo_methods: WordSet,
+    /// Lowercase names of methods the class-like calls on `$this` or `static` without declaring them, which a
+    /// descendant may declare (as after a `method_exists($this, ...)` check).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub methods_called_on_this: WordSet,
     pub declaring_method_ids: WordMap<MethodIdentifier>,
     pub appearing_method_ids: WordMap<MethodIdentifier>,
     pub inheritable_method_ids: WordMap<MethodIdentifier>,
@@ -215,6 +219,7 @@ impl ClassLikeMetadata {
             methods: WordSet::default(),
             pseudo_methods: WordSet::default(),
             static_pseudo_methods: WordSet::default(),
+            methods_called_on_this: WordSet::default(),
             overridden_method_ids: WordMap::default(),
             overridden_property_ids: WordMap::default(),
             properties: WordMap::default(),

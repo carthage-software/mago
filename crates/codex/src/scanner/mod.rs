@@ -28,11 +28,15 @@ use mago_syntax::cst::If;
 use mago_syntax::cst::IfBody;
 use mago_syntax::cst::Interface;
 use mago_syntax::cst::Method;
+use mago_syntax::cst::MethodCall;
+use mago_syntax::cst::MethodPartialApplication;
 use mago_syntax::cst::Namespace;
+use mago_syntax::cst::NullSafeMethodCall;
 use mago_syntax::cst::Program;
 use mago_syntax::cst::PropertyHookConcreteBody;
 use mago_syntax::cst::Return;
 use mago_syntax::cst::StaticMethodCall;
+use mago_syntax::cst::StaticMethodPartialApplication;
 use mago_syntax::cst::Trait;
 use mago_syntax::cst::Trivia;
 use mago_syntax::cst::UnaryPrefix;
@@ -295,6 +299,21 @@ impl Scanner {
             metadata.flags |= MetadataFlags::POLYFILL;
         }
     }
+
+    /// Records a method the enclosing class-like calls on `$this` or `static`, which a descendant may declare.
+    fn record_call_on_this(&mut self, receiver_is_this: bool, method: &ClassLikeMemberSelector<'_>) {
+        if receiver_is_this
+            && let ClassLikeMemberSelector::Identifier(method) = method
+            && let Some(class_like_id) = self.stack.last()
+            && let Some(metadata) = self.codebase.class_likes.get_mut(class_like_id)
+        {
+            metadata.methods_called_on_this.insert(ascii_lowercase_word(method.value));
+        }
+    }
+}
+
+fn is_this_variable(expression: &Expression<'_>) -> bool {
+    matches!(expression, Expression::Variable(Variable::Direct(variable)) if variable.name == b"$this")
 }
 
 #[allow(clippy::expect_used)]
@@ -622,11 +641,52 @@ where
     }
 
     #[inline]
+    fn walk_in_method_call(
+        &mut self,
+        method_call: &'arena MethodCall<'arena>,
+        _context: &mut Context<'ctx, 'arena, A>,
+    ) {
+        self.record_call_on_this(is_this_variable(method_call.object), &method_call.method);
+    }
+
+    #[inline]
+    fn walk_in_null_safe_method_call(
+        &mut self,
+        method_call: &'arena NullSafeMethodCall<'arena>,
+        _context: &mut Context<'ctx, 'arena, A>,
+    ) {
+        self.record_call_on_this(is_this_variable(method_call.object), &method_call.method);
+    }
+
+    #[inline]
+    fn walk_in_method_partial_application(
+        &mut self,
+        partial_application: &'arena MethodPartialApplication<'arena>,
+        _context: &mut Context<'ctx, 'arena, A>,
+    ) {
+        self.record_call_on_this(is_this_variable(partial_application.object), &partial_application.method);
+    }
+
+    #[inline]
+    fn walk_in_static_method_partial_application(
+        &mut self,
+        partial_application: &'arena StaticMethodPartialApplication<'arena>,
+        _context: &mut Context<'ctx, 'arena, A>,
+    ) {
+        self.record_call_on_this(
+            matches!(partial_application.class, Expression::Static(_)),
+            &partial_application.method,
+        );
+    }
+
+    #[inline]
     fn walk_in_static_method_call(
         &mut self,
         static_method_call: &'arena StaticMethodCall<'arena>,
         _context: &mut Context<'ctx, 'arena, A>,
     ) {
+        self.record_call_on_this(matches!(static_method_call.class, Expression::Static(_)), &static_method_call.method);
+
         if let Expression::Parent(_) = static_method_call.class
             && let ClassLikeMemberSelector::Identifier(method) = &static_method_call.method
             && method.value.eq_ignore_ascii_case(b"__construct")
@@ -948,6 +1008,12 @@ where
     scanner.template_constraints.pop().expect("Expected template stack to be non-empty");
     scanner.visible_template_starts.pop();
     scanner.leave_alias_scope();
+
+    // Only the calls a descendant may answer are kept.
+    if let Some(metadata) = scanner.codebase.class_likes.get_mut(&class_like_id) {
+        let methods = &metadata.methods;
+        metadata.methods_called_on_this.retain(|name| !methods.contains(name));
+    }
 
     if has_constructor {
         return;

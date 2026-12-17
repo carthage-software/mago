@@ -4542,6 +4542,7 @@ test_case!(concat_many_literals_keeps_literal_origin);
 test_case!(intersection_distributes_over_template_union);
 test_case!(foreach_write_below_current_entry);
 test_case!(contravariant_argument_through_covariant_receiver);
+test_case!(issue_3132, vendored);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;

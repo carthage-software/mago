@@ -902,6 +902,21 @@ impl IncrementalAnalysisService {
             return Ok(None);
         }
 
+        // Which methods a class calls on `$this` decides whether a descendant's protected method is used, and
+        // descendants are not re-checked for an edit inside a method body.
+        let this_calls_changed = new_file_scans.iter().any(|(_, metadata)| {
+            metadata.class_likes.iter().any(|(name, class_like)| {
+                self.codebase
+                    .class_likes
+                    .get(name)
+                    .is_some_and(|previous| previous.methods_called_on_this != class_like.methods_called_on_this)
+            })
+        });
+
+        if this_calls_changed {
+            return Ok(None);
+        }
+
         let body_only = diff.get_changed().is_empty() && deleted_count == 0;
         let mut changed_symbols = HashSet::default();
         let mut changed_class_like_names = WordSet::default();
@@ -2108,6 +2123,31 @@ mod tests {
         service.refresh_late_reference_issues();
         assert_borrowed_issues(&service, original_issues);
         assert!(Arc::ptr_eq(&cached, &service.file_states[&file_id].analysis_issues));
+    }
+
+    #[test]
+    fn test_protected_method_called_by_ancestor_in_another_file() {
+        let calling = "<?php\nabstract class Base {
+            public function run(): mixed { return method_exists($this, 'resolve') ? $this->resolve() : null; }
+        }\n";
+        let silent = "<?php\nabstract class Base {
+            public function run(): mixed { return null; }
+        }\n";
+        let child = "<?php\nfinal class Child extends Base {
+            protected function resolve(): string { return 'ok'; }
+        }\n";
+        let base_id = FileId::new(b"src/Base.php");
+        let mut db = make_database(vec![("src/Base.php", calling), ("src/Child.php", child)]);
+        let mut service = make_watch_service(&db);
+        let reports_unused_method =
+            |issues: &IssueCollection| issues.iter().any(|issue| issue.code.as_deref() == Some("unused-method"));
+        assert!(!reports_unused_method(&service.analyze().unwrap().issues));
+
+        for (source, unused) in [(silent, true), (calling, false)] {
+            db.update(base_id, Cow::Owned(source.as_bytes().to_vec()));
+            service.update_database(db.read_only());
+            assert_eq!(reports_unused_method(&service.analyze_incremental(Some(&[base_id])).unwrap().issues), unused);
+        }
     }
 
     #[test]
