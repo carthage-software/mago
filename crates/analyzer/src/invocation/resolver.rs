@@ -590,7 +590,13 @@ fn resolve_derived<'ctx, 'arena, A>(
 }
 
 fn mentions_static(union: &TUnion) -> bool {
-    union.types.iter().any(|atomic| matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.is_static))
+    union.types.iter().any(|atomic| match atomic {
+        TAtomic::Object(TObject::Named(named)) => named.is_static,
+        TAtomic::Reference(TReference::Member { class_like_name, .. }) => {
+            class_like_name.as_bytes().eq_ignore_ascii_case(b"static")
+        }
+        _ => false,
+    })
 }
 
 fn has_exact_static_class<A>(context: &Context<'_, '_, A>, invocation: &Invocation<'_, '_, '_>) -> bool
