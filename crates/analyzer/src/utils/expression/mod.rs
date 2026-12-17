@@ -47,6 +47,8 @@ use crate::utils::misc::unwrap_expression;
 pub mod array;
 pub mod variable;
 
+use variable::may_reassign_variable;
+
 pub(crate) fn get_literal_array_key(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> Option<ArrayKey> {
     get_array_key_from_type(artifacts.get_expression_type(expression)?)
 }
@@ -146,6 +148,8 @@ pub(crate) fn get_access_base_expressions<'ast, 'arena>(
     expression: &'ast Expression<'arena>,
     artifacts: &AnalysisArtifacts,
 ) -> Vec<&'ast Expression<'arena>> {
+    // A call argument that reassigns the chain's variable runs after the bases were read, so they say nothing after.
+    let root = get_access_chain_variable(expression);
     let mut bases = vec![];
     let mut current = Some(unwrap_expression(expression));
     let mut can_narrow_ordinary_bases = true;
@@ -167,6 +171,12 @@ pub(crate) fn get_access_base_expressions<'ast, 'arena>(
             }
             Expression::Call(Call::NullSafeMethod(NullSafeMethodCall { object, method, argument_list, .. }))
             | Expression::Call(Call::Method(MethodCall { object, method, argument_list, .. })) => {
+                if let Some(root) = root
+                    && argument_list.arguments.iter().any(|argument| may_reassign_variable(argument.value(), root))
+                {
+                    return vec![];
+                }
+
                 can_narrow_ordinary_bases &= matches!(method, ClassLikeMemberSelector::Identifier(_))
                     && argument_list
                         .arguments
@@ -192,6 +202,21 @@ pub(crate) fn get_access_base_expressions<'ast, 'arena>(
     }
 
     bases
+}
+
+/// The name of the variable an access chain of properties, method calls and offsets starts from.
+fn get_access_chain_variable<'arena>(expression: &Expression<'arena>) -> Option<&'arena [u8]> {
+    match unwrap_expression(expression) {
+        Expression::Variable(Variable::Direct(variable)) => Some(variable.name),
+        Expression::Access(Access::Property(PropertyAccess { object, .. }))
+        | Expression::Access(Access::NullSafeProperty(NullSafePropertyAccess { object, .. }))
+        | Expression::Call(Call::Method(MethodCall { object, .. }))
+        | Expression::Call(Call::NullSafeMethod(NullSafeMethodCall { object, .. })) => {
+            get_access_chain_variable(object)
+        }
+        Expression::ArrayAccess(access) => get_access_chain_variable(access.array),
+        _ => None,
+    }
 }
 
 pub(crate) fn get_non_nullsafe_expression_id(id: Word) -> Option<Word> {

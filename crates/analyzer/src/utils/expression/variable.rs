@@ -259,8 +259,18 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for MutatedObjectScanner<'arena> 
 /// through it, passing it to a call (which may take it by reference), or capturing it again.
 #[must_use]
 pub fn may_write_variable(block: &mago_syntax::cst::Block<'_>, name: &[u8]) -> bool {
-    let mut scanner = VariableWriteScanner { name, found: false };
+    let mut scanner = VariableWriteScanner { name, found: false, whole_only: false };
     scanner.walk_block(block, &mut ());
+
+    scanner.found
+}
+
+/// Whether evaluating an expression may give the variable itself another value, leaving out writes to its
+/// properties and offsets.
+#[must_use]
+pub fn may_reassign_variable(expression: &Expression<'_>, name: &[u8]) -> bool {
+    let mut scanner = VariableWriteScanner { name, found: false, whole_only: true };
+    scanner.walk_expression(expression, &mut ());
 
     scanner.found
 }
@@ -268,12 +278,16 @@ pub fn may_write_variable(block: &mago_syntax::cst::Block<'_>, name: &[u8]) -> b
 struct VariableWriteScanner<'name> {
     name: &'name [u8],
     found: bool,
+    whole_only: bool,
 }
 
 impl VariableWriteScanner<'_> {
     fn is_rooted_here(&self, mut expression: &Expression<'_>) -> bool {
         loop {
             expression = match expression {
+                Expression::Access(_) | Expression::ArrayAccess(_) | Expression::ArrayAppend(_) if self.whole_only => {
+                    return false;
+                }
                 Expression::Access(mago_syntax::cst::Access::Property(access)) => access.object,
                 Expression::Access(mago_syntax::cst::Access::NullSafeProperty(access)) => access.object,
                 Expression::ArrayAccess(access) => access.array,
