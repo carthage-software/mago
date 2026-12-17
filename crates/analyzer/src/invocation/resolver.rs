@@ -135,8 +135,12 @@ where
     }
 
     // A `static` or `$this` that only a template argument brings in names the caller's class, not the receiver.
-    let declares_static = resulting_union.any_child_node(|node| {
-        matches!(node, TypeRef::Atomic(TAtomic::Object(TObject::Named(named))) if named.is_static || named.is_this)
+    let declares_static = resulting_union.any_child_node(|node| match node {
+        TypeRef::Atomic(TAtomic::Object(TObject::Named(named))) => named.is_static || named.is_this,
+        TypeRef::Atomic(TAtomic::Reference(TReference::Member { class_like_name, .. })) => {
+            class_like_name.as_bytes().eq_ignore_ascii_case(b"static")
+        }
+        _ => false,
     });
 
     if !template_result.lower_bounds.is_empty() || resulting_union.has_template_types() {
