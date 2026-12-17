@@ -8,11 +8,11 @@
 //! The core logic is exposed via [`resolve_sprintf`] so it can be reused by
 //! other providers (e.g. `Psl\Str\format`).
 
+use std::borrow::Cow;
 use std::fmt::Write;
 
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::scalar::TScalar;
-use mago_codex::ttype::get_literal_string;
 use mago_codex::ttype::get_non_empty_string;
 use mago_codex::ttype::get_truthy_string;
 use mago_codex::ttype::union::TUnion;
@@ -63,8 +63,10 @@ pub fn resolve_sprintf(
     let format_type = context.get_expression_type(format_argument)?;
     let format_str = format_type.get_single_literal_string_value()?;
 
-    if let Some(result) = resolve_literal(format_str, context, invocation) {
-        return Some(get_literal_string(word(&result)));
+    if let Some(results) = resolve_literals(format_str, context, invocation) {
+        return Some(TUnion::from_vec(
+            results.iter().map(|result| TAtomic::Scalar(TScalar::literal_string(word(result)))).collect(),
+        ));
     }
 
     if prints_one_number(format_str, context, invocation) {
@@ -220,12 +222,57 @@ fn parse_precision(bytes: &[u8], i: &mut usize) -> Option<usize> {
     }
 }
 
-/// Try to fully resolve sprintf to a literal string when all arguments are known literals.
-fn resolve_literal(
+/// The most strings a union of literal arguments is folded into.
+const MAXIMUM_FOLDED_RESULTS: usize = 32;
+
+/// Resolves sprintf to the literal strings it gives for each combination of the literals its arguments may be.
+fn resolve_literals(
     format_str: &[u8],
     context: &ProviderContext<'_, '_, '_>,
     invocation: &InvocationInfo<'_, '_, '_>,
-) -> Option<String> {
+) -> Option<Vec<String>> {
+    let mut choices: Vec<Vec<Cow<'_, TUnion>>> = Vec::new();
+    let mut combinations = 1;
+    for index in 1..invocation.argument_count() {
+        let argument_type = context.get_expression_type(invocation.get_argument(index, &[])?)?;
+        let values = if argument_type.types.len() > 1 && argument_type.types.iter().all(TAtomic::is_literal) {
+            argument_type.types.iter().map(|atomic| Cow::Owned(TUnion::from_atomic(atomic.clone()))).collect()
+        } else {
+            vec![Cow::Borrowed(argument_type)]
+        };
+
+        combinations *= values.len();
+        if combinations > MAXIMUM_FOLDED_RESULTS {
+            return None;
+        }
+
+        choices.push(values);
+    }
+
+    let mut results: Vec<String> = Vec::with_capacity(combinations);
+    let mut picked = vec![0; choices.len()];
+    let mut arguments: Vec<&TUnion> = Vec::with_capacity(choices.len());
+    loop {
+        arguments.clear();
+        arguments.extend(choices.iter().zip(&picked).map(|(values, &index)| values[index].as_ref()));
+
+        let result = resolve_literal(format_str, &arguments)?;
+        if !results.contains(&result) {
+            results.push(result);
+        }
+
+        // Moves to the next combination, the last argument first.
+        let Some(position) = picked.iter().zip(&choices).rposition(|(&index, values)| index + 1 < values.len()) else {
+            return Some(results);
+        };
+
+        picked[position] += 1;
+        picked[position + 1..].fill(0);
+    }
+}
+
+/// Try to fully resolve sprintf to a literal string when all arguments are known literals.
+fn resolve_literal(format_str: &[u8], arguments: &[&TUnion]) -> Option<String> {
     let format_str_utf8 = std::str::from_utf8(format_str).ok()?;
     let mut result = String::with_capacity(format_str.len());
     let mut buf = String::new();
@@ -268,8 +315,7 @@ fn resolve_literal(
         }
 
         let specifier = bytes[i];
-        let arg = invocation.get_argument(arg_index, &[])?;
-        let arg_type = context.get_expression_type(arg)?;
+        let arg_type = *arguments.get(arg_index - 1)?;
 
         i += 1;
         arg_index += 1;

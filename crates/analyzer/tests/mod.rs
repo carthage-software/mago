@@ -4521,6 +4521,7 @@ test_case!(filter_input_variable_not_set);
 test_case!(filter_array_definition_shape);
 test_case!(date_format_fixed_values);
 test_case!(filter_validate_int_range);
+test_case!(sprintf_literal_union_arguments);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;
