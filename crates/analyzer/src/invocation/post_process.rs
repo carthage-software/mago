@@ -1360,6 +1360,10 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
         return;
     }
 
+    if suspends_fiber {
+        block_context.forget_bound_globals();
+    }
+
     let class_metadata = block_context.scope.get_class_like();
     let preserves_this_property = |var_id: Word| -> bool {
         let Some(property_name) = var_id.as_bytes().strip_prefix(b"$this->") else {

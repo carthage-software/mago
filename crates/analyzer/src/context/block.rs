@@ -15,6 +15,7 @@ use mago_codex::ttype::combine_union_types_rc;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
+use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_never;
 use mago_codex::ttype::union::TUnion;
 use mago_span::Span;
@@ -23,6 +24,7 @@ use mago_word::WordMap;
 use mago_word::WordSet;
 use mago_word::word;
 
+use crate::common::global::get_global_variable_type;
 use crate::common::global::get_super_globals;
 use crate::context::Context;
 use crate::context::block_flags::BlockContextFlags;
@@ -339,6 +341,39 @@ impl<'ctx> BlockContext<'ctx> {
 
     pub fn is_global_scope(&self) -> bool {
         self.scope.is_global()
+    }
+
+    /// Whatever runs while a generator or fiber is suspended may write the globals it bound with `global`, so they
+    /// go back to the type they were bound with.
+    pub fn forget_bound_globals(&mut self) {
+        let globals: Vec<(Word, Rc<TUnion>)> = self
+            .by_reference_constraints
+            .iter()
+            .filter(|(_, constraint)| matches!(constraint.source, ReferenceConstraintSource::Global))
+            .map(|(variable_id, constraint)| {
+                let bound_type = constraint
+                    .constraint_type
+                    .clone()
+                    .or_else(|| get_global_variable_type(*variable_id))
+                    .unwrap_or_else(|| Rc::new(get_mixed()));
+
+                (*variable_id, bound_type)
+            })
+            .collect();
+
+        if globals.is_empty() {
+            return;
+        }
+
+        let is_global_member = |variable_id: Word| globals.iter().any(|(global, _)| var_has_root(variable_id, *global));
+        self.locals.retain(|variable_id, _| !is_global_member(*variable_id));
+        for (global, bound_type) in globals.iter() {
+            self.locals.insert(*global, Rc::clone(bound_type));
+        }
+
+        let retains = |clause: &Rc<Clause>| clause.wedge || !clause.possibilities.keys().copied().any(is_global_member);
+        self.clauses.retain(retains);
+        self.reconciled_expression_clauses.retain(retains);
     }
 
     pub fn is_enclosing_scope_deprecated(&self) -> bool {

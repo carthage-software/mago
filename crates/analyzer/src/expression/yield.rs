@@ -64,6 +64,7 @@ where
 {
     block_context.stable_method_call_assertions.clear();
     block_context.stable_method_calls.clear();
+    block_context.forget_bound_globals();
 
     let Some(class_metadata) = block_context.scope.get_class_like() else {
         return;
