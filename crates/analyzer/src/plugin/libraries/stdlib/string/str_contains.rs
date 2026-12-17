@@ -15,7 +15,7 @@ use crate::plugin::provider::function::FunctionTarget;
 static META: ProviderMeta = ProviderMeta::new(
     "php::string::str_contains",
     "str_contains",
-    "A haystack that contains a non-empty needle is not empty",
+    "A haystack that contains a non-empty needle is not empty, and not falsy for a non-falsy needle",
 );
 
 #[derive(Default)]
@@ -37,7 +37,8 @@ impl FunctionAssertionProvider for StrContainsProvider {
         context: &ProviderContext<'_, '_, '_>,
         invocation: &InvocationInfo<'_, '_, '_>,
     ) -> Option<InvocationAssertions> {
-        if !context.get_expression_type(invocation.get_argument(1, &[b"needle"])?)?.is_non_empty_string() {
+        let needle = context.get_expression_type(invocation.get_argument(1, &[b"needle"])?)?;
+        if !needle.is_non_empty_string() {
             return None;
         }
 
@@ -47,9 +48,11 @@ impl FunctionAssertionProvider for StrContainsProvider {
         }
 
         let mut assertions = InvocationAssertions::new();
+        // Only `"0"` contains a single `"0"` and nothing longer, so any other needle leaves a non-falsy haystack.
+        let haystack_type = if needle.is_always_truthy() { TString::truthy() } else { TString::non_empty() };
         assertions.add_if_true(
             word("$haystack"),
-            vec![Assertion::IsIdentical(TAtomic::Scalar(TScalar::String(TString::non_empty())))],
+            vec![Assertion::IsIdentical(TAtomic::Scalar(TScalar::String(haystack_type)))],
         );
 
         Some(assertions)
