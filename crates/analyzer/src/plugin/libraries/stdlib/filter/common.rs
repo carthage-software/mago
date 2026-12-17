@@ -26,7 +26,7 @@ const FILTER_VALIDATE_IP: i64 = 275;
 const FILTER_VALIDATE_MAC: i64 = 276;
 const FILTER_VALIDATE_DOMAIN: i64 = 277;
 
-const FILTER_DEFAULT: i64 = 516;
+pub(super) const FILTER_DEFAULT: i64 = 516;
 const FILTER_SANITIZE_ENCODED: i64 = 514;
 const FILTER_SANITIZE_SPECIAL_CHARS: i64 = 515;
 const FILTER_SANITIZE_EMAIL: i64 = 517;
@@ -37,7 +37,7 @@ const FILTER_SANITIZE_FULL_SPECIAL_CHARS: i64 = 522;
 const FILTER_SANITIZE_ADD_SLASHES: i64 = 523;
 
 const FILTER_FLAG_EMPTY_STRING_NULL: i64 = 0x0100;
-const FILTER_NULL_ON_FAILURE: i64 = 0x0800_0000;
+pub(super) const FILTER_NULL_ON_FAILURE: i64 = 0x0800_0000;
 const FILTER_REQUIRE_ARRAY: i64 = 0x0100_0000;
 const FILTER_FORCE_ARRAY: i64 = 0x0400_0000;
 
@@ -57,35 +57,25 @@ pub fn resolve_filter_return_type(
         None => FILTER_DEFAULT,
     };
 
-    let default = get_default(context, invocation, options_index);
-    let default = default.as_ref();
-    let codebase = context.codebase();
-    let flags = get_flags(context, invocation, options_index);
+    let options =
+        invocation.get_argument(options_index, &[b"options"]).and_then(|options| context.get_expression_type(options));
+    let value_type = value_index
+        .and_then(|value_index| invocation.get_argument(value_index, &[b"value"]))
+        .and_then(|value| context.get_expression_type(value));
 
-    let result = match flags {
-        Some(flags) => resolve_filter_flags(context, invocation, value_index, filter_value, flags, default)?,
-        None => {
-            let null_on_failure =
-                resolve_filter_flags(context, invocation, value_index, filter_value, FILTER_NULL_ON_FAILURE, default)?;
-            let plain = resolve_filter_flags(context, invocation, value_index, filter_value, 0, default)?;
-
-            add_union_type(
-                add_union_type(plain, &null_on_failure, codebase, CombinerOptions::default()),
-                &get_mixed_keyed_array(),
-                codebase,
-                CombinerOptions::default(),
-            )
-        }
-    };
-
+    let result = resolve_filter(context, value_type, filter_value, options)?;
     if value_index.is_some() {
         return Some(result);
     }
 
+    let default = get_default(options);
+    let flags = get_flags(options);
+    let codebase = context.codebase();
+
     // `filter_input()` gives the default for a variable that is not set, else `null`, or `false` under
     // `FILTER_NULL_ON_FAILURE`.
     let missing = match (default, flags) {
-        (Some(default), _) => default.clone(),
+        (Some(default), _) => default,
         (None, Some(flags)) => TUnion::from_atomic(failure_type(flags & FILTER_NULL_ON_FAILURE == 0)),
         (None, None) => TUnion::from_vec(vec![TAtomic::Null, failure_type(false)]),
     };
@@ -93,10 +83,36 @@ pub fn resolve_filter_return_type(
     Some(add_union_type(result, &missing, codebase, CombinerOptions::default()))
 }
 
+/// Resolves what `filter` gives for a value of `value_type` (any value when unknown) under the
+/// `options` argument: a flags integer, or an array with `flags` and `options` entries.
+pub(super) fn resolve_filter(
+    context: &ProviderContext<'_, '_, '_>,
+    value_type: Option<&TUnion>,
+    filter_value: i64,
+    options: Option<&TUnion>,
+) -> Option<TUnion> {
+    let default = get_default(options);
+    let default = default.as_ref();
+
+    let Some(flags) = get_flags(options) else {
+        let null_on_failure = resolve_filter_flags(context, value_type, filter_value, FILTER_NULL_ON_FAILURE, default)?;
+        let plain = resolve_filter_flags(context, value_type, filter_value, 0, default)?;
+        let codebase = context.codebase();
+
+        return Some(add_union_type(
+            add_union_type(plain, &null_on_failure, codebase, CombinerOptions::default()),
+            &get_mixed_keyed_array(),
+            codebase,
+            CombinerOptions::default(),
+        ));
+    };
+
+    resolve_filter_flags(context, value_type, filter_value, flags, default)
+}
+
 fn resolve_filter_flags(
     context: &ProviderContext<'_, '_, '_>,
-    invocation: &InvocationInfo<'_, '_, '_>,
-    value_index: Option<usize>,
+    value_type: Option<&TUnion>,
     filter_value: i64,
     flags: i64,
     default: Option<&TUnion>,
@@ -106,9 +122,6 @@ fn resolve_filter_flags(
         return Some(get_mixed_keyed_array());
     }
 
-    let value_type = value_index
-        .and_then(|value_index| invocation.get_argument(value_index, &[b"value"]))
-        .and_then(|value| context.get_expression_type(value));
     let may_be_array = value_type.is_none_or(|value_type| value_type.types.iter().any(may_be_array));
     let may_be_scalar = value_type.is_none_or(|value_type| value_type.types.iter().any(|atomic| !atomic.is_array()));
 
@@ -148,12 +161,8 @@ fn resolve_filter_flags(
         }
 
         // A sanitize filter fails on an array or on an object that cannot be cast to string; request input may be an array.
-        let input_may_fail = value_index.is_none_or(|value_index| {
-            invocation
-                .get_argument(value_index, &[b"value"])
-                .and_then(|value| context.get_expression_type(value))
-                .is_none_or(|value_type| value_type.types.iter().any(|atomic| !is_string_filterable(context, atomic)))
-        });
+        let input_may_fail = value_type
+            .is_none_or(|value_type| value_type.types.iter().any(|atomic| !is_string_filterable(context, atomic)));
 
         if input_may_fail {
             result.types.to_mut().push(failure_type(null_on_failure));
@@ -193,14 +202,8 @@ const fn is_sanitize_filter(filter: i64) -> bool {
 
 /// Reads the flags from the options parameter, either a literal integer or the `flags`
 /// entry of an options array.
-fn get_flags(
-    context: &ProviderContext<'_, '_, '_>,
-    invocation: &InvocationInfo<'_, '_, '_>,
-    options_index: usize,
-) -> Option<i64> {
-    let Some(options_type) =
-        invocation.get_argument(options_index, &[b"options"]).and_then(|options| context.get_expression_type(options))
-    else {
+fn get_flags(options: Option<&TUnion>) -> Option<i64> {
+    let Some(options_type) = options else {
         return Some(0);
     };
 
@@ -235,15 +238,8 @@ fn may_be_array(atomic: &TAtomic) -> bool {
 }
 
 /// Reads `options['default']`, the value a scalar that fails validation gives instead of the failure type.
-fn get_default(
-    context: &ProviderContext<'_, '_, '_>,
-    invocation: &InvocationInfo<'_, '_, '_>,
-    options_index: usize,
-) -> Option<TUnion> {
-    let options_type = invocation
-        .get_argument(options_index, &[b"options"])
-        .and_then(|options| context.get_expression_type(options))?;
-    let [TAtomic::Array(TArray::Keyed(options))] = options_type.types.as_ref() else {
+fn get_default(options: Option<&TUnion>) -> Option<TUnion> {
+    let [TAtomic::Array(TArray::Keyed(options))] = options?.types.as_ref() else {
         return None;
     };
 

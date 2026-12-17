@@ -83,6 +83,7 @@ impl Plugin for StdlibPlugin {
         registry.register_function_provider(url::ParseUrlProvider);
         registry.register_function_provider(filter::FilterVarProvider);
         registry.register_function_provider(filter::FilterInputProvider);
+        registry.register_function_provider(filter::FilterArrayProvider);
         registry.register_function_provider(math::MinProvider);
         registry.register_function_provider(math::MaxProvider);
         registry.register_function_provider(math::AbsProvider);
