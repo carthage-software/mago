@@ -591,6 +591,11 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                     }
                 }
 
+                // A property or offset the catch no longer knows, for example after reassigning its object, is unknown after it.
+                block_context.locals.retain(|variable_id, _| {
+                    is_plain_variable_id(variable_id.as_bytes()) || catch_block_context.locals.contains_key(variable_id)
+                });
+
                 for variable_id in new_catch_assigned_variables_ids.keys() {
                     block_context.remove_variable_from_conflicting_clauses(context, *variable_id, None);
                 }
