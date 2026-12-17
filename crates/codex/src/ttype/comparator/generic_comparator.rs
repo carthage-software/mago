@@ -66,9 +66,17 @@ pub(crate) fn is_contained_by(
             return false;
         };
 
-        // When the input has no explicit type parameters, the specialized type
-        // is only the template's upper bound, not an explicit invariant argument.
-        if input_type_parameters.is_none() {
+        // When the input has no explicit type parameters, the specialized type is only the
+        // template's upper bound, not an explicit invariant argument; unless a subclass binds
+        // the template itself (`@extends Box<string>`).
+        let bound_by_extends = !input_is_container_class
+            && input_metadata
+                .template_extended_parameters
+                .get(&container_metadata.name)
+                .and_then(|arguments| arguments.get(template_name))
+                .is_some_and(|argument| !argument.has_template_types());
+
+        if input_type_parameters.is_none() && !bound_by_extends {
             specialized_template_type.set_from_unspecified_template(true);
         }
 
