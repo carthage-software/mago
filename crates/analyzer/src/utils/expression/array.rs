@@ -139,6 +139,25 @@ impl<'ast, 'arena> From<&'ast ArrayAppend<'arena>> for ArrayTarget<'ast, 'arena>
 }
 
 /// The index PHP uses on an array or a string for a float: the int `(int)` gives (`1.5` is `1`, `INF` is `0`).
+/// Whether a value of this type may be read at an offset, so another part of a union without offsets is only
+/// possibly invalid.
+fn may_have_offsets(atomic: &TAtomic) -> bool {
+    match atomic {
+        TAtomic::Array(_)
+        | TAtomic::Object(_)
+        | TAtomic::Mixed(_)
+        | TAtomic::Null
+        | TAtomic::Void
+        | TAtomic::Callable(_)
+        | TAtomic::Derived(_) => true,
+        TAtomic::Scalar(scalar) => {
+            scalar.is_any_string() || matches!(scalar, TScalar::ArrayKey | TScalar::Numeric | TScalar::Generic)
+        }
+        TAtomic::GenericParameter(parameter) => parameter.constraint.types.iter().any(may_have_offsets),
+        _ => false,
+    }
+}
+
 pub(crate) fn with_float_keys_as_ints(index_type: &TUnion) -> Cow<'_, TUnion> {
     if !index_type.types.iter().any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Float(_)))) {
         return Cow::Borrowed(index_type);
@@ -586,14 +605,7 @@ where
                 {
                     let type_id = atomic_var_type.get_id();
 
-                    let has_array_accessible = array_like_type.types.iter().any(|t| {
-                        matches!(
-                            t,
-                            TAtomic::Array(_) | TAtomic::Object(_) | TAtomic::Mixed(_) | TAtomic::Null | TAtomic::Void
-                        )
-                    });
-
-                    if has_array_accessible {
+                    if array_like_type.types.iter().any(may_have_offsets) {
                         context.collector.report_with_code(
                             IssueCode::PossiblyInvalidArrayAccess,
                             Issue::warning(format!("Cannot perform array access on value of type `{type_id}`."))
