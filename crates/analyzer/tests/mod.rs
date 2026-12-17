@@ -4519,6 +4519,7 @@ test_case!(not_empty_finds_undeclared_property_on_object);
 test_case!(html_escape_keeps_non_empty_string);
 test_case!(filter_input_variable_not_set);
 test_case!(filter_array_definition_shape);
+test_case!(date_format_fixed_values);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;

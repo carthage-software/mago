@@ -88,17 +88,58 @@ fn get_formatted_date_type(
     let format_type = context.get_expression_type(invocation.get_argument(position, &[b"format"])?)?;
     let signed_year = context.settings().version >= PHPVersion::PHP82;
 
-    format_type
-        .types
-        .iter()
-        .map(|atomic| match atomic {
-            TAtomic::Scalar(TScalar::String(format)) => {
-                format.get_known_literal_value().map(|format| formatted_date_type(format, signed_year))
+    let mut types = Vec::new();
+    for atomic in format_type.types.iter() {
+        let TAtomic::Scalar(TScalar::String(format)) = atomic else {
+            return None;
+        };
+
+        let format = format.get_known_literal_value()?;
+        let formatted: Vec<TAtomic> = match fixed_date_values(format) {
+            Some(values) => values
+                .iter()
+                .map(|value| TAtomic::Scalar(TScalar::String(TString::known_literal(word(value)))))
+                .collect(),
+            None => vec![formatted_date_type(format, signed_year)],
+        };
+
+        for atomic in formatted {
+            if !types.contains(&atomic) {
+                types.push(atomic);
             }
-            _ => None,
-        })
-        .collect::<Option<Vec<_>>>()
-        .map(TUnion::from_vec)
+        }
+    }
+
+    Some(TUnion::from_vec(types))
+}
+
+/// The values of a format character that has a fixed set of them.
+fn fixed_date_values(format: &[u8]) -> Option<&'static [&'static str]> {
+    Some(match format {
+        b"D" => &["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+        b"l" => &["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+        b"M" => &["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+        b"F" => &[
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ],
+        b"a" => &["am", "pm"],
+        b"A" => &["AM", "PM"],
+        b"N" => &["1", "2", "3", "4", "5", "6", "7"],
+        b"w" => &["0", "1", "2", "3", "4", "5", "6"],
+        b"L" | b"I" => &["0", "1"],
+        _ => return None,
+    })
 }
 
 fn formatted_date_type(format: &[u8], signed_year: bool) -> TAtomic {
