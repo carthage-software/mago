@@ -541,7 +541,13 @@ fn concat_string_lists(left_strings: Vec<TString>, right_strings: &[TString], th
             TStringCasing::Unspecified
         };
 
-        return vec![TString::general_with_props(false, is_truthy, is_non_empty, false, casing)];
+        let mut string = TString::general_with_props(false, is_truthy, is_non_empty, false, casing);
+        // Too many to list, but still made only of literals.
+        if left_strings.iter().chain(right_strings).all(|string| string.literal.is_some()) {
+            string.literal = Some(TStringLiteral::Unspecified);
+        }
+
+        return vec![string];
     }
 
     let mut result_strings = Vec::new();
