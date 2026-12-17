@@ -1638,7 +1638,10 @@ where
                                 new_base_type_candidate.set_possibly_undefined(true, None);
                             }
                         }
-                    } else if matches!(existing_key_type_part, TAtomic::Scalar(TScalar::String(_))) {
+                    } else if matches!(
+                        existing_key_type_part,
+                        TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_))
+                    ) {
                         new_base_type_candidate = get_string();
 
                         if has_isset || has_inverted_isset || has_inverted_key_exists {

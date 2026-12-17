@@ -547,6 +547,19 @@ where
 
                 has_valid_expected_index = true;
             }
+            // A class name is a non-empty string.
+            TAtomic::Scalar(TScalar::ClassLikeString(_)) if !in_assignment => {
+                let new_type = handle_array_access_on_string(
+                    context,
+                    TAtomic::Scalar(TScalar::String(TString::non_empty())),
+                    index_type,
+                    false,
+                    &mut has_valid_expected_index,
+                    &mut expected_index_types,
+                );
+
+                accumulate_value_type(&mut value_type, new_type, context.codebase, preserve_array_shapes);
+            }
             // An `array-key`, `numeric` or `scalar` may be a string, whose offset is a character;
             // its other parts read as `null` with a warning.
             TAtomic::Scalar(scalar @ (TScalar::ArrayKey | TScalar::Numeric | TScalar::Generic)) if !in_assignment => {
