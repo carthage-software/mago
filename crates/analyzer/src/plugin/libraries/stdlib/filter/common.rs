@@ -93,10 +93,12 @@ pub(super) fn resolve_filter(
 ) -> Option<TUnion> {
     let default = get_default(options);
     let default = default.as_ref();
+    let integer = get_validated_integer(options);
 
     let Some(flags) = get_flags(options) else {
-        let null_on_failure = resolve_filter_flags(context, value_type, filter_value, FILTER_NULL_ON_FAILURE, default)?;
-        let plain = resolve_filter_flags(context, value_type, filter_value, 0, default)?;
+        let null_on_failure =
+            resolve_filter_flags(context, value_type, filter_value, FILTER_NULL_ON_FAILURE, default, integer)?;
+        let plain = resolve_filter_flags(context, value_type, filter_value, 0, default, integer)?;
         let codebase = context.codebase();
 
         return Some(add_union_type(
@@ -107,7 +109,7 @@ pub(super) fn resolve_filter(
         ));
     };
 
-    resolve_filter_flags(context, value_type, filter_value, flags, default)
+    resolve_filter_flags(context, value_type, filter_value, flags, default, integer)
 }
 
 fn resolve_filter_flags(
@@ -116,6 +118,7 @@ fn resolve_filter_flags(
     filter_value: i64,
     flags: i64,
     default: Option<&TUnion>,
+    integer: Option<TInteger>,
 ) -> Option<TUnion> {
     let null_on_failure = flags & FILTER_NULL_ON_FAILURE != 0;
     if flags & FILTER_FORCE_ARRAY != 0 {
@@ -143,7 +146,7 @@ fn resolve_filter_flags(
         return Some(TUnion::from_atomic(failure_type(null_on_failure)));
     }
 
-    let mut result = get_filter_return_type(filter_value, null_on_failure)?;
+    let mut result = get_filter_return_type(filter_value, null_on_failure, integer)?;
     if let Some(default) = default
         && !is_sanitize_filter(filter_value)
     {
@@ -239,6 +242,26 @@ fn may_be_array(atomic: &TAtomic) -> bool {
 
 /// Reads `options['default']`, the value a scalar that fails validation gives instead of the failure type.
 fn get_default(options: Option<&TUnion>) -> Option<TUnion> {
+    get_inner_option(options, "default").cloned()
+}
+
+/// The integers `FILTER_VALIDATE_INT` accepts under int `options['min_range']` and `options['max_range']`,
+/// or `None` when no integer passes.
+fn get_validated_integer(options: Option<&TUnion>) -> Option<TInteger> {
+    let bound = |name, minimum: bool| {
+        get_inner_option(options, name)
+            .filter(|bound| bound.is_int())
+            .and_then(|bound| if minimum { bound.get_minimum_int_value() } else { bound.get_maximum_int_value() })
+    };
+
+    match (bound("min_range", true), bound("max_range", false)) {
+        (Some(minimum), Some(maximum)) if minimum > maximum => None,
+        (minimum, maximum) => Some(TInteger::from_bounds(minimum, maximum)),
+    }
+}
+
+/// Reads an entry of `options['options']` that is always set.
+fn get_inner_option<'options>(options: Option<&'options TUnion>, name: &str) -> Option<&'options TUnion> {
     let [TAtomic::Array(TArray::Keyed(options))] = options?.types.as_ref() else {
         return None;
     };
@@ -251,8 +274,8 @@ fn get_default(options: Option<&TUnion>) -> Option<TUnion> {
         return None;
     };
 
-    match inner.get_known_items()?.get(&ArrayKey::String(word("default")))? {
-        (false, default) => Some(default.clone()),
+    match inner.get_known_items()?.get(&ArrayKey::String(word(name)))? {
+        (false, value) => Some(value),
         (true, _) => None,
     }
 }
@@ -262,12 +285,14 @@ fn failure_type(null_on_failure: bool) -> TAtomic {
     if null_on_failure { TAtomic::Null } else { TAtomic::Scalar(TScalar::Bool(TBool::r#false())) }
 }
 
-fn get_filter_return_type(filter: i64, null_on_failure: bool) -> Option<TUnion> {
+fn get_filter_return_type(filter: i64, null_on_failure: bool, integer: Option<TInteger>) -> Option<TUnion> {
     match filter {
-        FILTER_VALIDATE_INT => Some(TUnion::from_vec(vec![
-            TAtomic::Scalar(TScalar::Integer(TInteger::Unspecified)),
-            failure_type(null_on_failure),
-        ])),
+        FILTER_VALIDATE_INT => Some(match integer {
+            Some(integer) => {
+                TUnion::from_vec(vec![TAtomic::Scalar(TScalar::Integer(integer)), failure_type(null_on_failure)])
+            }
+            None => TUnion::from_atomic(failure_type(null_on_failure)),
+        }),
         FILTER_VALIDATE_BOOL => Some(TUnion::from_vec(vec![
             TAtomic::Scalar(TScalar::Bool(TBool::new(None))),
             failure_type(null_on_failure),
