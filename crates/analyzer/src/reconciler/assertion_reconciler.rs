@@ -869,6 +869,20 @@ where
                 non_empty: keyed.non_empty || list.non_empty,
             })));
         }
+        // Two templates can hold the same value where their bounds overlap.
+        (TAtomic::GenericParameter(first), TAtomic::GenericParameter(second))
+            if first.parameter_name != second.parameter_name || first.defining_entity != second.defining_entity =>
+        {
+            let overlap = intersect_union_with_union(context, &first.constraint, &second.constraint)?;
+            if overlap.is_never() {
+                return None;
+            }
+
+            let mut narrowed = first.clone();
+            narrowed.constraint = Arc::new(overlap);
+
+            return Some(TAtomic::GenericParameter(narrowed));
+        }
         (TAtomic::GenericParameter(TGenericParameter { constraint, .. }), TAtomic::Object(TObject::Named(_))) => {
             let new_as = intersect_union_with_atomic(context, constraint, second_type);
 

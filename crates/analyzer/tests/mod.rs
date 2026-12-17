@@ -4512,6 +4512,7 @@ test_case!(issue_3154);
 test_case!(template_bound_raw_class_argument_kept_open);
 test_case!(extends_bound_template_argument_is_invariant);
 test_case!(template_bound_by_template_widens_it);
+test_case!(identical_templates_with_overlapping_bounds);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;
