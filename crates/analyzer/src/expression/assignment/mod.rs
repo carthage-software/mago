@@ -424,6 +424,14 @@ where
 {
     if let Some(target_expression_id) = target_expression_id {
         artifacts.record_loop_assignment_target(target_expression_id);
+    } else if let Some(written_id) = match target_expression {
+        // An append or a write at an untracked key still writes the array it belongs to.
+        Expression::ArrayAppend(append) => get_block_expression_id(append.array, context, block_context)
+            .or_else(|| get_root_expression_id(append.array)),
+        Expression::ArrayAccess(access) => get_root_expression_id(access.array),
+        _ => None,
+    } {
+        artifacts.record_loop_assignment_target(written_id);
     }
 
     if let Some(source_expression) = source_expression {

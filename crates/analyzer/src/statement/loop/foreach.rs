@@ -376,7 +376,7 @@ fn assignments_only_target_current_entry(
     for variable_id in assignment_targets {
         if *variable_id == key_id
             || *variable_id == value_id
-            || (*variable_id != entry_id && var_has_root(*variable_id, iterator_id))
+            || (!var_has_root(*variable_id, entry_id) && var_has_root(*variable_id, iterator_id))
         {
             return false;
         }
