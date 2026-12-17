@@ -4256,7 +4256,11 @@ test_case!(finite_float_arithmetic);
 test_case!(float_constant_values);
 test_case!(numeric_strings_from_numbers);
 test_case!(json_encode_of_special_floats);
-test_case!(json_encode_depth_and_keys);
+test_case!(json_encode_depth_and_keys, {
+    let mut settings = default_test_settings();
+    settings.version = mago_php_version::PHPVersion::PHP85;
+    settings
+});
 test_case!(json_encode_depth_outside_int32_php85, {
     let mut settings = default_test_settings();
     settings.version = mago_php_version::PHPVersion::PHP85;
