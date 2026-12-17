@@ -87,26 +87,29 @@ impl PHPVersion {
     /// The PHP 8.6 version.
     pub const PHP86: PHPVersion = PHPVersion::new(8, 6, 0);
 
+    /// The PHP 8.7 version.
+    pub const PHP87: PHPVersion = PHPVersion::new(8, 7, 0);
+
     /// Represents the latest stable PHP version actively supported or targeted by this crate.
     ///
-    /// **Warning:** The specific PHP version this constant points to (e.g., `PHPVersion::PHP84`)
+    /// **Warning:** The specific PHP version this constant points to (e.g., `PHPVersion::PHP86`)
     /// is subject to change frequently, potentially even in **minor or patch releases**
     /// of this crate, as new PHP versions are released and our support baseline updates.
     ///
     /// **Do NOT rely on this constant having a fixed value across different crate versions.**
     /// It is intended for features that should target "the most current PHP we know of now."
-    pub const LATEST: PHPVersion = PHPVersion::PHP85;
+    pub const LATEST: PHPVersion = PHPVersion::PHP86;
 
     /// Represents an upcoming, future, or "next" PHP version that this crate is
     /// anticipating or for which experimental support might be in development.
     ///
-    /// **Warning:** The specific PHP version this constant points to (e.g., `PHPVersion::PHP85`)
+    /// **Warning:** The specific PHP version this constant points to (e.g., `PHPVersion::PHP87`)
     /// is highly volatile and **WILL CHANGE frequently**, potentially even in **minor or patch
     /// releases** of this crate, reflecting shifts in PHP's release cycle or our development focus.
     ///
     /// **Do NOT rely on this constant having a fixed value across different crate versions.**
     /// Use with caution, primarily for internal or forward-looking features.
-    pub const NEXT: PHPVersion = PHPVersion::PHP86;
+    pub const NEXT: PHPVersion = PHPVersion::PHP87;
 
     /// Creates a new `PHPVersion` from the provided `major`, `minor`, and `patch` values.
     ///
