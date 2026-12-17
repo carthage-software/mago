@@ -59,22 +59,38 @@ pub fn resolve_filter_return_type(
 
     let default = get_default(context, invocation, options_index);
     let default = default.as_ref();
+    let codebase = context.codebase();
+    let flags = get_flags(context, invocation, options_index);
 
-    let Some(flags) = get_flags(context, invocation, options_index) else {
-        let null_on_failure =
-            resolve_filter_flags(context, invocation, value_index, filter_value, FILTER_NULL_ON_FAILURE, default)?;
-        let plain = resolve_filter_flags(context, invocation, value_index, filter_value, 0, default)?;
-        let codebase = context.codebase();
+    let result = match flags {
+        Some(flags) => resolve_filter_flags(context, invocation, value_index, filter_value, flags, default)?,
+        None => {
+            let null_on_failure =
+                resolve_filter_flags(context, invocation, value_index, filter_value, FILTER_NULL_ON_FAILURE, default)?;
+            let plain = resolve_filter_flags(context, invocation, value_index, filter_value, 0, default)?;
 
-        return Some(add_union_type(
-            add_union_type(plain, &null_on_failure, codebase, CombinerOptions::default()),
-            &get_mixed_keyed_array(),
-            codebase,
-            CombinerOptions::default(),
-        ));
+            add_union_type(
+                add_union_type(plain, &null_on_failure, codebase, CombinerOptions::default()),
+                &get_mixed_keyed_array(),
+                codebase,
+                CombinerOptions::default(),
+            )
+        }
     };
 
-    resolve_filter_flags(context, invocation, value_index, filter_value, flags, default)
+    if value_index.is_some() {
+        return Some(result);
+    }
+
+    // `filter_input()` gives the default for a variable that is not set, else `null`, or `false` under
+    // `FILTER_NULL_ON_FAILURE`.
+    let missing = match (default, flags) {
+        (Some(default), _) => default.clone(),
+        (None, Some(flags)) => TUnion::from_atomic(failure_type(flags & FILTER_NULL_ON_FAILURE == 0)),
+        (None, None) => TUnion::from_vec(vec![TAtomic::Null, failure_type(false)]),
+    };
+
+    Some(add_union_type(result, &missing, codebase, CombinerOptions::default()))
 }
 
 fn resolve_filter_flags(
@@ -131,8 +147,8 @@ fn resolve_filter_flags(
             result.types.to_mut().push(TAtomic::Null);
         }
 
-        // A sanitize filter fails on an array or on an object that cannot be cast to string.
-        let input_may_fail = value_index.is_some_and(|value_index| {
+        // A sanitize filter fails on an array or on an object that cannot be cast to string; request input may be an array.
+        let input_may_fail = value_index.is_none_or(|value_index| {
             invocation
                 .get_argument(value_index, &[b"value"])
                 .and_then(|value| context.get_expression_type(value))
