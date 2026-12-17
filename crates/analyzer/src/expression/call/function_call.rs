@@ -80,7 +80,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionCall<'arena> {
             context,
             block_context,
             artifacts,
-            template_result,
+            vec![template_result; invocation_targets.len()],
             invocation_targets,
             InvocationArgumentsSource::ArgumentList(&self.argument_list),
             self.span(),

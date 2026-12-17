@@ -16,6 +16,14 @@ interface Adapter
     public function count(): int;
 }
 
+final class ArrayAdapter implements Adapter
+{
+    public function count(): int
+    {
+        return 0;
+    }
+}
+
 /** @param Paginator<int>|Adapter $source */
 function count_items(Paginator|Adapter $source): int
 {
@@ -46,10 +54,10 @@ function intersection_items(Paginator $source): array
 }
 
 /**
- * @param Paginator<int>|Adapter $source
+ * @param Paginator<int>|ArrayAdapter $source
  * @return list<int>
  */
-function paginator_items(Paginator|Adapter $source): array
+function paginator_items(Paginator|ArrayAdapter $source): array
 {
     if ($source instanceof Paginator) {
         return $source->items();
@@ -59,10 +67,10 @@ function paginator_items(Paginator|Adapter $source): array
 }
 
 /**
- * @param Paginator<int>|Adapter $source
+ * @param Paginator<int>|ArrayAdapter $source
  * @return list<int>
  */
-function intersection_after_check(Paginator|Adapter $source): array
+function intersection_after_check(Paginator|ArrayAdapter $source): array
 {
     if ($source instanceof Adapter && $source instanceof Paginator) {
         $source->count();

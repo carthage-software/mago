@@ -71,6 +71,8 @@ pub struct ResolvedMethod {
     /// If Some, this method was found in a mixin but the target class lacks the magic method
     /// needed to forward the call. Contains the mixin class name and whether the target is final.
     pub mixin_without_magic_method: Option<MixinWithoutMagicMethod>,
+    /// The template result containing the class template bounds of the object the method was found on.
+    pub template_result: TemplateResult,
 }
 
 /// An otherwise undocumented method call that can be handled by a magic method.
@@ -140,8 +142,6 @@ pub struct MethodCandidate<'ctx> {
 /// Holds the results of resolving a method call, including valid targets and summary flags.
 #[derive(Default, Debug)]
 pub struct MethodResolutionResult {
-    /// The template result containing any type variables and bounds.
-    pub template_result: TemplateResult,
     /// A list of resolved methods, each with its template result and identifiers.
     pub resolved_methods: Vec<ResolvedMethod>,
     /// Undocumented calls handled by `__call` or `__callStatic` whose diagnostics
@@ -541,8 +541,9 @@ where
             Some(&object),
         );
 
+        let mut template_result = TemplateResult::default();
         if let Some(class_template_parameters) = class_template_parameters {
-            result.template_result.add_lower_bounds(class_template_parameters);
+            template_result.add_lower_bounds(class_template_parameters);
         }
 
         for (index, parameter) in object.get_type_parameters().unwrap_or_default().iter().enumerate() {
@@ -550,8 +551,7 @@ where
                 continue;
             };
 
-            result
-                .template_result
+            template_result
                 .template_types
                 .entry(template_name)
                 .or_default()
@@ -579,6 +579,7 @@ where
             classname,
             is_static: false,
             mixin_without_magic_method,
+            template_result,
         });
     }
 

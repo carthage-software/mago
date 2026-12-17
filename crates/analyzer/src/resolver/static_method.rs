@@ -17,6 +17,7 @@ use mago_codex::ttype::atomic::object::r#enum::TEnum;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::get_specialized_template_type;
+use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::wrap_atomic;
 use mago_php_version::feature::Feature;
 use mago_reporting::Annotation;
@@ -655,6 +656,7 @@ where
         declaring_object: None,
         is_static: function_like.method_metadata.as_ref().is_some_and(|m| m.is_static),
         mixin_without_magic_method: None,
+        template_result: TemplateResult::default(),
     })
 }
 
@@ -1127,5 +1129,6 @@ where
         declaring_object,
         is_static,
         mixin_without_magic_method: None,
+        template_result: TemplateResult::default(),
     }]
 }
