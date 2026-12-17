@@ -1162,7 +1162,7 @@ where
             extended_var_id = Some(mago_word::word(&combined));
 
             if let Some(parent_var_id) = &parent_var_id {
-                if full_var_id && memchr::memmem::find(parent_var_id.as_bytes(), b"[$").is_some() {
+                if full_var_id && has_variable_key(parent_var_id.as_bytes()) {
                     block_context.locals.insert(*parent_var_id, array_expression_type);
                     block_context.possibly_assigned_variable_ids.insert(*parent_var_id);
                 }
@@ -1192,7 +1192,7 @@ where
         let combined = format!("{}{}", root_var_id, var_id_additions.join(""));
         let extended_var_id = mago_word::word(&combined);
 
-        if full_var_id && memchr::memmem::find(extended_var_id.as_bytes(), b"[$").is_some() {
+        if full_var_id && has_variable_key(extended_var_id.as_bytes()) {
             block_context.locals.insert(extended_var_id, Rc::clone(last_array_expr_type));
             block_context.possibly_assigned_variable_ids.insert(extended_var_id);
         }
@@ -1257,6 +1257,11 @@ where
     }
 
     Ok(last_array_expression_index)
+}
+
+/// Whether an access id has an offset that depends on a variable, such as `[$i]`, `[$i + 1]` or `[(int) $b]`.
+fn has_variable_key(id: &[u8]) -> bool {
+    memchr::memmem::find(id, b"[$").is_some() || memchr::memmem::find(id, b"[(int) ").is_some()
 }
 
 fn writes_every_key(block_context: &BlockContext<'_>, key_values: &[TAtomic], index: Option<&Expression<'_>>) -> bool {

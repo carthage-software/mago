@@ -608,6 +608,19 @@ pub fn get_index_id<'ast, 'arena>(
         Expression::Parenthesized(parenthesized) if is_arithmetic_offset(parenthesized.expression) => {
             return get_index_id(parenthesized.expression, this_class_name, resolved_names, codebase);
         }
+        Expression::UnaryPrefix(UnaryPrefix {
+            operator: UnaryPrefixOperator::IntCast(..) | UnaryPrefixOperator::IntegerCast(..),
+            operand,
+        }) if is_arithmetic_offset(operand) => {
+            let operand = operand.unparenthesized();
+            let operand_id = get_index_id(operand, this_class_name, resolved_names, codebase)?;
+
+            if matches!(operand, Expression::Binary(_)) {
+                concat_word!(b"(int) (", operand_id.as_bytes(), b")")
+            } else {
+                concat_word!(b"(int) ", operand_id.as_bytes())
+            }
+        }
         Expression::Binary(binary) if is_arithmetic_offset(expression) => {
             let operand_id = |operand: &'ast Expression<'arena>| {
                 let operand = operand.unparenthesized();
