@@ -89,6 +89,108 @@ pub struct TemplateInferenceViolation {
     pub constraint: TUnion,
 }
 
+/// A template named in the type arguments of a bound (`E of Entity<PK>`) has the one value that `E`'s
+/// argument gives it there, so an `Entity<positive-int>` binds `PK` to `positive-int`. A bare template
+/// in the bound (`U of T`) keeps what its own argument gives it.
+fn bind_templates_named_by_constraint<A>(
+    context: &Context<'_, '_, A>,
+    parameter: &TGenericParameter,
+    input: &TUnion,
+    template_result: &mut TemplateResult,
+    options: InferenceOptions,
+    violations: &mut Vec<TemplateInferenceViolation>,
+) where
+    A: Arena,
+{
+    if !parameter.constraint.has_template_types() || constraint_names_itself(&parameter.constraint, parameter) {
+        return;
+    }
+
+    let nested: Vec<TAtomic> = parameter
+        .constraint
+        .types
+        .iter()
+        .filter(|atomic| {
+            !matches!(atomic, TAtomic::GenericParameter(_))
+                && atomic.any_child_node(|node| matches!(node, TypeRef::Atomic(TAtomic::GenericParameter(_))))
+        })
+        .cloned()
+        .collect();
+
+    if nested.is_empty() {
+        return;
+    }
+
+    infer_templates_from_input_and_container_types(
+        context,
+        &TUnion::from_vec(nested),
+        input,
+        template_result,
+        InferenceOptions { infer_only_if_new: false, ..options },
+        violations,
+    );
+}
+
+/// `U of T` takes the type of `T`'s argument, not its literal value: `second(1, 2)` passes as
+/// `second($int, 2)` does. The widened type stays within `T`'s own bound.
+fn with_widened_bare_template_bounds<'result, A>(
+    context: &Context<'_, '_, A>,
+    constraint: &TUnion,
+    template_result: &'result TemplateResult,
+) -> Cow<'result, TemplateResult>
+where
+    A: Arena,
+{
+    let mut widened: Option<TemplateResult> = None;
+    for atomic in constraint.types.iter() {
+        let TAtomic::GenericParameter(parameter) = atomic else {
+            continue;
+        };
+
+        let Some(bounds) = template_result
+            .lower_bounds
+            .get(&parameter.parameter_name)
+            .and_then(|bounds| bounds.get(&parameter.defining_entity))
+        else {
+            continue;
+        };
+
+        let widen = |bound: &TUnion| {
+            let mut wide = bound.clone();
+            wide.widen_literals();
+            if parameter.constraint.is_mixed() {
+                wide
+            } else {
+                narrowest_of(wide, &parameter.constraint, context.codebase)
+            }
+        };
+
+        if bounds.iter().all(|bound| bound.is_upper || widen(&bound.bound_type) == bound.bound_type) {
+            continue;
+        }
+
+        let result = widened.get_or_insert_with(|| template_result.clone());
+        if let Some(bounds) = result
+            .lower_bounds
+            .get_mut(&parameter.parameter_name)
+            .and_then(|bounds| bounds.get_mut(&parameter.defining_entity))
+        {
+            for bound in bounds.iter_mut().filter(|bound| !bound.is_upper) {
+                bound.bound_type = widen(&bound.bound_type);
+            }
+        }
+    }
+
+    widened.map_or(Cow::Borrowed(template_result), Cow::Owned)
+}
+
+fn constraint_names_itself(constraint: &TUnion, parameter: &TGenericParameter) -> bool {
+    constraint.get_template_types().into_iter().any(|atomic| {
+        matches!(atomic, TAtomic::GenericParameter(inner)
+            if inner.parameter_name == parameter.parameter_name && inner.defining_entity == parameter.defining_entity)
+    })
+}
+
 /// A bound naming other templates (`E of Entity<PK>`) is checked with what those templates are bound to.
 /// A bound naming the template itself (`T of Comparable<T>`) is left alone.
 fn resolve_constraint_templates<'ty, A>(
@@ -104,12 +206,7 @@ where
         return constraint;
     }
 
-    let names_itself = constraint.get_template_types().into_iter().any(|atomic| {
-        matches!(atomic, TAtomic::GenericParameter(inner)
-            if inner.parameter_name == parameter.parameter_name && inner.defining_entity == parameter.defining_entity)
-    });
-
-    if names_itself {
+    if constraint_names_itself(&constraint, parameter) {
         constraint
     } else {
         Cow::Owned(inferred_type_replacer::replace(&constraint, template_result, context.codebase))
@@ -1099,6 +1196,15 @@ fn infer_templates_from_input_and_container_types<A>(
                                     input_meta,
                                     input_obj.get_type_parameters(),
                                 ) {
+                                    bind_templates_named_by_constraint(
+                                        context,
+                                        generic_parameter,
+                                        &inferred_bound,
+                                        template_result,
+                                        options,
+                                        violations,
+                                    );
+
                                     let constraint = resolve_constraint_templates(
                                         context,
                                         generic_parameter,
@@ -1479,6 +1585,15 @@ fn infer_templates_from_input_and_container_types<A>(
             continue;
         }
 
+        bind_templates_named_by_constraint(
+            context,
+            container_generic,
+            &residual_input_type,
+            template_result,
+            options,
+            violations,
+        );
+
         let mut has_violation = false;
         let mut constraint_has_unresolved_templates = false;
 
@@ -1486,8 +1601,9 @@ fn infer_templates_from_input_and_container_types<A>(
             for template in
                 template_types.iter().filter(|template| template.defining_entity == container_generic.defining_entity)
             {
+                let bounds = with_widened_bare_template_bounds(context, &template.constraint, template_result);
                 let replaced_template_type =
-                    inferred_type_replacer::replace(&template.constraint, template_result, context.codebase);
+                    inferred_type_replacer::replace(&template.constraint, bounds.as_ref(), context.codebase);
 
                 if replaced_template_type.has_template_types() {
                     constraint_has_unresolved_templates = true;
