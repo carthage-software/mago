@@ -657,7 +657,7 @@ where
         if (!has_magic_call || function_like_metadata.flags.is_magic_method())
             && !check_method_visibility_by_id(
                 context,
-                block_context.scope.get_class_like_name(),
+                Some(block_context),
                 &visibility_id,
                 access_span,
                 Some(selector.span()),
@@ -795,7 +795,7 @@ where
             if let Some(function_like_metadata) = function_like_metadata {
                 if !check_method_visibility_by_id(
                     context,
-                    block_context.scope.get_class_like_name(),
+                    Some(block_context),
                     &MethodIdentifier::new(mixin_metadata.original_name, method_name),
                     access_span,
                     Some(selector.span()),

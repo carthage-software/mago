@@ -397,7 +397,7 @@ where
 
         if !check_method_visibility_by_id(
             context,
-            block_context.scope.get_class_like_name(),
+            Some(block_context),
             &constructor_declraing_id,
             instantiation_span,
             None,

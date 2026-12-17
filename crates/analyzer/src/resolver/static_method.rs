@@ -571,7 +571,7 @@ where
         let is_visible = falls_back_to_magic
             || check_method_visibility_by_id(
                 context,
-                block_context.scope.get_class_like_name(),
+                Some(block_context),
                 &method_id,
                 access_span,
                 Some(selector.span()),
@@ -1104,13 +1104,7 @@ where
     }
 
     // Check visibility
-    if !check_method_visibility_by_id(
-        context,
-        block_context.scope.get_class_like_name(),
-        &method_id,
-        access_span,
-        Some(selector.span()),
-    ) {
+    if !check_method_visibility_by_id(context, Some(block_context), &method_id, access_span, Some(selector.span())) {
         return vec![];
     }
 

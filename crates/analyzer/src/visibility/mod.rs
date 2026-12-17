@@ -7,6 +7,8 @@ use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::class_like_constant::ClassLikeConstantMetadata;
 use mago_codex::metadata::property::PropertyMetadata;
+use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::visibility::Visibility;
 use mago_php_version::PHPVersion;
 use mago_php_version::feature::Feature;
@@ -59,7 +61,13 @@ pub(crate) fn check_class_constant_visibility<A>(
 
     let calling_class = block_context.scope.get_class_like_name();
     let is_visible =
-        is_visible_from_scope(context.codebase, visibility, declaring_class.name.as_bytes(), calling_class);
+        is_visible_from_scope(context.codebase, visibility, declaring_class.name.as_bytes(), calling_class)
+            || is_reached_through_narrowed_this(
+                context.codebase,
+                block_context,
+                visibility,
+                declaring_class.name.as_bytes(),
+            );
     if !is_visible {
         let constant_name = constant_metadata.name;
         let class_name = declaring_class.original_name;
@@ -95,7 +103,7 @@ pub(crate) fn check_class_constant_visibility<A>(
 /// context buffer if the method is not visible.
 pub(crate) fn check_method_visibility_by_id<A>(
     context: &mut Context<'_, '_, A>,
-    calling_class: Option<Word>,
+    block_context: Option<&BlockContext<'_>>,
     method_id: &MethodIdentifier,
     access_span: Span,
     member_span: Option<Span>,
@@ -122,13 +130,17 @@ where
 
     let declaring_class =
         context.codebase.get_declaring_method_class_by_id(&lookup_id).unwrap_or_else(|| method_id.get_class_name());
+    let calling_class = block_context.and_then(|block_context| block_context.scope.get_class_like_name());
     let is_visible = is_member_visible_from_scope(
         context.codebase,
         visibility,
         declaring_class.as_bytes(),
         ProtectedMember::Method(lookup_id.get_method_name()),
         calling_class,
-    );
+    ) || block_context.is_some_and(|block_context| {
+        is_reached_through_narrowed_this(context.codebase, block_context, visibility, declaring_class.as_bytes())
+    });
+
     if !is_visible {
         let declaring_class_name = context
             .codebase
@@ -200,7 +212,7 @@ where
         declaring_class.as_bytes(),
         ProtectedMember::Method(lookup_id.get_method_name()),
         block_context.scope.get_class_like_name(),
-    )
+    ) || is_reached_through_narrowed_this(context.codebase, block_context, visibility, declaring_class.as_bytes())
 }
 
 /// Checks if a static property (`Class::$prop`) is readable from the current scope and
@@ -310,6 +322,11 @@ where
         declaring_class_metadata.name.as_bytes(),
         ProtectedMember::Property(property_name),
         block_context.scope.get_class_like_name(),
+    ) || is_reached_through_narrowed_this(
+        context.codebase,
+        block_context,
+        visibility,
+        declaring_class_metadata.name.as_bytes(),
     );
 
     if !is_visible {
@@ -400,7 +417,13 @@ where
         declaring_class_metadata.name.as_bytes(),
         ProtectedMember::Property(property_name),
         block_context.scope.get_class_like_name(),
+    ) || is_reached_through_narrowed_this(
+        context.codebase,
+        block_context,
+        visibility,
+        declaring_class_metadata.name.as_bytes(),
     );
+
     if !is_visible {
         if property_metadata.flags.is_readonly() {
             report_readonly_write_scope_issue(
@@ -600,6 +623,46 @@ pub(crate) fn is_visible_from_scope(
             }
         }
     }
+}
+
+/// Whether a protected member of `declaring_class_id` is reached from a trait whose `$this` is narrowed to that class
+/// or a subclass of it, as by `assert($this instanceof Base)`. The trait's code runs as the class that uses it, and
+/// `$this` being both puts that class on the narrowed class's inheritance chain, which PHP lets reach protected
+/// members, as `@require-extends` does.
+pub(crate) fn is_reached_through_narrowed_this(
+    codebase: &CodebaseMetadata,
+    block_context: &BlockContext<'_>,
+    visibility: Visibility,
+    declaring_class_id: &[u8],
+) -> bool {
+    if visibility != Visibility::Protected
+        || !block_context.scope.get_class_like().is_some_and(|class_like| class_like.kind.is_trait())
+    {
+        return false;
+    }
+
+    let Some(this_type) = block_context.locals.get(&word("$this")) else {
+        return false;
+    };
+
+    this_type.types.iter().any(|atomic| {
+        let TAtomic::Object(TObject::Named(named)) = atomic else {
+            return false;
+        };
+
+        std::iter::once(named.name)
+            .chain(named.intersection_types.iter().flat_map(|types| types.iter()).filter_map(|intersection| {
+                match intersection {
+                    TAtomic::Object(TObject::Named(intersection)) => Some(intersection.name),
+                    _ => None,
+                }
+            }))
+            .any(|class_name| {
+                codebase.get_class_like(class_name.as_bytes()).is_some_and(|class_like| class_like.kind.is_class())
+                    && (class_name.as_bytes().eq_ignore_ascii_case(declaring_class_id)
+                        || codebase.is_instance_of(class_name.as_bytes(), declaring_class_id))
+            })
+    })
 }
 
 /// Checks if a protected member declared in `declaring_class_id` is accessible from

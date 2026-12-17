@@ -61,6 +61,7 @@ use crate::utils::template::get_template_types_for_class_member;
 use crate::visibility::check_resolved_property_read_visibility;
 use crate::visibility::check_resolved_property_write_visibility;
 use crate::visibility::effective_write_visibility;
+use crate::visibility::is_reached_through_narrowed_this;
 use crate::visibility::is_visible_from_scope;
 use crate::visibility::private_member_scope;
 
@@ -2219,9 +2220,27 @@ where
                 };
 
                 // Intersection-member access is external, so a non-public real property defers
-                // to a magic `@property*` annotation when one is documented.
+                // to a magic `@property*` annotation when one is documented, unless a trait whose
+                // `$this` is narrowed to the member reaches its protected properties.
                 let Some(resolution) =
-                    resolve_property_for_external_access(context.codebase, class_metadata, prop_name)
+                    resolve_property_for_external_access(context.codebase, class_metadata, prop_name).or_else(|| {
+                        resolve_declared_property(
+                            context.codebase,
+                            class_metadata,
+                            prop_name,
+                            true, // `instance_access`
+                            block_context.scope.get_class_like_name(),
+                        )
+                        .filter(|resolution| {
+                            !resolution.is_magic()
+                                && is_reached_through_narrowed_this(
+                                    context.codebase,
+                                    block_context,
+                                    resolution.property.read_visibility,
+                                    resolution.declaring_class.name.as_bytes(),
+                                )
+                        })
+                    })
                 else {
                     continue;
                 };
