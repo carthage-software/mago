@@ -39,11 +39,14 @@ use mago_codex::ttype::get_true;
 use mago_codex::ttype::shared::EMPTY_KEYED_ARRAY_ATOMIC;
 use mago_codex::ttype::shared::EMPTY_STRING_ATOMIC;
 use mago_codex::ttype::union::TUnion;
+use mago_names::ResolvedNames;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::Access;
 use mago_syntax::cst::Argument;
+use mago_syntax::cst::ArgumentList;
 use mago_syntax::cst::ArrayElement;
+use mago_syntax::cst::ArrowFunction;
 use mago_syntax::cst::Assignment;
 use mago_syntax::cst::AssignmentOperator;
 use mago_syntax::cst::Binary;
@@ -52,14 +55,17 @@ use mago_syntax::cst::Call;
 use mago_syntax::cst::ClassConstantAccess;
 use mago_syntax::cst::ClassLikeConstantSelector;
 use mago_syntax::cst::ClassLikeMemberSelector;
+use mago_syntax::cst::Closure;
 use mago_syntax::cst::Construct;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::FunctionCall;
 use mago_syntax::cst::Literal;
 use mago_syntax::cst::LocalIdentifier;
+use mago_syntax::cst::UnaryPostfix;
 use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::UnaryPrefixOperator;
 use mago_syntax::cst::Variable;
+use mago_syntax::walker::MutWalker;
 use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::ascii_lowercase_word;
@@ -69,6 +75,8 @@ use mago_word::word;
 
 use crate::artifacts::AnalysisArtifacts;
 use crate::context::assertion::AssertionContext;
+use crate::context::scope::var_has_root;
+use crate::context::utils::is_plain_variable_id;
 use crate::resolver::class_name::get_class_name_from_atomic;
 use crate::resolver::function::BuiltinNarrowingFunction;
 use crate::resolver::function::get_builtin_get_class_or_gettype_call;
@@ -87,15 +95,100 @@ pub enum OtherValuePosition {
 }
 
 pub fn scrape_assertions<A>(
-    mut expression: &Expression,
+    expression: &Expression,
     artifacts: &AnalysisArtifacts,
     assertion_context: AssertionContext<'_, '_, A>,
 ) -> Vec<WordMap<AssertionSet>>
 where
     A: Arena,
 {
-    expression = unwrap_expression(expression);
+    let expression = unwrap_expression(expression);
+    let mut assertions = scrape_expression_assertions(expression, artifacts, assertion_context);
 
+    // PHP reads a property or offset on the left before the right side runs, so a right side that writes it leaves
+    // the comparison about a value it no longer holds; a plain variable is read after, and keeps its facts.
+    if let Expression::Binary(binary) = expression
+        && binary.operator.is_comparison()
+        && let Some(left_id) = assertion_context.get_expression_id(binary.lhs)
+        && !is_plain_variable_id(left_id.as_bytes())
+        && writes_expression(binary.rhs, left_id, assertion_context)
+    {
+        for assertion in &mut assertions {
+            assertion.retain(|variable_id, _| !var_has_root(*variable_id, left_id));
+        }
+
+        assertions.retain(|assertion| !assertion.is_empty());
+    }
+
+    assertions
+}
+
+/// Whether evaluating `expression` may write `target`: an assignment or `++`/`--` of it or of what it belongs to, or
+/// a call that takes it as an argument, which may be by reference.
+fn writes_expression<A>(expression: &Expression, target: Word, assertion_context: AssertionContext<'_, '_, A>) -> bool
+where
+    A: Arena,
+{
+    let mut finder = WriteFinder {
+        target,
+        this_class_name: assertion_context.this_class_name,
+        resolved_names: assertion_context.resolved_names,
+        codebase: assertion_context.codebase,
+        found: false,
+    };
+
+    finder.walk_expression(expression, &mut ());
+    finder.found
+}
+
+struct WriteFinder<'ctx, 'arena> {
+    target: Word,
+    this_class_name: Option<Word>,
+    resolved_names: &'ctx ResolvedNames<'arena>,
+    codebase: &'ctx CodebaseMetadata,
+    found: bool,
+}
+
+impl WriteFinder<'_, '_> {
+    fn check(&mut self, written: &Expression) {
+        self.found |= get_expression_id(written, self.this_class_name, self.resolved_names, Some(self.codebase))
+            .is_some_and(|written_id| var_has_root(self.target, written_id));
+    }
+}
+
+impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for WriteFinder<'_, '_> {
+    fn walk_in_assignment(&mut self, assignment: &'ast Assignment<'arena>, _context: &mut ()) {
+        self.check(assignment.lhs);
+    }
+
+    fn walk_in_unary_prefix(&mut self, unary_prefix: &'ast UnaryPrefix<'arena>, _context: &mut ()) {
+        if unary_prefix.operator.is_increment_or_decrement() {
+            self.check(unary_prefix.operand);
+        }
+    }
+
+    fn walk_in_unary_postfix(&mut self, unary_postfix: &'ast UnaryPostfix<'arena>, _context: &mut ()) {
+        self.check(unary_postfix.operand);
+    }
+
+    fn walk_in_argument_list(&mut self, argument_list: &'ast ArgumentList<'arena>, _context: &mut ()) {
+        for argument in &argument_list.arguments {
+            self.check(argument.value());
+        }
+    }
+
+    fn walk_closure(&mut self, _closure: &'ast Closure<'arena>, _context: &mut ()) {}
+    fn walk_arrow_function(&mut self, _arrow_function: &'ast ArrowFunction<'arena>, _context: &mut ()) {}
+}
+
+fn scrape_expression_assertions<A>(
+    expression: &Expression,
+    artifacts: &AnalysisArtifacts,
+    assertion_context: AssertionContext<'_, '_, A>,
+) -> Vec<WordMap<AssertionSet>>
+where
+    A: Arena,
+{
     let mut if_types = WordMap::default();
 
     if let Some(var_name) = assertion_context.get_expression_id(expression) {
