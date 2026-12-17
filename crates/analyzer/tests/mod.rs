@@ -4507,6 +4507,7 @@ test_case!(template_of_literal_float_comparison);
 test_case!(template_default_names_later_template);
 test_case!(input_only_template_resolves_to_upper_bound);
 test_case!(range_of_integer_bounds);
+test_case!(issue_3155);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;
