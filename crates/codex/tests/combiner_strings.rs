@@ -266,7 +266,7 @@ fn callable_string_with_literal_keeps_truthy_axis() {
     let result = combine_default(vec![t_callable_string(), t_lit_string("foo")]);
     let mut ids: Vec<String> = result.iter().map(atomic_id_string).collect();
     ids.sort();
-    assert_eq!(ids, vec!["truthy-string"]);
+    assert_eq!(ids, vec!["callable-string", "string('foo')"]);
 }
 
 #[test]

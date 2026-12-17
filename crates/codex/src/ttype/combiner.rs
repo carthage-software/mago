@@ -1403,12 +1403,13 @@ fn scrape_type_properties(
         return;
     }
 
-    if let TAtomic::Scalar(TScalar::String(mut string_scalar)) = atomic {
+    if let TAtomic::Scalar(TScalar::String(string_scalar)) = atomic {
         if let Some(existing_string_type) = combination.value_types.get_mut(&*ATOM_STRING) {
             if let TAtomic::Scalar(TScalar::String(existing_string_type)) = existing_string_type {
                 if let Some(lit_atom) = string_scalar.get_known_literal_atom() {
                     let lit_value = lit_atom.as_bytes();
-                    let is_incompatible = (existing_string_type.is_numeric && !str_is_numeric(lit_value))
+                    let is_incompatible = existing_string_type.is_callable
+                        || (existing_string_type.is_numeric && !str_is_numeric(lit_value))
                         || (existing_string_type.is_truthy && (lit_value.is_empty() || lit_value == b"0"))
                         || (existing_string_type.is_non_empty && lit_value.is_empty())
                         || (existing_string_type.is_lowercase() && lit_value.iter().any(u8::is_ascii_uppercase))
@@ -1442,13 +1443,11 @@ fn scrape_type_properties(
             }
         } else {
             let mut literals_to_keep = WordSet::default();
-            if !combination.literal_strings.is_empty() {
-                string_scalar.is_callable = false;
-            }
-
             for value in &combination.literal_strings {
                 let value_bytes = value.as_bytes();
-                if (string_scalar.is_numeric && !str_is_numeric(value_bytes))
+                // A literal may not name a function, so a `callable-string` does not take it in.
+                if string_scalar.is_callable
+                    || (string_scalar.is_numeric && !str_is_numeric(value_bytes))
                     || (string_scalar.is_truthy && (value_bytes.is_empty() || value_bytes == b"0"))
                     || (string_scalar.is_non_empty && value_bytes.is_empty())
                     || (string_scalar.is_lowercase() && value_bytes.iter().any(u8::is_ascii_uppercase))
