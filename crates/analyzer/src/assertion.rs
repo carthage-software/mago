@@ -384,7 +384,7 @@ where
 }
 
 /// `isset($object->name)` finds a property its class does not declare, as `property_exists()` does.
-fn get_found_property_assertion<A>(
+pub(crate) fn get_found_property_assertion<A>(
     value: &Expression,
     artifacts: &AnalysisArtifacts,
     assertion_context: AssertionContext<'_, '_, A>,

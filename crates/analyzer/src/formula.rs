@@ -19,6 +19,7 @@ use mago_word::word;
 
 use crate::artifacts::AnalysisArtifacts;
 use crate::assertion::OtherValuePosition;
+use crate::assertion::get_found_property_assertion;
 use crate::assertion::get_isset_array_id;
 use crate::assertion::get_isset_expression_id;
 use crate::assertion::has_null_variable;
@@ -499,6 +500,19 @@ where
                 assertion_context,
                 artifacts,
             );
+
+            if let Some((object_id, assertion)) =
+                get_found_property_assertion(empty.value, artifacts, assertion_context)
+            {
+                negated.push(Clause::new(
+                    AssertionMap::from_iter([(object_id, AssertionMap::from_iter([(assertion.to_hash(), assertion)]))]),
+                    conditional_object_id,
+                    creating_object_id,
+                    None,
+                    None,
+                    None,
+                ));
+            }
         }
 
         return if negated.len() > usize::from(formula_size_threshold) { None } else { Some(negated) };
