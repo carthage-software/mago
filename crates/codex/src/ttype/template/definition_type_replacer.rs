@@ -104,6 +104,8 @@ pub fn replace(
     });
 
     new_union_type.set_ignore_falsable_issues(parameter_type.ignore_falsable_issues());
+    new_union_type.set_from_template_default(parameter_type.from_template_default());
+    new_union_type.set_from_unspecified_template(parameter_type.from_unspecified_template());
 
     if had_template {
         new_union_type.set_had_template(true);

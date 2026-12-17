@@ -4509,6 +4509,7 @@ test_case!(input_only_template_resolves_to_upper_bound);
 test_case!(range_of_integer_bounds);
 test_case!(issue_3155);
 test_case!(issue_3154);
+test_case!(template_bound_raw_class_argument_kept_open);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;
