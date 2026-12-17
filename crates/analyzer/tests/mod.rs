@@ -4529,6 +4529,7 @@ test_case!(nullsafe_argument_reassigns_receiver);
 test_case!(destructure_template_bounded_by_shape);
 test_case!(offset_of_union_with_string_part);
 test_case!(offset_of_class_string);
+test_case!(builtin_name_for_variadic_callable);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;

@@ -540,6 +540,14 @@ pub fn verify_argument_type<'arena, A>(
                                     .filter(|parameter| !parameter.has_default() && !parameter.is_variadic())
                                     .count();
 
+                                // A builtin throws on arguments past its parameters, where a user function ignores them.
+                                let rejects_extra_arguments =
+                                    !signature.get_parameters().last().is_some_and(|parameter| parameter.is_variadic())
+                                        && context
+                                            .codebase
+                                            .get_function_like(id)
+                                            .is_some_and(|metadata| metadata.flags.is_built_in());
+
                                 parameter_type.types.iter().all(|container| match container {
                                     TAtomic::Callable(TCallable::Signature(container_signature)) => {
                                         let parameters = container_signature.get_parameters();
@@ -551,7 +559,17 @@ pub fn verify_argument_type<'arena, A>(
                                                         .filter(|parameter| !parameter.has_default())
                                                         .count();
 
+                                        let passes_extra_arguments = parameters.len()
+                                            > signature.get_parameters().len()
+                                            || parameters.last().is_some_and(|parameter| {
+                                                parameter.is_variadic()
+                                                    && parameter
+                                                        .get_type_signature()
+                                                        .is_some_and(|parameter_type| !parameter_type.is_mixed())
+                                            });
+
                                         arity_fits
+                                            && !(rejects_extra_arguments && passes_extra_arguments)
                                             && (!container_signature.is_pure() || signature.is_pure())
                                             && variadic_accepts_remaining_parameters(context, &signature, parameters)
                                     }
