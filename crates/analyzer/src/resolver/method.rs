@@ -447,15 +447,42 @@ pub(crate) fn collect_asserted_descendant_method_references<'ctx, A>(
         return;
     };
 
-    for descendant in context.codebase.get_all_descendants(class_name.as_bytes()) {
-        if !context.codebase.method_exists(descendant.as_bytes(), method_name.as_bytes())
-            || !is_method_visible_by_id(context, block_context, &MethodIdentifier::new(descendant, method_name))
-        {
+    // Trait code runs as each class that uses it, which reaches all of its methods and the non-private ones of its
+    // descendants: the classes that use the trait, directly or through a parent.
+    let used_trait = context.codebase.get_class_like(class_name.as_bytes()).filter(|metadata| metadata.kind.is_trait());
+    let descendants = match used_trait {
+        Some(used_trait) => {
+            context.codebase.all_class_like_descendants.get(&used_trait.name).cloned().unwrap_or_default()
+        }
+        None => context.codebase.get_all_descendants(class_name.as_bytes()),
+    };
+
+    for descendant in descendants {
+        if !context.codebase.method_exists(descendant.as_bytes(), method_name.as_bytes()) {
             continue;
         }
 
         let method_id =
             context.codebase.get_declaring_method_identifier(&MethodIdentifier::new(descendant, method_name));
+        let visible = match used_trait {
+            Some(used_trait) => {
+                context.codebase.get_class_like(descendant.as_bytes()).is_some_and(|metadata| {
+                    metadata
+                        .direct_trait_names()
+                        .any(|name| name.as_bytes().eq_ignore_ascii_case(used_trait.name.as_bytes()))
+                }) || context
+                    .codebase
+                    .get_method_by_id(&method_id)
+                    .and_then(|method| method.method_metadata.as_ref())
+                    .is_some_and(|method| !method.visibility.is_private())
+            }
+            None => is_method_visible_by_id(context, block_context, &MethodIdentifier::new(descendant, method_name)),
+        };
+
+        if !visible {
+            continue;
+        }
+
         if !references.contains(&method_id) {
             references.push(method_id);
         }
