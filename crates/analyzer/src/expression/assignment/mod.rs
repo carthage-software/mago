@@ -75,6 +75,7 @@ use crate::utils::expression::get_non_nullsafe_expression_id;
 use crate::utils::expression::get_root_expression_id;
 use crate::utils::expression::uses_variable_as_offset;
 use crate::utils::misc::unwrap_expression;
+use crate::utils::template::with_template_bounds;
 
 mod array_assignment;
 mod property_assignment;
@@ -1093,6 +1094,7 @@ where
     let mut add_null = false;
     let mut null_source = false;
 
+    let array_type = &*with_template_bounds(array_type);
     let source_has_null = array_type.has_null();
     let is_destructurable =
         |atomic: &TAtomic| atomic.is_array() || atomic.extends_or_implements(context.codebase, b"ArrayAccess");
