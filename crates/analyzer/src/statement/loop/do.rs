@@ -8,6 +8,10 @@ use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_syntax::cst::DoWhile;
 use mago_word::WordSet;
+use std::rc::Rc;
+
+use mago_codex::ttype::combine_union_types;
+use mago_codex::ttype::combiner::CombinerOptions;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
@@ -15,6 +19,7 @@ use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::context::block::BreakContext;
+use crate::context::scope::control_action::ControlAction;
 use crate::context::scope::loop_scope::LoopScope;
 use crate::error::AnalysisError;
 use crate::formula::get_formula;
@@ -148,6 +153,30 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for DoWhile<'arena> {
             .get_expression_type(self.condition)
             .is_some_and(mago_codex::ttype::union::TUnion::is_always_truthy);
 
+        // The loop is left through the condition at the end of the body or after a `continue`, and
+        // through each `break`: a variable leaves with the union of those.
+        let mut exit_types = Vec::new();
+        if loop_scope.final_actions.contains(ControlAction::Break) {
+            let condition_is_reached = !infinite_loop
+                && (loop_scope.body_end_is_reached || loop_scope.final_actions.contains(ControlAction::Continue));
+
+            for (variable_id, break_type) in &loop_scope.possibly_redefined_loop_parent_variables {
+                let exit_type = match inner_loop_block_context.locals.get(variable_id).filter(|_| condition_is_reached)
+                {
+                    Some(condition_type) => Rc::new(combine_union_types(
+                        condition_type,
+                        break_type,
+                        context.codebase,
+                        CombinerOptions::default(),
+                    )),
+                    None => Rc::clone(break_type),
+                };
+
+                inner_loop_block_context.locals.insert(*variable_id, Rc::clone(&exit_type));
+                exit_types.push((*variable_id, exit_type));
+            }
+        }
+
         r#loop::inherit_loop_block_context(
             context,
             block_context,
@@ -157,6 +186,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for DoWhile<'arena> {
             /* always_enters_loop = */ true,
             infinite_loop,
         );
+
+        for (variable_id, exit_type) in exit_types {
+            if block_context.locals.contains_key(&variable_id) {
+                block_context.locals.insert(variable_id, exit_type);
+            }
+        }
 
         Ok(())
     }

@@ -1394,30 +1394,12 @@ where
 
     let can_overwrite_empty_array = always_enters_loop.get() && !does_sometimes_break && !does_sometimes_continue;
     if does_sometimes_break {
-        if let Some(mut inner_do_context_inner) = inner_do_context {
-            for (variable_id, possibly_redefined_variable_type) in &loop_scope.possibly_redefined_loop_parent_variables
-            {
-                if let Some(do_context_type) = inner_do_context_inner.locals.get_mut(variable_id) {
-                    *do_context_type = if do_context_type == possibly_redefined_variable_type {
-                        Rc::clone(possibly_redefined_variable_type)
-                    } else {
-                        Rc::new(combine_loop_types(
-                            possibly_redefined_variable_type,
-                            do_context_type,
-                            codebase,
-                            CombinerOptions {
-                                overwrite_empty_array: can_overwrite_empty_array,
-                                ..CombinerOptions::default()
-                            },
-                            preserve_array_shapes_for.contains(variable_id),
-                        ))
-                    };
-                }
-
+        if inner_do_context.is_some() {
+            // The `do`-`while` caller adds the break types once it has applied the negated condition
+            // to the end of the body, which the breaks never reach.
+            for variable_id in loop_scope.possibly_redefined_loop_parent_variables.keys() {
                 loop_parent_context.possibly_assigned_variable_ids.insert(*variable_id);
             }
-
-            inner_do_context = Some(inner_do_context_inner);
         } else {
             for (variable_id, variable_type) in &loop_scope.possibly_redefined_loop_parent_variables {
                 if let Some(loop_parent_context_type) = loop_parent_context.locals.get_mut(variable_id) {
