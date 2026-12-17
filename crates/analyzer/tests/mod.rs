@@ -4516,6 +4516,7 @@ test_case!(identical_templates_with_overlapping_bounds);
 test_case!(negated_is_subclass_of_keeps_the_class);
 test_case!(do_while_break_keeps_its_values);
 test_case!(not_empty_finds_undeclared_property_on_object);
+test_case!(html_escape_keeps_non_empty_string);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;

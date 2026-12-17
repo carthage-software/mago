@@ -1,6 +1,7 @@
 //! PHP string function providers.
 
 mod change_case;
+mod escape;
 mod implode;
 mod length;
 mod literal;
@@ -10,6 +11,7 @@ mod strlen;
 mod strval;
 
 pub use change_case::ChangeCaseProvider;
+pub use escape::HtmlEscapeProvider;
 pub use implode::ImplodeProvider;
 pub use length::MAXIMUM_STRING_LENGTH;
 pub use length::StringLengthProvider;
