@@ -457,6 +457,7 @@ fn replace_atomic(
             // An argument that is a projected template (`Box<T>` read through `Collection<*>`)
             // keeps the projection: `*` and `covariant` take no writes, `contravariant` no reads.
             let mut projected = vec![];
+            let use_site_variances = named_object.variances.as_deref().cloned();
             if let Some(type_parameters) = named_object.get_type_parameters_mut() {
                 for (offset, parameter) in type_parameters.iter_mut().enumerate() {
                     if let [TAtomic::GenericParameter(generic)] = parameter.types.as_ref()
@@ -467,7 +468,18 @@ fn replace_atomic(
                             .push((offset, if projection.is_bivariant() { Variance::Covariant } else { projection }));
                     }
 
-                    *parameter = replace_with_polarity(parameter, template_result, codebase, polarity);
+                    // A `contravariant` argument is written, not read: it turns the position around.
+                    let parameter_polarity = if use_site_variances
+                        .as_ref()
+                        .and_then(|variances| variances.get(offset))
+                        .is_some_and(|variance| matches!(variance, Variance::Contravariant))
+                    {
+                        polarity.flip()
+                    } else {
+                        polarity
+                    };
+
+                    *parameter = replace_with_polarity(parameter, template_result, codebase, parameter_polarity);
                 }
             }
 
