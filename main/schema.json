@@ -46,7 +46,7 @@
     "php-version": {
       "description": "Target PHP version for parsing and analysis.\n\nSpecifies which PHP version to assume when parsing code and performing analysis.\nThis affects syntax parsing rules, available built-in functions, and type checking.\nCan be overridden via `MAGO_PHP_VERSION` environment variable or `--php-version` CLI flag.",
       "$ref": "#/$defs/PHPVersion",
-      "default": "8.5.0"
+      "default": "8.6.0"
     },
     "allow-unsupported-php-version": {
       "description": "Whether to allow PHP versions not officially supported by Mago.\n\nWhen enabled, Mago will not fail if the specified PHP version is outside the\nofficially supported range. Use with caution as behavior may be unpredictable.\nCan be enabled via `MAGO_ALLOW_UNSUPPORTED_PHP_VERSION` environment variable\nor `--allow-unsupported-php-version` CLI flag.",
