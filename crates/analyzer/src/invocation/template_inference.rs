@@ -89,6 +89,33 @@ pub struct TemplateInferenceViolation {
     pub constraint: TUnion,
 }
 
+/// A bound naming other templates (`E of Entity<PK>`) is checked with what those templates are bound to.
+/// A bound naming the template itself (`T of Comparable<T>`) is left alone.
+fn resolve_constraint_templates<'ty, A>(
+    context: &Context<'_, '_, A>,
+    parameter: &TGenericParameter,
+    constraint: Cow<'ty, TUnion>,
+    template_result: &TemplateResult,
+) -> Cow<'ty, TUnion>
+where
+    A: Arena,
+{
+    if !constraint.has_template_types() || template_result.lower_bounds.is_empty() {
+        return constraint;
+    }
+
+    let names_itself = constraint.get_template_types().into_iter().any(|atomic| {
+        matches!(atomic, TAtomic::GenericParameter(inner)
+            if inner.parameter_name == parameter.parameter_name && inner.defining_entity == parameter.defining_entity)
+    });
+
+    if names_itself {
+        constraint
+    } else {
+        Cow::Owned(inferred_type_replacer::replace(&constraint, template_result, context.codebase))
+    }
+}
+
 fn resolve_self_class(defining_entity: &GenericParent) -> Option<Word> {
     match defining_entity {
         GenericParent::ClassLike(name) => Some(*name),
@@ -1028,10 +1055,15 @@ fn infer_templates_from_input_and_container_types<A>(
                                         continue;
                                     }
 
-                                    let constraint = expand_template_constraint(
-                                        context.codebase,
-                                        &generic_parameter.constraint,
-                                        resolve_self_class(&generic_parameter.defining_entity),
+                                    let constraint = resolve_constraint_templates(
+                                        context,
+                                        generic_parameter,
+                                        expand_template_constraint(
+                                            context.codebase,
+                                            &generic_parameter.constraint,
+                                            resolve_self_class(&generic_parameter.defining_entity),
+                                        ),
+                                        template_result,
                                     );
 
                                     let Some(upper_bound) = upper_bound_within_constraint(
@@ -1067,21 +1099,28 @@ fn infer_templates_from_input_and_container_types<A>(
                                     input_meta,
                                     input_obj.get_type_parameters(),
                                 ) {
-                                    let constraint = expand_template_constraint(
-                                        context.codebase,
-                                        &generic_parameter.constraint,
-                                        resolve_self_class(&generic_parameter.defining_entity),
+                                    let constraint = resolve_constraint_templates(
+                                        context,
+                                        generic_parameter,
+                                        expand_template_constraint(
+                                            context.codebase,
+                                            &generic_parameter.constraint,
+                                            resolve_self_class(&generic_parameter.defining_entity),
+                                        ),
+                                        template_result,
                                     );
 
-                                    if !union_comparator::is_contained_by(
-                                        context.codebase,
-                                        &inferred_bound,
-                                        &constraint,
-                                        false,
-                                        false,
-                                        false,
-                                        &mut ComparisonResult::default(),
-                                    ) {
+                                    if !constraint.has_template_types()
+                                        && !union_comparator::is_contained_by(
+                                            context.codebase,
+                                            &inferred_bound,
+                                            &constraint,
+                                            false,
+                                            false,
+                                            false,
+                                            &mut ComparisonResult::default(),
+                                        )
+                                    {
                                         violations.push(TemplateInferenceViolation {
                                             template_name: *template_name,
                                             inferred_bound: inferred_bound.clone(),
