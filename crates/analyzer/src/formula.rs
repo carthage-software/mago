@@ -101,18 +101,28 @@ where
         )]);
     }
 
-    let formula = get_base_formula(
+    // A comparison with the opposite literal is a negation, which has its own clauses, as for `!empty($a?->b)`.
+    let negated;
+    let conditional = if is_identical == literal_is_true {
+        other_side
+    } else {
+        negated = Expression::UnaryPrefix(UnaryPrefix {
+            operator: UnaryPrefixOperator::Not(other_side.span()),
+            operand: assertion_context.arena.alloc(other_side.clone()),
+        });
+
+        &negated
+    };
+
+    get_base_formula(
         conditional_object_id,
         creating_object_id,
-        other_side,
+        conditional,
         assertion_context,
         artifacts,
         algebra_thresholds,
         formula_size_threshold,
-    )?;
-
-    let should_negate = if is_identical { !literal_is_true } else { literal_is_true };
-    if should_negate { negate_formula(&formula, algebra_thresholds) } else { Some(formula) }
+    )
 }
 
 pub fn get_formula<A>(
@@ -207,7 +217,10 @@ where
     }
 
     if let Expression::Binary(binary) = expression {
+        let against_boolean_literal =
+            binary.lhs.is_true() || binary.lhs.is_false() || binary.rhs.is_true() || binary.rhs.is_false();
         let equality_operator = match binary.operator {
+            _ if against_boolean_literal => None,
             BinaryOperator::NotIdentical(span) => Some(BinaryOperator::Identical(span)),
             BinaryOperator::NotEqual(span) | BinaryOperator::AngledNotEqual(span) => Some(BinaryOperator::Equal(span)),
             _ => None,
@@ -324,8 +337,11 @@ where
             return (clauses.len() <= usize::from(formula_size_threshold)).then_some(clauses);
         }
 
-        if let BinaryOperator::Identical(_) | BinaryOperator::NotIdentical(_) | BinaryOperator::Equal(_) =
-            binary.operator
+        if let BinaryOperator::Identical(_)
+        | BinaryOperator::NotIdentical(_)
+        | BinaryOperator::Equal(_)
+        | BinaryOperator::NotEqual(_)
+        | BinaryOperator::AngledNotEqual(_) = binary.operator
         {
             let check_boolean = |expr: &Expression| -> (bool, bool) {
                 if expr.is_true() {
