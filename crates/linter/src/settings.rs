@@ -28,6 +28,7 @@ use crate::rule::DisallowedTypeInstantiationConfig;
 use crate::rule::EnumNameConfig;
 use crate::rule::ExcessiveMethodLengthConfig;
 use crate::rule::ExcessiveNPathComplexityConfig;
+use crate::rule::ExcessiveClassLengthConfig;
 use crate::rule::ExcessiveNestingConfig;
 use crate::rule::ExcessiveParameterListConfig;
 use crate::rule::ExplicitNullableParamConfig;
@@ -276,6 +277,7 @@ pub struct RulesSettings {
     pub disallowed_type_instantiation: RuleSettings<DisallowedTypeInstantiationConfig>,
     pub enum_name: RuleSettings<EnumNameConfig>,
     pub excessive_method_length: RuleSettings<ExcessiveMethodLengthConfig>,
+    pub excessive_class_length: RuleSettings<ExcessiveClassLengthConfig>,
     pub excessive_nesting: RuleSettings<ExcessiveNestingConfig>,
     pub excessive_npath_complexity: RuleSettings<ExcessiveNPathComplexityConfig>,
     pub excessive_parameter_list: RuleSettings<ExcessiveParameterListConfig>,

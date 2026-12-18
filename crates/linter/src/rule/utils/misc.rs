@@ -1,3 +1,4 @@
+use mago_database::file::File;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::Access;
@@ -12,6 +13,9 @@ use mago_syntax::cst::Return;
 use mago_syntax::cst::Statement;
 use mago_syntax::cst::UnaryPrefixOperator;
 use mago_syntax::cst::Variable;
+use mago_syntax::lexer::Lexer;
+use mago_syntax::settings::LexerSettings;
+use mago_syntax_core::input::Input;
 
 #[must_use]
 pub fn may_have_side_effects(expression: &Expression<'_>) -> bool {
@@ -178,4 +182,31 @@ pub fn statement_list_of<'ast, 'arena>(node: Node<'ast, 'arena>) -> Option<&'ast
         Node::IfColonDelimitedBodyElseClause(node) => node.statements.as_slice(),
         _ => return None,
     })
+}
+
+/// Counts the lines in `start..end` that hold at least one non-trivia token.
+///
+/// Blank lines and comment-only lines are skipped. Returns `None` if the range cannot be lexed.
+pub fn count_code_lines(file: &File, start: u32, end: u32) -> Option<u32> {
+    let source = &file.contents[start as usize..end as usize];
+    let mut lexer = Lexer::scripting(Input::new(file.id, source), LexerSettings { enable_short_tags: false });
+    let mut last_counted: Option<u32> = None;
+    let mut count = 0;
+
+    while let Some(token) = lexer.advance() {
+        let token = token.ok()?;
+        if token.kind.is_trivia() {
+            continue;
+        }
+
+        let token_start = start + token.start.offset;
+        let first = file.line_number(token_start);
+        let last = file.line_number(token_start + (token.value.len() as u32).saturating_sub(1));
+        let from = last_counted.map_or(first, |counted| first.max(counted + 1));
+
+        count += (last + 1).saturating_sub(from);
+        last_counted = Some(last);
+    }
+
+    Some(count)
 }
