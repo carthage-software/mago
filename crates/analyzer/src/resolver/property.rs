@@ -1198,13 +1198,12 @@ where
         }
 
         if has_magic_method {
-            let magic_method = |name: &[u8]| {
-                let method_id = context
+            let magic_method_id = |name: &[u8]| {
+                context
                     .codebase
-                    .get_declaring_method_identifier(&MethodIdentifier::new(class_id, ascii_lowercase_word(name)));
-
-                context.codebase.get_method_by_id(&method_id)
+                    .get_declaring_method_identifier(&MethodIdentifier::new(class_id, ascii_lowercase_word(name)))
             };
+            let magic_method = |name: &[u8]| context.codebase.get_method_by_id(&magic_method_id(name));
 
             let mut magic_type = if for_assignment {
                 magic_method(b"__set")
@@ -1214,8 +1213,28 @@ where
                 magic_method(b"__get").and_then(|method| method.return_type_metadata.as_ref())
             }
             .map(|type_metadata| type_metadata.type_union.clone())
-            .filter(|magic_type| !magic_type.has_template_types() && !magic_type.is_void())
+            .filter(|magic_type| !magic_type.is_void())
             .unwrap_or_else(get_mixed);
+
+            if magic_type.has_template_types() {
+                let declaring_class = context.codebase.get_class_like(
+                    magic_method_id(if for_assignment { b"__set" } else { b"__get" }).get_class_name().as_bytes(),
+                );
+
+                if let (TObject::Named(named_object), Some(declaring_class)) = (object, declaring_class) {
+                    magic_type = localize_property_type(
+                        context,
+                        &magic_type,
+                        named_object.get_type_parameters().unwrap_or_default(),
+                        class_metadata,
+                        declaring_class,
+                    );
+                }
+
+                if magic_type.has_template_types() {
+                    magic_type = get_mixed();
+                }
+            }
 
             expander::expand_union(
                 context.codebase,
