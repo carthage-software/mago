@@ -743,6 +743,28 @@ mod tests {
     }
 
     #[test]
+    fn replayed_nested_loops_suggest_variables_of_later_passes() {
+        assert_analysis_parity(
+            "<?php
+            function next_row(): int|false { return 1; }
+
+            /** @param list<int> $rows */
+            function report(array $rows): void {
+                foreach ($rows as $row) {
+                    while ($line = next_row()) {
+                        while (next_row()) {
+                            echo $cont;
+                        }
+                        $line = $count;
+                    }
+                    $count = $row;
+                }
+            }",
+            4,
+        );
+    }
+
+    #[test]
     fn loop_flow_cases_preserve_diagnostics_and_artifacts() {
         for source in [
             "<?php function references(bool $more): void {

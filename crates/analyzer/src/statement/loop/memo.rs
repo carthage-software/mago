@@ -35,6 +35,7 @@ use mago_word::WordSet;
 use mago_word::word;
 
 use crate::artifacts::AnalysisArtifacts;
+use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
@@ -57,6 +58,7 @@ struct MemoEntry {
     issues: IssueCollection,
     expression_types: Vec<((u32, u32), Rc<TUnion>)>,
     assignment_targets: WordSet,
+    hint_names: Option<Vec<Word>>,
 }
 
 pub(crate) fn analyze_loop<'ctx, 'arena, A>(
@@ -87,9 +89,11 @@ where
 
     let scope = ScopeContext::new(block_context.scope.get_reference_origin());
     let projected = project(block_context, &footprint).with_scope(scope);
+    let unkept = Unkept::split(block_context, &footprint);
     if let Some(entry) = memo.last.clone()
         && entry.retains_expression_types == retains_expression_types
         && convergence::same_block(&entry.key, &projected)
+        && entry.hint_names.as_deref().is_none_or(|names| unkept.has_local_names(names))
     {
         for issue in entry.issues.iter() {
             context.collector.report(issue.clone());
@@ -100,7 +104,6 @@ where
             artifacts.record_loop_assignment_target(*target);
         }
 
-        let unkept = Unkept::split(block_context, &footprint);
         let scope = block_context.scope;
         *block_context = entry.output.clone().with_scope(scope);
         unkept.restore(block_context, &footprint);
@@ -110,7 +113,6 @@ where
 
     let outputs = convergence::output_lengths(artifacts);
     let has_bare_return = artifacts.has_bare_return;
-    let unkept = Unkept::split(block_context, &footprint);
     let previous_targets = artifacts.assignment_target_log.replace(WordSet::default());
     artifacts.begin_silent_expression_type_recording();
 
@@ -146,6 +148,10 @@ where
         context.collector.report(issue.clone());
     }
 
+    let hint_names = issues
+        .iter()
+        .any(|issue| issue.code.as_deref() == Some(IssueCode::UndefinedVariable.as_str()))
+        .then(|| unkept.local_names());
     let entry = Rc::new(MemoEntry {
         key: projected,
         retains_expression_types,
@@ -153,6 +159,7 @@ where
         issues,
         expression_types,
         assignment_targets,
+        hint_names,
     });
 
     if let Some(memo) = artifacts.loop_memos.get_mut(&key) {
@@ -305,6 +312,14 @@ impl Unkept {
             referenced_counts,
             parent_conflicting_clause_variables: set(&block_context.parent_conflicting_clause_variables),
         }
+    }
+
+    fn local_names(&self) -> Vec<Word> {
+        self.locals.iter().map(|(id, _)| *id).collect()
+    }
+
+    fn has_local_names(&self, names: &[Word]) -> bool {
+        self.locals.iter().map(|(id, _)| id).eq(names)
     }
 
     fn matches(&self, other: &Self) -> bool {
