@@ -734,8 +734,12 @@ namespace MongoDB\Driver {
         public const ALGORITHM_INDEXED = 'Indexed';
         public const ALGORITHM_UNINDEXED = 'Unindexed';
         public const ALGORITHM_RANGE = 'Range';
+        public const ALGORITHM_STRING = 'String';
         public const QUERY_TYPE_EQUALITY = 'equality';
         public const QUERY_TYPE_RANGE = 'range';
+        public const QUERY_TYPE_PREFIX = 'prefix';
+        public const QUERY_TYPE_SUFFIX = 'suffix';
+        public const QUERY_TYPE_SUBSTRING = 'substring';
 
         /**
          * @throws Exception\InvalidArgumentException If the options are invalid.

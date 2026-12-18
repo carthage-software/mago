@@ -4551,6 +4551,7 @@ test_case!(trait_method_exists_reaches_using_class);
 test_case!(trait_in_another_file_calls_method, vendored);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
+test_case!(issue_3163);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;
