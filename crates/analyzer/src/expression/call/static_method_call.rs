@@ -113,8 +113,6 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
 
         let mut method_resolution =
             resolve_static_method_targets(context, block_context, artifacts, self.class, &self.method, self.span())?;
-        let undocumented_template_result =
-            (!method_resolution.undocumented_methods.is_empty()).then(|| method_resolution.template_result.clone());
 
         let mut invocation_targets = vec![];
         for resolved_method in method_resolution.resolved_methods {
@@ -206,7 +204,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                 context,
                 block_context,
                 artifacts,
-                method_resolution.template_result,
+                Vec::new(),
                 invocation_targets,
                 InvocationArgumentsSource::ArgumentList(&self.argument_list),
                 self.span(),
@@ -223,7 +221,6 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                 block_context,
                 artifacts,
                 method_resolution.undocumented_methods,
-                undocumented_template_result.as_ref().expect("undocumented calls have a template result"),
                 &self.argument_list,
                 self.span(),
                 MethodInvocationKind::Static,

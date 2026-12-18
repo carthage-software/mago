@@ -344,10 +344,8 @@ where
         None
     };
 
-    let undocumented_template_result =
-        (!method_resolution.undocumented_methods.is_empty()).then(|| method_resolution.template_result.clone());
-
     let mut invocation_targets = vec![];
+    let mut template_results = vec![];
     for resolved_method in method_resolution.resolved_methods {
         let metadata = context
             .codebase
@@ -395,6 +393,7 @@ where
             method_context: Some(method_target_context),
             span,
         });
+        template_results.push(resolved_method.template_result);
     }
 
     if !method_resolution.unresolved_methods.is_empty() {
@@ -463,7 +462,7 @@ where
             context,
             block_context,
             artifacts,
-            method_resolution.template_result,
+            template_results,
             invocation_targets,
             InvocationArgumentsSource::ArgumentList(argument_list),
             span,
@@ -481,7 +480,6 @@ where
             block_context,
             artifacts,
             method_resolution.undocumented_methods,
-            undocumented_template_result.as_ref().expect("undocumented calls have a template result"),
             argument_list,
             span,
             MethodInvocationKind::Instance,
@@ -584,7 +582,6 @@ pub(super) fn analyze_undocumented_method_return_type<'ctx, 'arena, A>(
     block_context: &mut BlockContext<'ctx>,
     artifacts: &mut AnalysisArtifacts,
     undocumented_methods: Vec<UndocumentedMethod>,
-    template_result: &TemplateResult,
     argument_list: &ArgumentList<'arena>,
     span: Span,
     invocation_kind: MethodInvocationKind,
@@ -634,7 +631,7 @@ where
             && context.plugin_registry.may_have_callable_signature_provider(&requested_identifier)
             && apply_callable_signature(context, artifacts, &requested_identifier, &mut invocation);
 
-        let mut invocation_template_result = template_result.clone();
+        let mut invocation_template_result = magic_call_method.template_result;
         let mut parameter_types = WordMap::default();
         if signature_handled && analyze_arguments {
             analyze_invocation(

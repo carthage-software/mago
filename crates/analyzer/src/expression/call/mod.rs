@@ -139,7 +139,7 @@ fn analyze_invocation_targets<'ctx, 'ast, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,
     artifacts: &mut AnalysisArtifacts,
-    mut template_result: TemplateResult,
+    template_results: Vec<TemplateResult>,
     invocation_targets: Vec<InvocationTarget<'ctx>>,
     invocation_arguments: InvocationArgumentsSource<'ast, 'arena>,
     call_span: Span,
@@ -211,7 +211,9 @@ where
     let mut merged_locals: Option<WordMap<std::rc::Rc<TUnion>>> = None;
     let mut merged_if_true_assertions: Option<WordMap<AssertionSet>> = None;
     let mut merged_if_false_assertions: Option<WordMap<AssertionSet>> = None;
+    let mut template_results = template_results.into_iter();
     for (target_index, target) in invocation_targets.into_iter().enumerate() {
+        let mut template_result = template_results.next().unwrap_or_default();
         if let Some(pre_invocation_locals) = &pre_invocation_locals
             && target_index > 0
         {
