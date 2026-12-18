@@ -441,15 +441,30 @@ where
             resolved_property.lookup_class = Some(classname);
 
             if resolved_property.is_magic {
-                if magic_method.is_none() {
-                    report_magic_property_without_get_set_method(
+                match magic_method {
+                    None => report_magic_property_without_get_set_method(
                         context,
                         object_expression.span(),
                         property_selector.span(),
                         classname,
                         *prop_name,
                         for_assignment,
-                    );
+                    ),
+                    Some(method) if for_assignment || !block_context.flags.inside_isset() => {
+                        let class_like =
+                            context.codebase.get_class_like(magic_method_identifier.get_class_name().as_bytes());
+                        for thrown_type in context.codebase.get_function_like_thrown_types(class_like, method) {
+                            for exception in thrown_type.type_union.types.iter().flat_map(TAtomic::get_all_object_names)
+                            {
+                                block_context
+                                    .possibly_thrown_exceptions
+                                    .entry(exception)
+                                    .or_default()
+                                    .insert(property_selector.span());
+                            }
+                        }
+                    }
+                    Some(_) => {}
                 }
 
                 artifacts
