@@ -196,7 +196,7 @@ pub(super) fn is_untouched(id: Word, footprint: &WordSet, block_context: &BlockC
 fn is_kept(id: Word, footprint: &WordSet, locals: &WordMap<Rc<TUnion>>) -> bool {
     let bytes = id.as_bytes();
 
-    bytes.iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
+    id.is_access_path()
         || footprint.contains(&id)
         || bytes.starts_with(b"$_")
         || matches!(bytes, b"$GLOBALS" | b"$argc" | b"$argv" | b"$http_response_header" | b"$php_errormsg")

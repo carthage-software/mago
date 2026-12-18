@@ -265,3 +265,23 @@ fn debug_renders_quoted_string_for_valid_utf8() {
     let formatted = format!("{w:?}");
     assert_eq!(formatted, "\"hello\"");
 }
+
+#[test]
+fn access_path_checks_follow_the_bytes() {
+    for path in [b"$a[0]".as_slice(), b"$a->b", b"A::b", b"A::$b", b"$a->b()[0]"] {
+        let w = Word::new(path);
+        assert!(w.may_be_access_path());
+        assert!(w.is_access_path());
+    }
+
+    for name in [b"${$b}".as_slice(), b"f()", b"a b"] {
+        assert!(Word::new(name).may_be_access_path());
+    }
+    assert!(!Word::new(b"${$b}").is_access_path());
+
+    for name in [b"".as_slice(), b"$", b"$a", b"$this", b"$long_variable_name_beyond_fifteen_bytes", b"Foo\\Bar"] {
+        let w = Word::new(name);
+        assert!(!w.may_be_access_path());
+        assert!(!w.is_access_path());
+    }
+}

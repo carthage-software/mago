@@ -13,6 +13,10 @@ pub fn var_has_root(var_id: Word, root_var_id: Word) -> bool {
         return true;
     }
 
+    if !var_id.may_be_access_path() {
+        return false;
+    }
+
     let var_bytes = var_id.as_bytes();
     let root_bytes = root_var_id.as_bytes();
     if !var_bytes.starts_with(root_bytes) {
@@ -25,8 +29,12 @@ pub fn var_has_root(var_id: Word, root_var_id: Word) -> bool {
 
 #[inline]
 pub fn var_references_dynamic(var_id: Word, referenced_var_id: Word) -> bool {
-    let var_bytes = var_id.as_bytes();
     let ref_bytes = referenced_var_id.as_bytes();
+    if !var_id.may_be_access_path() && ref_bytes.first() == Some(&b'$') {
+        return false;
+    }
+
+    let var_bytes = var_id.as_bytes();
     if ref_bytes.len() >= var_bytes.len() {
         return false;
     }
@@ -77,5 +85,6 @@ mod tests {
         assert!(!var_references_dynamic(word(b"$name"), word(b"$name")));
         assert!(!var_references_dynamic(word(b"$name->foo"), word(b"$name")));
         assert!(!var_references_dynamic(word(b"$name[0]"), word(b"$name")));
+        assert!(var_references_dynamic(word(b"$name"), word(b"name")));
     }
 }

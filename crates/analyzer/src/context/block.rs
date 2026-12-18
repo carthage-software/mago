@@ -687,6 +687,10 @@ impl<'ctx> BlockContext<'ctx> {
         );
 
         self.locals.retain(|var_id, _| {
+            if !var_id.may_be_access_path() {
+                return *var_id != remove_var_id;
+            }
+
             !var_has_root(*var_id, remove_var_id)
                 && !uses_variable_as_offset(var_id.as_bytes(), remove_var_id.as_bytes())
         });
