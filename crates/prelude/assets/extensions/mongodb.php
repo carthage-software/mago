@@ -347,6 +347,20 @@ namespace MongoDB\BSON {
         final public function has(string $key): bool {}
 
         /**
+         * @return TValue
+         *
+         * @throws \MongoDB\Driver\Exception\RuntimeException If the key is not in the document.
+         *
+         * @mutation-free
+         */
+        public function __get(string $name): mixed {}
+
+        /**
+         * @mutation-free
+         */
+        public function __isset(string $name): bool {}
+
+        /**
          * @return ($typeMap is null ? object : array|object)
          *
          * @throws \MongoDB\Driver\Exception\InvalidArgumentException If a class in the type map cannot be used.

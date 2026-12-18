@@ -4555,6 +4555,7 @@ test_case!(issue_3163);
 test_case!(mongodb_purity_and_generics);
 test_case!(magic_property_throws);
 test_case!(magic_property_generic_type);
+test_case!(mongodb_document_property_access);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;
