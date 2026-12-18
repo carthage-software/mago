@@ -1427,7 +1427,7 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
         })
         .collect();
     let call_may_write_static_property = |var_id: Word| {
-        if static_write_classes.is_empty() {
+        if static_write_classes.is_empty() || !var_id.may_be_access_path() {
             return false;
         }
         let bytes = var_id.as_bytes();
@@ -1455,6 +1455,10 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
     }
 
     let clears_this_narrowing = |var_id: Word| {
+        if !var_id.may_be_access_path() {
+            return false;
+        }
+
         let bytes = var_id.as_bytes();
         if bytes.starts_with(b"$this->") && !preserves_this_property(var_id) {
             return true;
@@ -1720,11 +1724,19 @@ fn array_has_string_keys(atomic: &TAtomic) -> bool {
 }
 
 fn references_method_call_key(key: Word) -> bool {
+    if !key.may_be_access_path() {
+        return false;
+    }
+
     let bytes = key.as_bytes();
     memchr::memchr_iter(b'(', bytes).any(|index| bytes.get(index + 1) == Some(&b')'))
 }
 
 fn is_property_or_index_key(var_id: Word) -> bool {
+    if !var_id.may_be_access_path() {
+        return false;
+    }
+
     let s = var_id.as_bytes();
     memchr::memmem::find(s, b"->").is_some() || (s.starts_with(b"$") && s.contains(&b'['))
 }
@@ -1831,6 +1843,10 @@ where
 /// superglobal. These are reachable from any function body, so a non-pure call
 /// might mutate them regardless of its arguments.
 fn is_superglobal_index_key(var_id: Word) -> bool {
+    if !var_id.may_be_access_path() {
+        return false;
+    }
+
     let s = var_id.as_bytes();
     if !s.starts_with(b"$_") && !s.starts_with(b"$GLOBALS[") {
         return false;

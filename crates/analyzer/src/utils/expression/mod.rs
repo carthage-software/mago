@@ -550,6 +550,10 @@ where
     before
         .keys()
         .filter(|id| {
+            if !id.may_be_access_path() {
+                return false;
+            }
+
             let bytes = id.as_bytes();
             let Some(root_end) =
                 [memchr::memmem::find(bytes, b"->"), memchr::memmem::find(bytes, b"::"), memchr::memchr(b'[', bytes)]
@@ -762,6 +766,10 @@ pub fn get_method_id_from_call(
 ///   or if `derived_path` is identical to `base_path`).
 #[inline]
 pub fn is_derived_access_path(derived_path: Word, base_path: Word) -> bool {
+    if !derived_path.may_be_access_path() {
+        return false;
+    }
+
     let derived = derived_path.as_bytes();
     let base = base_path.as_bytes();
     derived.starts_with(base) && derived.get(base.len()).is_some_and(|&b| b == b':' || b == b'-' || b == b'[')
@@ -799,7 +807,7 @@ pub(crate) fn merge_conditional_locals<A>(
                 ));
             }
             Some(_) => {}
-            None if variable_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':')) => {
+            None if variable_id.is_access_path() => {
                 conditional_paths.push(*variable_id);
             }
             None => {

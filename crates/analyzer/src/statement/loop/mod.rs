@@ -392,7 +392,7 @@ fn inherit_loop_block_context<'ctx, A>(
                         .is_some_and(|defined_at_every_continue| defined_at_every_continue.contains(&variable))
                     {
                         block_context.locals.insert(variable, variable_type);
-                    } else if !variable.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':')) {
+                    } else if !variable.is_access_path() {
                         let mut variable_type = Rc::unwrap_or_clone(variable_type);
                         variable_type.set_possibly_undefined(true, None);
                         block_context.locals.insert(variable, Rc::new(variable_type));
@@ -430,9 +430,7 @@ fn inherit_loop_block_context<'ctx, A>(
 
         if has_break {
             for (variable, variable_type) in &loop_scope.possibly_defined_loop_parent_variables {
-                if block_context.locals.contains_key(variable)
-                    || variable.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
-                {
+                if block_context.locals.contains_key(variable) || variable.is_access_path() {
                     continue;
                 }
 
@@ -472,7 +470,7 @@ fn inherit_loop_block_context<'ctx, A>(
 
         if !always_enters_loop {
             for (variable, variable_type) in inner_loop_block_context.locals {
-                if variable.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':')) {
+                if variable.is_access_path() {
                     continue;
                 }
 
@@ -518,9 +516,7 @@ fn inherit_loop_block_context<'ctx, A>(
             }
 
             for (variable, continue_type) in &loop_scope.possibly_defined_loop_variables {
-                if block_context.locals.contains_key(variable)
-                    || variable.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
-                {
+                if block_context.locals.contains_key(variable) || variable.is_access_path() {
                     continue;
                 }
 
@@ -540,7 +536,7 @@ fn inherit_loop_block_context<'ctx, A>(
         for (variable, variable_type) in &block_context.locals {
             if !variable_type.possibly_undefined()
                 && !loop_scope.parent_context_variables.contains_key(variable)
-                && !variable.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
+                && !variable.is_access_path()
             {
                 block_context.assigned_variable_ids.entry(*variable).or_insert(loop_scope.span.start.offset);
             }
@@ -1047,7 +1043,7 @@ where
 
                     if !unseeded_variables.contains(&variable_id)
                         && (is_do || !condition_variables.contains(&variable_id))
-                        && !variable_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
+                        && !variable_id.is_access_path()
                         && !continue_context.references_in_scope.contains_key(&variable_id)
                     {
                         let previous_type = previous_pass_types
@@ -1079,7 +1075,7 @@ where
                         previous_pass_types.insert(variable_id, current_type);
                     }
 
-                    if !is_do || variable_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':')) {
+                    if !is_do || variable_id.is_access_path() {
                         variables_to_remove.push(variable_id);
                     }
                 }
@@ -1124,7 +1120,7 @@ where
 
             loop_scope.seeded_loop_variables.clear();
             for variable_id in variables_to_remove {
-                let is_plain_variable = !variable_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'));
+                let is_plain_variable = !variable_id.is_access_path();
                 if is_plain_variable
                     && !condition_variables.contains(&variable_id)
                     && !unseeded_variables.contains(&variable_id)
@@ -1260,8 +1256,7 @@ where
                     }
 
                     continue_context.locals.retain(|variable_id, _| {
-                        original_parent_context.locals.contains_key(variable_id)
-                            || !variable_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
+                        original_parent_context.locals.contains_key(variable_id) || !variable_id.is_access_path()
                     });
                 }
 
@@ -1620,8 +1615,7 @@ where
 
                 if let Some(reconciled_type) = continue_context.locals.get(&variable_id) {
                     if loop_parent_context.locals.contains_key(&variable_id)
-                        || (!reconciled_type.possibly_undefined()
-                            && !variable_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':')))
+                        || (!reconciled_type.possibly_undefined() && !variable_id.is_access_path())
                     {
                         loop_parent_context.locals.insert(variable_id, Rc::clone(reconciled_type));
                     }
@@ -2447,7 +2441,7 @@ where
                 .keys()
                 .filter(|variable_id| {
                     !loop_parent_context.locals.contains_key(*variable_id)
-                        && !variable_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
+                        && !variable_id.is_access_path()
                         && short_circuited.always.contains(*variable_id)
                 })
                 .copied(),
