@@ -28,24 +28,45 @@ namespace MongoDB\BSON {
 
     interface BinaryInterface
     {
+        /**
+         * @mutation-free
+         */
         public function getData(): string;
 
+        /**
+         * @mutation-free
+         */
         public function getType(): int;
 
+        /**
+         * @mutation-free
+         */
         public function __toString(): string;
     }
 
     interface Decimal128Interface
     {
+        /**
+         * @mutation-free
+         */
         public function __toString(): string;
     }
 
     interface JavascriptInterface
     {
+        /**
+         * @mutation-free
+         */
         public function getCode(): string;
 
+        /**
+         * @mutation-free
+         */
         public function getScope(): ?object;
 
+        /**
+         * @mutation-free
+         */
         public function __toString(): string;
     }
 
@@ -55,35 +76,68 @@ namespace MongoDB\BSON {
 
     interface ObjectIdInterface
     {
+        /**
+         * @mutation-free
+         */
         public function getTimestamp(): int;
 
+        /**
+         * @mutation-free
+         */
         public function __toString(): string;
     }
 
     interface RegexInterface
     {
+        /**
+         * @mutation-free
+         */
         public function getPattern(): string;
 
+        /**
+         * @mutation-free
+         */
         public function getFlags(): string;
 
+        /**
+         * @mutation-free
+         */
         public function __toString(): string;
     }
 
     interface TimestampInterface
     {
+        /**
+         * @mutation-free
+         */
         public function getTimestamp(): int;
 
+        /**
+         * @mutation-free
+         */
         public function getIncrement(): int;
 
+        /**
+         * @mutation-free
+         */
         public function __toString(): string;
     }
 
     interface UTCDateTimeInterface
     {
+        /**
+         * @mutation-free
+         */
         public function toDateTime(): \DateTime;
 
+        /**
+         * @mutation-free
+         */
         public function toDateTimeImmutable(): \DateTimeImmutable;
 
+        /**
+         * @mutation-free
+         */
         public function __toString(): string;
     }
 
@@ -119,18 +173,27 @@ namespace MongoDB\BSON {
          * @param list<float>|list<int<-128, 127>>|list<0|1|bool> $vector
          *
          * @throws \MongoDB\Driver\Exception\InvalidArgumentException If the vector does not match the vector type.
+         *
+         * @pure
          */
         final public static function fromVector(array $vector, VectorType $vectorType): Binary {}
 
+        /**
+         * @mutation-free
+         */
         final public function getData(): string {}
 
         /**
          * @return int<0, 255>
+         *
+         * @mutation-free
          */
         final public function getType(): int {}
 
         /**
          * @throws \MongoDB\Driver\Exception\LogicException If the binary is not a vector.
+         *
+         * @mutation-free
          */
         final public function getVectorType(): VectorType {}
 
@@ -138,19 +201,32 @@ namespace MongoDB\BSON {
          * @return list<float>|list<int<-128, 127>>
          *
          * @throws \MongoDB\Driver\Exception\LogicException If the binary is not a vector.
+         *
+         * @mutation-free
          */
         final public function toArray(): array {}
 
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): Binary {}
 
+        /**
+         * @mutation-free
+         */
         final public function __toString(): string {}
 
         final public function __unserialize(array $data): void {}
 
+        /**
+         * @mutation-free
+         */
         final public function __serialize(): array {}
 
         /**
          * @return array{'$binary': string, '$type': non-empty-string}
+         *
+         * @mutation-free
          */
         final public function jsonSerialize(): mixed {}
     }
@@ -159,16 +235,27 @@ namespace MongoDB\BSON {
     {
         final private function __construct() {}
 
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): DBPointer {}
 
+        /**
+         * @mutation-free
+         */
         final public function __toString(): string {}
 
         final public function __unserialize(array $data): void {}
 
+        /**
+         * @mutation-free
+         */
         final public function __serialize(): array {}
 
         /**
          * @return array{'$dbPointer': array{'$ref': string, '$id': array{'$oid': non-empty-lowercase-string}}}
+         *
+         * @mutation-free
          */
         final public function jsonSerialize(): mixed {}
     }
@@ -182,24 +269,36 @@ namespace MongoDB\BSON {
 
         /**
          * @return non-empty-string
+         *
+         * @mutation-free
          */
         final public function __toString(): string {}
 
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): Decimal128 {}
 
         final public function __unserialize(array $data): void {}
 
+        /**
+         * @mutation-free
+         */
         final public function __serialize(): array {}
 
         /**
          * @return array{'$numberDecimal': non-empty-string}
+         *
+         * @mutation-free
          */
         final public function jsonSerialize(): mixed {}
     }
 
     /**
-     * @implements \IteratorAggregate<string, mixed>
-     * @implements \ArrayAccess<array-key, mixed>
+     * @template-covariant TValue
+     *
+     * @implements \IteratorAggregate<string, TValue>
+     * @implements \ArrayAccess<array-key, TValue>
      */
     final class Document implements \IteratorAggregate, \ArrayAccess, Type, \Stringable
     {
@@ -207,11 +306,15 @@ namespace MongoDB\BSON {
 
         /**
          * @throws \MongoDB\Driver\Exception\UnexpectedValueException If the string is not exactly one BSON document.
+         *
+         * @pure
          */
         final public static function fromBSON(string $bson): Document {}
 
         /**
          * @throws \MongoDB\Driver\Exception\UnexpectedValueException If the JSON is not a document.
+         *
+         * @pure
          */
         final public static function fromJSON(string $json): Document {}
 
@@ -221,17 +324,26 @@ namespace MongoDB\BSON {
         final public static function fromPHP(array|object $value): Document {}
 
         /**
+         * @return TValue
+         *
          * @throws \MongoDB\Driver\Exception\RuntimeException If the key is not in the document.
+         *
+         * @mutation-free
          */
         final public function get(string $key): mixed {}
 
         /**
-         * @return Iterator<string>
+         * @return Iterator<string, TValue>
          *
          * @throws \MongoDB\Driver\Exception\UnexpectedValueException If the BSON iterator cannot be initialized.
+         *
+         * @mutation-free
          */
         final public function getIterator(): Iterator {}
 
+        /**
+         * @mutation-free
+         */
         final public function has(string $key): bool {}
 
         /**
@@ -241,14 +353,27 @@ namespace MongoDB\BSON {
          */
         final public function toPHP(?array $typeMap = null): array|object {}
 
+        /**
+         * @mutation-free
+         */
         final public function toCanonicalExtendedJSON(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function toRelaxedExtendedJSON(): string {}
 
+        /**
+         * @mutation-free
+         */
         public function offsetExists(mixed $offset): bool {}
 
         /**
+         * @return TValue
+         *
          * @throws \MongoDB\Driver\Exception\RuntimeException If the key is not in the document.
+         *
+         * @mutation-free
          */
         public function offsetGet(mixed $offset): mixed {}
 
@@ -266,12 +391,21 @@ namespace MongoDB\BSON {
          */
         public function offsetUnset(mixed $offset): void {}
 
+        /**
+         * @mutation-free
+         */
         final public function __toString(): string {}
 
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): Document {}
 
         final public function __unserialize(array $data): void {}
 
+        /**
+         * @mutation-free
+         */
         final public function __serialize(): array {}
     }
 
@@ -286,31 +420,44 @@ namespace MongoDB\BSON {
 
         /**
          * @return numeric-string
+         *
+         * @mutation-free
          */
         final public function __toString(): string {}
 
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): Int64 {}
 
         final public function __unserialize(array $data): void {}
 
+        /**
+         * @mutation-free
+         */
         final public function __serialize(): array {}
 
         /**
          * @return array{'$numberLong': numeric-string}
+         *
+         * @mutation-free
          */
         final public function jsonSerialize(): mixed {}
     }
 
     /**
      * @template-covariant TKey of string|int
+     * @template-covariant TValue
      *
-     * @implements \Iterator<TKey, mixed>
+     * @implements \Iterator<TKey, TValue>
      */
     final class Iterator implements \Iterator
     {
         final private function __construct() {}
 
         /**
+         * @return TValue
+         *
          * @throws \MongoDB\Driver\Exception\LogicException If the iterator is not valid.
          */
         final public function current(): mixed {}
@@ -336,48 +483,81 @@ namespace MongoDB\BSON {
          */
         final public function __construct(string $code, array|object|null $scope = null) {}
 
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): Javascript {}
 
+        /**
+         * @mutation-free
+         */
         final public function getCode(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function getScope(): ?object {}
 
+        /**
+         * @mutation-free
+         */
         final public function __toString(): string {}
 
         final public function __unserialize(array $data): void {}
 
+        /**
+         * @mutation-free
+         */
         final public function __serialize(): array {}
 
         /**
          * @return array{'$code': string, '$scope'?: object}
+         *
+         * @mutation-free
          */
         final public function jsonSerialize(): mixed {}
     }
 
     final class MaxKey implements MaxKeyInterface, \JsonSerializable, Type
     {
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): MaxKey {}
 
         final public function __unserialize(array $data): void {}
 
+        /**
+         * @mutation-free
+         */
         final public function __serialize(): array {}
 
         /**
          * @return array{'$maxKey': 1}
+         *
+         * @mutation-free
          */
         final public function jsonSerialize(): mixed {}
     }
 
     final class MinKey implements MinKeyInterface, \JsonSerializable, Type
     {
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): MinKey {}
 
         final public function __unserialize(array $data): void {}
 
+        /**
+         * @mutation-free
+         */
         final public function __serialize(): array {}
 
         /**
          * @return array{'$minKey': 1}
+         *
+         * @mutation-free
          */
         final public function jsonSerialize(): mixed {}
     }
@@ -389,28 +569,43 @@ namespace MongoDB\BSON {
          */
         final public function __construct(?string $id = null) {}
 
+        /**
+         * @mutation-free
+         */
         final public function getTimestamp(): int {}
 
         /**
          * @return non-empty-lowercase-string
+         *
+         * @mutation-free
          */
         final public function __toString(): string {}
 
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): ObjectId {}
 
         final public function __unserialize(array $data): void {}
 
+        /**
+         * @mutation-free
+         */
         final public function __serialize(): array {}
 
         /**
          * @return array{'$oid': non-empty-lowercase-string}
+         *
+         * @mutation-free
          */
         final public function jsonSerialize(): mixed {}
     }
 
     /**
-     * @implements \IteratorAggregate<int, mixed>
-     * @implements \ArrayAccess<int, mixed>
+     * @template-covariant TValue
+     *
+     * @implements \IteratorAggregate<int, TValue>
+     * @implements \ArrayAccess<int, TValue>
      */
     final class PackedArray implements \IteratorAggregate, \ArrayAccess, Type, \Stringable
     {
@@ -418,6 +613,8 @@ namespace MongoDB\BSON {
 
         /**
          * @throws \MongoDB\Driver\Exception\UnexpectedValueException If the JSON is not an array.
+         *
+         * @pure
          */
         final public static function fromJSON(string $json): PackedArray {}
 
@@ -429,17 +626,26 @@ namespace MongoDB\BSON {
         final public static function fromPHP(array $value): PackedArray {}
 
         /**
+         * @return TValue
+         *
          * @throws \MongoDB\Driver\Exception\RuntimeException If the index is not in the array.
+         *
+         * @mutation-free
          */
         final public function get(int $index): mixed {}
 
         /**
-         * @return Iterator<int>
+         * @return Iterator<int, TValue>
          *
          * @throws \MongoDB\Driver\Exception\UnexpectedValueException If the BSON iterator cannot be initialized.
+         *
+         * @mutation-free
          */
         final public function getIterator(): Iterator {}
 
+        /**
+         * @mutation-free
+         */
         final public function has(int $index): bool {}
 
         /**
@@ -449,14 +655,27 @@ namespace MongoDB\BSON {
          */
         final public function toPHP(?array $typeMap = null): array|object {}
 
+        /**
+         * @mutation-free
+         */
         final public function toCanonicalExtendedJSON(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function toRelaxedExtendedJSON(): string {}
 
+        /**
+         * @mutation-free
+         */
         public function offsetExists(mixed $offset): bool {}
 
         /**
+         * @return TValue
+         *
          * @throws \MongoDB\Driver\Exception\RuntimeException If the index is not in the array.
+         *
+         * @mutation-free
          */
         public function offsetGet(mixed $offset): mixed {}
 
@@ -474,12 +693,21 @@ namespace MongoDB\BSON {
          */
         public function offsetUnset(mixed $offset): void {}
 
+        /**
+         * @mutation-free
+         */
         final public function __toString(): string {}
 
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): PackedArray {}
 
         final public function __unserialize(array $data): void {}
 
+        /**
+         * @mutation-free
+         */
         final public function __serialize(): array {}
     }
 
@@ -490,23 +718,39 @@ namespace MongoDB\BSON {
          */
         final public function __construct(string $pattern, string $flags = '') {}
 
+        /**
+         * @mutation-free
+         */
         final public function getPattern(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function getFlags(): string {}
 
         /**
          * @return non-empty-string
+         *
+         * @mutation-free
          */
         final public function __toString(): string {}
 
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): Regex {}
 
         final public function __unserialize(array $data): void {}
 
+        /**
+         * @mutation-free
+         */
         final public function __serialize(): array {}
 
         /**
          * @return array{'$regex': string, '$options': string}
+         *
+         * @mutation-free
          */
         final public function jsonSerialize(): mixed {}
     }
@@ -515,16 +759,27 @@ namespace MongoDB\BSON {
     {
         final private function __construct() {}
 
+        /**
+         * @mutation-free
+         */
         final public function __toString(): string {}
 
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): Symbol {}
 
         final public function __unserialize(array $data): void {}
 
+        /**
+         * @mutation-free
+         */
         final public function __serialize(): array {}
 
         /**
          * @return array{'$symbol': string}
+         *
+         * @mutation-free
          */
         final public function jsonSerialize(): mixed {}
     }
@@ -541,27 +796,41 @@ namespace MongoDB\BSON {
 
         /**
          * @return int<0, 4294967295>
+         *
+         * @mutation-free
          */
         final public function getTimestamp(): int {}
 
         /**
          * @return int<0, 4294967295>
+         *
+         * @mutation-free
          */
         final public function getIncrement(): int {}
 
         /**
          * @return non-empty-string
+         *
+         * @mutation-free
          */
         final public function __toString(): string {}
 
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): Timestamp {}
 
         final public function __unserialize(array $data): void {}
 
+        /**
+         * @mutation-free
+         */
         final public function __serialize(): array {}
 
         /**
          * @return array{'$timestamp': array{t: int<0, 4294967295>, i: int<0, 4294967295>}}
+         *
+         * @mutation-free
          */
         final public function jsonSerialize(): mixed {}
     }
@@ -570,23 +839,39 @@ namespace MongoDB\BSON {
     {
         final public function __construct(int|\DateTimeInterface|Int64|null $milliseconds = null) {}
 
+        /**
+         * @mutation-free
+         */
         final public function toDateTime(): \DateTime {}
 
+        /**
+         * @mutation-free
+         */
         final public function toDateTimeImmutable(): \DateTimeImmutable {}
 
         /**
          * @return numeric-string
+         *
+         * @mutation-free
          */
         final public function __toString(): string {}
 
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): UTCDateTime {}
 
         final public function __unserialize(array $data): void {}
 
+        /**
+         * @mutation-free
+         */
         final public function __serialize(): array {}
 
         /**
          * @return array{'$date': array{'$numberLong': numeric-string}}
+         *
+         * @mutation-free
          */
         final public function jsonSerialize(): mixed {}
     }
@@ -595,16 +880,27 @@ namespace MongoDB\BSON {
     {
         final private function __construct() {}
 
+        /**
+         * @mutation-free
+         */
         final public function __toString(): string {}
 
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): Undefined {}
 
         final public function __unserialize(array $data): void {}
 
+        /**
+         * @mutation-free
+         */
         final public function __serialize(): array {}
 
         /**
          * @return array{'$undefined': true}
+         *
+         * @mutation-free
          */
         final public function jsonSerialize(): mixed {}
     }
@@ -617,6 +913,8 @@ namespace MongoDB\Driver {
 
         /**
          * @return int<0, max>
+         *
+         * @mutation-free
          */
         public function count(): int {}
 
@@ -636,6 +934,8 @@ namespace MongoDB\Driver {
 
         /**
          * @return int<0, max>
+         *
+         * @mutation-free
          */
         public function count(): int {}
 
@@ -678,6 +978,8 @@ namespace MongoDB\Driver {
          * @return int<0, max>
          *
          * @throws Exception\LogicException If the write was not acknowledged.
+         *
+         * @mutation-free
          */
         final public function getInsertedCount(): int {}
 
@@ -685,6 +987,8 @@ namespace MongoDB\Driver {
          * @return int<0, max>
          *
          * @throws Exception\LogicException If the write was not acknowledged.
+         *
+         * @mutation-free
          */
         final public function getMatchedCount(): int {}
 
@@ -692,6 +996,8 @@ namespace MongoDB\Driver {
          * @return int<0, max>
          *
          * @throws Exception\LogicException If the write was not acknowledged.
+         *
+         * @mutation-free
          */
         final public function getModifiedCount(): int {}
 
@@ -699,6 +1005,8 @@ namespace MongoDB\Driver {
          * @return int<0, max>
          *
          * @throws Exception\LogicException If the write was not acknowledged.
+         *
+         * @mutation-free
          */
         final public function getUpsertedCount(): int {}
 
@@ -706,24 +1014,35 @@ namespace MongoDB\Driver {
          * @return int<0, max>
          *
          * @throws Exception\LogicException If the write was not acknowledged.
+         *
+         * @mutation-free
          */
         final public function getDeletedCount(): int {}
 
         /**
          * @throws Exception\LogicException If the write was not acknowledged.
+         *
+         * @mutation-free
          */
         final public function getInsertResults(): ?\MongoDB\BSON\Document {}
 
         /**
          * @throws Exception\LogicException If the write was not acknowledged.
+         *
+         * @mutation-free
          */
         final public function getUpdateResults(): ?\MongoDB\BSON\Document {}
 
         /**
          * @throws Exception\LogicException If the write was not acknowledged.
+         *
+         * @mutation-free
          */
         final public function getDeleteResults(): ?\MongoDB\BSON\Document {}
 
+        /**
+         * @mutation-free
+         */
         final public function isAcknowledged(): bool {}
     }
 
@@ -824,10 +1143,19 @@ namespace MongoDB\Driver {
          */
         public function current(): array|object|null;
 
+        /**
+         * @mutation-free
+         */
         public function getId(): \MongoDB\BSON\Int64;
 
+        /**
+         * @mutation-free
+         */
         public function getServer(): Server;
 
+        /**
+         * @mutation-free
+         */
         public function isDead(): bool;
 
         /**
@@ -861,10 +1189,19 @@ namespace MongoDB\Driver {
          */
         public function current(): array|object|null {}
 
+        /**
+         * @mutation-free
+         */
         final public function getId(): \MongoDB\BSON\Int64 {}
 
+        /**
+         * @mutation-free
+         */
         final public function getServer(): Server {}
 
+        /**
+         * @mutation-free
+         */
         final public function isDead(): bool {}
 
         /**
@@ -980,17 +1317,31 @@ namespace MongoDB\Driver {
          */
         final public function executeWriteCommand(string $db, Command $command, ?array $options = null): CursorInterface {}
 
+        /**
+         * @mutation-free
+         */
         final public function getEncryptedFieldsMap(): array|object|null {}
 
+        /**
+         * @mutation-free
+         */
         final public function getReadConcern(): ReadConcern {}
 
+        /**
+         * @mutation-free
+         */
         final public function getReadPreference(): ReadPreference {}
 
         /**
          * @return list<Server>
+         *
+         * @mutation-free
          */
         final public function getServers(): array {}
 
+        /**
+         * @mutation-free
+         */
         final public function getWriteConcern(): WriteConcern {}
 
         final public function removeSubscriber(Monitoring\Subscriber $subscriber): void {}
@@ -1024,12 +1375,24 @@ namespace MongoDB\Driver {
 
         final public function __construct(?string $level = null) {}
 
+        /**
+         * @mutation-free
+         */
         final public function getLevel(): ?string {}
 
+        /**
+         * @mutation-free
+         */
         final public function isDefault(): bool {}
 
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): ReadConcern {}
 
+        /**
+         * @mutation-free
+         */
         final public function bsonSerialize(): \stdClass {}
 
         final public function __unserialize(array $data): void {}
@@ -1069,26 +1432,40 @@ namespace MongoDB\Driver {
 
         /**
          * @deprecated Hedged reads are deprecated in MongoDB 8.0.
+         *
+         * @mutation-free
          */
         final public function getHedge(): ?object {}
 
         /**
          * @return -1|int<90, 2147483647>
+         *
+         * @mutation-free
          */
         final public function getMaxStalenessSeconds(): int {}
 
         /**
          * @return self::PRIMARY|self::PRIMARY_PREFERRED|self::SECONDARY|self::SECONDARY_PREFERRED|self::NEAREST
+         *
+         * @mutation-free
          */
         final public function getModeString(): string {}
 
         /**
          * @return list<array>
+         *
+         * @mutation-free
          */
         final public function getTagSets(): array {}
 
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): ReadPreference {}
 
+        /**
+         * @mutation-free
+         */
         final public function bsonSerialize(): \stdClass {}
 
         final public function __unserialize(array $data): void {}
@@ -1170,37 +1547,70 @@ namespace MongoDB\Driver {
          */
         final public function executeWriteCommand(string $db, Command $command, ?array $options = null): CursorInterface {}
 
+        /**
+         * @mutation-free
+         */
         final public function getHost(): string {}
 
         /**
          * @return array<string, mixed>
+         *
+         * @mutation-free
          */
         final public function getInfo(): array {}
 
+        /**
+         * @mutation-free
+         */
         final public function getLatency(): ?int {}
 
         /**
          * @return int<0, 65535>
+         *
+         * @mutation-free
          */
         final public function getPort(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function getServerDescription(): ServerDescription {}
 
+        /**
+         * @mutation-free
+         */
         final public function getTags(): array {}
 
         /**
          * @return self::TYPE_*
+         *
+         * @mutation-free
          */
         final public function getType(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function isArbiter(): bool {}
 
+        /**
+         * @mutation-free
+         */
         final public function isHidden(): bool {}
 
+        /**
+         * @mutation-free
+         */
         final public function isPassive(): bool {}
 
+        /**
+         * @mutation-free
+         */
         final public function isPrimary(): bool {}
 
+        /**
+         * @mutation-free
+         */
         final public function isSecondary(): bool {}
     }
 
@@ -1210,12 +1620,21 @@ namespace MongoDB\Driver {
 
         final public function __construct(string $version, ?bool $strict = null, ?bool $deprecationErrors = null) {}
 
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): ServerApi {}
 
+        /**
+         * @mutation-free
+         */
         final public function bsonSerialize(): \stdClass {}
 
         final public function __unserialize(array $data): void {}
 
+        /**
+         * @mutation-free
+         */
         final public function __serialize(): array {}
     }
 
@@ -1236,22 +1655,37 @@ namespace MongoDB\Driver {
 
         /**
          * @return array<string, mixed>
+         *
+         * @mutation-free
          */
         final public function getHelloResponse(): array {}
 
+        /**
+         * @mutation-free
+         */
         final public function getHost(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function getLastUpdateTime(): int {}
 
         /**
          * @return int<0, 65535>
+         *
+         * @mutation-free
          */
         final public function getPort(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function getRoundTripTime(): ?int {}
 
         /**
          * @return self::TYPE_*
+         *
+         * @mutation-free
          */
         final public function getType(): string {}
     }
@@ -1292,21 +1726,29 @@ namespace MongoDB\Driver {
 
         /**
          * @throws Exception\LogicException If the session has ended.
+         *
+         * @mutation-free
          */
         final public function getClusterTime(): ?object {}
 
         /**
          * @throws Exception\LogicException If the session has ended.
+         *
+         * @mutation-free
          */
         final public function getLogicalSessionId(): object {}
 
         /**
          * @throws Exception\LogicException If the session has ended.
+         *
+         * @mutation-free
          */
         final public function getOperationTime(): ?\MongoDB\BSON\Timestamp {}
 
         /**
          * @throws Exception\LogicException If the session has ended.
+         *
+         * @mutation-free
          */
         final public function getServer(): ?Server {}
 
@@ -1319,6 +1761,8 @@ namespace MongoDB\Driver {
          * }|null
          *
          * @throws Exception\LogicException If the session has ended.
+         *
+         * @mutation-free
          */
         final public function getTransactionOptions(): ?array {}
 
@@ -1326,16 +1770,22 @@ namespace MongoDB\Driver {
          * @return self::TRANSACTION_*
          *
          * @throws Exception\LogicException If the session has ended.
+         *
+         * @mutation-free
          */
         final public function getTransactionState(): string {}
 
         /**
          * @throws Exception\LogicException If the session has ended.
+         *
+         * @mutation-free
          */
         final public function isDirty(): bool {}
 
         /**
          * @throws Exception\LogicException If the session has ended.
+         *
+         * @mutation-free
          */
         final public function isInTransaction(): bool {}
 
@@ -1360,16 +1810,26 @@ namespace MongoDB\Driver {
 
         /**
          * @return list<ServerDescription>
+         *
+         * @mutation-free
          */
         final public function getServers(): array {}
 
         /**
          * @return self::TYPE_*
+         *
+         * @mutation-free
          */
         final public function getType(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function hasReadableServer(?ReadPreference $readPreference = null): bool {}
 
+        /**
+         * @mutation-free
+         */
         final public function hasWritableServer(): bool {}
     }
 
@@ -1394,19 +1854,36 @@ namespace MongoDB\Driver {
          */
         final public function __construct(string|int $w, ?int $wtimeout = null, ?bool $journal = null) {}
 
+        /**
+         * @mutation-free
+         */
         final public function getJournal(): ?bool {}
 
+        /**
+         * @mutation-free
+         */
         final public function getW(): string|int|null {}
 
         /**
          * @return int<0, max>
+         *
+         * @mutation-free
          */
         final public function getWtimeout(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function isDefault(): bool {}
 
+        /**
+         * @pure
+         */
         final public static function __set_state(array $properties): WriteConcern {}
 
+        /**
+         * @mutation-free
+         */
         final public function bsonSerialize(): \stdClass {}
 
         final public function __unserialize(array $data): void {}
@@ -1422,10 +1899,19 @@ namespace MongoDB\Driver {
 
         final private function __construct() {}
 
+        /**
+         * @mutation-free
+         */
         final public function getCode(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function getInfo(): ?object {}
 
+        /**
+         * @mutation-free
+         */
         final public function getMessage(): string {}
     }
 
@@ -1444,15 +1930,26 @@ namespace MongoDB\Driver {
 
         final private function __construct() {}
 
+        /**
+         * @mutation-free
+         */
         final public function getCode(): int {}
 
         /**
          * @return int<0, max>
+         *
+         * @mutation-free
          */
         final public function getIndex(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function getInfo(): ?object {}
 
+        /**
+         * @mutation-free
+         */
         final public function getMessage(): string {}
     }
 
@@ -1510,6 +2007,8 @@ namespace MongoDB\Driver {
          * @return int<0, max>
          *
          * @throws Exception\LogicException If the write was not acknowledged.
+         *
+         * @mutation-free
          */
         final public function getInsertedCount(): int {}
 
@@ -1517,6 +2016,8 @@ namespace MongoDB\Driver {
          * @return int<0, max>
          *
          * @throws Exception\LogicException If the write was not acknowledged.
+         *
+         * @mutation-free
          */
         final public function getMatchedCount(): int {}
 
@@ -1524,6 +2025,8 @@ namespace MongoDB\Driver {
          * @return int<0, max>
          *
          * @throws Exception\LogicException If the write was not acknowledged.
+         *
+         * @mutation-free
          */
         final public function getModifiedCount(): int {}
 
@@ -1531,6 +2034,8 @@ namespace MongoDB\Driver {
          * @return int<0, max>
          *
          * @throws Exception\LogicException If the write was not acknowledged.
+         *
+         * @mutation-free
          */
         final public function getDeletedCount(): int {}
 
@@ -1538,30 +2043,47 @@ namespace MongoDB\Driver {
          * @return int<0, max>
          *
          * @throws Exception\LogicException If the write was not acknowledged.
+         *
+         * @mutation-free
          */
         final public function getUpsertedCount(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function getServer(): Server {}
 
         /**
          * @return array<int<0, max>, mixed>
          *
          * @throws Exception\LogicException If the write was not acknowledged.
+         *
+         * @mutation-free
          */
         final public function getUpsertedIds(): array {}
 
+        /**
+         * @mutation-free
+         */
         final public function getWriteConcernError(): ?WriteConcernError {}
 
         /**
          * @return list<WriteError>
+         *
+         * @mutation-free
          */
         final public function getWriteErrors(): array {}
 
         /**
          * @return list<object>
+         *
+         * @mutation-free
          */
         final public function getErrorReplies(): array {}
 
+        /**
+         * @mutation-free
+         */
         final public function isAcknowledged(): bool {}
     }
 }
@@ -1576,6 +2098,9 @@ namespace MongoDB\Driver\Exception {
          */
         protected $errorLabels;
 
+        /**
+         * @mutation-free
+         */
         final public function hasErrorLabel(string $errorLabel): bool {}
     }
 
@@ -1593,6 +2118,9 @@ namespace MongoDB\Driver\Exception {
     {
         public readonly \MongoDB\Driver\WriteResult $writeResult;
 
+        /**
+         * @mutation-free
+         */
         final public function getWriteResult(): \MongoDB\Driver\WriteResult {}
     }
 
@@ -1606,17 +2134,27 @@ namespace MongoDB\Driver\Exception {
 
         private array $writeConcernErrors = [];
 
+        /**
+         * @mutation-free
+         */
         final public function getErrorReply(): ?\MongoDB\BSON\Document {}
 
+        /**
+         * @mutation-free
+         */
         final public function getPartialResult(): ?\MongoDB\Driver\BulkWriteCommandResult {}
 
         /**
          * @return array<int<0, max>, \MongoDB\Driver\WriteError>
+         *
+         * @mutation-free
          */
         final public function getWriteErrors(): array {}
 
         /**
          * @return list<\MongoDB\Driver\WriteConcernError>
+         *
+         * @mutation-free
          */
         final public function getWriteConcernErrors(): array {}
     }
@@ -1625,6 +2163,9 @@ namespace MongoDB\Driver\Exception {
     {
         public readonly object $resultDocument;
 
+        /**
+         * @mutation-free
+         */
         final public function getResultDocument(): object {}
     }
 
@@ -1723,38 +2264,67 @@ namespace MongoDB\Driver\Monitoring {
 
         final private function __construct() {}
 
+        /**
+         * @mutation-free
+         */
         final public function getCommandName(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function getDatabaseName(): string {}
 
         /**
          * @return int<0, max>
+         *
+         * @mutation-free
          */
         final public function getDurationMicros(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function getError(): \Exception {}
 
+        /**
+         * @mutation-free
+         */
         final public function getHost(): string {}
 
         /**
          * @return numeric-string
+         *
+         * @mutation-free
          */
         final public function getOperationId(): string {}
 
         /**
          * @return int<0, 65535>
+         *
+         * @mutation-free
          */
         final public function getPort(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function getReply(): object {}
 
         /**
          * @return numeric-string
+         *
+         * @mutation-free
          */
         final public function getRequestId(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function getServiceId(): ?\MongoDB\BSON\ObjectId {}
 
+        /**
+         * @mutation-free
+         */
         final public function getServerConnectionId(): ?int {}
     }
 
@@ -1789,31 +2359,55 @@ namespace MongoDB\Driver\Monitoring {
 
         final private function __construct() {}
 
+        /**
+         * @mutation-free
+         */
         final public function getCommand(): object {}
 
+        /**
+         * @mutation-free
+         */
         final public function getCommandName(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function getDatabaseName(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function getHost(): string {}
 
         /**
          * @return numeric-string
+         *
+         * @mutation-free
          */
         final public function getOperationId(): string {}
 
         /**
          * @return int<0, 65535>
+         *
+         * @mutation-free
          */
         final public function getPort(): int {}
 
         /**
          * @return numeric-string
+         *
+         * @mutation-free
          */
         final public function getRequestId(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function getServiceId(): ?\MongoDB\BSON\ObjectId {}
 
+        /**
+         * @mutation-free
+         */
         final public function getServerConnectionId(): ?int {}
     }
 
@@ -1853,36 +2447,62 @@ namespace MongoDB\Driver\Monitoring {
 
         final private function __construct() {}
 
+        /**
+         * @mutation-free
+         */
         final public function getCommandName(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function getDatabaseName(): string {}
 
         /**
          * @return int<0, max>
+         *
+         * @mutation-free
          */
         final public function getDurationMicros(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function getHost(): string {}
 
         /**
          * @return numeric-string
+         *
+         * @mutation-free
          */
         final public function getOperationId(): string {}
 
         /**
          * @return int<0, 65535>
+         *
+         * @mutation-free
          */
         final public function getPort(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function getReply(): object {}
 
         /**
          * @return numeric-string
+         *
+         * @mutation-free
          */
         final public function getRequestId(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function getServiceId(): ?\MongoDB\BSON\ObjectId {}
 
+        /**
+         * @mutation-free
+         */
         final public function getServerConnectionId(): ?int {}
     }
 
@@ -1905,15 +2525,29 @@ namespace MongoDB\Driver\Monitoring {
 
         /**
          * @return int<0, 65535>
+         *
+         * @mutation-free
          */
         final public function getPort(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function getHost(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function getNewDescription(): \MongoDB\Driver\ServerDescription {}
 
+        /**
+         * @mutation-free
+         */
         final public function getPreviousDescription(): \MongoDB\Driver\ServerDescription {}
 
+        /**
+         * @mutation-free
+         */
         final public function getTopologyId(): \MongoDB\BSON\ObjectId {}
     }
 
@@ -1932,11 +2566,19 @@ namespace MongoDB\Driver\Monitoring {
 
         /**
          * @return int<0, 65535>
+         *
+         * @mutation-free
          */
         final public function getPort(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function getHost(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function getTopologyId(): \MongoDB\BSON\ObjectId {}
     }
 
@@ -1962,18 +2604,31 @@ namespace MongoDB\Driver\Monitoring {
 
         /**
          * @return int<0, max>
+         *
+         * @mutation-free
          */
         final public function getDurationMicros(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function getError(): \Exception {}
 
         /**
          * @return int<0, 65535>
+         *
+         * @mutation-free
          */
         final public function getPort(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function getHost(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function isAwaited(): bool {}
     }
 
@@ -1992,11 +2647,19 @@ namespace MongoDB\Driver\Monitoring {
 
         /**
          * @return int<0, 65535>
+         *
+         * @mutation-free
          */
         final public function getPort(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function getHost(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function isAwaited(): bool {}
     }
 
@@ -2022,18 +2685,31 @@ namespace MongoDB\Driver\Monitoring {
 
         /**
          * @return int<0, max>
+         *
+         * @mutation-free
          */
         final public function getDurationMicros(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function getReply(): object {}
 
         /**
          * @return int<0, 65535>
+         *
+         * @mutation-free
          */
         final public function getPort(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function getHost(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function isAwaited(): bool {}
     }
 
@@ -2052,11 +2728,19 @@ namespace MongoDB\Driver\Monitoring {
 
         /**
          * @return int<0, 65535>
+         *
+         * @mutation-free
          */
         final public function getPort(): int {}
 
+        /**
+         * @mutation-free
+         */
         final public function getHost(): string {}
 
+        /**
+         * @mutation-free
+         */
         final public function getTopologyId(): \MongoDB\BSON\ObjectId {}
     }
 
@@ -2070,10 +2754,19 @@ namespace MongoDB\Driver\Monitoring {
 
         final private function __construct() {}
 
+        /**
+         * @mutation-free
+         */
         final public function getNewDescription(): \MongoDB\Driver\TopologyDescription {}
 
+        /**
+         * @mutation-free
+         */
         final public function getPreviousDescription(): \MongoDB\Driver\TopologyDescription {}
 
+        /**
+         * @mutation-free
+         */
         final public function getTopologyId(): \MongoDB\BSON\ObjectId {}
     }
 
@@ -2083,6 +2776,9 @@ namespace MongoDB\Driver\Monitoring {
 
         final private function __construct() {}
 
+        /**
+         * @mutation-free
+         */
         final public function getTopologyId(): \MongoDB\BSON\ObjectId {}
     }
 
@@ -2092,6 +2788,9 @@ namespace MongoDB\Driver\Monitoring {
 
         final private function __construct() {}
 
+        /**
+         * @mutation-free
+         */
         final public function getTopologyId(): \MongoDB\BSON\ObjectId {}
     }
 
