@@ -4,6 +4,8 @@ use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
+use mago_word::WordMap;
+use mago_word::WordSet;
 
 use crate::code::IssueCode;
 use crate::context::Context;
@@ -150,4 +152,25 @@ fn merge_too_wide_thrown_exceptions(destination_context: &mut BlockContext<'_>, 
     destination_context
         .possibly_thrown_generic_exceptions_for_too_wide
         .extend(source_context.possibly_thrown_generic_exceptions_for_too_wide.iter().cloned());
+}
+
+/// Adds the `older` variable ids to `current`.
+pub(crate) fn merge_older_ids(current: &mut WordSet, mut older: WordSet) {
+    if older.len() > current.len() {
+        std::mem::swap(current, &mut older);
+    }
+
+    current.extend(older);
+}
+
+/// Adds the `older` assignments to `current`; an older offset wins.
+pub(crate) fn merge_older_assignments(current: &mut WordMap<u32>, mut older: WordMap<u32>) {
+    if older.len() > current.len() {
+        std::mem::swap(current, &mut older);
+        for (id, offset) in older {
+            current.entry(id).or_insert(offset);
+        }
+    } else {
+        current.extend(older);
+    }
 }

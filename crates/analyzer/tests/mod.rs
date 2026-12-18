@@ -2138,6 +2138,7 @@ test_case!(flow_finally_runs_after_throw);
 test_case!(flow_for_loop_init_var);
 test_case!(flow_for_loop_iteration_var);
 test_case!(flow_for_loop_modify_outer);
+test_case!(for_initializer_reassigns_a_parameter_in_nested_loops);
 test_case!(flow_implicit_return_after_loop);
 test_case!(flow_impossible_is_int);
 test_case!(flow_in_array_narrow);

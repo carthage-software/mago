@@ -36,6 +36,8 @@ use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::context::utils::inherit_too_wide_thrown_exceptions;
+use crate::context::utils::merge_older_assignments;
+use crate::context::utils::merge_older_ids;
 use crate::error::AnalysisError;
 use crate::formula::get_formula;
 use crate::formula::negate_or_synthesize;
@@ -351,8 +353,8 @@ where
 
     let mut left_referenced_var_ids = left_block_context.conditionally_referenced_variable_ids.clone();
     let mut context_clauses = left_block_context.clauses.iter().map(|v| &**v).collect::<Vec<_>>();
-    block_context.conditionally_referenced_variable_ids.extend(pre_referenced_var_ids);
-    block_context.assigned_variable_ids.extend(pre_assigned_var_ids);
+    merge_older_ids(&mut block_context.conditionally_referenced_variable_ids, pre_referenced_var_ids);
+    merge_older_assignments(&mut block_context.assigned_variable_ids, pre_assigned_var_ids);
     context_clauses.extend(left_clauses.iter());
     if !left_block_context.reconciled_expression_clauses.is_empty() {
         let left_reconciled_clauses_hashed =
@@ -776,8 +778,8 @@ where
 
     let mut left_referenced_var_ids = block_context.conditionally_referenced_variable_ids.clone();
     left_referenced_var_ids.retain(|id| !block_context.assigned_variable_ids.contains_key(id));
-    block_context.conditionally_referenced_variable_ids.extend(pre_referenced_var_ids);
-    block_context.assigned_variable_ids.extend(pre_assigned_var_ids);
+    merge_older_ids(&mut block_context.conditionally_referenced_variable_ids, pre_referenced_var_ids);
+    merge_older_assignments(&mut block_context.assigned_variable_ids, pre_assigned_var_ids);
     let mut left_block_context = block_context.clone();
 
     let lhs_type = match artifacts.get_rc_expression_type(&binary.lhs).cloned() {
@@ -983,7 +985,7 @@ where
         }
 
         let mut right_referenced_var_ids = right_block_context.conditionally_referenced_variable_ids.clone();
-        right_block_context.conditionally_referenced_variable_ids.extend(pre_referenced_var_ids);
+        merge_older_ids(&mut right_block_context.conditionally_referenced_variable_ids, pre_referenced_var_ids);
 
         right_assigned_var_ids =
             std::mem::replace(&mut right_block_context.assigned_variable_ids, pre_assigned_var_ids);

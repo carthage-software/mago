@@ -430,9 +430,11 @@ impl<'ctx> BlockContext<'ctx> {
         removed_vars: &mut WordSet,
     ) -> WordMap<Rc<TUnion>> {
         let mut redefined_vars = WordMap::default();
+        let mut matched = 0;
 
         for (var_id, this_type) in &self.locals {
             if let Some(new_type) = new_locals.get(var_id) {
+                matched += 1;
                 if new_type != this_type {
                     redefined_vars.insert(*var_id, Rc::clone(this_type));
                 }
@@ -441,9 +443,11 @@ impl<'ctx> BlockContext<'ctx> {
             }
         }
 
-        for var_id in new_locals.keys() {
-            if !self.locals.contains_key(var_id) {
-                removed_vars.insert(*var_id);
+        if matched < new_locals.len() {
+            for var_id in new_locals.keys() {
+                if !self.locals.contains_key(var_id) {
+                    removed_vars.insert(*var_id);
+                }
             }
         }
 
