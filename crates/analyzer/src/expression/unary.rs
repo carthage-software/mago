@@ -1776,6 +1776,7 @@ where
     object.get_name().is_some_and(|name| {
         context.codebase.is_instance_of(name.as_bytes(), b"SimpleXMLElement")
             || context.codebase.is_instance_of(name.as_bytes(), b"GMP")
+            || context.codebase.is_instance_of(name.as_bytes(), b"MongoDB\\BSON\\Int64")
     })
 }
 
