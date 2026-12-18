@@ -152,15 +152,14 @@ pub struct Settings {
     /// behavior; standalone `if ($array)` is still accepted and never produces this warning.
     pub allow_array_truthy_operand: bool,
 
-    /// Allow operators on classes that overload them, such as `BcMath\Number` and `GMP`.
+    /// Allow operators on classes that overload them, such as `BcMath\Number`, `GMP` and `MongoDB\BSON\Int64`.
     ///
     /// When `true`, the analyzer accepts arithmetic, bitwise and shift operators, as well as
     /// `-`, `+`, `~`, `++` and `--`, on instances of these classes wherever the class
     /// overloads the operator.
     ///
     /// When `false` (the default), the analyzer reports these operations with `invalid-operand`
-    /// but still infers their result as an instance of the class. Comparisons and `<=>` are
-    /// not affected by this setting.
+    /// but still infers their result. Comparisons and `<=>` are not affected by this setting.
     pub allow_operator_overloading: bool,
 
     /// Disable comparisons to boolean literals (`true`/`false`).

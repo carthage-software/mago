@@ -405,7 +405,10 @@ where
                 let left_acceptance =
                     if left_is_instance { OperandAcceptance::Accepted } else { class.accepts_operand(left_operand) };
                 let right_acceptance = if left_is_instance && is_exponent_or_shift(&binary.operator) {
-                    class.accepts_exponent_or_shift_amount(right_operand)
+                    class.accepts_exponent_or_shift_amount(
+                        right_operand,
+                        matches!(binary.operator, BinaryOperator::LeftShift(_) | BinaryOperator::RightShift(_)),
+                    )
                 } else {
                     class.accepts_operand(right_operand)
                 };
@@ -448,7 +451,10 @@ where
                 }
 
                 if left_is_valid && right_is_valid && !is_division_by_zero {
-                    pair_result_atomics.push(class.get_instance_atomic());
+                    pair_result_atomics.extend(class.get_result_atomics(
+                        &binary.operator,
+                        if left_is_instance { right_operand } else { left_operand },
+                    ));
                     is_overloaded_pair = true;
                     if !overloading_class_names.contains(&name) {
                         overloading_class_names.push(name);

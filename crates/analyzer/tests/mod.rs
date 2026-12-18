@@ -3383,6 +3383,7 @@ test_case!(inline_var_tag_undefined_variable);
 test_case!(phpdoc_native_type_merge);
 test_case!(bcmath_number_arithmetic, crate::framework::operator_overloading_settings());
 test_case!(gmp_arithmetic, crate::framework::operator_overloading_settings());
+test_case!(mongodb_int64_arithmetic, crate::framework::operator_overloading_settings());
 test_case!(operator_overloading_unary, crate::framework::operator_overloading_settings());
 test_case!(operator_overloading_comparison, crate::framework::operator_overloading_settings());
 test_case!(operator_overloading_disabled);

@@ -306,7 +306,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                         }
                         TAtomic::Object(_) => {
                             if let Some(class) = get_class_overloading(operand_part, OverloadedOperator::Negation) {
-                                resulting_types.push(class.get_instance_atomic());
+                                resulting_types.extend(class.get_unary_result_atomics());
                             } else {
                                 let type_id = operand_part.get_id();
                                 invalid_operand_messages
@@ -910,7 +910,7 @@ where
             _ => {
                 if let Some(class) = get_class_overloading(operand_atomic_type, OverloadedOperator::IncrementDecrement)
                 {
-                    possibilities.push(class.get_instance_atomic());
+                    possibilities.extend(class.get_unary_result_atomics());
                     continue;
                 }
 
@@ -1183,7 +1183,7 @@ where
             _ => {
                 if let Some(class) = get_class_overloading(operand_atomic_type, OverloadedOperator::IncrementDecrement)
                 {
-                    possibilities.push(class.get_instance_atomic());
+                    possibilities.extend(class.get_unary_result_atomics());
                     continue;
                 }
 

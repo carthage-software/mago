@@ -5,6 +5,7 @@ use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::object::named::TNamedObject;
 use crate::ttype::atomic::scalar::TScalar;
+use crate::utils::str_is_numeric;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OverloadedOperator {
@@ -37,18 +38,23 @@ pub struct OperatorOverloadingClass {
     string_grammar: StringOperandGrammar,
     exponent_or_shift_amount: ExponentOrShiftAmount,
     compares_with_any_value: bool,
+    /// Whether PHP uses an instance as an `int` where the class declines the operation, and whether the class
+    /// gives a `float` where the result overflows or is a fraction, as `MongoDB\BSON\Int64` does.
+    acts_as_int: bool,
 }
 
 #[derive(Debug)]
 enum StringOperandGrammar {
     Decimal,
     GmpInteger,
+    PhpNumeric,
 }
 
 #[derive(Debug)]
 enum ExponentOrShiftAmount {
     WholeOperand,
     NonNegativeInt,
+    NonNegativeShift,
 }
 
 struct NumericLiteral {
@@ -67,6 +73,7 @@ static BCMATH_NUMBER: OperatorOverloadingClass = OperatorOverloadingClass {
     string_grammar: StringOperandGrammar::Decimal,
     exponent_or_shift_amount: ExponentOrShiftAmount::WholeOperand,
     compares_with_any_value: true,
+    acts_as_int: false,
 };
 
 static GMP: OperatorOverloadingClass = OperatorOverloadingClass {
@@ -83,9 +90,27 @@ static GMP: OperatorOverloadingClass = OperatorOverloadingClass {
     string_grammar: StringOperandGrammar::GmpInteger,
     exponent_or_shift_amount: ExponentOrShiftAmount::NonNegativeInt,
     compares_with_any_value: false,
+    acts_as_int: false,
 };
 
-static OPERATOR_OVERLOADING_CLASSES: &[&OperatorOverloadingClass] = &[&BCMATH_NUMBER, &GMP];
+static MONGODB_INT64: OperatorOverloadingClass = OperatorOverloadingClass {
+    name: "MongoDB\\BSON\\Int64",
+    operators: &[
+        OverloadedOperator::Arithmetic,
+        OverloadedOperator::Bitwise,
+        OverloadedOperator::Shift,
+        OverloadedOperator::BitwiseNot,
+        OverloadedOperator::Negation,
+        OverloadedOperator::IncrementDecrement,
+        OverloadedOperator::Comparison,
+    ],
+    string_grammar: StringOperandGrammar::PhpNumeric,
+    exponent_or_shift_amount: ExponentOrShiftAmount::NonNegativeShift,
+    compares_with_any_value: false,
+    acts_as_int: true,
+};
+
+static OPERATOR_OVERLOADING_CLASSES: &[&OperatorOverloadingClass] = &[&BCMATH_NUMBER, &GMP, &MONGODB_INT64];
 
 #[must_use]
 pub fn get_operator_overloading_class(atomic: &TAtomic) -> Option<&'static OperatorOverloadingClass> {
@@ -177,6 +202,7 @@ impl OperatorOverloadingClass {
                 Some(value) => self.string_grammar.parse(value).is_some(),
                 None => string.is_numeric,
             },
+            TAtomic::Scalar(TScalar::Float(_) | TScalar::Bool(_)) if self.acts_as_int => true,
             TAtomic::Scalar(TScalar::Float(_) | TScalar::Bool(_)) => return OperandAcceptance::PartlyAccepted,
             _ if includes_ints_or_any_object(atomic) => return OperandAcceptance::PartlyAccepted,
             _ => self.is_class_of(atomic),
@@ -185,9 +211,51 @@ impl OperatorOverloadingClass {
         OperandAcceptance::from(accepted)
     }
 
+    /// The types `instance <operator> other` (or `other <operator> instance`) results in.
     #[must_use]
-    pub fn accepts_exponent_or_shift_amount(&self, atomic: &TAtomic) -> OperandAcceptance {
+    pub fn get_result_atomics(&self, operator: &BinaryOperator<'_>, other: &TAtomic) -> Vec<TAtomic> {
+        let instance = self.get_instance_atomic();
+        if !self.acts_as_int {
+            return vec![instance];
+        }
+
+        let int = TAtomic::Scalar(TScalar::int());
+        let float = TAtomic::Scalar(TScalar::float());
+        let may_be_float = matches!(
+            operator,
+            BinaryOperator::Addition(_)
+                | BinaryOperator::Subtraction(_)
+                | BinaryOperator::Multiplication(_)
+                | BinaryOperator::Division(_)
+                | BinaryOperator::Exponentiation(_)
+        );
+
+        let mut results = match other {
+            TAtomic::Scalar(TScalar::Integer(_)) => vec![instance],
+            _ if self.is_class_of(other) => vec![instance],
+            TAtomic::Scalar(TScalar::Float(_)) if may_be_float => return vec![float],
+            _ if includes_ints_or_any_object(other) => vec![instance, int],
+            _ => vec![int],
+        };
+
+        if may_be_float {
+            results.push(float);
+        }
+
+        results
+    }
+
+    /// The types `-instance`, `++instance` and `--instance` result in.
+    #[must_use]
+    pub fn get_unary_result_atomics(&self) -> Vec<TAtomic> {
+        let instance = self.get_instance_atomic();
+        if self.acts_as_int { vec![instance, TAtomic::Scalar(TScalar::float())] } else { vec![instance] }
+    }
+
+    #[must_use]
+    pub fn accepts_exponent_or_shift_amount(&self, atomic: &TAtomic, is_shift: bool) -> OperandAcceptance {
         match self.exponent_or_shift_amount {
+            ExponentOrShiftAmount::NonNegativeShift if !is_shift => self.accepts_operand(atomic),
             ExponentOrShiftAmount::WholeOperand => {
                 let has_fractional_part = atomic
                     .get_literal_string_value()
@@ -196,7 +264,7 @@ impl OperatorOverloadingClass {
 
                 if has_fractional_part { OperandAcceptance::Rejected } else { self.accepts_operand(atomic) }
             }
-            ExponentOrShiftAmount::NonNegativeInt => {
+            ExponentOrShiftAmount::NonNegativeInt | ExponentOrShiftAmount::NonNegativeShift => {
                 let accepted = match atomic {
                     TAtomic::Scalar(TScalar::Integer(integer)) => !integer.is_negative(),
                     TAtomic::Scalar(TScalar::String(string)) => match string.get_known_literal_value() {
@@ -261,8 +329,19 @@ impl StringOperandGrammar {
         match self {
             StringOperandGrammar::Decimal => parse_decimal(value),
             StringOperandGrammar::GmpInteger => parse_gmp_integer(value),
+            StringOperandGrammar::PhpNumeric => parse_php_numeric(value),
         }
     }
+}
+
+fn parse_php_numeric(value: &[u8]) -> Option<NumericLiteral> {
+    if !str_is_numeric(value) {
+        return None;
+    }
+
+    let number: f64 = std::str::from_utf8(value).ok()?.trim_ascii().parse().ok()?;
+
+    Some(NumericLiteral { is_zero: number == 0.0, has_fractional_part: number.fract() != 0.0 })
 }
 
 fn parse_decimal(value: &[u8]) -> Option<NumericLiteral> {
@@ -339,6 +418,8 @@ const fn is_c_whitespace(byte: u8) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use mago_span::Span;
+
     use super::*;
     use crate::ttype::atomic::scalar::int::TInteger;
 
@@ -360,6 +441,14 @@ mod tests {
 
     fn gmp() -> &'static OperatorOverloadingClass {
         &GMP
+    }
+
+    fn mongodb_int64() -> &'static OperatorOverloadingClass {
+        &MONGODB_INT64
+    }
+
+    fn literal_float(value: f64) -> TAtomic {
+        TAtomic::Scalar(TScalar::literal_float(value))
     }
 
     #[test]
@@ -446,11 +535,13 @@ mod tests {
             literal_string("+2"),
             literal_string("-0"),
         ] {
-            assert_eq!(
-                gmp().accepts_exponent_or_shift_amount(&atomic),
-                OperandAcceptance::Accepted,
-                "should accept {atomic:?}"
-            );
+            for is_shift in [false, true] {
+                assert_eq!(
+                    gmp().accepts_exponent_or_shift_amount(&atomic, is_shift),
+                    OperandAcceptance::Accepted,
+                    "should accept {atomic:?}"
+                );
+            }
         }
 
         for atomic in [
@@ -466,11 +557,13 @@ mod tests {
             literal_string(""),
             literal_string("99999999999999999999"),
         ] {
-            assert_eq!(
-                gmp().accepts_exponent_or_shift_amount(&atomic),
-                OperandAcceptance::Rejected,
-                "should reject {atomic:?}"
-            );
+            for is_shift in [false, true] {
+                assert_eq!(
+                    gmp().accepts_exponent_or_shift_amount(&atomic, is_shift),
+                    OperandAcceptance::Rejected,
+                    "should reject {atomic:?}"
+                );
+            }
         }
     }
 
@@ -478,7 +571,7 @@ mod tests {
     fn bcmath_number_takes_negative_exponents_but_not_fractional_strings() {
         for atomic in [literal_int(-1), literal_string("-1"), literal_string("2.0")] {
             assert_eq!(
-                bcmath_number().accepts_exponent_or_shift_amount(&atomic),
+                bcmath_number().accepts_exponent_or_shift_amount(&atomic, false),
                 OperandAcceptance::Accepted,
                 "should accept {atomic:?}"
             );
@@ -486,11 +579,73 @@ mod tests {
 
         for atomic in [literal_string("1.5"), literal_string("-0.01"), literal_string("0x2"), literal_string(" 2")] {
             assert_eq!(
-                bcmath_number().accepts_exponent_or_shift_amount(&atomic),
+                bcmath_number().accepts_exponent_or_shift_amount(&atomic, false),
                 OperandAcceptance::Rejected,
                 "should reject {atomic:?}"
             );
         }
+    }
+
+    #[test]
+    fn mongodb_int64_takes_negative_exponents_but_not_negative_shift_amounts() {
+        for atomic in [literal_int(-1), literal_string("-1"), literal_string("0.5"), literal_float(-1.5)] {
+            assert_eq!(
+                mongodb_int64().accepts_exponent_or_shift_amount(&atomic, false),
+                OperandAcceptance::Accepted,
+                "should accept the exponent {atomic:?}"
+            );
+        }
+
+        for atomic in [literal_int(-1), literal_string("-1")] {
+            assert_eq!(
+                mongodb_int64().accepts_exponent_or_shift_amount(&atomic, true),
+                OperandAcceptance::Rejected,
+                "should reject the shift amount {atomic:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn mongodb_int64_accepts_what_php_reads_as_a_number() {
+        for atomic in [
+            literal_int(1),
+            literal_float(1.5),
+            TAtomic::Scalar(TScalar::r#true()),
+            literal_string(" 1e3 "),
+            literal_string(".5"),
+            named("MongoDB\\BSON\\Int64"),
+        ] {
+            assert_eq!(
+                mongodb_int64().accepts_operand(&atomic),
+                OperandAcceptance::Accepted,
+                "should accept {atomic:?}"
+            );
+        }
+
+        for atomic in [literal_string("abc"), literal_string("0x1A"), named("GMP")] {
+            assert_eq!(
+                mongodb_int64().accepts_operand(&atomic),
+                OperandAcceptance::Rejected,
+                "should reject {atomic:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn mongodb_int64_results_in_itself_or_in_the_int_php_reads_it_as() {
+        let int64 = named("MongoDB\\BSON\\Int64");
+        let float = TAtomic::Scalar(TScalar::float());
+        let int = TAtomic::Scalar(TScalar::int());
+        let addition = BinaryOperator::Addition(Span::dummy(0, 1));
+        let modulo = BinaryOperator::Modulo(Span::dummy(0, 1));
+
+        assert_eq!(mongodb_int64().get_result_atomics(&modulo, &literal_int(2)), std::slice::from_ref(&int64));
+        assert_eq!(mongodb_int64().get_result_atomics(&addition, &literal_float(1.5)), std::slice::from_ref(&float));
+        assert_eq!(mongodb_int64().get_result_atomics(&modulo, &literal_float(1.5)), std::slice::from_ref(&int));
+        assert_eq!(mongodb_int64().get_result_atomics(&addition, &literal_string("1")), [int, float.clone()]);
+        assert_eq!(mongodb_int64().get_result_atomics(&addition, &literal_int(1)), [int64.clone(), float.clone()]);
+        assert_eq!(mongodb_int64().get_result_atomics(&addition, &int64), [int64, float]);
+        assert_eq!(gmp().get_result_atomics(&addition, &literal_float(1.5)), [named("GMP")]);
     }
 
     #[test]
