@@ -30,3 +30,8 @@ function magic_property_generic_type(MagicPropertyGenericBox $box): int
 {
     return $box->name;
 }
+
+function magic_property_generic_type_without_arguments(MagicPropertyGenericBox $box): mixed
+{
+    return $box->name;
+}

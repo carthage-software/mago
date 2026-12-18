@@ -28,6 +28,5 @@ function mongodb_document_property_after_isset(Document $document): string
 
 function mongodb_document_property_is_mixed(Document $document): mixed
 {
-    /** @mago-expect analysis:non-documented-property */
     return $document->name ?? null;
 }

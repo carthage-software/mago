@@ -1216,7 +1216,8 @@ where
             .filter(|magic_type| !magic_type.is_void())
             .unwrap_or_else(get_mixed);
 
-            if magic_type.has_template_types() {
+            let is_typed_by_template = magic_type.has_template_types();
+            if is_typed_by_template {
                 let declaring_class = context.codebase.get_class_like(
                     magic_method_id(if for_assignment { b"__set" } else { b"__get" }).get_class_name().as_bytes(),
                 );
@@ -1246,7 +1247,7 @@ where
                 },
             );
 
-            if magic_type.is_mixed() {
+            if magic_type.is_mixed() && !is_typed_by_template {
                 report_non_documented_property(
                     context,
                     object_expr.span(),
