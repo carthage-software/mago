@@ -26,6 +26,8 @@ use crate::context::block::BlockContext;
 use crate::context::scope::conditional_scope::IfConditionalScope;
 use crate::context::scope::if_scope::IfScope;
 use crate::context::utils::inherit_too_wide_thrown_exceptions;
+use crate::context::utils::merge_older_assignments;
+use crate::context::utils::merge_older_ids;
 use crate::error::AnalysisError;
 use crate::reconciler::reconcile_keyed_types;
 use crate::utils::docblock::docblock_variant;
@@ -112,8 +114,8 @@ where
     let first_cond_assigned_var_ids = externally_applied_context.assigned_variable_ids.clone();
     let first_cond_referenced_var_ids = externally_applied_context.conditionally_referenced_variable_ids.clone();
 
-    externally_applied_context.assigned_variable_ids.extend(pre_assigned_var_ids);
-    externally_applied_context.conditionally_referenced_variable_ids.extend(pre_referenced_var_ids);
+    merge_older_assignments(&mut externally_applied_context.assigned_variable_ids, pre_assigned_var_ids);
+    merge_older_ids(&mut externally_applied_context.conditionally_referenced_variable_ids, pre_referenced_var_ids);
     externally_applied_context.flags.set_inside_conditional(was_inside_conditional);
 
     let if_body_context = if_body_context.unwrap_or_else(|| externally_applied_context.clone());
@@ -173,8 +175,11 @@ where
             }
         }
 
-        if_conditional_context.conditionally_referenced_variable_ids.extend(first_cond_referenced_var_ids);
-        if_conditional_context.assigned_variable_ids.extend(first_cond_assigned_var_ids);
+        merge_older_ids(
+            &mut if_conditional_context.conditionally_referenced_variable_ids,
+            first_cond_referenced_var_ids,
+        );
+        merge_older_assignments(&mut if_conditional_context.assigned_variable_ids, first_cond_assigned_var_ids);
 
         conditionally_referenced_variable_ids = if_conditional_context.conditionally_referenced_variable_ids.clone();
         assigned_in_conditional_variable_ids = if_conditional_context.assigned_variable_ids.clone();

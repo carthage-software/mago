@@ -94,6 +94,8 @@ use crate::context::scope::finally_scope::FinallyJump;
 use crate::context::scope::loop_scope::LoopScope;
 use crate::context::scope::var_has_root;
 use crate::context::utils::inherit_branch_context_properties;
+use crate::context::utils::merge_older_assignments;
+use crate::context::utils::merge_older_ids;
 use crate::error::AnalysisError;
 use crate::formula::get_formula;
 use crate::formula::negate_or_synthesize;
@@ -234,7 +236,7 @@ where
         initialization_expression.analyze(context, block_context, artifacts)?;
     }
 
-    block_context.assigned_variable_ids.extend(pre_assigned_var_ids);
+    merge_older_assignments(&mut block_context.assigned_variable_ids, pre_assigned_var_ids);
 
     let mut loop_block_context = block_context.clone();
     loop_block_context.flags.set_inside_loop(true);
@@ -2427,7 +2429,7 @@ where
     }
 
     let mut new_referenced_variable_ids = loop_context.conditionally_referenced_variable_ids.clone();
-    loop_context.conditionally_referenced_variable_ids.extend(pre_referenced_variable_ids);
+    merge_older_ids(&mut loop_context.conditionally_referenced_variable_ids, pre_referenced_variable_ids);
 
     let always_assigned_before_loop_body_variables =
         BlockContext::get_new_or_updated_locals(loop_context, loop_parent_context);
