@@ -1,5 +1,7 @@
 use std::rc::Rc;
 
+use foldhash::HashMap;
+use foldhash::HashSet;
 use mago_allocator::Arena;
 use mago_codex::context::ScopeContext;
 use mago_codex::ttype::atomic::TAtomic;
@@ -47,7 +49,7 @@ const DYNAMIC_SCOPE_FUNCTIONS: [&[u8]; 6] =
 #[derive(Debug, Clone, Default)]
 pub(crate) struct LoopMemo {
     footprint: Option<Option<Rc<WordSet>>>,
-    last: Option<Rc<MemoEntry>>,
+    entries: Vec<Rc<MemoEntry>>,
 }
 
 #[derive(Debug)]
@@ -58,6 +60,7 @@ struct MemoEntry {
     issues: IssueCollection,
     expression_types: Vec<((u32, u32), Rc<TUnion>)>,
     assignment_targets: WordSet,
+    constructor_returns: HashMap<(Word, Span), (WordSet, HashSet<Word>)>,
     hint_names: Option<Vec<Word>>,
 }
 
@@ -90,11 +93,12 @@ where
     let scope = ScopeContext::new(block_context.scope.get_reference_origin());
     let projected = project(block_context, &footprint).with_scope(scope);
     let unkept = Unkept::split(block_context, &footprint);
-    if let Some(entry) = memo.last.clone()
-        && entry.retains_expression_types == retains_expression_types
-        && convergence::same_block(&entry.key, &projected)
-        && entry.hint_names.as_deref().is_none_or(|names| unkept.has_local_names(names))
-    {
+    let entry = memo.entries.iter().rev().find(|entry| {
+        entry.retains_expression_types == retains_expression_types
+            && convergence::same_block(&entry.key, &projected)
+            && entry.hint_names.as_deref().is_none_or(|names| unkept.has_local_names(names))
+    });
+    if let Some(entry) = entry.cloned() {
         for issue in entry.issues.iter() {
             context.collector.report(issue.clone());
         }
@@ -103,6 +107,7 @@ where
         for target in &entry.assignment_targets {
             artifacts.record_loop_assignment_target(*target);
         }
+        artifacts.constructor_returns.extend(entry.constructor_returns.clone());
 
         let scope = block_context.scope;
         *block_context = entry.output.clone().with_scope(scope);
@@ -114,6 +119,7 @@ where
     let outputs = convergence::output_lengths(artifacts);
     let has_bare_return = artifacts.has_bare_return;
     let previous_targets = artifacts.assignment_target_log.replace(WordSet::default());
+    let previous_constructor_returns = std::mem::take(&mut artifacts.constructor_returns);
     artifacts.begin_silent_expression_type_recording();
 
     let (result, issues) = context.record(|context| analyze(context, block_context, artifacts));
@@ -124,6 +130,8 @@ where
     if let Some(log) = &mut artifacts.assignment_target_log {
         log.extend(assignment_targets.iter().copied());
     }
+    let constructor_returns = std::mem::replace(&mut artifacts.constructor_returns, previous_constructor_returns);
+    artifacts.constructor_returns.extend(constructor_returns.clone());
 
     let storable = result.is_ok()
         && outputs == convergence::output_lengths(artifacts)
@@ -135,10 +143,6 @@ where
     if !storable {
         for issue in issues {
             context.collector.report(issue);
-        }
-
-        if let Some(memo) = artifacts.loop_memos.get_mut(&key) {
-            memo.last = None;
         }
 
         return result;
@@ -159,11 +163,12 @@ where
         issues,
         expression_types,
         assignment_targets,
+        constructor_returns,
         hint_names,
     });
 
     if let Some(memo) = artifacts.loop_memos.get_mut(&key) {
-        memo.last = Some(entry);
+        memo.entries.push(entry);
     }
 
     result
