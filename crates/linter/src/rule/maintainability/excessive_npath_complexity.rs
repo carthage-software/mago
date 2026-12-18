@@ -120,14 +120,14 @@ impl LintRule for ExcessiveNPathComplexityRule {
     {
         let (kind, span, paths) = match node {
             Node::Function(function) => {
-                ("Function", function.span(), np_statements(function.body.statements.as_slice()))
+                ("function", function.span(), np_statements(function.body.statements.as_slice()))
             }
             Node::Method(method) => {
                 let MethodBody::Concrete(body) = &method.body else {
                     return;
                 };
 
-                ("Method", method.span(), np_statements(body.statements.as_slice()))
+                ("method", method.span(), np_statements(body.statements.as_slice()))
             }
             _ => return,
         };
@@ -136,11 +136,10 @@ impl LintRule for ExcessiveNPathComplexityRule {
             return;
         }
 
-        let issue = Issue::new(self.cfg.level, format!("{kind} is too complex."))
+        let issue = Issue::new(self.cfg.level, format!("The {kind} is too complex."))
             .with_code(self.meta.code)
             .with_annotation(Annotation::primary(span).with_message(format!(
-                "This {} has an NPath complexity of {paths}, which exceeds the threshold of {}.",
-                kind.to_ascii_lowercase(),
+                "This {kind} has an NPath complexity of {paths}, which exceeds the threshold of {}.",
                 self.cfg.threshold
             )))
             .with_note("Each independent branch multiplies the number of paths that tests must cover.")
