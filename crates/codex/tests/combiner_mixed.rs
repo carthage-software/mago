@@ -82,10 +82,8 @@ fn vanilla_then_truthy_mixed_yields_vanilla() {
 }
 
 #[test]
-fn truthy_mixed_then_vanilla_yields_nonnull() {
-    let r = combine_default(vec![mixed_truthy(), mixed()]);
-    assert_eq!(r.len(), 1);
-    assert_eq!(atomic_id_string(&r[0]), "nonnull");
+fn truthy_mixed_then_vanilla_yields_vanilla() {
+    assert_combines_to(vec![mixed_truthy(), mixed()], vec![mixed()]);
 }
 
 #[test]
@@ -104,10 +102,8 @@ fn vanilla_then_nonnull_mixed_yields_vanilla() {
 }
 
 #[test]
-fn nonnull_mixed_then_vanilla_yields_nonnull() {
-    let r = combine_default(vec![mixed_nonnull(), mixed()]);
-    assert_eq!(r.len(), 1);
-    assert_eq!(atomic_id_string(&r[0]), "nonnull");
+fn nonnull_mixed_then_vanilla_yields_vanilla() {
+    assert_combines_to(vec![mixed_nonnull(), mixed()], vec![mixed()]);
 }
 
 #[test]
@@ -118,10 +114,8 @@ fn vanilla_dominates_many_atoms() {
 }
 
 #[test]
-fn truthy_or_falsy_mixed_yields_nonnull() {
-    let r = combine_default(vec![mixed_truthy(), mixed_falsy()]);
-    assert_eq!(r.len(), 1);
-    assert_eq!(atomic_id_string(&r[0]), "nonnull");
+fn truthy_or_falsy_mixed_yields_vanilla() {
+    assert_combines_to(vec![mixed_truthy(), mixed_falsy()], vec![mixed()]);
 }
 
 #[test]

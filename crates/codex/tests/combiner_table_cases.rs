@@ -270,7 +270,7 @@ fn mixed_dominance_cases() {
         ("truthy-mixed", vec![mixed_truthy()], vec!["truthy-mixed"]),
         ("falsy-mixed", vec![mixed_falsy()], vec!["falsy-mixed"]),
         ("nonnull-mixed", vec![mixed_nonnull()], vec!["nonnull"]),
-        ("truthy ∨ falsy", vec![mixed_truthy(), mixed_falsy()], vec!["nonnull"]),
+        ("truthy ∨ falsy", vec![mixed_truthy(), mixed_falsy()], vec!["mixed"]),
         ("falsy_mixed ∨ null", vec![mixed_falsy(), null()], vec!["falsy-mixed"]),
         ("null ∨ falsy_mixed", vec![null(), mixed_falsy()], vec!["falsy-mixed"]),
         ("nonnull_mixed ∨ null", vec![mixed_nonnull(), null()], vec!["mixed"]),

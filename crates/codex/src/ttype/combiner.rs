@@ -574,6 +574,13 @@ fn scrape_type_properties(
     codebase: &CodebaseMetadata,
     options: CombinerOptions,
 ) {
+    // A member that may be null leaves no `mixed` of the union non-null, whichever comes first.
+    if matches!(&atomic, TAtomic::Null | TAtomic::Void)
+        || matches!(&atomic, TAtomic::Mixed(mixed) if !mixed.is_non_null() && !mixed.is_truthy())
+    {
+        combination.flags.set_nonnull_mixed(Some(false));
+    }
+
     if combination.flags.contains(CombinationFlags::GENERIC_MIXED) {
         return;
     }
