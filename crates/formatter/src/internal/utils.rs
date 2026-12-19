@@ -16,11 +16,17 @@ use mago_syntax::cst::Variable;
 use mago_syntax::cst::Access;
 use mago_syntax::cst::ArrayElement;
 use mago_syntax::cst::Call;
+use mago_syntax::cst::DeclareBody;
 use mago_syntax::cst::Expression;
+use mago_syntax::cst::ForBody;
+use mago_syntax::cst::ForeachBody;
+use mago_syntax::cst::IfBody;
 use mago_syntax::cst::Literal;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::PartialApplication;
+use mago_syntax::cst::Statement;
 use mago_syntax::cst::StringPart;
+use mago_syntax::cst::WhileBody;
 
 use crate::document::Align;
 use crate::document::BreakMode;
@@ -60,6 +66,20 @@ pub const fn has_naked_left_side(expression: &Expression) -> bool {
             | Expression::Access(_)
             | Expression::PartialApplication(_)
     )
+}
+
+#[inline]
+pub const fn is_braceless_body(node: Node<'_, '_>) -> bool {
+    let statement = match node {
+        Node::IfBody(IfBody::Statement(body)) | Node::IfStatementBody(body) => body.statement,
+        Node::WhileBody(WhileBody::Statement(statement))
+        | Node::ForBody(ForBody::Statement(statement))
+        | Node::ForeachBody(ForeachBody::Statement(statement))
+        | Node::DeclareBody(DeclareBody::Statement(statement)) => *statement,
+        _ => return false,
+    };
+
+    !matches!(statement, Statement::Block(_))
 }
 
 #[inline]
