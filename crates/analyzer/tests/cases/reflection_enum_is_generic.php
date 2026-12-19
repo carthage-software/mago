@@ -34,3 +34,13 @@ function reflection_enum_is_generic(): string
 {
     return reflection_enum_expects_suit_class(reflection_enum_name(new ReflectionEnum(ReflectionEnumSuit::class)));
 }
+
+/**
+ * @param class-string $class
+ *
+ * @throws ReflectionException
+ */
+function reflection_enum_of_any_class_name(string $class): bool
+{
+    return new ReflectionEnum($class)->hasCase('Hearts');
+}

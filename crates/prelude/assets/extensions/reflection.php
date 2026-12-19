@@ -1661,7 +1661,7 @@ class ReflectionObject extends ReflectionClass
 class ReflectionEnum extends ReflectionClass
 {
     /**
-     * @param class-string<T>|T $objectOrClass
+     * @param class-string<T>|T|string $objectOrClass
      *
      * @throws ReflectionException
      */
