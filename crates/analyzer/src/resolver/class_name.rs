@@ -380,7 +380,20 @@ where
                 expression_type.is_some_and(|expression_type| expression_type.has_nullsafe_null());
 
             for atomic in expression_type.map(|u| u.types.iter()).unwrap_or_default() {
-                if let Some(resolved_classname) = get_class_name_from_atomic(context.codebase, atomic) {
+                if let TAtomic::GenericParameter(parameter) = atomic
+                    && parameter.constraint.types.len() > 1
+                    && parameter.constraint.types.iter().all(TAtomic::is_object_type)
+                {
+                    for bound in parameter.constraint.types.iter() {
+                        if let Some(mut resolved_classname) = get_class_name_from_atomic(context.codebase, bound) {
+                            if let ResolutionOrigin::Object { template, .. } = &mut resolved_classname.origin {
+                                *template = Some(Box::new(parameter.clone()));
+                            }
+
+                            possible_types.push(resolved_classname);
+                        }
+                    }
+                } else if let Some(resolved_classname) = get_class_name_from_atomic(context.codebase, atomic) {
                     possible_types.push(resolved_classname);
                 } else if atomic.is_null()
                     && expression_type.is_some_and(|expression_type| {
