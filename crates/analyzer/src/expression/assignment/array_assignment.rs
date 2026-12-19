@@ -103,6 +103,10 @@ where
 
     let root_var_id = get_block_expression_id(root_array_expression, context, block_context);
     let writes_container_directly = array_target_expressions.len() == 1;
+    let inner_string_offset = match array_target_expressions.as_slice() {
+        [ArrayTarget::Access(inner), _] => Some(inner.index),
+        _ => None,
+    };
     let current_index = analyze_nested_array_assignment(
         context,
         block_context,
@@ -161,6 +165,13 @@ where
             root_array_type,
             array_target.span(),
             root_var_id.is_none_or(|id| !block_context.references_in_scope.contains_key(&id)),
+            (!writes_container_directly).then(|| {
+                inner_string_offset.is_some_and(|index| {
+                    artifacts.get_expression_type(index).is_none_or(|index_type| {
+                        index_type.has_int() || index_type.has_array_key() || index_type.has_mixed()
+                    })
+                })
+            }),
         )
     } else {
         root_array_type
@@ -678,6 +689,21 @@ where
     atomic_type
 }
 
+fn can_hold_nested_write(value: &TUnion, strings: bool) -> bool {
+    value.types.iter().any(|atomic| holds_nested_write(atomic, strings))
+}
+
+/// Whether a write through this value into one of its keys can succeed; on a number, `true` or resource it throws,
+/// leaving the value as it was, and on a string it does unless `strings` says the write is to an int offset.
+fn holds_nested_write(atomic: &TAtomic, strings: bool) -> bool {
+    match atomic {
+        TAtomic::Scalar(TScalar::String(_)) => strings,
+        TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_)) | TAtomic::Resource(_) => false,
+        TAtomic::Scalar(TScalar::Bool(boolean)) => !boolean.is_true(),
+        _ => true,
+    }
+}
+
 fn breaks_list(key_type: &TUnion) -> bool {
     key_type.types.iter().all(|key| match key {
         TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_)) => true,
@@ -694,10 +720,26 @@ fn update_array_assignment_child_type<'ctx, A>(
     mut root_type: TUnion,
     target_span: mago_span::Span,
     mark_non_empty: bool,
+    nested_write_into_strings: Option<bool>,
 ) -> TUnion
 where
     A: Arena,
 {
+    let written_value_type;
+    let value_type = match nested_write_into_strings {
+        Some(strings) if value_type.types.iter().any(|atomic| !holds_nested_write(atomic, strings)) => {
+            let holders: Vec<TAtomic> =
+                value_type.types.iter().filter(|atomic| holds_nested_write(atomic, strings)).cloned().collect();
+            if holders.is_empty() {
+                value_type
+            } else {
+                written_value_type = TUnion::from_vec(holders);
+                &written_value_type
+            }
+        }
+        _ => value_type,
+    };
+
     let mut collection_types = Vec::new();
     let mut extended_shape = false;
     let mut extended_lists: Vec<TAtomic> = Vec::new();
@@ -750,6 +792,12 @@ where
                         let known_elements = list.known_elements.as_deref().map(|elements| {
                             let mut elements = elements.clone();
                             for (index, (_, entry)) in &mut elements {
+                                if nested_write_into_strings
+                                    .is_some_and(|strings| !can_hold_nested_write(entry, strings))
+                                {
+                                    continue;
+                                }
+
                                 let index_type =
                                     TUnion::from_atomic(TAtomic::Scalar(TScalar::literal_int(*index as i64)));
                                 if union_comparator::can_expression_types_be_identical(
@@ -790,6 +838,12 @@ where
                         let widened_known_items = keyed_array.get_known_items().map(|items| {
                             let mut items = items.clone();
                             for (item_key, (_, entry)) in items.iter_mut() {
+                                if nested_write_into_strings
+                                    .is_some_and(|strings| !can_hold_nested_write(entry, strings))
+                                {
+                                    continue;
+                                }
+
                                 let item_key_type = TUnion::from_atomic(item_key.to_atomic());
                                 if union_comparator::can_expression_types_be_identical(
                                     context.codebase,
