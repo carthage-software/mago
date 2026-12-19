@@ -2088,6 +2088,8 @@ function ceil(int|float $num): float {}
 function floor(int|float $num): float {}
 
 /**
+ * @param RoundingMode|int<1, 4> $mode
+ *
  * @pure
  */
 function round(int|float $num, int $precision = 0, RoundingMode|int $mode = PHP_ROUND_HALF_UP): float {}

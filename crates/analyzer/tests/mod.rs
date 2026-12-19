@@ -4564,6 +4564,7 @@ test_case!(mongodb_int64_casts);
 test_case!(loose_equality_between_templates_keeps_their_bounds);
 test_case!(assertion_parent_template_arguments_are_checked);
 test_case!(static_call_on_template_object_checks_every_bound);
+test_case!(round_mode_is_a_rounding_mode);
 test_case!(
     named_function_in_templated_function_has_no_outer_templates,
     expected_issue_counts = [("non-existent-class-like", 1)]
