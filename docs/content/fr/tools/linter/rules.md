@@ -5,9 +5,9 @@ nav_order = 70
 nav_section = "Tools"
 nav_subsection = "Linter"
 +++
-Le linter de Mago propose 193 règles réparties sur 9 catégories. Cliquez sur une règle pour afficher sa description, ses prérequis, sa configuration par défaut et ses exemples.
+Le linter de Mago propose 196 règles réparties sur 9 catégories. Cliquez sur une règle pour afficher sa description, ses prérequis, sa configuration par défaut et ses exemples.
 
-<div class="rule-index" role="navigation" aria-label="Catégories de règles"><a class="rule-index__item" href="#clarity"><span class="rule-index__name">Clarté</span><span class="rule-index__count">22 règles</span><span class="rule-index__blurb">Règles qui rendent l'intention explicite et réduisent l'effort de lecture. Elles signalent des constructions techniquement valides mais qui obscurcissent ce que fait le code.</span></a><a class="rule-index__item" href="#bestpractices"><span class="rule-index__name">Bonnes pratiques</span><span class="rule-index__count">49 règles</span><span class="rule-index__blurb">Patterns idiomatiques et conventions largement adoptées. Ces règles orientent le code vers la manière dont le PHP moderne est écrit par celles et ceux qui en livrent beaucoup.</span></a><a class="rule-index__item" href="#consistency"><span class="rule-index__name">Cohérence</span><span class="rule-index__count">27 règles</span><span class="rule-index__blurb">Uniformité stylistique sur l'ensemble du code. Choisissez une façon de faire, ces règles aident tout le monde à s'y tenir.</span></a><a class="rule-index__item" href="#deprecation"><span class="rule-index__name">Obsolescence</span><span class="rule-index__count">7 règles</span><span class="rule-index__blurb">Fonctionnalités et API PHP marquées comme obsolètes en amont, et qui finiront par être supprimées. Migrez avant qu'elles ne cassent.</span></a><a class="rule-index__item" href="#maintainability"><span class="rule-index__name">Maintenabilité</span><span class="rule-index__count">11 règles</span><span class="rule-index__blurb">Du code difficile à maintenir dans la durée, trop complexe, trop emmêlé, trop fragile. Ces règles font remonter le coût tôt.</span></a><a class="rule-index__item" href="#redundancy"><span class="rule-index__name">Redondance</span><span class="rule-index__count">32 règles</span><span class="rule-index__blurb">Code mort, valeurs inutilisées, constructions sans effet observable. Les retirer garde le code honnête.</span></a><a class="rule-index__item" href="#security"><span class="rule-index__name">Sécurité</span><span class="rule-index__count">15 règles</span><span class="rule-index__blurb">Règles qui signalent des vulnérabilités, vecteurs d'injection, désérialisation non sûre, données non fiables atteignant des points dangereux.</span></a><a class="rule-index__item" href="#safety"><span class="rule-index__name">Sûreté</span><span class="rule-index__count">9 règles</span><span class="rule-index__blurb">Constructions qui compilent mais explosent à l'exécution. Ces règles attrapent les pièges avant les utilisateurs.</span></a><a class="rule-index__item" href="#correctness"><span class="rule-index__name">Correction</span><span class="rule-index__count">21 règles</span><span class="rule-index__blurb">Bugs et erreurs de logique. Les règles de cette catégorie attrapent du code qui fait probablement autre chose que ce que l'auteur voulait.</span></a></div>
+<div class="rule-index" role="navigation" aria-label="Catégories de règles"><a class="rule-index__item" href="#clarity"><span class="rule-index__name">Clarté</span><span class="rule-index__count">22 règles</span><span class="rule-index__blurb">Règles qui rendent l'intention explicite et réduisent l'effort de lecture. Elles signalent des constructions techniquement valides mais qui obscurcissent ce que fait le code.</span></a><a class="rule-index__item" href="#bestpractices"><span class="rule-index__name">Bonnes pratiques</span><span class="rule-index__count">49 règles</span><span class="rule-index__blurb">Patterns idiomatiques et conventions largement adoptées. Ces règles orientent le code vers la manière dont le PHP moderne est écrit par celles et ceux qui en livrent beaucoup.</span></a><a class="rule-index__item" href="#consistency"><span class="rule-index__name">Cohérence</span><span class="rule-index__count">27 règles</span><span class="rule-index__blurb">Uniformité stylistique sur l'ensemble du code. Choisissez une façon de faire, ces règles aident tout le monde à s'y tenir.</span></a><a class="rule-index__item" href="#deprecation"><span class="rule-index__name">Obsolescence</span><span class="rule-index__count">7 règles</span><span class="rule-index__blurb">Fonctionnalités et API PHP marquées comme obsolètes en amont, et qui finiront par être supprimées. Migrez avant qu'elles ne cassent.</span></a><a class="rule-index__item" href="#maintainability"><span class="rule-index__name">Maintenabilité</span><span class="rule-index__count">13 règles</span><span class="rule-index__blurb">Du code difficile à maintenir dans la durée, trop complexe, trop emmêlé, trop fragile. Ces règles font remonter le coût tôt.</span></a><a class="rule-index__item" href="#redundancy"><span class="rule-index__name">Redondance</span><span class="rule-index__count">32 règles</span><span class="rule-index__blurb">Code mort, valeurs inutilisées, constructions sans effet observable. Les retirer garde le code honnête.</span></a><a class="rule-index__item" href="#security"><span class="rule-index__name">Sécurité</span><span class="rule-index__count">15 règles</span><span class="rule-index__blurb">Règles qui signalent des vulnérabilités, vecteurs d'injection, désérialisation non sûre, données non fiables atteignant des points dangereux.</span></a><a class="rule-index__item" href="#safety"><span class="rule-index__name">Sûreté</span><span class="rule-index__count">9 règles</span><span class="rule-index__blurb">Constructions qui compilent mais explosent à l'exécution. Ces règles attrapent les pièges avant les utilisateurs.</span></a><a class="rule-index__item" href="#correctness"><span class="rule-index__name">Correction</span><span class="rule-index__count">22 règles</span><span class="rule-index__blurb">Bugs et erreurs de logique. Les règles de cette catégorie attrapent du code qui fait probablement autre chose que ce que l'auteur voulait.</span></a></div>
 
 <h2 id="integration-specific-rules">Règles spécifiques aux intégrations</h2>
 
@@ -4928,6 +4928,11 @@ $length2 = \strlen("hello");
 
 // OK: Explicitly namespaced
 $value = namespace\my_function();
+
+function shout(string $value): string { return $value; }
+
+// OK: declared in this file, in this namespace
+$shouted = shout("hello");
 ```
 
 </div>
@@ -6680,6 +6685,160 @@ class SimpleClass {
 
 </details>
 
+<details class="rule" name="rule" id="excessive-method-length">
+<summary><code class="rule__code">excessive-method-length</code><a class="rule__anchor" href="#excessive-method-length" aria-label="Lien permanent vers excessive-method-length">¶</a><span class="rule__level rule__level--warning">warning</span></summary>
+
+<div class="rule__body">
+
+Detects functions and methods that span more lines than a configurable threshold.
+
+<hr class="rule__separator">
+
+<div class="rule-examples">
+
+<div class="rule-example rule-example--bad">
+<div class="rule-example__label">À éviter</div>
+
+```php
+<?php
+
+function process(array $items): int {
+    $total = 0;
+    $total += $items[0];
+    $total += $items[1];
+    $total += $items[2];
+    $total += $items[3];
+    $total += $items[4];
+    $total += $items[5];
+    $total += $items[6];
+    $total += $items[7];
+    $total += $items[8];
+    $total += $items[9];
+    $total += $items[10];
+    $total += $items[11];
+    $total += $items[12];
+    $total += $items[13];
+    $total += $items[14];
+    $total += $items[15];
+    $total += $items[16];
+    $total += $items[17];
+    $total += $items[18];
+    $total += $items[19];
+    $total += $items[20];
+    $total += $items[21];
+    $total += $items[22];
+    $total += $items[23];
+    $total += $items[24];
+    $total += $items[25];
+    $total += $items[26];
+    $total += $items[27];
+    $total += $items[28];
+    $total += $items[29];
+    $total += $items[30];
+    $total += $items[31];
+    $total += $items[32];
+    $total += $items[33];
+    $total += $items[34];
+    $total += $items[35];
+    $total += $items[36];
+    $total += $items[37];
+    $total += $items[38];
+    $total += $items[39];
+    $total += $items[40];
+    $total += $items[41];
+    $total += $items[42];
+    $total += $items[43];
+    $total += $items[44];
+    $total += $items[45];
+    $total += $items[46];
+    $total += $items[47];
+    $total += $items[48];
+    $total += $items[49];
+    $total += $items[50];
+    $total += $items[51];
+    $total += $items[52];
+    $total += $items[53];
+    $total += $items[54];
+    $total += $items[55];
+    $total += $items[56];
+    $total += $items[57];
+    $total += $items[58];
+    $total += $items[59];
+    $total += $items[60];
+    $total += $items[61];
+    $total += $items[62];
+    $total += $items[63];
+    $total += $items[64];
+    $total += $items[65];
+    $total += $items[66];
+    $total += $items[67];
+    $total += $items[68];
+    $total += $items[69];
+    $total += $items[70];
+    $total += $items[71];
+    $total += $items[72];
+    $total += $items[73];
+    $total += $items[74];
+    $total += $items[75];
+    $total += $items[76];
+    $total += $items[77];
+    $total += $items[78];
+    $total += $items[79];
+    $total += $items[80];
+    $total += $items[81];
+    $total += $items[82];
+    $total += $items[83];
+    $total += $items[84];
+    $total += $items[85];
+    $total += $items[86];
+    $total += $items[87];
+    $total += $items[88];
+    $total += $items[89];
+    $total += $items[90];
+    $total += $items[91];
+    $total += $items[92];
+    $total += $items[93];
+    $total += $items[94];
+    $total += $items[95];
+    $total += $items[96];
+    $total += $items[97];
+    $total += $items[98];
+    $total += $items[99];
+
+    return $total;
+}
+```
+
+</div>
+
+<div class="rule-example rule-example--good">
+<div class="rule-example__label">À privilégier</div>
+
+```php
+<?php
+
+function greet(string $name): string {
+    return 'Hello, ' . $name;
+}
+```
+
+</div>
+
+</div>
+
+<hr class="rule__separator">
+
+| Option | Type | Défaut |
+| :--- | :--- | :--- |
+| `count-only-code-lines` | `boolean` | `false` |
+| `enabled` | `boolean` | `true` |
+| `level` | `string` | `"warning"` |
+| `threshold` | `number` | `100` |
+
+</div>
+
+</details>
+
 <details class="rule" name="rule" id="excessive-nesting">
 <summary><code class="rule__code">excessive-nesting</code><a class="rule__anchor" href="#excessive-nesting" aria-label="Lien permanent vers excessive-nesting">¶</a><span class="rule__level rule__level--warning">warning</span></summary>
 
@@ -6749,6 +6908,68 @@ if ($condition) {
 | `function-like-threshold` | `number or null` | `null` |
 | `level` | `string` | `"warning"` |
 | `threshold` | `number` | `7` |
+
+</div>
+
+</details>
+
+<details class="rule" name="rule" id="excessive-npath-complexity">
+<summary><code class="rule__code">excessive-npath-complexity</code><a class="rule__anchor" href="#excessive-npath-complexity" aria-label="Lien permanent vers excessive-npath-complexity">¶</a><span class="rule__level rule__level--warning">warning</span></summary>
+
+<div class="rule__body">
+
+Detects functions and methods whose NPath complexity (the number of acyclic execution paths through the body) exceeds a configurable threshold.
+
+<hr class="rule__separator">
+
+<div class="rule-examples">
+
+<div class="rule-example rule-example--bad">
+<div class="rule-example__label">À éviter</div>
+
+```php
+<?php
+
+function process(bool $a1, bool $a2, bool $a3, bool $a4, bool $a5, bool $a6, bool $a7, bool $a8): void {
+    if ($a1) { $x = 1; }
+    if ($a2) { $x = 2; }
+    if ($a3) { $x = 3; }
+    if ($a4) { $x = 4; }
+    if ($a5) { $x = 5; }
+    if ($a6) { $x = 6; }
+    if ($a7) { $x = 7; }
+    if ($a8) { $x = 8; }
+}
+```
+
+</div>
+
+<div class="rule-example rule-example--good">
+<div class="rule-example__label">À privilégier</div>
+
+```php
+<?php
+
+function greet(bool $formal, bool $loud): string {
+    if ($formal) {
+        return 'Good day';
+    }
+
+    return $loud ? 'HEY' : 'hi';
+}
+```
+
+</div>
+
+</div>
+
+<hr class="rule__separator">
+
+| Option | Type | Défaut |
+| :--- | :--- | :--- |
+| `enabled` | `boolean` | `false` |
+| `level` | `string` | `"warning"` |
+| `threshold` | `number` | `200` |
 
 </div>
 
@@ -10862,6 +11083,58 @@ try {
 } catch(Exception $e) {
     // Handle the error, log it, or re-throw it.
     error_log($e->getMessage());
+}
+```
+
+</div>
+
+</div>
+
+<hr class="rule__separator">
+
+| Option | Type | Défaut |
+| :--- | :--- | :--- |
+| `enabled` | `boolean` | `true` |
+| `level` | `string` | `"warning"` |
+
+</div>
+
+</details>
+
+<details class="rule" name="rule" id="no-legacy-constructor">
+<summary><code class="rule__code">no-legacy-constructor</code><a class="rule__anchor" href="#no-legacy-constructor" aria-label="Lien permanent vers no-legacy-constructor">¶</a><span class="rule__level rule__level--warning">warning</span></summary>
+
+<div class="rule__body">
+
+Detects class-named methods that are no longer invoked as constructors in PHP 8 and later.
+
+<blockquote class="rule-requirement">Cette règle requiert PHP <code>8.0.0</code> ou supérieur.</blockquote>
+
+<hr class="rule__separator">
+
+<div class="rule-examples">
+
+<div class="rule-example rule-example--bad">
+<div class="rule-example__label">À éviter</div>
+
+```php
+<?php
+
+class LegacyItem {
+    public function LegacyItem() {}
+}
+```
+
+</div>
+
+<div class="rule-example rule-example--good">
+<div class="rule-example__label">À privilégier</div>
+
+```php
+<?php
+
+class LegacyItem {
+    public function __construct() {}
 }
 ```
 

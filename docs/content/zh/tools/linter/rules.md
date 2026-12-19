@@ -5,9 +5,9 @@ nav_order = 70
 nav_section = "Tools"
 nav_subsection = "Linter"
 +++
-Mago 的 linter 共提供 193 条规则,分布在 9 个类别中。点击任意规则可展开其描述、要求、默认配置和示例。
+Mago 的 linter 共提供 196 条规则,分布在 9 个类别中。点击任意规则可展开其描述、要求、默认配置和示例。
 
-<div class="rule-index" role="navigation" aria-label="规则类别"><a class="rule-index__item" href="#clarity"><span class="rule-index__name">清晰度</span><span class="rule-index__count">22 条规则</span><span class="rule-index__blurb">让意图更明确、减少阅读负担的规则。它们指出在技术上合法但会模糊代码意图的写法。</span></a><a class="rule-index__item" href="#bestpractices"><span class="rule-index__name">最佳实践</span><span class="rule-index__count">49 条规则</span><span class="rule-index__blurb">PHP 的惯用写法和被广泛接受的约定。这些规则推动代码靠近经验丰富的 PHP 开发者所采用的现代风格。</span></a><a class="rule-index__item" href="#consistency"><span class="rule-index__name">一致性</span><span class="rule-index__count">27 条规则</span><span class="rule-index__blurb">保持整套代码风格一致。选定一种写法,这些规则帮助所有人坚持下去。</span></a><a class="rule-index__item" href="#deprecation"><span class="rule-index__name">弃用</span><span class="rule-index__count">7 条规则</span><span class="rule-index__blurb">上游已弃用、未来会被移除的 PHP 特性与 API。请在它们彻底失效前迁移。</span></a><a class="rule-index__item" href="#maintainability"><span class="rule-index__name">可维护性</span><span class="rule-index__count">11 条规则</span><span class="rule-index__blurb">难以长期维护的代码,过于复杂、纠缠或脆弱。这些规则提前暴露成本。</span></a><a class="rule-index__item" href="#redundancy"><span class="rule-index__name">冗余</span><span class="rule-index__count">32 条规则</span><span class="rule-index__blurb">无用代码、无效值,以及没有可观察效果的写法。清理它们让代码更诚实。</span></a><a class="rule-index__item" href="#security"><span class="rule-index__name">安全</span><span class="rule-index__count">15 条规则</span><span class="rule-index__blurb">标记安全漏洞的规则,如注入向量、不安全的反序列化,以及不可信输入流入敏感位置。</span></a><a class="rule-index__item" href="#safety"><span class="rule-index__name">安全性</span><span class="rule-index__count">9 条规则</span><span class="rule-index__blurb">可以通过编译但运行时会出问题的写法。这些规则在用户遇到之前就揪出陷阱。</span></a><a class="rule-index__item" href="#correctness"><span class="rule-index__name">正确性</span><span class="rule-index__count">21 条规则</span><span class="rule-index__blurb">缺陷与逻辑错误。本类规则负责发现作者本意之外的行为。</span></a></div>
+<div class="rule-index" role="navigation" aria-label="规则类别"><a class="rule-index__item" href="#clarity"><span class="rule-index__name">清晰度</span><span class="rule-index__count">22 条规则</span><span class="rule-index__blurb">让意图更明确、减少阅读负担的规则。它们指出在技术上合法但会模糊代码意图的写法。</span></a><a class="rule-index__item" href="#bestpractices"><span class="rule-index__name">最佳实践</span><span class="rule-index__count">49 条规则</span><span class="rule-index__blurb">PHP 的惯用写法和被广泛接受的约定。这些规则推动代码靠近经验丰富的 PHP 开发者所采用的现代风格。</span></a><a class="rule-index__item" href="#consistency"><span class="rule-index__name">一致性</span><span class="rule-index__count">27 条规则</span><span class="rule-index__blurb">保持整套代码风格一致。选定一种写法,这些规则帮助所有人坚持下去。</span></a><a class="rule-index__item" href="#deprecation"><span class="rule-index__name">弃用</span><span class="rule-index__count">7 条规则</span><span class="rule-index__blurb">上游已弃用、未来会被移除的 PHP 特性与 API。请在它们彻底失效前迁移。</span></a><a class="rule-index__item" href="#maintainability"><span class="rule-index__name">可维护性</span><span class="rule-index__count">13 条规则</span><span class="rule-index__blurb">难以长期维护的代码,过于复杂、纠缠或脆弱。这些规则提前暴露成本。</span></a><a class="rule-index__item" href="#redundancy"><span class="rule-index__name">冗余</span><span class="rule-index__count">32 条规则</span><span class="rule-index__blurb">无用代码、无效值,以及没有可观察效果的写法。清理它们让代码更诚实。</span></a><a class="rule-index__item" href="#security"><span class="rule-index__name">安全</span><span class="rule-index__count">15 条规则</span><span class="rule-index__blurb">标记安全漏洞的规则,如注入向量、不安全的反序列化,以及不可信输入流入敏感位置。</span></a><a class="rule-index__item" href="#safety"><span class="rule-index__name">安全性</span><span class="rule-index__count">9 条规则</span><span class="rule-index__blurb">可以通过编译但运行时会出问题的写法。这些规则在用户遇到之前就揪出陷阱。</span></a><a class="rule-index__item" href="#correctness"><span class="rule-index__name">正确性</span><span class="rule-index__count">22 条规则</span><span class="rule-index__blurb">缺陷与逻辑错误。本类规则负责发现作者本意之外的行为。</span></a></div>
 
 <h2 id="integration-specific-rules">特定集成的规则</h2>
 
@@ -4928,6 +4928,11 @@ $length2 = \strlen("hello");
 
 // OK: Explicitly namespaced
 $value = namespace\my_function();
+
+function shout(string $value): string { return $value; }
+
+// OK: declared in this file, in this namespace
+$shouted = shout("hello");
 ```
 
 </div>
@@ -6680,6 +6685,160 @@ class SimpleClass {
 
 </details>
 
+<details class="rule" name="rule" id="excessive-method-length">
+<summary><code class="rule__code">excessive-method-length</code><a class="rule__anchor" href="#excessive-method-length" aria-label="excessive-method-length 的永久链接">¶</a><span class="rule__level rule__level--warning">warning</span></summary>
+
+<div class="rule__body">
+
+Detects functions and methods that span more lines than a configurable threshold.
+
+<hr class="rule__separator">
+
+<div class="rule-examples">
+
+<div class="rule-example rule-example--bad">
+<div class="rule-example__label">避免</div>
+
+```php
+<?php
+
+function process(array $items): int {
+    $total = 0;
+    $total += $items[0];
+    $total += $items[1];
+    $total += $items[2];
+    $total += $items[3];
+    $total += $items[4];
+    $total += $items[5];
+    $total += $items[6];
+    $total += $items[7];
+    $total += $items[8];
+    $total += $items[9];
+    $total += $items[10];
+    $total += $items[11];
+    $total += $items[12];
+    $total += $items[13];
+    $total += $items[14];
+    $total += $items[15];
+    $total += $items[16];
+    $total += $items[17];
+    $total += $items[18];
+    $total += $items[19];
+    $total += $items[20];
+    $total += $items[21];
+    $total += $items[22];
+    $total += $items[23];
+    $total += $items[24];
+    $total += $items[25];
+    $total += $items[26];
+    $total += $items[27];
+    $total += $items[28];
+    $total += $items[29];
+    $total += $items[30];
+    $total += $items[31];
+    $total += $items[32];
+    $total += $items[33];
+    $total += $items[34];
+    $total += $items[35];
+    $total += $items[36];
+    $total += $items[37];
+    $total += $items[38];
+    $total += $items[39];
+    $total += $items[40];
+    $total += $items[41];
+    $total += $items[42];
+    $total += $items[43];
+    $total += $items[44];
+    $total += $items[45];
+    $total += $items[46];
+    $total += $items[47];
+    $total += $items[48];
+    $total += $items[49];
+    $total += $items[50];
+    $total += $items[51];
+    $total += $items[52];
+    $total += $items[53];
+    $total += $items[54];
+    $total += $items[55];
+    $total += $items[56];
+    $total += $items[57];
+    $total += $items[58];
+    $total += $items[59];
+    $total += $items[60];
+    $total += $items[61];
+    $total += $items[62];
+    $total += $items[63];
+    $total += $items[64];
+    $total += $items[65];
+    $total += $items[66];
+    $total += $items[67];
+    $total += $items[68];
+    $total += $items[69];
+    $total += $items[70];
+    $total += $items[71];
+    $total += $items[72];
+    $total += $items[73];
+    $total += $items[74];
+    $total += $items[75];
+    $total += $items[76];
+    $total += $items[77];
+    $total += $items[78];
+    $total += $items[79];
+    $total += $items[80];
+    $total += $items[81];
+    $total += $items[82];
+    $total += $items[83];
+    $total += $items[84];
+    $total += $items[85];
+    $total += $items[86];
+    $total += $items[87];
+    $total += $items[88];
+    $total += $items[89];
+    $total += $items[90];
+    $total += $items[91];
+    $total += $items[92];
+    $total += $items[93];
+    $total += $items[94];
+    $total += $items[95];
+    $total += $items[96];
+    $total += $items[97];
+    $total += $items[98];
+    $total += $items[99];
+
+    return $total;
+}
+```
+
+</div>
+
+<div class="rule-example rule-example--good">
+<div class="rule-example__label">推荐</div>
+
+```php
+<?php
+
+function greet(string $name): string {
+    return 'Hello, ' . $name;
+}
+```
+
+</div>
+
+</div>
+
+<hr class="rule__separator">
+
+| 选项 | 类型 | 默认值 |
+| :--- | :--- | :--- |
+| `count-only-code-lines` | `boolean` | `false` |
+| `enabled` | `boolean` | `true` |
+| `level` | `string` | `"warning"` |
+| `threshold` | `number` | `100` |
+
+</div>
+
+</details>
+
 <details class="rule" name="rule" id="excessive-nesting">
 <summary><code class="rule__code">excessive-nesting</code><a class="rule__anchor" href="#excessive-nesting" aria-label="excessive-nesting 的永久链接">¶</a><span class="rule__level rule__level--warning">warning</span></summary>
 
@@ -6749,6 +6908,68 @@ if ($condition) {
 | `function-like-threshold` | `number or null` | `null` |
 | `level` | `string` | `"warning"` |
 | `threshold` | `number` | `7` |
+
+</div>
+
+</details>
+
+<details class="rule" name="rule" id="excessive-npath-complexity">
+<summary><code class="rule__code">excessive-npath-complexity</code><a class="rule__anchor" href="#excessive-npath-complexity" aria-label="excessive-npath-complexity 的永久链接">¶</a><span class="rule__level rule__level--warning">warning</span></summary>
+
+<div class="rule__body">
+
+Detects functions and methods whose NPath complexity (the number of acyclic execution paths through the body) exceeds a configurable threshold.
+
+<hr class="rule__separator">
+
+<div class="rule-examples">
+
+<div class="rule-example rule-example--bad">
+<div class="rule-example__label">避免</div>
+
+```php
+<?php
+
+function process(bool $a1, bool $a2, bool $a3, bool $a4, bool $a5, bool $a6, bool $a7, bool $a8): void {
+    if ($a1) { $x = 1; }
+    if ($a2) { $x = 2; }
+    if ($a3) { $x = 3; }
+    if ($a4) { $x = 4; }
+    if ($a5) { $x = 5; }
+    if ($a6) { $x = 6; }
+    if ($a7) { $x = 7; }
+    if ($a8) { $x = 8; }
+}
+```
+
+</div>
+
+<div class="rule-example rule-example--good">
+<div class="rule-example__label">推荐</div>
+
+```php
+<?php
+
+function greet(bool $formal, bool $loud): string {
+    if ($formal) {
+        return 'Good day';
+    }
+
+    return $loud ? 'HEY' : 'hi';
+}
+```
+
+</div>
+
+</div>
+
+<hr class="rule__separator">
+
+| 选项 | 类型 | 默认值 |
+| :--- | :--- | :--- |
+| `enabled` | `boolean` | `false` |
+| `level` | `string` | `"warning"` |
+| `threshold` | `number` | `200` |
 
 </div>
 
@@ -10862,6 +11083,58 @@ try {
 } catch(Exception $e) {
     // Handle the error, log it, or re-throw it.
     error_log($e->getMessage());
+}
+```
+
+</div>
+
+</div>
+
+<hr class="rule__separator">
+
+| 选项 | 类型 | 默认值 |
+| :--- | :--- | :--- |
+| `enabled` | `boolean` | `true` |
+| `level` | `string` | `"warning"` |
+
+</div>
+
+</details>
+
+<details class="rule" name="rule" id="no-legacy-constructor">
+<summary><code class="rule__code">no-legacy-constructor</code><a class="rule__anchor" href="#no-legacy-constructor" aria-label="no-legacy-constructor 的永久链接">¶</a><span class="rule__level rule__level--warning">warning</span></summary>
+
+<div class="rule__body">
+
+Detects class-named methods that are no longer invoked as constructors in PHP 8 and later.
+
+<blockquote class="rule-requirement">此规则要求 PHP <code>8.0.0</code> 或更高版本。</blockquote>
+
+<hr class="rule__separator">
+
+<div class="rule-examples">
+
+<div class="rule-example rule-example--bad">
+<div class="rule-example__label">避免</div>
+
+```php
+<?php
+
+class LegacyItem {
+    public function LegacyItem() {}
+}
+```
+
+</div>
+
+<div class="rule-example rule-example--good">
+<div class="rule-example__label">推荐</div>
+
+```php
+<?php
+
+class LegacyItem {
+    public function __construct() {}
 }
 ```
 
