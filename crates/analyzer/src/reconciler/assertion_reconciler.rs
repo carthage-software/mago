@@ -1900,6 +1900,20 @@ where
             TAtomic::Null if is_loose_equality && assertion_integer == 0 => {
                 acceptable_types.push(existing_var_atomic_type.clone());
             }
+            TAtomic::Object(TObject::Enum(_)) => {
+                did_remove_type = true;
+            }
+            TAtomic::Object(object)
+                if is_loose_equality && (assertion_integer == 1 || compares_with_numbers(context.codebase, object)) =>
+            {
+                acceptable_types.push(existing_var_atomic_type.clone());
+            }
+            TAtomic::Resource(_) if is_loose_equality && assertion_integer >= 1 => {
+                acceptable_types.push(existing_var_atomic_type.clone());
+            }
+            TAtomic::Callable(_) | TAtomic::Iterable(_) if is_loose_equality && assertion_integer == 1 => {
+                acceptable_types.push(existing_var_atomic_type.clone());
+            }
             TAtomic::GenericParameter(generic_parameter) => {
                 did_remove_type = true;
                 let get_int_literal = || TUnion::from_atomic(literal_asserted_type.clone());
@@ -1936,6 +1950,18 @@ where
     }
 
     get_never()
+}
+
+/// Whether objects of this type compare with a number by value, rather than as `1` after a failed cast.
+fn compares_with_numbers(codebase: &CodebaseMetadata, object: &TObject) -> bool {
+    object.get_name().is_some_and(|name| {
+        let name = name.as_bytes();
+
+        [b"GMP".as_slice(), b"BcMath\\Number", b"MongoDB\\BSON\\Int64"]
+            .iter()
+            .any(|class| name.eq_ignore_ascii_case(class))
+            || codebase.is_instance_of(name, b"SimpleXMLElement")
+    })
 }
 
 fn handle_literal_equality_with_str<A>(
@@ -2303,6 +2329,23 @@ where
                 );
             }
             TAtomic::Scalar(TScalar::Bool(TBool { value: None })) if is_loose_equality => {
+                acceptable_types.push(existing_var_atomic_type.clone());
+            }
+            TAtomic::Object(TObject::Enum(_)) => {
+                did_remove_type = true;
+            }
+            TAtomic::Object(object)
+                if is_loose_equality
+                    && (assertion_float_val == 1.0 || compares_with_numbers(context.codebase, object)) =>
+            {
+                acceptable_types.push(existing_var_atomic_type.clone());
+            }
+            TAtomic::Resource(_)
+                if is_loose_equality && assertion_float_val >= 1.0 && assertion_float_val.fract() == 0.0 =>
+            {
+                acceptable_types.push(existing_var_atomic_type.clone());
+            }
+            TAtomic::Callable(_) | TAtomic::Iterable(_) if is_loose_equality && assertion_float_val == 1.0 => {
                 acceptable_types.push(existing_var_atomic_type.clone());
             }
             TAtomic::GenericParameter(generic_parameter) => {
