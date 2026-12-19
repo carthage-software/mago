@@ -431,10 +431,19 @@ class DateTime implements DateTimeInterface
      */
     public function format(string $format): string {}
 
+    /**
+     * @return static
+     */
     public function modify(string $modifier): DateTime {}
 
+    /**
+     * @return static
+     */
     public function add(DateInterval $interval): DateTime {}
 
+    /**
+     * @return static
+     */
     public function sub(DateInterval $interval): DateTime {}
 
     /**
@@ -442,6 +451,9 @@ class DateTime implements DateTimeInterface
      */
     public function getTimezone(): DateTimeZone|false {}
 
+    /**
+     * @return static
+     */
     public function setTimezone(DateTimeZone $timezone): DateTime {}
 
     public function getOffset(): int {}
@@ -449,12 +461,24 @@ class DateTime implements DateTimeInterface
     #[Mago\AvailableSince(80400)]
     public function getMicrosecond(): int {}
 
+    /**
+     * @return static
+     */
     public function setTime(int $hour, int $minute, int $second = 0, int $microsecond = 0): DateTime {}
 
+    /**
+     * @return static
+     */
     public function setDate(int $year, int $month, int $day): DateTime {}
 
+    /**
+     * @return static
+     */
     public function setISODate(int $year, int $week, int $dayOfWeek = 1): DateTime {}
 
+    /**
+     * @return static
+     */
     public function setTimestamp(int $timestamp): DateTime {}
 
     #[Mago\AvailableSince(80400)]
