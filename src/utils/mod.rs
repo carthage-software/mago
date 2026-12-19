@@ -1,10 +1,8 @@
-use std::borrow::Cow;
 use std::io::IsTerminal;
 
 use clap::ColorChoice;
 use diffy::PatchFormatter;
 
-use mago_database::change::ChangeLog;
 use mago_database::file::File;
 use mago_linter::integration::IntegrationSet;
 use mago_linter::settings::RulesSettings;
@@ -13,7 +11,6 @@ use mago_orchestrator::Orchestrator;
 use mago_orchestrator::OrchestratorConfiguration;
 
 use crate::config::Configuration;
-use crate::error::Error;
 
 pub mod git;
 pub mod logger;
@@ -117,49 +114,24 @@ pub(crate) fn create_orchestrator<'a>(
     Orchestrator::new(orchestrator_config)
 }
 
-/// Processes the result of a modifying a single file.
-///
-/// This function compares the original file content with the newly modified content.
-/// If there's a difference, it either prints a colorized diff to the console (if in
-/// `dry_run` mode) or records an update operation in the provided [`ChangeLog`].
-///
-/// # Arguments
-///
-/// * `change_log`: The log where file updates are recorded when not in dry-run mode.
-/// * `file`: The original file, used for comparison and context.
-/// * `modified_contents`: The newly modified content.
-/// * `dry_run`: If `true`, a diff is printed to standard output; otherwise, the
-///   change is recorded in the `change_log`.
-///
-/// # Returns
-///
-/// Returns `true` if the file content was changed, `false` otherwise.
-pub fn apply_update(
-    change_log: &ChangeLog,
-    file: &File,
-    modified_contents: &[u8],
-    dry_run: bool,
-    color_choice: ColorChoice,
-) -> Result<bool, Error> {
-    if *file.contents == *modified_contents {
-        return Ok(false);
+/// Renders the diff between a file and its modified contents.
+pub fn render_diff(file: &File, modified_contents: &[u8], color_choice: ColorChoice) -> String {
+    let original = String::from_utf8_lossy(&file.contents);
+    let modified = String::from_utf8_lossy(modified_contents);
+    let patch = diffy::create_patch(&original, &modified);
+    let mut formatter = PatchFormatter::new();
+
+    if should_use_colors(color_choice) {
+        formatter = formatter.with_color();
+    };
+
+    format!("diff of '{}':\n{}\n", mago_bytes::BytesDisplay(&file.name), formatter.fmt_patch(&patch))
+}
+
+/// Prints rendered diffs, sorted by file name.
+pub fn print_diffs(mut diffs: Vec<(&File, String)>) {
+    diffs.sort_unstable_by(|(left, _), (right, _)| left.name.cmp(&right.name));
+    for (_, diff) in diffs {
+        print!("{diff}");
     }
-
-    if dry_run {
-        let original = String::from_utf8_lossy(&file.contents);
-        let modified = String::from_utf8_lossy(modified_contents);
-        let patch = diffy::create_patch(&original, &modified);
-        let mut formatter = PatchFormatter::new();
-
-        if should_use_colors(color_choice) {
-            formatter = formatter.with_color();
-        };
-
-        println!("diff of '{}':", mago_bytes::BytesDisplay(&file.name));
-        println!("{}", formatter.fmt_patch(&patch));
-    } else {
-        change_log.update(file.id, Cow::Owned(modified_contents.to_vec()))?;
-    }
-
-    Ok(true)
 }

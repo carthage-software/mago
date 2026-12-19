@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::io::Write;
 use std::process::ExitCode;
 
@@ -8,6 +9,8 @@ use mago_database::change::ChangeLog;
 use mago_database::file::File;
 use mago_orchestrator::service::format::FileFormatStatus;
 use mago_orchestrator::service::format::FormatResult;
+use rayon::iter::IntoParallelIterator;
+use rayon::iter::ParallelIterator;
 
 use crate::EXIT_CODE_ERROR;
 use crate::error::Error;
@@ -20,8 +23,21 @@ pub(super) fn to_change_log(
     color: ColorChoice,
 ) -> Result<ChangeLog, Error> {
     let changes = ChangeLog::new();
-    for (id, content) in result.changed_files() {
-        utils::apply_update(&changes, database.get_ref(id)?, content, dry_run, color)?;
+    if dry_run {
+        let diffs = result
+            .changed_files()
+            .collect::<Vec<_>>()
+            .into_par_iter()
+            .map(|(id, content)| {
+                let file = database.get_ref(id)?;
+                Ok((file, utils::render_diff(file, content, color)))
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        utils::print_diffs(diffs);
+    } else {
+        for (id, content) in result.changed_files() {
+            changes.update(*id, Cow::Owned(content.clone()))?;
+        }
     }
     Ok(changes)
 }
