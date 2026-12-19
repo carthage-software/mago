@@ -43,3 +43,15 @@ function coalesce_compared_with_a_literal_on_the_left(?string $name): string
 {
     return 'admin' === ($name ?? 'guest') ? $name : 'other';
 }
+
+/**
+ * @throws InvalidArgumentException
+ */
+function coalesce_compared_with_a_literal_keeps_a_mixed_base(mixed $data): void
+{
+    if (($data['key'] ?? '') === '') {
+        if (!is_array($data)) {
+            throw new InvalidArgumentException('Not an array.');
+        }
+    }
+}

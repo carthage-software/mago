@@ -294,6 +294,7 @@ where
                 })
             && let Some(default) = get_int_or_string_literal(coalesce.rhs, artifacts)
             && let Some(value) = get_int_or_string_literal(value, artifacts)
+            && has_only_array_bases(coalesce.lhs, artifacts)
             && let Some(value_id) = get_isset_expression_id(coalesce.lhs, artifacts, assertion_context)
         {
             let assertions = if default == value {
@@ -1703,6 +1704,18 @@ pub fn remove_clauses_with_mixed_variables(
             c
         })
         .collect::<Vec<Clause>>()
+}
+
+/// Whether every array access in `expression` reads from an array, so asserting on its value cannot narrow a
+/// base that is not one, as `5['k'] ?? ''` is `''`.
+fn has_only_array_bases(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> bool {
+    match unwrap_expression(expression) {
+        Expression::ArrayAccess(access) => {
+            artifacts.get_expression_type(access.array).is_some_and(TUnion::is_array)
+                && has_only_array_bases(access.array, artifacts)
+        }
+        _ => true,
+    }
 }
 
 fn get_int_or_string_literal(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> Option<TAtomic> {
