@@ -4581,6 +4581,7 @@ test_case!(try_overwritten_values_reach_catch_and_finally);
 test_case!(ternary_arm_assignment_reaches_logical_and);
 test_case!(match_arm_assignment_reaches_logical_and);
 test_case!(coalesce_compared_with_a_literal_narrows);
+test_case!(loop_growing_string_stays_literal);
 test_case!(override_attribute_on_constants);
 test_case!(override_attribute_on_constants_before_php86, {
     let mut settings = default_test_settings();

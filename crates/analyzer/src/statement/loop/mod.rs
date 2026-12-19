@@ -2973,7 +2973,8 @@ fn widen_growing_integers(current: &TUnion, previous: &TUnion) -> Option<TUnion>
         && current_strings.iter().any(|literal| !previous_strings.contains(literal));
     if widen_strings {
         changed = true;
-        types.push(TAtomic::Scalar(TScalar::String(TString::general())));
+        let non_empty = current_strings.iter().all(|literal| !literal.is_empty());
+        types.push(TAtomic::Scalar(TScalar::String(TString::unspecified_literal(non_empty))));
     }
 
     let literal_floats = |union: &TUnion| -> Vec<TFloat> {
