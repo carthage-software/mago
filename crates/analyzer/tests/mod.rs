@@ -4652,6 +4652,7 @@ test_case!(foreach_keys_from_open_lists_stay_optional);
 test_case!(empty_array_kept_apart_from_shapes);
 test_case!(general_arrays_kept_apart_by_key_kind);
 test_case!(method_call_on_a_union_keeps_template_arguments_apart);
+test_case!(do_while_condition_keeps_the_outer_loop_state);
 
 #[test]
 #[cfg_attr(miri, ignore)]
