@@ -126,7 +126,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Method<'arena> {
                 );
             }
         } else {
-            check_function_like_types(context, method_metadata);
+            check_function_like_types(context, method_metadata, Some(class_like_metadata.name));
         }
 
         check_unused_function_template_parameters(context, method_metadata, self.name.span(), "method", || {

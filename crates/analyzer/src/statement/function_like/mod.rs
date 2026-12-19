@@ -240,7 +240,7 @@ where
         .with_editor_artifacts(parent_artifacts.editor.is_some());
     artifacts.expected_return_type = inferred_return_type;
 
-    check_function_like_types(context, function_like_metadata);
+    check_function_like_types(context, function_like_metadata, block_context.scope.get_class_like_name());
 
     if let Some(return_type) = &function_like_metadata.return_type_metadata {
         add_symbol_references(&return_type.type_union, &block_context.scope, &mut artifacts);
@@ -1999,8 +1999,11 @@ fn check_parameter_default_value<'ctx, 'arena, A>(
     context.collector.report_with_code(IssueCode::InvalidParameterDefaultValue, issue);
 }
 
-pub fn check_function_like_types<A>(context: &mut Context<'_, '_, A>, metadata: &FunctionLikeMetadata)
-where
+pub fn check_function_like_types<A>(
+    context: &mut Context<'_, '_, A>,
+    metadata: &FunctionLikeMetadata,
+    self_class: Option<Word>,
+) where
     A: Arena,
 {
     let comments = context.comments;
@@ -2083,10 +2086,16 @@ where
             for assertions in assertions.values() {
                 for assertion in assertions {
                     if let Some(asserted_type) = assertion.get_type() {
-                        check_type_metadata(
-                            context,
-                            &TypeMetadata::from_docblock(TUnion::from_atomic(asserted_type.clone()), span),
-                        );
+                        let mut asserted_union = TUnion::from_atomic(asserted_type.clone());
+                        if self_class.is_some() {
+                            expander::expand_union(
+                                context.codebase,
+                                &mut asserted_union,
+                                &TypeExpansionOptions { self_class, ..Default::default() },
+                            );
+                        }
+
+                        check_type_metadata(context, &TypeMetadata::from_docblock(asserted_union, span));
                     }
                 }
             }
