@@ -81,6 +81,18 @@ deny-from = ["App\\"]
 
 Les restrictions conviennent aux interdictions ciblées. Lorsqu'aucune règle de périmètre ordinaire ni aucun layering n'est configuré, les dépendances qui ne correspondent à aucune restriction restent autorisées.
 
+Pour protéger tout un espace de noms tout en en exposant une partie, excluez les symboles exposés avec `not-dependency`. Cette règle réserve `App\Billing\` à son propre usage, à l'exception de sa couche application et de ses événements :
+
+```toml
+[[guard.perimeter.restrictions]]
+dependency = "App\\Billing\\"
+not-dependency = [
+    "App\\Billing\\Application\\",
+    "App\\Billing\\Domain\\Event\\*Event",
+]
+allow-from = ["App\\Billing\\"]
+```
+
 ### Défaut structurel
 
 Étant donné cette règle :

@@ -65,6 +65,9 @@ pub struct PerimeterRule {
 pub struct DependencyRestriction {
     /// The symbol, namespace, or pattern being restricted.
     pub dependency: SymbolSelector,
+    /// Symbols, namespaces, or patterns excluded from `dependency`.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub not_dependency: Vec<SymbolSelector>,
     /// Source namespace patterns from which the dependency may be used.
     #[cfg_attr(feature = "serde", serde(default, deserialize_with = "deserialize_patterns"))]
     pub allow_from: Vec<String>,
@@ -422,6 +425,10 @@ impl Settings {
         for restriction in &perimeter.restrictions {
             push_selector(&mut patterns, &restriction.dependency);
 
+            for selector in &restriction.not_dependency {
+                push_selector(&mut patterns, selector);
+            }
+
             for pattern in restriction.allow_from.iter().chain(&restriction.deny_from) {
                 patterns.push((pattern, true));
             }
@@ -621,6 +628,28 @@ mod tests {
             settings.structural.rules[0].only_public_methods,
             Some(vec!["__construct".to_string(), "__invoke".to_string()])
         );
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn deserializes_dependency_restrictions_with_exclusions() {
+        let toml = r#"
+            [[perimeter.restrictions]]
+            dependency = "App\\Billing\\"
+            not-dependency = ["App\\Billing\\Application\\"]
+            allow-from = ["App\\Billing\\"]
+
+            [[perimeter.restrictions]]
+            dependency = "App\\Http\\Controllers\\Controller"
+            allow-from = ["App\\Http\\Controllers\\"]
+        "#;
+
+        let settings: Settings = toml::from_str(toml).unwrap();
+        assert_eq!(
+            settings.perimeter.restrictions[0].not_dependency,
+            [SymbolSelector::Namespace(NamespacePath::Specific("App\\Billing\\Application\\".to_string()))]
+        );
+        assert!(settings.perimeter.restrictions[1].not_dependency.is_empty());
     }
 
     #[cfg(feature = "serde")]

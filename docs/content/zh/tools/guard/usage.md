@@ -81,6 +81,18 @@ deny-from = ["App\\"]
 
 限制适合表达有针对性的禁用规则。未配置普通边界规则或 layering 时,不匹配任何限制的依赖仍然允许使用。
 
+如果要保护整个命名空间,同时公开其中一部分,可以用 `not-dependency` 排除公开的符号。下面的规则让 `App\Billing\` 只能被自身使用,但其应用层和事件除外:
+
+```toml
+[[guard.perimeter.restrictions]]
+dependency = "App\\Billing\\"
+not-dependency = [
+    "App\\Billing\\Application\\",
+    "App\\Billing\\Domain\\Event\\*Event",
+]
+allow-from = ["App\\Billing\\"]
+```
+
 ### 结构缺陷
 
 给定如下规则:
