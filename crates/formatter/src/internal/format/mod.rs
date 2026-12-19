@@ -252,7 +252,20 @@ where
         let was_in_script_terminating_statement = f.in_script_terminating_statement;
         let capture = f.begin_range(self.span(), NodeKind::Statement);
 
-        f.in_script_terminating_statement = !self.is_closing_tag() && self.terminates_scripting();
+        f.in_script_terminating_statement = if self.is_closing_tag() {
+            matches!(
+                f.current_node(),
+                Node::IfStatementBody(_)
+                    | Node::IfStatementBodyElseIfClause(_)
+                    | Node::IfStatementBodyElseClause(_)
+                    | Node::WhileBody(_)
+                    | Node::ForBody(_)
+                    | Node::ForeachBody(_)
+                    | Node::DeclareBody(_)
+            )
+        } else {
+            self.terminates_scripting()
+        };
 
         let result = wrap!(f, self, Statement, {
             match self {
