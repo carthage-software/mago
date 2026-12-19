@@ -80,6 +80,19 @@ impl FunctionReturnTypeProvider for ArrayColumnProvider {
         let index_key_type = index_key_argument.and_then(|arg| context.get_expression_type(arg));
 
         let non_empty = array.is_non_empty();
+
+        // Without a column or index key, `array_column()` returns every row as it is, like `array_values()`.
+        if column_key_type.is_null() && index_key_type.is_none_or(TUnion::is_null) {
+            if let TArray::List(_) = array {
+                return Some(TUnion::from_atomic(TAtomic::Array(array.clone())));
+            }
+
+            let mut list = TList::new(Arc::new(element_type));
+            list.non_empty = non_empty;
+
+            return Some(TUnion::from_atomic(TAtomic::Array(TArray::List(list))));
+        }
+
         if let Some(result) =
             try_resolve_from_objects(&element_type, column_key_type, index_key_type, codebase, non_empty)
         {

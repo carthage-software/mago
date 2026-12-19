@@ -4590,6 +4590,7 @@ test_case!(nested_terminating_loop_ends_the_outer_body);
 test_case!(isset_guard_initializes_property);
 test_case!(constructor_return_counts_called_methods);
 test_case!(finally_initializes_before_constructor_return);
+test_case!(array_column_without_column_keeps_rows);
 test_case!(override_attribute_on_constants);
 test_case!(override_attribute_on_constants_before_php86, {
     let mut settings = default_test_settings();
