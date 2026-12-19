@@ -692,7 +692,7 @@ final class SensitiveParameterValue
     public function __debugInfo(): array {}
 }
 
-#[Attribute(Attribute::TARGET_METHOD | Attribute::TARGET_PROPERTY)]
+#[Attribute(Attribute::TARGET_METHOD | Attribute::TARGET_PROPERTY | Attribute::TARGET_CLASS_CONSTANT)]
 #[Mago\AvailableSince(80300)]
 final class Override
 {

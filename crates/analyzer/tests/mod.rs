@@ -4570,6 +4570,12 @@ test_case!(reflection_enum_is_generic);
 test_case!(pdo_statement_is_generic);
 test_case!(string_transforms_keep_non_falsy_and_non_empty);
 test_case!(assertion_template_from_inexact_class_string);
+test_case!(override_attribute_on_constants);
+test_case!(override_attribute_on_constants_before_php86, {
+    let mut settings = default_test_settings();
+    settings.version = mago_php_version::PHPVersion::PHP85;
+    settings
+});
 test_case!(
     named_function_in_templated_function_has_no_outer_templates,
     expected_issue_counts = [("non-existent-class-like", 1)]

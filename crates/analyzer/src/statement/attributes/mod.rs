@@ -11,6 +11,7 @@ use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::reference::ReferenceOrigin;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::template::TemplateResult;
+use mago_php_version::PHPVersion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -221,7 +222,12 @@ where
 
         used_attributes.insert(attribute_name_bytes, attribute.name.span());
 
-        if let Some(flags) = metadata.attribute_flags {
+        if let Some(mut flags) = metadata.attribute_flags {
+            if metadata.flags.is_built_in() && metadata.name.as_bytes().eq_ignore_ascii_case(b"override") {
+                flags.set(AttributeFlags::TARGET_PROPERTY, context.settings.version >= PHPVersion::PHP85);
+                flags.set(AttributeFlags::TARGET_CLASS_CONSTANT, context.settings.version >= PHPVersion::PHP86);
+            }
+
             let is_valid_target = match target {
                 AttributeTarget::ClassLike => flags.targets_class(),
                 AttributeTarget::Method => flags.targets_method(),

@@ -210,3 +210,52 @@ pub fn check_property_override_attributes<'ctx, A>(
         );
     }
 }
+
+pub fn check_constant_override_attributes<'ctx, A>(
+    metadata: &'ctx ClassLikeMetadata,
+    context: &mut Context<'ctx, '_, A>,
+) where
+    A: Arena,
+{
+    if context.settings.version < PHPVersion::PHP86 || metadata.kind.is_trait() || metadata.has_incomplete_hierarchy() {
+        return;
+    }
+
+    let class_name = metadata.original_name;
+    let constants = metadata.constants.iter().map(|(name, constant)| (*name, &constant.attributes, constant.span));
+    let cases = metadata.enum_cases.iter().map(|(name, case)| (*name, &case.attributes, case.span));
+    for (constant_name, attributes, span) in constants.chain(cases) {
+        if !metadata.span.contains(&span) {
+            continue;
+        }
+
+        let Some(attribute) =
+            attributes.iter().find(|attribute| attribute.name.as_bytes().eq_ignore_ascii_case(b"Override"))
+        else {
+            continue;
+        };
+
+        let overrides_a_parent =
+            metadata.all_parent_classes.iter().chain(&metadata.all_parent_interfaces).any(|parent| {
+                context
+                    .codebase
+                    .get_class_like(parent.as_bytes())
+                    .is_some_and(|parent| parent.constants.contains_key(&constant_name))
+            });
+
+        if overrides_a_parent {
+            continue;
+        }
+
+        context.collector.report_with_code(
+            IssueCode::InvalidOverrideAttribute,
+            Issue::error(format!("Invalid `#[Override]` attribute on `{class_name}::{constant_name}`."))
+                .with_annotation(
+                    Annotation::primary(attribute.span)
+                        .with_message("This constant doesn't override any parent constant."),
+                )
+                .with_note("The attribute should only be used when explicitly overriding a parent constant.")
+                .with_help(format!("Remove the `#[Override]` attribute from `{constant_name}` or verify inheritance.")),
+        );
+    }
+}
