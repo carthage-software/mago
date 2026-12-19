@@ -164,6 +164,32 @@ pub fn get_union_from_type(
                 return Ok(wrap_atomic(TAtomic::Object(TObject::new_has_method(word("__invoke")))));
             }
 
+            if let (Type::Callable(callable), other) | (other, Type::Callable(callable)) =
+                (intersection.left, intersection.right)
+                && matches!(callable.kind, CallableTypeKind::Callable)
+                && callable.specification.is_none()
+            {
+                let strings = get_union_from_type(other, scope, type_context, classname)?;
+                if !strings.types.is_empty()
+                    && strings.types.iter().all(|atomic| {
+                        matches!(atomic, TAtomic::Scalar(TScalar::String(string)) if !string.is_known_literal())
+                    })
+                {
+                    return Ok(TUnion::from_vec(
+                        strings
+                            .types
+                            .iter()
+                            .map(|atomic| match atomic {
+                                TAtomic::Scalar(TScalar::String(string)) => {
+                                    TAtomic::Scalar(TScalar::String(string.as_callable()))
+                                }
+                                atomic => atomic.clone(),
+                            })
+                            .collect(),
+                    ));
+                }
+            }
+
             let mut members = vec![];
             collect_intersection_members(ttype, &mut members);
 
