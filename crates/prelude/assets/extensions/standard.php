@@ -1300,7 +1300,7 @@ function strrpos(string $haystack, string $needle, int $offset = 0): int|false {
 function strripos(string $haystack, string $needle, int $offset = 0): int|false {}
 
 /**
- * @return ($string is non-empty-string ? non-empty-string : string)
+ * @return ($string is non-falsy-string ? non-falsy-string : ($string is non-empty-string ? non-empty-string : string))
  *
  * @pure
  */
@@ -1312,6 +1312,8 @@ function strrev(string $string): string {}
 function hebrev(string $string, int $max_chars_per_line = 0): string {}
 
 /**
+ * @return ($string is non-falsy-string ? non-falsy-string : ($string is non-empty-string ? non-empty-string : string))
+ *
  * @pure
  */
 function nl2br(string $string, bool $use_xhtml = true): string {}
@@ -1451,21 +1453,21 @@ function quotemeta(string $string): string {}
 /**
  * @pure
  *
- * @return ($string is non-empty-string ? non-empty-string : string)
+ * @return ($string is non-falsy-string ? non-falsy-string : ($string is non-empty-string ? non-empty-string : string))
  */
 function ucfirst(string $string): string {}
 
 /**
  * @pure
  *
- * @return ($string is non-empty-string ? non-empty-string : string)
+ * @return ($string is non-falsy-string ? non-falsy-string : ($string is non-empty-string ? non-empty-string : string))
  */
 function lcfirst(string $string): string {}
 
 /**
  * @pure
  *
- * @return ($string is non-empty-string ? non-empty-string : string)
+ * @return ($string is non-falsy-string ? non-falsy-string : ($string is non-empty-string ? non-empty-string : string))
  */
 function ucwords(string $string, string $separators = " \t\r\n\f\v"): string {}
 
@@ -1479,14 +1481,14 @@ function strtr(string $string, string|array $from, string $to = ''): string {}
 /**
  * @pure
  *
- * @return ($string is non-empty-string ? non-empty-string : string)
+ * @return ($string is non-falsy-string ? non-falsy-string : ($string is non-empty-string ? non-empty-string : string))
  */
 function addslashes(string $string): string {}
 
 /**
  * @pure
  *
- * @return ($string is non-empty-string ? non-empty-string : string)
+ * @return ($string is non-falsy-string ? non-falsy-string : ($string is non-empty-string ? non-empty-string : string))
  */
 function addcslashes(string $string, string $characters): string {}
 
@@ -4145,6 +4147,8 @@ function version_compare(string $version1, string $version2, ?string $operator =
 function ftok(string $filename, string $project_id): int {}
 
 /**
+ * @return ($string is non-falsy-string ? non-falsy-string : ($string is non-empty-string ? non-empty-string : string))
+ *
  * @pure
  */
 function str_rot13(string $string): string {}
