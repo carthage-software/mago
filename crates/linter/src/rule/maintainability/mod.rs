@@ -1,6 +1,7 @@
 pub mod cyclomatic_complexity;
 pub mod excessive_method_length;
 pub mod excessive_nesting;
+pub mod excessive_npath_complexity;
 pub mod excessive_parameter_list;
 pub mod halstead;
 pub mod kan_defect;
@@ -14,6 +15,7 @@ pub mod too_many_properties;
 pub use cyclomatic_complexity::*;
 pub use excessive_method_length::*;
 pub use excessive_nesting::*;
+pub use excessive_npath_complexity::*;
 pub use excessive_parameter_list::*;
 pub use halstead::*;
 pub use kan_defect::*;

@@ -231,6 +231,7 @@ define_rules! {
     DisallowedTypeInstantiation(disallowed_type_instantiation @ DisallowedTypeInstantiationRule),
     EnumName(enum_name @ EnumNameRule),
     ExcessiveMethodLength(excessive_method_length @ ExcessiveMethodLengthRule),
+    ExcessiveNPathComplexity(excessive_npath_complexity @ ExcessiveNPathComplexityRule),
     ExcessiveNesting(excessive_nesting @ ExcessiveNestingRule),
     ExcessiveParameterList(excessive_parameter_list @ ExcessiveParameterListRule),
     FinalController(final_controller @ FinalControllerRule),
