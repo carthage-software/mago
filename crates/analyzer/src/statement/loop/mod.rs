@@ -101,6 +101,7 @@ use crate::formula::get_formula;
 use crate::formula::negate_or_synthesize;
 use crate::reconciler::reconcile_keyed_types;
 use crate::statement::r#loop::assignment_map_visitor::get_assignment_map;
+use crate::statement::r#loop::cleaner::clean_expression;
 use crate::statement::r#loop::cleaner::clean_nodes;
 use crate::utils::docblock::docblock_variant;
 use crate::utils::exception::get_throw_type_atomics;
@@ -1331,6 +1332,7 @@ where
 
                 continue_context.flags.set_inside_loop_expressions(true);
                 for post_expression in &post_expressions {
+                    clean_expression(post_expression, artifacts);
                     post_expression.analyze(context, &mut continue_context, artifacts)?;
                 }
                 continue_context.flags.set_inside_loop_expressions(false);
@@ -2383,6 +2385,7 @@ where
     loop_context.flags.set_inside_conditional(tested);
     loop_context.flags.set_inside_loop_expressions(true);
 
+    clean_expression(pre_condition, artifacts);
     pre_condition.analyze(context, loop_context, artifacts)?;
 
     loop_context.flags.set_inside_loop_expressions(false);
