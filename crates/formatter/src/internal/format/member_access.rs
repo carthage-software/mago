@@ -48,6 +48,8 @@ where
     A: Arena,
 {
     pub base: &'arena Expression<'arena>,
+    /// The `Access` whose object is `base`, when the chain starts with a property access.
+    pub base_property_access: Option<&'arena Access<'arena>>,
     pub accesses: Vec<'arena, MemberAccess<'arena>, A>,
 }
 
@@ -782,32 +784,38 @@ where
 
     let mut member_access: Vec<'arena, MemberAccess<'arena>, A> = Vec::new_in(arena);
     let mut current_expr = expr;
+    let mut base_property_access = None;
 
     loop {
         match current_expr {
             Expression::Call(Call::StaticMethod(static_method_call)) if !member_access.is_empty() => {
+                base_property_access = None;
                 member_access.push(MemberAccess::StaticMethodCall(static_method_call));
 
                 current_expr = unwrap_parenthesized(static_method_call.class);
 
                 break;
             }
-            Expression::Access(Access::Property(property_access)) => {
+            Expression::Access(access @ Access::Property(property_access)) => {
+                base_property_access = Some(access);
                 member_access.push(MemberAccess::PropertyAccess(property_access));
 
                 current_expr = unwrap_parenthesized(property_access.object);
             }
-            Expression::Access(Access::NullSafeProperty(null_safe_property_access)) => {
+            Expression::Access(access @ Access::NullSafeProperty(null_safe_property_access)) => {
+                base_property_access = Some(access);
                 member_access.push(MemberAccess::NullSafePropertyAccess(null_safe_property_access));
 
                 current_expr = unwrap_parenthesized(null_safe_property_access.object);
             }
             Expression::Call(Call::Method(method_call)) => {
+                base_property_access = None;
                 member_access.push(MemberAccess::MethodCall(method_call));
 
                 current_expr = unwrap_parenthesized(method_call.object);
             }
             Expression::Call(Call::NullSafeMethod(null_safe_method_call)) => {
+                base_property_access = None;
                 member_access.push(MemberAccess::NullSafeMethodCall(null_safe_method_call));
 
                 current_expr = unwrap_parenthesized(null_safe_method_call.object);
@@ -823,7 +831,11 @@ where
     } else {
         member_access.reverse();
 
-        Some(MemberAccessChain { base: unwrap_parenthesized(current_expr), accesses: member_access })
+        Some(MemberAccessChain {
+            base: unwrap_parenthesized(current_expr),
+            base_property_access,
+            accesses: member_access,
+        })
     }
 }
 
@@ -838,6 +850,15 @@ where
         None,
         BaseHandlesParens,
         ChainHandlesParens,
+    }
+
+    // Push `Access` as `Access::format` does, so that `need_parens` decides the base's parentheses. Not for an
+    // instantiation: `need_parens` misses `new Foo()->p`, so `chain_owns_parens` decides those.
+    let entered_access = member_access_chain
+        .base_property_access
+        .filter(|_| !matches!(member_access_chain.base, Expression::Instantiation(_)));
+    if let Some(access) = entered_access {
+        f.enter_node(Node::Access(access));
     }
 
     let chain_base_frame = if let Some(first) = member_access_chain.accesses.first() {
@@ -873,10 +894,13 @@ where
         f.leave_node();
     }
 
+    if entered_access.is_some() {
+        f.leave_node();
+    }
+
     let chain_owns_parens = match chain_base_frame {
         ChainBaseFrame::BaseHandlesParens => {
-            matches!(member_access_chain.base, Expression::Clone(_))
-                || matches!(member_access_chain.base, Expression::Instantiation(i) if f.instantiation_needs_parens(i))
+            matches!(member_access_chain.base, Expression::Instantiation(i) if f.instantiation_needs_parens(i))
         }
         ChainBaseFrame::None | ChainBaseFrame::ChainHandlesParens => base_needs_parens(f, member_access_chain.base),
     };
