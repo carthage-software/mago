@@ -4567,6 +4567,7 @@ test_case!(static_call_on_template_object_checks_every_bound);
 test_case!(round_mode_is_a_rounding_mode);
 test_case!(date_time_mutators_return_static);
 test_case!(reflection_enum_is_generic);
+test_case!(pdo_statement_is_generic);
 test_case!(
     named_function_in_templated_function_has_no_outer_templates,
     expected_issue_counts = [("non-existent-class-like", 1)]

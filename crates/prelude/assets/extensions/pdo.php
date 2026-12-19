@@ -609,6 +609,11 @@ namespace {
         ): static {}
     }
 
+    /**
+     * @template TValue = mixed
+     *
+     * @implements IteratorAggregate<int, TValue>
+     */
     class PDOStatement implements IteratorAggregate
     {
         public string $queryString;
@@ -750,6 +755,9 @@ namespace {
 
         public function debugDumpParams(): ?bool {}
 
+        /**
+         * @return Iterator<int, TValue>
+         */
         public function getIterator(): Iterator {}
     }
 
