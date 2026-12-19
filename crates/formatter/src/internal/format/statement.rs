@@ -410,6 +410,10 @@ where
 {
     match stmt {
         Statement::Return(_) => f.settings.empty_line_before_return,
+        Statement::ClosingTag(tag) => {
+            f.settings.remove_trailing_close_tag
+                && f.skip_spaces_and_new_lines(Some(tag.span.end.offset), false).is_none()
+        }
         _ => false,
     }
 }

@@ -158,6 +158,8 @@ test_case!(echo_single_expanding_value);
 test_case!(closing_tag_removed);
 test_case!(closing_tag_preserved);
 test_case!(inline_comment_before_closing_tag);
+test_case!(comment_before_removed_closing_tag);
+test_case!(comment_before_preserved_closing_tag);
 test_case!(single_quote_string);
 test_case!(double_quote_string);
 test_case!(uppercase_literal_keyword);
