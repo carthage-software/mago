@@ -208,6 +208,10 @@ struct Scanner {
     /// For each class-like being scanned, the first template frame it can see: a named class-like
     /// cannot see the templates of the functions around it, an anonymous class can.
     visible_template_starts: Vec<usize>,
+    /// For each class-like being scanned, the template frames it can see.
+    class_template_windows: Vec<(usize, usize)>,
+    /// For each named function being scanned, the class-like frames copied above the stack for it.
+    named_function_class_frames: Vec<usize>,
     scope: NamespaceScope,
     has_constructor: bool,
     file_type_aliases: WordSet,
@@ -268,6 +272,19 @@ impl Scanner {
             self.file_type_aliases = type_aliases;
             self.file_imported_aliases = imported_aliases;
         }
+    }
+
+    fn enter_class_like_templates(&mut self, visible_start: usize, templates: TemplateConstraintList) {
+        self.visible_template_starts.push(visible_start);
+        self.template_constraints.push(templates);
+        self.class_template_windows.push((visible_start, self.template_constraints.len()));
+    }
+
+    #[allow(clippy::expect_used)]
+    fn leave_class_like_templates(&mut self) {
+        self.template_constraints.pop().expect("Expected template stack to be non-empty");
+        self.visible_template_starts.pop();
+        self.class_template_windows.pop();
     }
 
     fn get_current_type_resolution_context(&self) -> TypeResolutionContext {
@@ -406,6 +423,14 @@ where
 
     #[inline]
     fn walk_in_function(&mut self, function: &'arena Function<'arena>, context: &mut Context<'ctx, 'arena, A>) {
+        let class_frames = self
+            .class_template_windows
+            .last()
+            .map(|&(start, end)| self.template_constraints[start..end].to_vec())
+            .unwrap_or_default();
+        self.visible_template_starts.push(self.template_constraints.len());
+        self.named_function_class_frames.push(class_frames.len());
+        self.template_constraints.extend(class_frames);
         let type_context = self.get_current_type_resolution_context();
 
         let name = ascii_lowercase_word(context.resolved_names.get(&function.name));
@@ -440,6 +465,9 @@ where
     fn walk_out_function(&mut self, _function: &'arena Function<'arena>, _context: &mut Context<'ctx, 'arena, A>) {
         self.function_like_stack.pop();
         self.template_constraints.pop().expect("Expected template stack to be non-empty");
+        let class_frames = self.named_function_class_frames.pop().unwrap_or(0);
+        self.template_constraints.truncate(self.template_constraints.len() - class_frames);
+        self.visible_template_starts.pop();
     }
 
     #[inline]
@@ -717,8 +745,10 @@ where
             self.file_type_aliases.extend(type_aliases);
             self.file_imported_aliases.extend(imported_aliases);
             self.stack.push(id);
-            self.visible_template_starts.push(self.visible_template_starts.last().copied().unwrap_or(0));
-            self.template_constraints.push(template_definition);
+            self.enter_class_like_templates(
+                self.visible_template_starts.last().copied().unwrap_or(0),
+                template_definition,
+            );
 
             walk_anonymous_class_mut(self, anonymous_class, context);
         }
@@ -744,8 +774,7 @@ where
             self.file_type_aliases.extend(type_aliases);
             self.file_imported_aliases.extend(imported_aliases);
             self.stack.push(id);
-            self.visible_template_starts.push(self.template_constraints.len());
-            self.template_constraints.push(templates);
+            self.enter_class_like_templates(self.template_constraints.len(), templates);
 
             walk_class_mut(self, class, context);
         }
@@ -761,8 +790,7 @@ where
             self.file_type_aliases.extend(type_aliases);
             self.file_imported_aliases.extend(imported_aliases);
             self.stack.push(id);
-            self.visible_template_starts.push(self.template_constraints.len());
-            self.template_constraints.push(templates);
+            self.enter_class_like_templates(self.template_constraints.len(), templates);
 
             walk_trait_mut(self, r#trait, context);
         }
@@ -778,8 +806,7 @@ where
             self.file_type_aliases.extend(type_aliases);
             self.file_imported_aliases.extend(imported_aliases);
             self.stack.push(id);
-            self.visible_template_starts.push(self.template_constraints.len());
-            self.template_constraints.push(templates);
+            self.enter_class_like_templates(self.template_constraints.len(), templates);
 
             walk_enum_mut(self, r#enum, context);
         }
@@ -795,8 +822,7 @@ where
             self.file_type_aliases.extend(type_aliases);
             self.file_imported_aliases.extend(imported_aliases);
             self.stack.push(id);
-            self.visible_template_starts.push(self.template_constraints.len());
-            self.template_constraints.push(templates);
+            self.enter_class_like_templates(self.template_constraints.len(), templates);
 
             walk_interface_mut(self, interface, context);
         }
@@ -970,8 +996,7 @@ where
         _context: &mut Context<'ctx, 'arena, A>,
     ) {
         self.stack.pop().expect("Expected class stack to be non-empty");
-        self.template_constraints.pop().expect("Expected template stack to be non-empty");
-        self.visible_template_starts.pop();
+        self.leave_class_like_templates();
         self.leave_alias_scope();
     }
 
@@ -1005,8 +1030,7 @@ where
     scanner.has_constructor = false;
 
     let class_like_id = scanner.stack.pop().expect("Expected class stack to be non-empty");
-    scanner.template_constraints.pop().expect("Expected template stack to be non-empty");
-    scanner.visible_template_starts.pop();
+    scanner.leave_class_like_templates();
     scanner.leave_alias_scope();
 
     // Only the calls a descendant may answer are kept.
