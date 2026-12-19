@@ -598,7 +598,7 @@ mod tests {
         let mut result = AnalysisResult::new(references);
         BODY_PASSES.with(|passes| passes.set(0));
         Analyzer::new(&arena, &file, &names, &codebase, &registry, settings)
-            .analyze_with_artifacts(program, &mut result)
+            .analyze(program, &mut result)
             .unwrap_or_else(|error| panic!("{error}"));
         assert!(!result.issues.is_empty(), "the fixture must record issues in the loop body");
         BODY_PASSES.with(std::cell::Cell::get)
@@ -822,6 +822,42 @@ mod tests {
             }";
         assert_analysis_parity(source, 4);
         assert_eq!(count_body_passes(source), 30, "a nested loop must not run again for a state it has already seen");
+    }
+
+    fn nested_loop_with(statement: &str) -> String {
+        format!(
+            "<?php
+            function nested(array $rows): void {{
+                $a = $b = $c = null;
+                foreach ($rows as $first) {{
+                    $c = $b;
+                    $b = $a;
+                    $a = $first;
+                    $count = 0;
+                    foreach ($rows as $second) {{
+                        $count++;
+                        {statement}
+                        echo $second;
+                    }}
+                    echo $count;
+                }}
+                echo $c;
+            }}"
+        )
+    }
+
+    #[test]
+    fn the_last_pass_reuses_the_results_of_a_nested_loop() {
+        let source = nested_loop_with("");
+        assert_analysis_parity(&source, 4);
+        assert_eq!(count_body_passes(&source), 6, "the last pass must not analyze a nested loop again");
+    }
+
+    #[test]
+    fn the_last_pass_analyzes_a_nested_loop_with_a_function_again() {
+        for statement in ["function () { return 1; };", "fn() => 1;", "function inner(): void {}"] {
+            assert_eq!(count_body_passes(&nested_loop_with(statement)), 8, "{statement}");
+        }
     }
 
     #[test]
