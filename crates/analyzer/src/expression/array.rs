@@ -129,6 +129,7 @@ struct ArrayCreationInfo {
     can_be_empty: bool,
     known_int_offset: bool,
     unkeyed_minimum_count: usize,
+    unknown_key_values: Vec<(TUnion, TUnion)>,
 }
 
 impl ArrayCreationInfo {
@@ -188,6 +189,7 @@ where
         can_be_empty: true,
         known_int_offset: true,
         unkeyed_minimum_count: 0,
+        unknown_key_values: Vec::new(),
     };
 
     for element in elements {
@@ -521,6 +523,7 @@ where
                     }
 
                     array_creation_info.can_create_objectlike = false;
+                    array_creation_info.unknown_key_values.push((key_type.clone(), value_type.clone()));
                     array_creation_info.item_key_atomic_types.extend(key_type.types.into_owned());
                     array_creation_info.item_value_atomic_types.extend(value_type.types.iter().cloned());
                 }
@@ -990,9 +993,33 @@ fn handle_variadic_array_element<'arena, A>(
                                     );
                                 }
                                 _ => {
+                                    let mut value_type = value_type.clone();
+                                    if *possibly_undefined && let ArrayKey::String(string_key) = new_offset_key {
+                                        let key = TUnion::from_atomic(TAtomic::Scalar(TScalar::String(
+                                            TString::known_literal(string_key),
+                                        )));
+
+                                        for (key_bound, earlier_value) in &array_creation_info.unknown_key_values {
+                                            if union_comparator::can_expression_types_be_identical(
+                                                context.codebase,
+                                                &key,
+                                                key_bound,
+                                                false,
+                                                false,
+                                            ) {
+                                                value_type = combine_union_types(
+                                                    &value_type,
+                                                    earlier_value,
+                                                    context.codebase,
+                                                    context.settings.combiner_options(),
+                                                );
+                                            }
+                                        }
+                                    }
+
                                     array_creation_info
                                         .property_types
-                                        .insert(new_offset_key, (*possibly_undefined, value_type.clone()));
+                                        .insert(new_offset_key, (*possibly_undefined, value_type));
                                 }
                             }
 
@@ -1020,6 +1047,8 @@ fn handle_variadic_array_element<'arena, A>(
                                 })
                                 .collect(),
                         );
+
+                        array_creation_info.unknown_key_values.push((key_bound.clone(), (**parameter_value).clone()));
 
                         for (property_key, (_, property_type)) in &mut array_creation_info.property_types {
                             let ArrayKey::String(string_key) = property_key else {

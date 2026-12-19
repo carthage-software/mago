@@ -9,8 +9,11 @@ use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
+use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner::CombinerOptions;
+use mago_codex::ttype::comparator::union_comparator::can_expression_types_be_identical;
 use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_arraykey;
 use mago_codex::ttype::get_int;
@@ -213,6 +216,26 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
                                         *earlier_optional,
                                         combine_union_types(earlier, value, codebase, CombinerOptions::default()),
                                     ),
+                                    None if *optional
+                                        && let ArrayKey::String(string_key) = key
+                                        && merged_key_type.as_ref().is_some_and(|key_type| {
+                                            can_expression_types_be_identical(
+                                                codebase,
+                                                &TUnion::from_atomic(TAtomic::Scalar(TScalar::String(
+                                                    TString::known_literal(*string_key),
+                                                ))),
+                                                key_type,
+                                                false,
+                                                false,
+                                            )
+                                        }) =>
+                                    {
+                                        let earlier = merged_value_type.as_ref().unwrap_or(value);
+                                        (
+                                            true,
+                                            combine_union_types(earlier, value, codebase, CombinerOptions::default()),
+                                        )
+                                    }
                                     _ => (*optional, value.clone()),
                                 };
 
