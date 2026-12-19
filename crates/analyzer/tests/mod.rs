@@ -4585,6 +4585,7 @@ test_case!(loop_growing_string_stays_literal);
 test_case!(merged_optional_key_keeps_earlier_values);
 test_case!(spread_shape_with_int_rest_has_no_fixed_order);
 test_case!(nested_write_under_unknown_key_skips_scalar_items);
+test_case!(nested_string_offset_write_updates_the_string);
 test_case!(override_attribute_on_constants);
 test_case!(override_attribute_on_constants_before_php86, {
     let mut settings = default_test_settings();

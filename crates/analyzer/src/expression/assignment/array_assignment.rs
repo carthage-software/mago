@@ -118,7 +118,10 @@ where
         &mut current_type,
     )?;
 
-    let root_is_string = root_array_type.has_string();
+    let root_is_string = root_array_type.types.iter().any(|atomic| match atomic {
+        TAtomic::GenericParameter(parameter) => parameter.constraint.has_string(),
+        atomic => atomic.is_string(),
+    });
 
     let index_type = current_index.map(|current_index| {
         artifacts.get_rc_expression_type(current_index).cloned().unwrap_or_else(|| Rc::new(get_arraykey()))
@@ -377,6 +380,12 @@ where
         .types
         .into_owned()
         .into_iter()
+        .flat_map(|atomic_type| match atomic_type {
+            TAtomic::GenericParameter(TGenericParameter { constraint, .. }) if constraint.types.len() > 1 => {
+                constraint.types.to_vec()
+            }
+            atomic_type => vec![atomic_type],
+        })
         .map(|atomic_type| {
             update_atomic_given_key(
                 context,
@@ -1285,6 +1294,10 @@ where
             index_type.as_ref(),
             definite,
         );
+
+        if i == 0 && array_expr_type.has_string() {
+            array_expr_type = write_string_offset(array_expr_type, index_type.as_deref(), assign_value_type);
+        }
 
         *last_array_expr_type = Rc::new(array_expr_type);
         last_array_expression_index = array_target.get_index();
