@@ -147,10 +147,14 @@ pub fn handle_return_value<'ctx, A>(
             block_context.scope.get_function_like_identifier()
         && method_name.as_bytes().eq_ignore_ascii_case(b"__construct")
     {
-        artifacts.constructor_returns.insert(
-            (class_name, return_span),
-            (block_context.definitely_initialized_properties.clone(), block_context.definitely_called_methods.clone()),
-        );
+        let state =
+            (block_context.definitely_initialized_properties.clone(), block_context.definitely_called_methods.clone());
+        match &block_context.finally_scope {
+            Some(finally_scope) => finally_scope.borrow_mut().constructor_returns.push((return_span, state.0, state.1)),
+            None => {
+                artifacts.constructor_returns.insert((class_name, return_span), state);
+            }
+        }
     }
 
     let expansion_options = TypeExpansionOptions {

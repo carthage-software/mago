@@ -4,6 +4,7 @@ use std::collections::hash_map::Entry;
 use std::rc::Rc;
 
 use foldhash::HashSet;
+use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
@@ -100,6 +101,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                 locals: entry_locals,
                 break_depth: block_context.break_types.len(),
                 jumps: Vec::new(),
+                constructor_returns: Vec::new(),
             })));
         }
 
@@ -706,6 +708,45 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             inherit_thrown_exceptions(context, block_context, &finally_block_context);
 
             finally_has_returned = finally_block_context.flags.has_returned();
+
+            let finally_initialized_properties: Vec<Word> = finally_block_context
+                .definitely_initialized_properties
+                .difference(&block_context.definitely_initialized_properties)
+                .copied()
+                .collect();
+            let finally_called_methods: Vec<Word> = finally_block_context
+                .definitely_called_methods
+                .difference(&block_context.definitely_called_methods)
+                .copied()
+                .collect();
+
+            for (return_span, mut initialized_properties, mut called_methods) in finally_scope.constructor_returns {
+                initialized_properties.extend(finally_initialized_properties.iter().copied());
+                called_methods.extend(finally_called_methods.iter().copied());
+
+                match &block_context.finally_scope {
+                    Some(outer_finally_scope) => outer_finally_scope.borrow_mut().constructor_returns.push((
+                        return_span,
+                        initialized_properties,
+                        called_methods,
+                    )),
+                    None => {
+                        if let Some(FunctionLikeIdentifier::Method(class_name, _)) =
+                            block_context.scope.get_function_like_identifier()
+                        {
+                            artifacts
+                                .constructor_returns
+                                .insert((class_name, return_span), (initialized_properties, called_methods));
+                        }
+                    }
+                }
+            }
+
+            block_context.definitely_initialized_properties.extend(finally_initialized_properties);
+            block_context.definitely_called_methods.extend(finally_called_methods);
+            block_context
+                .possibly_initialized_properties
+                .extend(finally_block_context.possibly_initialized_properties.iter().copied());
 
             let finally_assigned_variable_ids: Vec<Word> = finally_block_context
                 .possibly_assigned_variable_ids
