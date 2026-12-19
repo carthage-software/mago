@@ -7,6 +7,7 @@
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
+use mago_codex::ttype::get_never;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -55,6 +56,10 @@ impl FunctionReturnTypeProvider for IntdivProvider {
         context: &ProviderContext<'_, '_, '_>,
         invocation: &InvocationInfo<'_, '_, '_>,
     ) -> Option<TUnion> {
+        if context.get_expression_type(invocation.get_argument(1, &[b"num2"])?).is_some_and(is_definitely_zero) {
+            return Some(get_never());
+        }
+
         let strict = context.settings().strict_arithmetic;
         let bounds = |index: usize, name: &[u8]| {
             let integer = context.get_expression_type(invocation.get_argument(index, &[name])?)?.get_single_int()?;

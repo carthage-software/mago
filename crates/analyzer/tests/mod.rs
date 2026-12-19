@@ -4570,6 +4570,7 @@ test_case!(reflection_enum_is_generic);
 test_case!(pdo_statement_is_generic);
 test_case!(string_transforms_keep_non_falsy_and_non_empty);
 test_case!(assertion_template_from_inexact_class_string);
+test_case!(intdiv_by_zero_does_not_continue);
 test_case!(override_attribute_on_constants);
 test_case!(override_attribute_on_constants_before_php86, {
     let mut settings = default_test_settings();
