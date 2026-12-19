@@ -60,3 +60,40 @@ function try_overwritten_values_reach_catch(): void
         }
     }
 }
+
+/**
+ * @throws RuntimeException
+ */
+function try_overwritten_values_defined_in_try_stay_defined(bool $placeholder): string
+{
+    try {
+        $path = null;
+        $path = $placeholder ? 'placeholder' : 'path';
+        try_overwritten_values_may_throw();
+
+        return $path;
+    } finally {
+        echo (string) $path;
+    }
+}
+
+function try_overwritten_values_takes_int(int $status): void
+{
+    echo $status;
+}
+
+/**
+ * @param callable(): (int|string) $work
+ */
+function try_overwritten_values_pass_through_catch(callable $work): void
+{
+    $status = 0;
+    try {
+        $status = $work();
+        $status = is_int($status) ? $status : 0;
+    } catch (Throwable) {
+        $status = 1;
+    } finally {
+        try_overwritten_values_takes_int($status);
+    }
+}

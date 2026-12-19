@@ -756,16 +756,22 @@ impl<'ctx> BlockContext<'ctx> {
     }
 
     /// Records the current type of `variable_id` in the enclosing `catch` and `finally` scopes, which see it if
-    /// an exception is thrown before it is overwritten or unset.
-    pub(crate) fn record_type_before_overwrite<'arena, A>(&self, context: &Context<'ctx, 'arena, A>, variable_id: Word)
-    where
+    /// an exception is thrown before it is overwritten or unset. Before an assignment, the `finally` sees it only
+    /// when there is no `catch` to pass through.
+    pub(crate) fn record_type_before_overwrite<'arena, A>(
+        &self,
+        context: &Context<'ctx, 'arena, A>,
+        variable_id: Word,
+        is_unset: bool,
+    ) where
         A: Arena,
     {
         let Some(variable_type) = self.locals.get(&variable_id) else {
             return;
         };
 
-        for (scope, from_finally) in [(&self.finally_scope, true), (&self.catch_scope, false)] {
+        let finally_scope = if is_unset || self.catch_scope.is_none() { self.finally_scope.as_ref() } else { None };
+        for (scope, from_finally) in [(finally_scope, true), (self.catch_scope.as_ref(), false)] {
             let Some(scope) = scope else {
                 continue;
             };
@@ -780,7 +786,7 @@ impl<'ctx> BlockContext<'ctx> {
                 ),
                 None => {
                     let mut scope_type = (**variable_type).clone();
-                    if from_finally {
+                    if from_finally && is_unset {
                         scope_type.set_possibly_undefined_from_try(true);
                     }
 

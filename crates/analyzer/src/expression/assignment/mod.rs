@@ -131,11 +131,12 @@ where
 
     analyze_assignment_target(target_expression, context, block_context, artifacts)?;
 
-    if (block_context.catch_scope.is_some() || block_context.finally_scope.is_some())
+    if block_context.flags.inside_try()
+        && (block_context.catch_scope.is_some() || block_context.finally_scope.is_some())
         && matches!(target_expression, Expression::Variable(_) | Expression::ArrayAccess(_))
         && let Some(root_variable_id) = get_root_expression_id(target_expression)
     {
-        block_context.record_type_before_overwrite(context, root_variable_id);
+        block_context.record_type_before_overwrite(context, root_variable_id, false);
     }
 
     let target_variable_id = get_block_expression_id(target_expression, context, block_context);

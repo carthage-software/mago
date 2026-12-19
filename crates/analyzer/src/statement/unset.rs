@@ -62,7 +62,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                 artifacts.record_loop_assignment_target(*value_id);
 
                 if matches!(value, Expression::Variable(_)) {
-                    block_context.record_type_before_overwrite(context, *value_id);
+                    block_context.record_type_before_overwrite(context, *value_id, true);
                 }
 
                 block_context.remove_variable(value_id.as_bytes(), true, context);
