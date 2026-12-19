@@ -1468,7 +1468,8 @@ where
 {
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
         wrap!(f, self, DocumentString, {
-            let mut contents = vec_in![f.arena; Document::LineSuffixBoundary];
+            // A pending `//` comment would swallow the opener if both shared a line.
+            let mut contents = vec_in![f.arena; Document::HardLineSuffixBoundary];
             if let Some(prefix) = &self.prefix {
                 contents.push(Document::String(prefix.value));
             }
