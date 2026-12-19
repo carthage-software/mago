@@ -297,6 +297,16 @@ mod tests {
     }
 
     test_lint_success! {
+        name = camel_case_with_lowercase_letter_after_digit_success,
+        rule = VariableNameRule,
+        settings = |s: &mut Settings| {
+            s.rules.variable_name.config.camel = true;
+            s.rules.variable_name.config.either = false;
+        },
+        code = "<?php $isB2b = 1; $p2shAddress = 2; $b2bUser = 3; $x5c = 4; $sha256Hash = 5; $user2 = 6; function foo($isB2b) {}"
+    }
+
+    test_lint_success! {
         name = either_case_success,
         rule = VariableNameRule,
         settings = |s: &mut Settings| {
@@ -374,6 +384,17 @@ mod tests {
             s.rules.variable_name.config.either = false;
         },
         code = "<?php $my_variable_name = 1;"
+    }
+
+    test_lint_failure! {
+        name = camel_case_with_digits_failure,
+        rule = VariableNameRule,
+        count = 2,
+        settings = |s: &mut Settings| {
+            s.rules.variable_name.config.camel = true;
+            s.rules.variable_name.config.either = false;
+        },
+        code = "<?php $is_b2b = 1; $P2shAddress = 2;"
     }
 
     test_lint_failure! {

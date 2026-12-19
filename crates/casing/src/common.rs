@@ -14,6 +14,9 @@ pub(crate) struct CamelLikeOptions {
     pub has_separator: bool,
     pub inverted: bool,
     pub concat_num: bool,
+    /// Digits have no case, so when set, the letter that directly follows a digit keeps
+    /// the case it was written with instead of being forced to start a new word.
+    pub keep_case_after_digit: bool,
 }
 
 #[inline(always)]
@@ -81,6 +84,7 @@ pub(crate) fn is_case_camel_like(input: &[u8], options: CamelLikeOptions) -> boo
     let mut first_word = options.first_word;
     let mut last_char = b' ';
     let mut found_real_char = false;
+    let mut after_digit = false;
 
     let mut index = 0;
     while index < input_trimmed.len() {
@@ -88,6 +92,7 @@ pub(crate) fn is_case_camel_like(input: &[u8], options: CamelLikeOptions) -> boo
 
         if is_separator(byte) && found_real_char {
             new_word = true;
+            after_digit = false;
             index += 1;
             continue;
         }
@@ -99,7 +104,29 @@ pub(crate) fn is_case_camel_like(input: &[u8], options: CamelLikeOptions) -> boo
 
         if is_ascii_digit(byte) && options.concat_num {
             found_real_char = true;
-            new_word = true;
+            if options.keep_case_after_digit {
+                after_digit = true;
+            } else {
+                new_word = true;
+            }
+
+            if !emit_checked(input, &mut output_index, byte) {
+                return false;
+            }
+
+            index += 1;
+            continue;
+        }
+
+        if options.keep_case_after_digit && after_digit && !new_word {
+            // A digit has no case: the letter right after it keeps the case it was written with.
+            found_real_char = true;
+            after_digit = false;
+            first_word = false;
+
+            if !is_ascii_uppercase(byte) {
+                last_char = byte;
+            }
 
             if !emit_checked(input, &mut output_index, byte) {
                 return false;
@@ -112,6 +139,7 @@ pub(crate) fn is_case_camel_like(input: &[u8], options: CamelLikeOptions) -> boo
         if new_word || ((is_ascii_lowercase(last_char) && is_ascii_uppercase(byte)) && last_char != b' ') {
             found_real_char = true;
             new_word = false;
+            after_digit = false;
 
             if options.has_separator && !first_word && !emit_checked(input, &mut output_index, options.separator) {
                 return false;
@@ -127,6 +155,7 @@ pub(crate) fn is_case_camel_like(input: &[u8], options: CamelLikeOptions) -> boo
             first_word = false;
         } else {
             found_real_char = true;
+            after_digit = false;
             last_char = byte;
 
             if !emit_checked(input, &mut output_index, to_ascii_lowercase(byte)) {
@@ -149,6 +178,7 @@ fn convert_camel_like(input: &[u8], options: CamelLikeOptions) -> Vec<u8> {
     let mut first_word = options.first_word;
     let mut last_char = b' ';
     let mut found_real_char = false;
+    let mut after_digit = false;
 
     let mut index = 0;
     while index < input.len() {
@@ -156,6 +186,7 @@ fn convert_camel_like(input: &[u8], options: CamelLikeOptions) -> Vec<u8> {
 
         if is_separator(byte) && found_real_char {
             new_word = true;
+            after_digit = false;
             index += 1;
             continue;
         }
@@ -167,8 +198,28 @@ fn convert_camel_like(input: &[u8], options: CamelLikeOptions) -> Vec<u8> {
 
         if is_ascii_digit(byte) && options.concat_num {
             found_real_char = true;
-            new_word = true;
+            if options.keep_case_after_digit {
+                after_digit = true;
+            } else {
+                new_word = true;
+            }
             output.push(byte);
+            index += 1;
+            continue;
+        }
+
+        if options.keep_case_after_digit && after_digit && !new_word {
+            // A digit has no case: the letter right after it keeps the case it was written with.
+            found_real_char = true;
+            after_digit = false;
+            first_word = false;
+
+            if !is_ascii_uppercase(byte) {
+                last_char = byte;
+            }
+
+            output.push(byte);
+
             index += 1;
             continue;
         }
@@ -176,6 +227,7 @@ fn convert_camel_like(input: &[u8], options: CamelLikeOptions) -> Vec<u8> {
         if new_word || ((is_ascii_lowercase(last_char) && is_ascii_uppercase(byte)) && last_char != b' ') {
             found_real_char = true;
             new_word = false;
+            after_digit = false;
 
             if options.has_separator && !first_word {
                 output.push(options.separator);
@@ -190,6 +242,7 @@ fn convert_camel_like(input: &[u8], options: CamelLikeOptions) -> Vec<u8> {
             first_word = false;
         } else {
             found_real_char = true;
+            after_digit = false;
             last_char = byte;
             output.push(to_ascii_lowercase(byte));
         }
