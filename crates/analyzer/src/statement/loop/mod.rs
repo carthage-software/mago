@@ -800,6 +800,7 @@ where
             if is_do {
                 inner_do_context = Some(continue_context.clone());
 
+                artifacts.set_loop_scope(loop_scope);
                 for (condition_offset, pre_condition) in pre_conditions.iter().enumerate() {
                     always_assigned_before_loop_body_variables.extend(apply_pre_condition_to_loop_context(
                         context,
@@ -819,6 +820,9 @@ where
                 }
 
                 pre_conditions_applied = true;
+
+                // SAFETY: `artifacts.loop_scope` was set above before analyzing the condition.
+                loop_scope = unsafe { artifacts.take_loop_scope_unchecked() };
             }
 
             continue_context.flags.set_inside_loop_expressions(true);
