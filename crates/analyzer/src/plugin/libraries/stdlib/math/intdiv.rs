@@ -147,7 +147,7 @@ fn lookup_divisor_argument<'arena>(call: &FunctionCall<'arena>) -> Option<&'aren
                     return Some(arg.value);
                 }
             }
-            Argument::Named(arg) if arg.name.value == b"divisor" => {
+            Argument::Named(arg) if arg.name.value == b"num2" => {
                 return Some(arg.value);
             }
             Argument::Named(_) => {}
