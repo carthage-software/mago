@@ -958,6 +958,7 @@ where
 
         for ctx in &reachable_contexts {
             self.block_context.variables_possibly_in_scope.extend(ctx.variables_possibly_in_scope.iter().copied());
+            self.block_context.assigned_variable_ids.extend(ctx.assigned_variable_ids.iter().map(|(k, v)| (*k, *v)));
         }
     }
 

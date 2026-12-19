@@ -4579,6 +4579,7 @@ test_case!(loose_equality_between_int_and_non_numeric_string);
 test_case!(ternary_condition_narrows_like_its_disjunction);
 test_case!(try_overwritten_values_reach_catch_and_finally);
 test_case!(ternary_arm_assignment_reaches_logical_and);
+test_case!(match_arm_assignment_reaches_logical_and);
 test_case!(override_attribute_on_constants);
 test_case!(override_attribute_on_constants_before_php86, {
     let mut settings = default_test_settings();
