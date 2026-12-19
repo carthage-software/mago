@@ -4052,6 +4052,7 @@ test_case!(identity_of_possibly_empty_arrays);
 test_case!(try_clauses_after_a_catch_that_continues);
 test_case!(override_inherits_a_conditional_return_without_parent_native);
 test_case!(assertions_of_a_call_with_several_targets);
+test_case!(assertions_of_a_call_in_a_loop);
 test_case!(special_function_assertions_with_named_arguments);
 test_case!(identity_narrows_both_operands);
 test_case!(void_call_compared_with_null);
