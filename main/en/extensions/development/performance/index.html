@@ -927,7 +927,7 @@ $results = $types-&gt;compareMultiple($comparisons);
 <h2 id="diagnose-regressions">Diagnose regressions</h2>
 <ol>
 <li>Compare with <code>--no-extensions</code>.</li>
-<li>Run <code>mago extension list --json</code> and verify the configured hosts, logical extensions, and linter rules. Analyzer capabilities are not listed there; exercise them with an analyzer fixture.</li>
+<li>Run <code>mago extension list --json</code> and verify the configured hosts, logical extensions, linter rules, and analyzer plugins with their <code>enabled</code> state and capabilities.</li>
 <li>Disable individual analyzer plugins or select one linter rule.</li>
 <li>Inspect trace timing for startup, snapshots, nested requests, and callbacks.</li>
 <li>Count actual target matches; an unexpectedly broad target is often the cause.</li>

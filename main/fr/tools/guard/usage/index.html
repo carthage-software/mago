@@ -657,6 +657,15 @@ dependency = "Illuminate\\Foundation\\Bus\\Dispatchable"
 deny-from = ["App\\"]
 </code></pre>
 <p>Les restrictions conviennent aux interdictions ciblées. Lorsqu'aucune règle de périmètre ordinaire ni aucun layering n'est configuré, les dépendances qui ne correspondent à aucune restriction restent autorisées.</p>
+<p>Pour protéger tout un espace de noms tout en en exposant une partie, excluez les symboles exposés avec <code>not-dependency</code>. Cette règle réserve <code>App\Billing\</code> à son propre usage, à l'exception de sa couche application et de ses événements :</p>
+<pre><code class="language-toml">[[guard.perimeter.restrictions]]
+dependency = "App\\Billing\\"
+not-dependency = [
+    "App\\Billing\\Application\\",
+    "App\\Billing\\Domain\\Event\\*Event",
+]
+allow-from = ["App\\Billing\\"]
+</code></pre>
 <h3 id="structural-flaw">Défaut structurel</h3>
 <p>Étant donné cette règle :</p>
 <pre><code class="language-toml">[[guard.structural.rules]]

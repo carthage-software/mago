@@ -10411,6 +10411,14 @@
           "description": "The symbol, namespace, or pattern being restricted.",
           "$ref": "#/$defs/SymbolSelector"
         },
+        "not-dependency": {
+          "description": "Symbols, namespaces, or patterns excluded from `dependency`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SymbolSelector"
+          },
+          "default": []
+        },
         "allow-from": {
           "description": "Source namespace patterns from which the dependency may be used.",
           "type": "array",

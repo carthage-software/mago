@@ -895,7 +895,7 @@ final class AcmePlugin implements Plugin
 disable-default-plugins = true
 plugins = ["acme/framework"]
 </code></pre>
-<p>Use <code>mago extension list</code> to inspect configured hosts, logical extensions, and linter rules. The command does not currently print analyzer plugins; run <code>mago analyze</code> to exercise analyzer registration and plugin selection.</p>
+<p>Use <code>mago extension list</code> to inspect configured hosts, logical extensions, linter rules, and analyzer plugins. Each plugin is listed with whether this configuration enables it and with the capabilities it registers.</p>
 <h2 id="registration-surface">Registration surface</h2>
 <p><code>PluginRegistry</code> accepts four kinds of capability:</p>
 <table><thead><tr><th style="text-align: left">Category</th><th style="text-align: left">Capabilities</th></tr></thead><tbody>

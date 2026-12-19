@@ -714,15 +714,21 @@ reason = "Controllers must stay in the HTTP layer."
 [[guard.perimeter.restrictions]]
 dependency = "Illuminate\\Foundation\\Bus\\Dispatchable"
 deny-from = ["App\\"]
+
+[[guard.perimeter.restrictions]]
+dependency = "App\\Billing\\"
+not-dependency = ["App\\Billing\\Application\\", "App\\Billing\\Domain\\Event\\*Event"]
+allow-from = ["App\\Billing\\"]
 </code></pre>
 <table><thead><tr><th style="text-align: left">Clé</th><th style="text-align: left">Description</th></tr></thead><tbody>
 <tr><td style="text-align: left"><code>dependency</code></td><td style="text-align: left">Sélecteur de symbole requis. Accepte un nom pleinement qualifié exact, un espace de noms se terminant par <code>\</code> ou un motif glob.</td></tr>
+<tr><td style="text-align: left"><code>not-dependency</code></td><td style="text-align: left">Liste optionnelle de sélecteurs de symbole excluant les dépendances qui correspondraient autrement à <code>dependency</code>.</td></tr>
 <tr><td style="text-align: left"><code>allow-from</code></td><td style="text-align: left">Motifs optionnels d'espaces de noms sources. Lorsque la liste n'est pas vide, les dépendances correspondantes ne sont autorisées que depuis ces espaces de noms.</td></tr>
 <tr><td style="text-align: left"><code>deny-from</code></td><td style="text-align: left">Motifs optionnels d'espaces de noms sources. Les dépendances correspondantes sont interdites depuis ces espaces de noms.</td></tr>
 <tr><td style="text-align: left"><code>kinds</code></td><td style="text-align: left">Filtre optionnel sur le type de dépendance. Valeurs : <code>class-like</code>, <code>function</code>, <code>constant</code>, <code>attribute</code>. Une liste vide s'applique à tous les types.</td></tr>
 <tr><td style="text-align: left"><code>reason</code></td><td style="text-align: left">Explication optionnelle affichée dans les messages d'erreur.</td></tr>
 </tbody></table>
-<p>Les restrictions sont évaluées avant les règles <code>permit</code> ordinaires et le layering ; une permission ne peut donc pas remplacer une restriction. Si <code>allow-from</code> et <code>deny-from</code> correspondent tous les deux, <code>deny-from</code> l'emporte. Une correspondance avec <code>allow-from</code> satisfait uniquement la restriction ; les règles de périmètre ordinaires et le layering doivent toujours autoriser la dépendance lorsqu'ils sont configurés. Une configuration qui ne contient que des restrictions autorise les dépendances sans rapport ; les restrictions ne créent pas une liste d'autorisation implicite.</p>
+<p>Les restrictions sont évaluées avant les règles <code>permit</code> ordinaires et le layering ; une permission ne peut donc pas remplacer une restriction. Une dépendance qui correspond à <code>not-dependency</code> n'est pas du tout vérifiée par cette restriction ; une autre restriction peut toujours la cibler. Si <code>allow-from</code> et <code>deny-from</code> correspondent tous les deux, <code>deny-from</code> l'emporte. Une correspondance avec <code>allow-from</code> satisfait uniquement la restriction ; les règles de périmètre ordinaires et le layering doivent toujours autoriser la dépendance lorsqu'ils sont configurés. Une configuration qui ne contient que des restrictions autorise les dépendances sans rapport ; les restrictions ne créent pas une liste d'autorisation implicite.</p>
 <h2 id="structural-guard">Guard structurel</h2>
 <p><code>[[guard.structural.rules]]</code> définit les conventions structurelles. Chaque entrée combine des sélecteurs qui choisissent quels symboles inspecter avec des contraintes que les symboles sélectionnés doivent satisfaire.</p>
 <pre><code class="language-toml">[[guard.structural.rules]]

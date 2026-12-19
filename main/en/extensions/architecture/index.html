@@ -882,7 +882,7 @@
 <h2 id="registration">Registration</h2>
 <p>Each command starts the enabled hosts it needs. The linter registration exchange describes extension identity, linter rule definitions, and worker-reduction support. <code>mago analyze</code> performs a separate analyzer registration exchange for extension identity, plugin definitions, targets, data requirements, and worker-reduction support.</p>
 <p>Mago rejects conflicting or inconsistent registration before the corresponding lint or semantic-analysis work is dispatched. Adaptive workers started later replay the successful bootstrap exchanges before serving ordinary requests.</p>
-<p>Use <code>mago extension validate</code> to validate host startup and linter registration without linting files. Analyzer registration and plugin selection are exercised by <code>mago analyze</code>.</p>
+<p>Use <code>mago extension validate</code> to validate host startup, both registrations, and the initialization of enabled analyzer plugins without linting or analyzing files.</p>
 <h2 id="transport">Transport</h2>
 <p>Requests and responses use length-delimited binary frames with request identifiers, nesting information, cancellation, and error responses. Standard output belongs exclusively to this protocol. The PHP SDK captures buffered accidental output and redirects throwable details to standard error, but extensions should never print to protocol output.</p>
 <p>On Unix-like systems, Mago uses process pipes. The bundled PHP SDK uses an authenticated loopback input transport on Windows because redirected PHP standard input cannot reliably support the required non-blocking behavior. This is handled by <code>Worker::run()</code>; another SDK may choose an equivalent compatible transport implementation.</p>

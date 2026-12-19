@@ -896,6 +896,15 @@ dependency = "Illuminate\\Foundation\\Bus\\Dispatchable"
 deny-from = ["App\\"]
 </code></pre>
 <p>Restrictions are useful for focused bans. When no ordinary perimeter rules or layering are configured, dependencies that do not match a restriction remain allowed.</p>
+<p>To protect a whole namespace while exposing part of it, exclude the exposed symbols with <code>not-dependency</code>. This rule keeps <code>App\Billing\</code> private to itself, except for its application layer and its events:</p>
+<pre><code class="language-toml">[[guard.perimeter.restrictions]]
+dependency = "App\\Billing\\"
+not-dependency = [
+    "App\\Billing\\Application\\",
+    "App\\Billing\\Domain\\Event\\*Event",
+]
+allow-from = ["App\\Billing\\"]
+</code></pre>
 <h3 id="structural-flaw">Structural flaw</h3>
 <p>Given this rule:</p>
 <pre><code class="language-toml">[[guard.structural.rules]]
