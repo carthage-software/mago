@@ -755,6 +755,43 @@ impl<'ctx> BlockContext<'ctx> {
         }
     }
 
+    /// Records the current type of `variable_id` in the enclosing `catch` and `finally` scopes, which see it if
+    /// an exception is thrown before it is overwritten or unset.
+    pub(crate) fn record_type_before_overwrite<'arena, A>(&self, context: &Context<'ctx, 'arena, A>, variable_id: Word)
+    where
+        A: Arena,
+    {
+        let Some(variable_type) = self.locals.get(&variable_id) else {
+            return;
+        };
+
+        for (scope, from_finally) in [(&self.finally_scope, true), (&self.catch_scope, false)] {
+            let Some(scope) = scope else {
+                continue;
+            };
+
+            let mut scope = scope.borrow_mut();
+            let scope_type = match scope.locals.get(&variable_id) {
+                Some(existing_type) => mago_codex::ttype::combine_union_types(
+                    existing_type,
+                    variable_type,
+                    context.codebase,
+                    context.settings.combiner_options(),
+                ),
+                None => {
+                    let mut scope_type = (**variable_type).clone();
+                    if from_finally {
+                        scope_type.set_possibly_undefined_from_try(true);
+                    }
+
+                    scope_type
+                }
+            };
+
+            scope.locals.insert(variable_id, Rc::new(scope_type));
+        }
+    }
+
     pub(crate) fn remove_variable<'arena, A>(
         &mut self,
         var_name: &[u8],
