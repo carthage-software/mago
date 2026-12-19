@@ -1653,11 +1653,18 @@ class ReflectionObject extends ReflectionClass
 }
 
 /**
- * @extends ReflectionClass<UnitEnum|BackedEnum>
+ * @template T of UnitEnum = UnitEnum
+ *
+ * @extends ReflectionClass<T>
  */
 #[Mago\AvailableSince(80100)]
 class ReflectionEnum extends ReflectionClass
 {
+    /**
+     * @param class-string<T>|T $objectOrClass
+     *
+     * @throws ReflectionException
+     */
     public function __construct(object|string $objectOrClass) {}
 
     public function hasCase(string $name): bool {}
