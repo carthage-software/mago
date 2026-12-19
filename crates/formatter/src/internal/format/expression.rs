@@ -636,20 +636,6 @@ where
     ]))
 }
 
-fn print_keyword_indented_value<'arena, A>(
-    f: &mut FormatterState<'_, 'arena, A>,
-    keyword: Document<'arena, A>,
-    value: Document<'arena, A>,
-) -> Document<'arena, A>
-where
-    A: Arena,
-{
-    Document::Group(Group::new(vec_in![f.arena;
-        keyword,
-        Document::Indent(vec_in![f.arena; Document::Line(Line::default()), value]),
-    ]))
-}
-
 impl<'arena, A> Format<'arena, A> for EmptyConstruct<'arena>
 where
     A: Arena,
@@ -684,10 +670,7 @@ where
 {
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
         wrap!(f, self, IncludeConstruct, {
-            let keyword = self.include.format(f);
-            let value = self.value.format(f);
-
-            print_keyword_indented_value(f, keyword, value)
+            Document::Group(Group::new(misc::print_keyword_values(f, &self.include, std::slice::from_ref(&self.value))))
         })
     }
 }
@@ -698,10 +681,11 @@ where
 {
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
         wrap!(f, self, IncludeOnceConstruct, {
-            let keyword = self.include_once.format(f);
-            let value = self.value.format(f);
-
-            print_keyword_indented_value(f, keyword, value)
+            Document::Group(Group::new(misc::print_keyword_values(
+                f,
+                &self.include_once,
+                std::slice::from_ref(&self.value),
+            )))
         })
     }
 }
@@ -712,10 +696,7 @@ where
 {
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
         wrap!(f, self, RequireConstruct, {
-            let keyword = self.require.format(f);
-            let value = self.value.format(f);
-
-            print_keyword_indented_value(f, keyword, value)
+            Document::Group(Group::new(misc::print_keyword_values(f, &self.require, std::slice::from_ref(&self.value))))
         })
     }
 }
@@ -726,10 +707,11 @@ where
 {
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
         wrap!(f, self, RequireOnceConstruct, {
-            let keyword = self.require_once.format(f);
-            let value = self.value.format(f);
-
-            print_keyword_indented_value(f, keyword, value)
+            Document::Group(Group::new(misc::print_keyword_values(
+                f,
+                &self.require_once,
+                std::slice::from_ref(&self.value),
+            )))
         })
     }
 }
@@ -740,10 +722,7 @@ where
 {
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
         wrap!(f, self, PrintConstruct, {
-            let keyword = self.print.format(f);
-            let value = self.value.format(f);
-
-            print_keyword_indented_value(f, keyword, value)
+            Document::Group(Group::new(misc::print_keyword_values(f, &self.print, std::slice::from_ref(&self.value))))
         })
     }
 }
