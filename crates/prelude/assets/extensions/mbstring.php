@@ -73,7 +73,7 @@ function mb_detect_order(array|string|null $encoding = null): array|true {}
 function mb_substitute_character(string|int|null $substitute_character = null): string|int|bool {}
 
 /**
- * @param-out array<string, string|array<string|array<mixed>>> $result
+ * @param-out array<array-key, string|array<array-key, string|array<array-key, mixed>>> $result
  *
  * @pure
  */
