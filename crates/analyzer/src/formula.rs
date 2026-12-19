@@ -283,6 +283,34 @@ where
             );
         }
 
+        // `($x ?? D) === V` is `isset($x) && $x === V` when `D !== V`, and `!isset($x) || $x === V` when `D === V`.
+        if let BinaryOperator::Identical(_) = binary.operator
+            && let Some((coalesce, value)) =
+                [(binary.lhs, binary.rhs), (binary.rhs, binary.lhs)].into_iter().find_map(|(coalesce, value)| {
+                    match unwrap_expression(coalesce) {
+                        Expression::Binary(coalesce) if coalesce.operator.is_null_coalesce() => Some((coalesce, value)),
+                        _ => None,
+                    }
+                })
+            && let Some(default) = get_int_or_string_literal(coalesce.rhs, artifacts)
+            && let Some(value) = get_int_or_string_literal(value, artifacts)
+            && let Some(value_id) = get_isset_expression_id(coalesce.lhs, artifacts, assertion_context)
+        {
+            let assertions = if default == value {
+                vec![vec![Assertion::IsNotIsset, Assertion::IsIdentical(value)]]
+            } else {
+                vec![vec![Assertion::IsIsset], vec![Assertion::IsIdentical(value)]]
+            };
+
+            return get_formula_from_assertions(
+                conditional_object_id,
+                creating_object_id,
+                expression,
+                vec![WordMap::from_iter([(value_id, assertions)])],
+                formula_size_threshold,
+            );
+        }
+
         if matches!(binary.operator, BinaryOperator::And(_) | BinaryOperator::LowAnd(_)) {
             return handle_binary_and_operation(
                 conditional_object_id,
@@ -1675,6 +1703,14 @@ pub fn remove_clauses_with_mixed_variables(
             c
         })
         .collect::<Vec<Clause>>()
+}
+
+fn get_int_or_string_literal(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> Option<TAtomic> {
+    let expression_type = artifacts.get_expression_type(expression)?;
+    let atomic = expression_type.is_single().then(|| expression_type.get_single())?;
+
+    matches!(atomic, TAtomic::Scalar(scalar) if scalar.is_literal_int() || scalar.is_known_literal_string())
+        .then(|| atomic.clone())
 }
 
 fn is_always_truthy_expression(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> bool {
