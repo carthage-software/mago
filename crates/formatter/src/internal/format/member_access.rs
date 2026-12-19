@@ -348,13 +348,9 @@ where
             return false;
         };
 
-        let base_start = self.base.span().start.offset;
-        let line = f.file.line_number(base_start);
-        let Some(line_start) = f.file.get_line_start_offset(line) else {
+        let Some(prefix_width) = get_line_prefix_width(f, self.base.span().start.offset) else {
             return false;
         };
-
-        let prefix_width = string_width(&f.source_text[line_start as usize..base_start as usize]);
 
         prefix_width + width > f.settings.print_width
     }
@@ -688,7 +684,25 @@ where
     // attach/break decision depend on the current formatting state and breaks
     // idempotency. Only a *known* width that exceeds the print width means the
     // receiver argument list will break.
-    get_instantiation_width(instantiation).is_some_and(|width| width > f.settings.print_width)
+    //
+    // The receiver shares its first line with the code before it, such as
+    // `$result = `, so that code counts towards the width too. Without it, a
+    // receiver that fits alone but not after its prefix is treated as unbroken
+    // while its arguments still break, and with `preserve-breaking-argument-list`
+    // the next pass sees those broken arguments and lays the chain out differently.
+    let prefix_width = get_line_prefix_width(f, instantiation.span().start.offset).unwrap_or(0);
+
+    get_instantiation_width(instantiation).is_some_and(|width| prefix_width + width > f.settings.print_width)
+}
+
+/// Returns the width of the source text between the start of the line holding `offset` and `offset`.
+fn get_line_prefix_width<A>(f: &FormatterState<'_, '_, A>, offset: u32) -> Option<usize>
+where
+    A: Arena,
+{
+    let line_start = f.file.get_line_start_offset(f.file.line_number(offset))?;
+
+    Some(string_width(&f.source_text[line_start as usize..offset as usize]))
 }
 
 fn get_instantiation_width(instantiation: &Instantiation<'_>) -> Option<usize> {
