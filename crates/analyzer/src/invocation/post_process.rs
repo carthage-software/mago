@@ -30,6 +30,7 @@ use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::resource::TResource;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::bool::TBool;
+use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::cast::cast_atomic_to_callable;
 use mago_codex::ttype::combiner::CombinerOptions;
@@ -1931,6 +1932,7 @@ where
 
     let mut pending_redundant_issues = Vec::new();
     let mut has_non_redundant_assertion = false;
+    let inexact_templates = get_templates_bound_to_an_inexact_class(context, block_context, artifacts, invocation);
 
     for (parameter_id, variable_assertions) in assertions {
         let (assertion_expression, mut assertion_variable) =
@@ -1998,6 +2000,17 @@ where
                         continue;
                     };
 
+                    let names_an_inexact_class = matches!(
+                        variable_assertion,
+                        Assertion::IsType(TAtomic::GenericParameter(parameter))
+                            | Assertion::IsNotType(TAtomic::GenericParameter(parameter))
+                            if inexact_templates.contains(&parameter.parameter_name)
+                    );
+
+                    if names_an_inexact_class {
+                        always_redundant = false;
+                    }
+
                     let resolved_assertion_type = keep_late_static(
                         context,
                         invocation,
@@ -2063,7 +2076,15 @@ where
                         }
 
                         for resolved_atomic in resolved_assertion_type.types.into_owned() {
-                            resolved_or_clause.push(variable_assertion.with_type(resolved_atomic));
+                            resolved_or_clause.push(match variable_assertion {
+                                Assertion::IsType(_) if names_an_inexact_class => {
+                                    Assertion::IsIdentical(resolved_atomic)
+                                }
+                                Assertion::IsNotType(_) if names_an_inexact_class => {
+                                    Assertion::IsNotIdentical(resolved_atomic)
+                                }
+                                _ => variable_assertion.with_type(resolved_atomic),
+                            });
                         }
                     } else if let Some(asserted_type) = &asserted_type {
                         always_redundant = false;
@@ -2526,6 +2547,63 @@ fn derived_assertion_loses_template_precision(assertion: &TAtomic) -> bool {
     };
 
     derived.get_target_type().is_some_and(TUnion::has_template_types)
+}
+
+/// Finds the templates that a `class-string<T>` parameter binds to an argument naming no exact class,
+/// where `T` may be any class within the argument's bound.
+fn get_templates_bound_to_an_inexact_class<'ctx, 'arena, A>(
+    context: &Context<'ctx, 'arena, A>,
+    block_context: &BlockContext<'ctx>,
+    artifacts: &AnalysisArtifacts,
+    invocation: &Invocation<'ctx, '_, 'arena>,
+) -> WordSet
+where
+    A: Arena,
+{
+    let mut templates = WordSet::default();
+    let Some(metadata) = invocation.target.get_function_like_metadata() else {
+        return templates;
+    };
+
+    for parameter in &metadata.parameters {
+        let Some(parameter_type) = parameter.type_metadata.as_ref() else {
+            continue;
+        };
+
+        for atomic in parameter_type.type_union.types.iter() {
+            let TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Generic { parameter_name, .. })) = atomic
+            else {
+                continue;
+            };
+
+            let (Some(argument), _) =
+                get_argument_for_parameter(context, block_context, invocation, None, Some(parameter.get_name().0))
+            else {
+                continue;
+            };
+
+            let Some(argument_type) = artifacts.get_expression_type(argument) else {
+                continue;
+            };
+
+            let names_one_exact_class = match argument_type.types.as_ref() {
+                [TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Literal { .. }))] => true,
+                [TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. }))] => {
+                    let names = constraint.get_all_object_names();
+                    !names.is_empty()
+                        && names.iter().all(|name| context.codebase.is_enum_or_final_class(name.as_bytes()))
+                }
+                [single] => single.get_literal_string_value().is_some(),
+                _ => false,
+            };
+
+            if !names_one_exact_class {
+                templates.insert(*parameter_name);
+            }
+        }
+    }
+
+    templates
 }
 
 /// Resolves an argument or a special assertion target from an invocation.

@@ -4569,6 +4569,7 @@ test_case!(date_time_mutators_return_static);
 test_case!(reflection_enum_is_generic);
 test_case!(pdo_statement_is_generic);
 test_case!(string_transforms_keep_non_falsy_and_non_empty);
+test_case!(assertion_template_from_inexact_class_string);
 test_case!(
     named_function_in_templated_function_has_no_outer_templates,
     expected_issue_counts = [("non-existent-class-like", 1)]
