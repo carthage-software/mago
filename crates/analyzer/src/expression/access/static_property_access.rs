@@ -280,6 +280,7 @@ mod tests {
         "},
         issues = [
             IssueCode::NonExistentProperty,
+            IssueCode::NoValue,
         ]
     }
 
@@ -311,6 +312,7 @@ mod tests {
         issues = [
             IssueCode::UnusedProperty,
             IssueCode::NonExistentProperty,
+            IssueCode::NeverReturn,
         ]
     }
 
@@ -349,6 +351,7 @@ mod tests {
         "},
         issues = [
             IssueCode::NonExistentProperty,
+            IssueCode::NoValue,
         ]
     }
 
@@ -361,6 +364,7 @@ mod tests {
         "},
         issues = [
             IssueCode::NonExistentProperty,
+            IssueCode::NoValue,
         ]
     }
 

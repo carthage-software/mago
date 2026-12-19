@@ -448,7 +448,7 @@ class TagOnlyStaticAccess extends MagicMethodsBase
 
 function test_static_access_to_tag_only_name(): void
 {
-    take_int(TagOnlyStaticAccess::$tagOnlyStatic); // @mago-expect analysis:non-existent-property,null-argument
+    take_int(TagOnlyStaticAccess::$tagOnlyStatic); // @mago-expect analysis:non-existent-property,no-value
 }
 
 // Tags are also inherited through implemented interfaces.

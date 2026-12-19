@@ -319,7 +319,7 @@ where
             return None;
         }
 
-        result.has_invalid_path = true;
+        result.has_invalid_path |= block_context.flags.inside_isset();
         report_non_existent_property(
             context,
             declaring_class_metadata.original_name,
