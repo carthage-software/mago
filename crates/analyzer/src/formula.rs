@@ -29,6 +29,7 @@ use crate::context::scope::var_has_root;
 use crate::reconciler::path_part_count;
 use crate::reconciler::resolve_literal_array_key;
 use crate::resolver::function::is_builtin_function_call;
+use crate::statement::r#loop::assignment_map_visitor::get_assigned_variable_ids;
 use crate::utils::expression::expression_has_observable_side_effect;
 use crate::utils::expression::expression_is_nullsafe;
 use crate::utils::expression::get_access_base_expressions;
@@ -547,6 +548,48 @@ where
             algebra_thresholds,
             formula_size_threshold,
         );
+    }
+
+    // `$a ? $b : $c` is `($a && $b) || (!$a && $c)`, unless it assigns a variable the other operands test.
+    if let Expression::Conditional(conditional_expr) = expression
+        && let Some(then) = conditional_expr.then
+        && get_assigned_variable_ids(expression).is_empty()
+    {
+        let negated_condition = Expression::UnaryPrefix(UnaryPrefix {
+            operator: UnaryPrefixOperator::Not(conditional_expr.condition.span()),
+            operand: conditional_expr.condition,
+        });
+
+        let arm = |condition: &Expression, value: &Expression| {
+            if is_always_truthy_expression(value, artifacts) {
+                get_base_formula(
+                    conditional_object_id,
+                    condition.span(),
+                    condition,
+                    assertion_context,
+                    artifacts,
+                    algebra_thresholds,
+                    formula_size_threshold,
+                )
+            } else {
+                handle_binary_and_operation(
+                    conditional_object_id,
+                    condition,
+                    value,
+                    assertion_context,
+                    artifacts,
+                    algebra_thresholds,
+                    formula_size_threshold,
+                )
+            }
+        };
+
+        let when_true = arm(conditional_expr.condition, then)?;
+        let when_false = arm(&negated_condition, conditional_expr.r#else)?;
+
+        let clauses = disjoin_clauses(when_true, when_false, conditional_object_id, algebra_thresholds);
+
+        return if clauses.len() > usize::from(formula_size_threshold) { None } else { Some(clauses) };
     }
 
     let mut formula = get_formula_from_assertions(
@@ -1632,6 +1675,10 @@ pub fn remove_clauses_with_mixed_variables(
             c
         })
         .collect::<Vec<Clause>>()
+}
+
+fn is_always_truthy_expression(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> bool {
+    artifacts.get_expression_type(expression).is_some_and(TUnion::is_always_truthy)
 }
 
 fn is_always_falsy_expression(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> bool {
