@@ -12,6 +12,8 @@ use mago_syntax::cst::Constant;
 use mago_syntax::cst::Declare;
 use mago_syntax::cst::DeclareBody;
 use mago_syntax::cst::MaybeTypedUseItem;
+use mago_syntax::cst::Namespace;
+use mago_syntax::cst::NamespaceBody;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
 use mago_syntax::cst::Sequence;
@@ -523,32 +525,29 @@ where
 /// on the same line as the following statement (e.g., `<?php if ($foo): ?>`).
 /// When it's a pure PHP file, `<?php` should be on its own line.
 ///
-/// Counts closing tags in the given statements. A trailing `ClosingTag` (last top-level statement)
-/// is not counted since the formatter removes it. If any other closing tags exist,
-/// the file is an inline PHP template.
+/// Counts closing tags in the given statements. A trailing `ClosingTag` (last statement, or last
+/// statement of a final `namespace Foo;` body) is not counted since the formatter removes it. If any
+/// other closing tags exist, the file is an inline PHP template.
 #[inline]
-#[allow(clippy::if_same_then_else, clippy::bool_to_int_with_if)]
 fn is_inline_php_template(stmts: &[&Statement<'_>]) -> bool {
-    let trailing_close_tag_count = match stmts.len() {
-        0 => 0,
-        n => {
-            // Pattern: [..., ClosingTag, Inline(whitespace-only)] at end
-            if matches!(stmts.get(n.wrapping_sub(2)), Some(Statement::ClosingTag(_)))
-                && matches!(stmts.get(n - 1), Some(Statement::Inline(inline)) if inline.value.trim_ascii().is_empty())
-            {
-                1
-            // Pattern: [..., ClosingTag] at end (no trailing inline)
-            } else if matches!(stmts.last(), Some(Statement::ClosingTag(_))) {
-                1
-            } else {
-                0
-            }
+    count_closing_tags(stmts) > usize::from(has_trailing_close_tag(stmts.iter().copied()))
+}
+
+fn has_trailing_close_tag<'ast, 'arena, I>(mut statements: I) -> bool
+where
+    'arena: 'ast,
+    I: DoubleEndedIterator<Item = &'ast Statement<'arena>>,
+{
+    match statements.next_back() {
+        Some(Statement::ClosingTag(_)) => true,
+        Some(Statement::Inline(inline)) if inline.value.trim_ascii().is_empty() => {
+            matches!(statements.next_back(), Some(Statement::ClosingTag(_)))
         }
-    };
-
-    let count = count_closing_tags(stmts);
-
-    count > trailing_close_tag_count
+        Some(Statement::Namespace(Namespace { body: NamespaceBody::Implicit(body), .. })) => {
+            has_trailing_close_tag(body.statements.iter())
+        }
+        _ => false,
+    }
 }
 
 /// Count all `ClosingTag` nodes within a slice of statements at any depth.
