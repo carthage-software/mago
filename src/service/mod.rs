@@ -567,7 +567,7 @@ impl IssueProcessor {
         let parser_settings = orchestrator.config.parser_settings;
         let edit_language = self.edit_language;
 
-        let results: Vec<(bool, usize, usize, usize)> = batches_by_file
+        let results: Vec<_> = batches_by_file
             .into_par_iter()
             .map_init(LocalArena::new, |arena, (file_id, batches)| {
                 let file = read_database.get_ref(&file_id)?;
@@ -628,7 +628,7 @@ impl IssueProcessor {
 
                 let fixed_content = editor.finish();
                 if *fixed_content == *file.contents {
-                    return Ok((false, skipped_unsafe, skipped_potentially_unsafe, bugs));
+                    return Ok((false, None, skipped_unsafe, skipped_potentially_unsafe, bugs));
                 }
 
                 let final_content = if format_after_fix {
@@ -654,10 +654,17 @@ impl IssueProcessor {
 
                 arena.reset();
 
-                let changed = utils::apply_update(&change_log, file, final_content.as_ref(), dry_run, color_choice)?;
-                Ok((changed, skipped_unsafe, skipped_potentially_unsafe, bugs))
+                let changed = *file.contents != *final_content;
+                let mut diff = None;
+                if changed && dry_run {
+                    diff = Some((file, utils::render_diff(file, &final_content, color_choice)));
+                } else if changed {
+                    change_log.update(file.id, Cow::Owned(final_content))?;
+                }
+
+                Ok((changed, diff, skipped_unsafe, skipped_potentially_unsafe, bugs))
             })
-            .collect::<Result<Vec<(bool, usize, usize, usize)>, Error>>()?;
+            .collect::<Result<_, Error>>()?;
 
         let changed_file_ids = if !dry_run {
             let ids = change_log.changed_file_ids()?;
@@ -671,15 +678,19 @@ impl IssueProcessor {
         let mut total_skipped_unsafe = 0;
         let mut total_skipped_potentially_unsafe = 0;
         let mut total_bugs = 0;
+        let mut diffs = Vec::new();
 
-        for (changed, skipped_unsafe, skipped_potentially_unsafe, bugs) in results {
+        for (changed, diff, skipped_unsafe, skipped_potentially_unsafe, bugs) in results {
             if changed {
                 applied_fix_count += 1;
             }
             total_skipped_unsafe += skipped_unsafe;
             total_skipped_potentially_unsafe += skipped_potentially_unsafe;
             total_bugs += bugs;
+            diffs.extend(diff);
         }
+
+        utils::print_diffs(diffs);
 
         Ok((applied_fix_count, total_skipped_unsafe, total_skipped_potentially_unsafe, total_bugs, changed_file_ids))
     }

@@ -46,8 +46,12 @@ impl FormatArgs {
 
         let mut database = orchestrator.load_database(&configuration.source.workspace, false, None, None)?;
         let result = tool.service(&orchestrator, database.read_only(), &configuration).run()?;
-        for (file, error) in result.parse_errors() {
-            let file = database.get_ref(file)?;
+        let mut parse_errors = result
+            .parse_errors()
+            .map(|(id, error)| Ok((database.get_ref(id)?, error)))
+            .collect::<Result<Vec<_>, Error>>()?;
+        parse_errors.sort_unstable_by(|(left, _), (right, _)| left.name.cmp(&right.name));
+        for (file, error) in parse_errors {
             tracing::error!("Failed to parse file '{}': {error}", mago_bytes::BytesDisplay(&file.name));
         }
 
