@@ -4,6 +4,7 @@ use mago_allocator::Arena;
 use mago_allocator::CollectIn;
 use mago_allocator::vec::Vec;
 
+use mago_formatter_core::utils::column_after;
 use mago_span::HasPosition;
 use mago_span::HasSpan;
 use mago_syntax::cst::ClosingTag;
@@ -240,9 +241,17 @@ where
                 let should_apply_align = !ws.is_empty()
                     && (matches!(stmt, Statement::OpeningTag(_)) || c.len() == ws.len() || c_ends_in_html);
                 if should_apply_align {
+                    // Re-emit the tag's indentation in the configured style so nested lines never mix tabs and spaces.
                     let alignment_slice: &'arena [u8] = {
+                        let tab_width = f.settings.tab_width;
                         let mut buf = Vec::with_capacity_in(ws.len(), f.arena);
-                        buf.extend_from_slice(ws);
+                        if tab_width == 0 {
+                            buf.extend_from_slice(ws);
+                        } else if f.settings.use_tabs {
+                            buf.resize(column_after(ws, 0, tab_width).div_ceil(tab_width), b'\t');
+                        } else {
+                            buf.resize(column_after(ws, 0, tab_width), b' ');
+                        }
                         buf.leak()
                     };
                     if matches!(stmt, Statement::OpeningTag(_)) {
