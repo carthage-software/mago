@@ -940,6 +940,10 @@ fn handle_variadic_array_element<'arena, A>(
                             _ => None,
                         };
 
+                        let rest_has_int_keys = keyed_data.parameters.as_ref().is_some_and(|(key_type, _)| {
+                            key_type.has_int() || key_type.has_array_key() || key_type.is_mixed()
+                        });
+
                         for (key, (possibly_undefined, value_type)) in known_items.iter() {
                             let value_type = match &unordered_int_value {
                                 Some(int_value) if key.is_integer() => int_value,
@@ -948,7 +952,9 @@ fn handle_variadic_array_element<'arena, A>(
 
                             let new_offset_key = match key {
                                 ArrayKey::Integer(_)
-                                    if *possibly_undefined || !array_creation_info.known_int_offset =>
+                                    if *possibly_undefined
+                                        || rest_has_int_keys
+                                        || !array_creation_info.known_int_offset =>
                                 {
                                     array_creation_info.push_unkeyed_int(value_type, *possibly_undefined);
 

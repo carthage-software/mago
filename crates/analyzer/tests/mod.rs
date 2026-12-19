@@ -4583,6 +4583,7 @@ test_case!(match_arm_assignment_reaches_logical_and);
 test_case!(coalesce_compared_with_a_literal_narrows);
 test_case!(loop_growing_string_stays_literal);
 test_case!(merged_optional_key_keeps_earlier_values);
+test_case!(spread_shape_with_int_rest_has_no_fixed_order);
 test_case!(override_attribute_on_constants);
 test_case!(override_attribute_on_constants_before_php86, {
     let mut settings = default_test_settings();
