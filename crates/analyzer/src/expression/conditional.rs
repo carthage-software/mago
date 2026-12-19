@@ -327,6 +327,10 @@ where
                     .map(|variable| (variable, &else_block_context)),
             )
         {
+            if let Some(offset) = branch_context.assigned_variable_ids.get(assigned_variable) {
+                block_context.assigned_variable_ids.insert(*assigned_variable, *offset);
+            }
+
             if block_context.locals.contains_key(assigned_variable)
                 || assigned_variable.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
             {
