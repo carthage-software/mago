@@ -168,13 +168,33 @@ impl ControlAction {
                         artifacts,
                         return_is_exit,
                     );
+
+                    // A loop that always runs its body once never ends when that body always leaves the function.
+                    let always_enters = match statement {
+                        Statement::DoWhile(_) => true,
+                        Statement::Foreach(foreach_loop) => artifacts
+                            .and_then(|artifacts| artifacts.get_expression_type(foreach_loop.expression))
+                            .is_some_and(|iterated| {
+                                !iterated.types.is_empty()
+                                    && iterated.types.iter().all(|atomic| atomic.is_non_empty_array())
+                            }),
+                        _ => false,
+                    };
+
+                    if always_enters
+                        && loop_actions.iter().next().is_some()
+                        && loop_actions.iter().all(ControlAction::is_exit_path)
+                    {
+                        control_actions.extend(&loop_actions);
+
+                        return control_actions;
+                    }
+
                     loop_actions.retain(|action| !action.is_none());
 
                     control_actions.extend(&loop_actions);
 
-                    if !control_actions
-                        .iter()
-                        .any(|a| matches!(a, ControlAction::Break) || a.is_break_immediate_loop() || a.is_exit_path())
+                    if !control_actions.iter().any(|a| matches!(a, ControlAction::Break) || a.is_break_immediate_loop())
                     {
                         if let (Some(artifacts), Some(condition)) = (artifacts, condition)
                             && let Some(condition_type) = artifacts.get_expression_type(condition)
