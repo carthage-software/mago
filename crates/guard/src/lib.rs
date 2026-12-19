@@ -4,6 +4,7 @@ use mago_syntax::cst::Program;
 use mago_syntax::walker::MutWalker;
 
 use crate::context::GuardContext;
+use crate::matcher::CompiledPatterns;
 use crate::report::FortressReport;
 use crate::settings::Settings;
 use crate::walker::GuardWalker;
@@ -44,6 +45,7 @@ impl SymbolTable for CodebaseMetadata {
 #[derive(Debug)]
 pub struct ArchitecturalGuard {
     settings: Settings,
+    patterns: CompiledPatterns,
 }
 
 impl ArchitecturalGuard {
@@ -54,7 +56,9 @@ impl ArchitecturalGuard {
     /// * `settings` - The guard settings containing architectural rules
     #[must_use]
     pub fn new(settings: Settings) -> Self {
-        Self { settings }
+        let patterns = CompiledPatterns::compile(settings.patterns());
+
+        Self { settings, patterns }
     }
 
     /// Performs architectural boundary checking on a program.
@@ -75,7 +79,7 @@ impl ArchitecturalGuard {
         program: &'ast Program<'arena>,
         resolved_names: &'ast ResolvedNames<'arena>,
     ) -> FortressReport {
-        let mut context = GuardContext::new(resolved_names, &self.settings, symbols);
+        let mut context = GuardContext::new(resolved_names, &self.settings, &self.patterns, symbols);
 
         let perimeter = self.settings.should_run_perimeter();
         let structural = self.settings.should_run_structural();

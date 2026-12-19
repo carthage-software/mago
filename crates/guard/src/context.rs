@@ -2,6 +2,7 @@ use mago_names::ResolvedNames;
 use mago_span::HasPosition;
 
 use crate::SymbolTable;
+use crate::matcher::CompiledPatterns;
 use crate::report::FortressReport;
 use crate::report::breach::BoundaryBreach;
 use crate::report::flaw::StructuralFlaw;
@@ -12,6 +13,7 @@ use crate::settings::Settings;
 pub struct GuardContext<'ctx, 'arena> {
     pub resolved_names: &'ctx ResolvedNames<'arena>,
     pub settings: &'ctx Settings,
+    pub patterns: &'ctx CompiledPatterns,
     pub symbols: &'ctx dyn SymbolTable,
     pub boundary_breaches: Vec<BoundaryBreach>,
     pub structural_flaws: Vec<StructuralFlaw>,
@@ -23,11 +25,13 @@ impl<'ctx, 'arena> GuardContext<'ctx, 'arena> {
     pub fn new(
         resolved_names: &'ctx ResolvedNames<'arena>,
         settings: &'ctx Settings,
+        patterns: &'ctx CompiledPatterns,
         symbols: &'ctx dyn SymbolTable,
     ) -> Self {
         Self {
             resolved_names,
             settings,
+            patterns,
             symbols,
             boundary_breaches: vec![],
             structural_flaws: vec![],

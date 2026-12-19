@@ -886,6 +886,39 @@ pub fn test_is_guard_non_final_class() {
 }
 
 #[test]
+pub fn test_structural_rule_not_on_and_must_be_named() {
+    let code = indoc! {r"
+        <?php
+            namespace App\Entity {
+                class User {}
+                class OrderEntity {}
+            }
+
+            namespace App\Entity\Legacy {
+                class Customer {}
+            }
+    "};
+
+    let settings = Settings {
+        structural: StructuralSettings {
+            rules: vec![StructuralRule {
+                on: "App\\Entity\\**".into(),
+                not_on: Some("App\\Entity\\Legacy\\**".into()),
+                target: StructuralSymbolKind::Class.into(),
+                must_be_named: Some("*Entity".into()),
+                ..Default::default()
+            }],
+        },
+        ..Default::default()
+    };
+
+    let result = test_guard("structural_rule_not_on_and_must_be_named", code, settings);
+    assert_eq!(result.structural_flaws.len(), 1, "Expected only User to break must-be-named");
+    assert_eq!(result.structural_flaws[0].symbol_fqn, b"App\\Entity\\User".as_slice());
+    assert_eq!(result.structural_flaws[0].kind.error_code(), "must-be-named");
+}
+
+#[test]
 pub fn test_is_final_annotation_counted() {
     let code = indoc! {r"
         <?php

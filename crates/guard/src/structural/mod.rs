@@ -9,7 +9,7 @@ use mago_syntax::cst::Trait;
 use mago_syntax::walker::MutWalker;
 
 use crate::context::GuardContext;
-use crate::matcher;
+use crate::matcher::CompiledPatterns;
 use crate::report::flaw::FlawKind;
 use crate::report::flaw::StructuralFlaw;
 use crate::settings::StructuralInheritanceConstraint;
@@ -25,22 +25,28 @@ impl StructuralGuardWalker {
         fqn: &'arena [u8],
         kind: StructuralSymbolKind,
     ) -> Vec<&'ctx StructuralRule> {
-        context.settings.structural.rules.iter().filter(|rule| Self::applies_to(rule, fqn, kind)).collect()
+        context
+            .settings
+            .structural
+            .rules
+            .iter()
+            .filter(|rule| Self::applies_to(context.patterns, rule, fqn, kind))
+            .collect()
     }
 
-    fn applies_to(rule: &StructuralRule, fqn: &[u8], kind: StructuralSymbolKind) -> bool {
+    fn applies_to(patterns: &CompiledPatterns, rule: &StructuralRule, fqn: &[u8], kind: StructuralSymbolKind) -> bool {
         if let Some(rule_kind) = rule.target
             && rule_kind != kind
         {
             return false;
         }
 
-        if !matcher::matches(fqn, rule.on.as_bytes(), kind.is_constant(), true) {
+        if !patterns.matches(fqn, rule.on.as_bytes(), kind.is_constant(), true) {
             return false;
         }
 
         if let Some(not_on) = &rule.not_on
-            && matcher::matches(fqn, not_on.as_bytes(), kind.is_constant(), true)
+            && patterns.matches(fqn, not_on.as_bytes(), kind.is_constant(), true)
         {
             return false;
         }
@@ -95,7 +101,7 @@ impl<'ast, 'ctx, 'arena> MutWalker<'ast, 'arena, GuardContext<'ctx, 'arena>> for
 
         for structural_rule in structural_rules {
             if let Some(must_be_named) = &structural_rule.must_be_named
-                && !matcher::matches(class.name.value, must_be_named.as_bytes(), false, false)
+                && !context.patterns.matches(class.name.value, must_be_named.as_bytes(), false, false)
             {
                 structural_flaws.push(StructuralFlaw {
                     symbol_fqn: fqn_to_owned(fqn),
@@ -315,7 +321,7 @@ impl<'ast, 'ctx, 'arena> MutWalker<'ast, 'arena, GuardContext<'ctx, 'arena>> for
         let mut structural_flaws = vec![];
         for structural_rule in structural_rules {
             if let Some(must_be_named) = &structural_rule.must_be_named
-                && !matcher::matches(interface.name.value, must_be_named.as_bytes(), false, false)
+                && !context.patterns.matches(interface.name.value, must_be_named.as_bytes(), false, false)
             {
                 structural_flaws.push(StructuralFlaw {
                     symbol_fqn: fqn_to_owned(fqn),
@@ -388,7 +394,7 @@ impl<'ast, 'ctx, 'arena> MutWalker<'ast, 'arena, GuardContext<'ctx, 'arena>> for
         let mut structural_flaws = vec![];
         for structural_rule in structural_rules {
             if let Some(must_be_named) = &structural_rule.must_be_named
-                && !matcher::matches(r#enum.name.value, must_be_named.as_bytes(), false, false)
+                && !context.patterns.matches(r#enum.name.value, must_be_named.as_bytes(), false, false)
             {
                 structural_flaws.push(StructuralFlaw {
                     symbol_fqn: fqn_to_owned(fqn),
@@ -461,7 +467,7 @@ impl<'ast, 'ctx, 'arena> MutWalker<'ast, 'arena, GuardContext<'ctx, 'arena>> for
         let mut structural_flaws = vec![];
         for structural_rule in structural_rules {
             if let Some(must_be_named) = &structural_rule.must_be_named
-                && !matcher::matches(r#trait.name.value, must_be_named.as_bytes(), false, false)
+                && !context.patterns.matches(r#trait.name.value, must_be_named.as_bytes(), false, false)
             {
                 structural_flaws.push(StructuralFlaw {
                     symbol_fqn: fqn_to_owned(fqn),
@@ -537,7 +543,7 @@ impl<'ast, 'ctx, 'arena> MutWalker<'ast, 'arena, GuardContext<'ctx, 'arena>> for
         let mut structural_flaws = vec![];
         for structural_rule in structural_rules {
             if let Some(must_be_named) = &structural_rule.must_be_named
-                && !matcher::matches(function.name.value, must_be_named.as_bytes(), false, false)
+                && !context.patterns.matches(function.name.value, must_be_named.as_bytes(), false, false)
             {
                 structural_flaws.push(StructuralFlaw {
                     symbol_fqn: fqn_to_owned(fqn),
@@ -591,7 +597,7 @@ impl<'ast, 'ctx, 'arena> MutWalker<'ast, 'arena, GuardContext<'ctx, 'arena>> for
 
             for structural_rule in structural_rules {
                 if let Some(must_be_named) = &structural_rule.must_be_named
-                    && !matcher::matches(constant_item.name.value, must_be_named.as_bytes(), true, false)
+                    && !context.patterns.matches(constant_item.name.value, must_be_named.as_bytes(), true, false)
                 {
                     structural_flaws.push(StructuralFlaw {
                         symbol_fqn: fqn_to_owned(fqn),
