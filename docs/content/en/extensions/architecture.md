@@ -45,7 +45,7 @@ Each command starts the enabled hosts it needs. The linter registration exchange
 
 Mago rejects conflicting or inconsistent registration before the corresponding lint or semantic-analysis work is dispatched. Adaptive workers started later replay the successful bootstrap exchanges before serving ordinary requests.
 
-Use `mago extension validate` to validate host startup and linter registration without linting files. Analyzer registration and plugin selection are exercised by `mago analyze`.
+Use `mago extension validate` to validate host startup, both registrations, and the initialization of enabled analyzer plugins without linting or analyzing files.
 
 ## Transport
 

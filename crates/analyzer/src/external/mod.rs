@@ -322,6 +322,8 @@ pub struct ExternalPlugin {
     pub after_file_expression_types: bool,
     pub node_analysis: bool,
     pub after_analysis: bool,
+    /// What the plugin registers, named after the SDK's `PluginRegistry` methods.
+    pub capabilities: Vec<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -350,6 +352,12 @@ impl ExternalStub {
 impl ExternalPlugin {
     fn matches(&self, name: &str) -> bool {
         self.identifier.eq_ignore_ascii_case(name) || self.aliases.iter().any(|alias| alias.eq_ignore_ascii_case(name))
+    }
+
+    /// Whether this plugin runs under the given `analyzer.plugins` selection.
+    #[must_use]
+    pub fn is_enabled_by(&self, enabled_plugins: &[String], disable_defaults: bool) -> bool {
+        enabled_plugins.iter().any(|name| self.matches(name)) || (!disable_defaults && self.default_enabled)
     }
 }
 
@@ -3392,10 +3400,7 @@ where
             let enabled = registration
                 .plugins
                 .iter()
-                .filter(|plugin| {
-                    enabled_plugins.iter().any(|name| plugin.matches(name))
-                        || (!disable_defaults && plugin.default_enabled)
-                })
+                .filter(|plugin| plugin.is_enabled_by(enabled_plugins, disable_defaults))
                 .map(|plugin| plugin.index)
                 .collect::<HashSet<_>>();
 

@@ -125,7 +125,7 @@ Do not depend on classes under `Mago\Sdk\Internal`. They are optimized protocol 
 ## Diagnose regressions
 
 1. Compare with `--no-extensions`.
-2. Run `mago extension list --json` and verify the configured hosts, logical extensions, and linter rules. Analyzer capabilities are not listed there; exercise them with an analyzer fixture.
+2. Run `mago extension list --json` and verify the configured hosts, logical extensions, linter rules, and analyzer plugins with their `enabled` state and capabilities.
 3. Disable individual analyzer plugins or select one linter rule.
 4. Inspect trace timing for startup, snapshots, nested requests, and callbacks.
 5. Count actual target matches; an unexpectedly broad target is often the cause.
