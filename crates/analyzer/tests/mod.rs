@@ -4552,6 +4552,7 @@ test_case!(contravariant_argument_through_covariant_receiver);
 test_case!(issue_3132, vendored);
 test_case!(trait_method_exists_reaches_using_class);
 test_case!(trait_in_another_file_calls_method, vendored);
+test_case!(issue_3180, vendored);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

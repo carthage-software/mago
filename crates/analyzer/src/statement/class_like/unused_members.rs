@@ -110,6 +110,19 @@ fn is_called_from_another_file(
                 .any(|parent| calls(parent) || traits_call(parent)))
 }
 
+/// Whether a trait the class uses accesses the property on `$this`, `self` or `static`: trait code runs as the
+/// class, while its analysis sees the trait, which does not declare the property.
+fn is_accessed_by_used_trait(
+    class_like_metadata: &ClassLikeMetadata,
+    property_name: Word,
+    codebase: &CodebaseMetadata,
+) -> bool {
+    class_like_metadata
+        .direct_trait_names()
+        .filter_map(|used_trait| codebase.get_class_like(used_trait.as_bytes()))
+        .any(|used_trait| used_trait.properties_accessed_on_this.contains(&property_name))
+}
+
 fn collect_checkable_members(
     class_name: Word,
     class_like_metadata: &ClassLikeMetadata,
@@ -164,6 +177,10 @@ fn collect_checkable_members(
             .any(|trait_name| codebase.property_exists(trait_name.as_bytes(), property_name.as_bytes()))
         {
             // trait property override, could be used in the trait itself.
+            continue;
+        }
+
+        if is_accessed_by_used_trait(class_like_metadata, *property_name, codebase) {
             continue;
         }
 
@@ -464,6 +481,10 @@ pub fn check_write_only_properties<A>(
 
         let symbol_id: SymbolIdentifier = (class_name, *property_name);
         if unused_members.contains(&symbol_id) {
+            continue;
+        }
+
+        if is_accessed_by_used_trait(class_like_metadata, *property_name, context.codebase) {
             continue;
         }
 

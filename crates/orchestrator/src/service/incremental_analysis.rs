@@ -902,14 +902,15 @@ impl IncrementalAnalysisService {
             return Ok(None);
         }
 
-        // Which methods a class calls on `$this` decides whether a descendant's protected method is used, and
-        // descendants are not re-checked for an edit inside a method body.
+        // Which methods a class calls on `$this` decides whether a descendant's protected method is used, which
+        // properties a trait accesses on `$this` decides whether a property of a class that uses it is used, and
+        // neither is re-checked for an edit inside a method body.
         let this_calls_changed = new_file_scans.iter().any(|(_, metadata)| {
             metadata.class_likes.iter().any(|(name, class_like)| {
-                self.codebase
-                    .class_likes
-                    .get(name)
-                    .is_some_and(|previous| previous.methods_called_on_this != class_like.methods_called_on_this)
+                self.codebase.class_likes.get(name).is_some_and(|previous| {
+                    previous.methods_called_on_this != class_like.methods_called_on_this
+                        || previous.properties_accessed_on_this != class_like.properties_accessed_on_this
+                })
             })
         });
 

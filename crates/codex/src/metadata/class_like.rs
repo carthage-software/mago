@@ -97,6 +97,10 @@ pub struct ClassLikeMetadata {
     /// descendant may declare (as after a `method_exists($this, ...)` check).
     #[cfg_attr(feature = "serde", serde(default))]
     pub methods_called_on_this: WordSet,
+    /// Names of properties a trait accesses on `$this`, `self` or `static` without declaring them, which the
+    /// classes that use it may declare.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub properties_accessed_on_this: WordSet,
     pub declaring_method_ids: WordMap<MethodIdentifier>,
     pub appearing_method_ids: WordMap<MethodIdentifier>,
     pub inheritable_method_ids: WordMap<MethodIdentifier>,
@@ -220,6 +224,7 @@ impl ClassLikeMetadata {
             pseudo_methods: WordSet::default(),
             static_pseudo_methods: WordSet::default(),
             methods_called_on_this: WordSet::default(),
+            properties_accessed_on_this: WordSet::default(),
             overridden_method_ids: WordMap::default(),
             overridden_property_ids: WordMap::default(),
             properties: WordMap::default(),

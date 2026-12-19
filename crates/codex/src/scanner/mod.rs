@@ -32,11 +32,14 @@ use mago_syntax::cst::MethodCall;
 use mago_syntax::cst::MethodPartialApplication;
 use mago_syntax::cst::Namespace;
 use mago_syntax::cst::NullSafeMethodCall;
+use mago_syntax::cst::NullSafePropertyAccess;
 use mago_syntax::cst::Program;
+use mago_syntax::cst::PropertyAccess;
 use mago_syntax::cst::PropertyHookConcreteBody;
 use mago_syntax::cst::Return;
 use mago_syntax::cst::StaticMethodCall;
 use mago_syntax::cst::StaticMethodPartialApplication;
+use mago_syntax::cst::StaticPropertyAccess;
 use mago_syntax::cst::Trait;
 use mago_syntax::cst::Trivia;
 use mago_syntax::cst::UnaryPrefix;
@@ -55,6 +58,7 @@ use mago_word::WordSet;
 use mago_word::ascii_lowercase_word;
 use mago_word::concat_word;
 use mago_word::empty_word;
+use mago_word::word;
 
 use crate::identifier::method::MethodIdentifier;
 use crate::metadata::CodebaseMetadata;
@@ -325,6 +329,17 @@ impl Scanner {
             && let Some(metadata) = self.codebase.class_likes.get_mut(class_like_id)
         {
             metadata.methods_called_on_this.insert(ascii_lowercase_word(method.value));
+        }
+    }
+
+    /// Records a property a trait accesses on `$this`, `self` or `static`, which the classes that use it may declare.
+    fn record_trait_property_access(&mut self, receiver_is_this: bool, property: Word) {
+        if receiver_is_this
+            && let Some(class_like_id) = self.stack.last()
+            && let Some(metadata) = self.codebase.class_likes.get_mut(class_like_id)
+            && metadata.kind.is_trait()
+        {
+            metadata.properties_accessed_on_this.insert(property);
         }
     }
 }
@@ -665,6 +680,48 @@ where
             if !metadata.properties.contains_key(&property) {
                 metadata.constructor_assigned_inherited_properties.insert(property);
             }
+        }
+    }
+
+    #[inline]
+    fn walk_in_property_access(
+        &mut self,
+        property_access: &'arena PropertyAccess<'arena>,
+        _context: &mut Context<'ctx, 'arena, A>,
+    ) {
+        if let ClassLikeMemberSelector::Identifier(property) = &property_access.property {
+            self.record_trait_property_access(
+                is_this_variable(property_access.object),
+                concat_word!(b"$", property.value),
+            );
+        }
+    }
+
+    #[inline]
+    fn walk_in_null_safe_property_access(
+        &mut self,
+        property_access: &'arena NullSafePropertyAccess<'arena>,
+        _context: &mut Context<'ctx, 'arena, A>,
+    ) {
+        if let ClassLikeMemberSelector::Identifier(property) = &property_access.property {
+            self.record_trait_property_access(
+                is_this_variable(property_access.object),
+                concat_word!(b"$", property.value),
+            );
+        }
+    }
+
+    #[inline]
+    fn walk_in_static_property_access(
+        &mut self,
+        property_access: &'arena StaticPropertyAccess<'arena>,
+        _context: &mut Context<'ctx, 'arena, A>,
+    ) {
+        if let Variable::Direct(property) = &property_access.property {
+            self.record_trait_property_access(
+                matches!(property_access.class, Expression::Static(_) | Expression::Self_(_)),
+                word(property.name),
+            );
         }
     }
 
@@ -1037,6 +1094,8 @@ where
     if let Some(metadata) = scanner.codebase.class_likes.get_mut(&class_like_id) {
         let methods = &metadata.methods;
         metadata.methods_called_on_this.retain(|name| !methods.contains(name));
+        let properties = &metadata.properties;
+        metadata.properties_accessed_on_this.retain(|name| !properties.contains_key(name));
     }
 
     if has_constructor {
