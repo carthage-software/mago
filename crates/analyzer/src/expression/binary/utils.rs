@@ -292,7 +292,31 @@ fn compare_literal_int_and_string(php_version: PHPVersion, lhs: &TUnion, rhs: &T
         return strings_loosely_equal(left, right);
     }
 
+    if let Some(string) = rhs.get_single_literal_string_value()
+        && is_int_compared_as_a_string(lhs, string)
+    {
+        return Some(false);
+    }
+
+    if let Some(string) = lhs.get_single_literal_string_value()
+        && is_int_compared_as_a_string(rhs, string)
+    {
+        return Some(false);
+    }
+
     None
+}
+
+/// Whether `union` holds only ints (and `null`, unless `string` is empty), which PHP 8 compares with a
+/// non-numeric `string` as strings, so they never match.
+fn is_int_compared_as_a_string(union: &TUnion, string: &[u8]) -> bool {
+    !str_is_numeric(string)
+        && union.types.iter().any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Integer(_))))
+        && union.types.iter().all(|atomic| match atomic {
+            TAtomic::Scalar(TScalar::Integer(_)) => true,
+            TAtomic::Null => !string.is_empty(),
+            _ => false,
+        })
 }
 
 pub fn are_definitely_not_identical(

@@ -4575,6 +4575,7 @@ test_case!(intdiv_by_zero_named_divisor);
 test_case!(string_and_callable_intersection_is_callable_string);
 test_case!(parse_str_result_keys_may_be_ints);
 test_case!(loose_equality_with_a_number_keeps_objects);
+test_case!(loose_equality_between_int_and_non_numeric_string);
 test_case!(override_attribute_on_constants);
 test_case!(override_attribute_on_constants_before_php86, {
     let mut settings = default_test_settings();
