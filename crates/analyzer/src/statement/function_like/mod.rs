@@ -472,6 +472,7 @@ where
     }
     parent_artifacts.symbol_references.extend(std::mem::take(&mut artifacts.symbol_references));
     parent_artifacts.pending_readonly_property_writes.append(&mut artifacts.pending_readonly_property_writes);
+    parent_artifacts.constructor_returns.extend(std::mem::take(&mut artifacts.constructor_returns));
 
     Ok(artifacts)
 }

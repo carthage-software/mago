@@ -219,7 +219,7 @@ where
     // Also include properties initialized by class initializers
     let initialized_by_initializers =
         compute_class_initializer_initializations(artifacts, context, class_like_metadata);
-    definitely_initialized.extend(initialized_by_initializers);
+    definitely_initialized.extend(initialized_by_initializers.iter().copied());
 
     // Report uninitialized properties
     for (prop_name, prop_metadata) in &uninitialized_properties {
@@ -238,7 +238,80 @@ where
         }
     }
 
+    check_constructor_returns(
+        context,
+        artifacts,
+        class_like_metadata,
+        &uninitialized_properties,
+        &initialized_by_initializers,
+    );
+
     Ok(())
+}
+
+/// Reports the properties not initialized at each early return from the class's own constructor, counting those
+/// the `$this` methods called before it initialize.
+fn check_constructor_returns<A>(
+    context: &mut Context<'_, '_, A>,
+    artifacts: &AnalysisArtifacts,
+    class_like_metadata: &ClassLikeMetadata,
+    uninitialized_properties: &[(Word, &PropertyMetadata)],
+    initialized_by_initializers: &WordSet,
+) where
+    A: Arena,
+{
+    let class_name = class_like_metadata.name;
+    let class_is_final = class_like_metadata.flags.is_final();
+    let returns = artifacts
+        .constructor_returns
+        .iter()
+        .filter(|((return_class, _), _)| *return_class == class_name)
+        .sorted_by_key(|((_, return_span), _)| *return_span);
+
+    for ((_, return_span), (initialized_properties, called_methods)) in returns {
+        let mut initialized = initialized_properties.clone();
+        initialized.extend(initialized_by_initializers.iter().copied());
+        for called_method in called_methods {
+            if is_method_trustworthy(context, class_name, *called_method, class_is_final) {
+                initialized.extend(compute_transitive_initializations(
+                    artifacts,
+                    context,
+                    class_name,
+                    *called_method,
+                    class_is_final,
+                    false,
+                ));
+            }
+        }
+
+        for (prop_name, prop_metadata) in uninitialized_properties {
+            if initialized.contains(prop_name) {
+                continue;
+            }
+
+            let mut issue = Issue::error(format!(
+                "Property `{prop_name}` may not be initialized when returning from constructor of class `{}`.",
+                class_like_metadata.original_name
+            ))
+            .with_annotation(
+                Annotation::primary(*return_span).with_message(format!("Returning without initializing `{prop_name}`")),
+            );
+
+            if let Some(prop_span) = prop_metadata.name_span.or(prop_metadata.span) {
+                issue = issue.with_annotation(Annotation::secondary(prop_span).with_message("Property declared here"));
+            }
+
+            issue = issue
+                .with_note(
+                    "Typed properties without default values must be initialized in the constructor before returning.",
+                )
+                .with_help(format!(
+                    "Initialize `{prop_name}` before this return statement, or provide a default value."
+                ));
+
+            context.collector.report_with_code(IssueCode::UninitializedProperty, issue);
+        }
+    }
 }
 
 /// Determines if a property requires initialization in the constructor.

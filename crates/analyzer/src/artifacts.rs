@@ -86,6 +86,9 @@ pub struct AnalysisArtifacts {
     pub method_calls_this_methods: HashMap<(Word, Word), HashSet<Word>>,
     pub method_calls_parent_constructor: HashMap<(Word, Word), bool>,
     pub method_calls_parent_initializer: HashMap<(Word, Word), Word>,
+    /// Early returns from a class's constructor, with the properties initialized and the `$this` methods called
+    /// before each.
+    pub constructor_returns: HashMap<(Word, Span), (WordSet, HashSet<Word>)>,
     pub closure_bind_scope: Option<ClosureBindScope>,
     pub resolved_method_calls: Vec<ResolvedMethodCall>,
     pub(crate) editor: Option<EditorArtifacts>,
@@ -130,6 +133,7 @@ impl AnalysisArtifacts {
             method_calls_this_methods: HashMap::default(),
             method_calls_parent_constructor: HashMap::default(),
             method_calls_parent_initializer: HashMap::default(),
+            constructor_returns: HashMap::default(),
             closure_bind_scope: None,
             resolved_method_calls: Vec::new(),
             editor: None,
