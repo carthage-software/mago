@@ -844,6 +844,7 @@ impl IssueCollection {
     {
         if !set.is_empty() {
             self.issues.retain(|issue| !set.is_ignored(issue, &resolve_file_name));
+            self.issues.shrink_to_fit();
         }
     }
 
