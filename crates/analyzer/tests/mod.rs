@@ -4561,6 +4561,7 @@ test_case!(magic_property_generic_type);
 test_case!(mongodb_document_property_access);
 test_case!(number_objects_can_be_falsy);
 test_case!(mongodb_int64_casts);
+test_case!(loose_equality_between_templates_keeps_their_bounds);
 test_case!(possibly_undefined_index_code_follows_key_type, {
     let mut s = crate::framework::default_test_settings();
     s.strict_array_index_existence = true;

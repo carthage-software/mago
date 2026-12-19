@@ -236,6 +236,10 @@ where
         );
     }
 
+    if let Assertion::IsEqual(TAtomic::GenericParameter(_)) = assertion {
+        return existing_var_type.clone();
+    }
+
     let simple_asserted_type = simple_assertion_reconciler::reconcile(
         context,
         assertion,
