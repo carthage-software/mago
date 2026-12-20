@@ -1909,7 +1909,7 @@ where
             if_types.insert(
                 var_name,
                 vec![vec![
-                    Assertion::IsType(TAtomic::Array(TArray::Keyed(TKeyedArray::new()))),
+                    Assertion::IsIdentical(TAtomic::Array(TArray::Keyed(TKeyedArray::new()))),
                     Assertion::IsType(TAtomic::Null),
                     Assertion::IsType(TAtomic::Scalar(TScalar::r#false())),
                 ]],
