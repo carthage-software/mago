@@ -9,6 +9,7 @@ use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_never;
+use mago_codex::ttype::store_ints_as_floats;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -47,7 +48,17 @@ where
     let mut resolved_property_type = None;
     let mut matched_all_properties = true;
     let mut widened_assigned_type: Option<TUnion> = None;
+    let mut native_float_types = Vec::new();
     for resolved_property in property_resolution.properties {
+        if let Some(native_type) = resolved_property.declaring_class_id.and_then(|class| {
+            context
+                .codebase
+                .get_declaring_property(class.as_bytes(), resolved_property.property_name.as_bytes())
+                .and_then(|property| property.type_declaration_metadata.as_ref())
+        }) {
+            native_float_types.push(&native_type.type_union);
+        }
+
         if let Some(declaring_class_id) = resolved_property.declaring_class_id {
             artifacts.symbol_references.add_reference_for_property_write(
                 &block_context.scope,
@@ -147,7 +158,12 @@ where
     }
 
     let mut resulting_type = if matched_all_properties && context.settings.memoize_properties {
-        Some(widened_assigned_type.unwrap_or_else(|| assigned_value_type.clone()))
+        let stored_type = widened_assigned_type.unwrap_or_else(|| assigned_value_type.clone());
+
+        Some(match native_float_types.as_slice() {
+            [native_type] => store_ints_as_floats(native_type, stored_type),
+            _ => stored_type,
+        })
     } else {
         resolved_property_type
     };
