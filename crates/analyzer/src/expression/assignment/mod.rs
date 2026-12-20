@@ -25,6 +25,7 @@ use mago_codex::ttype::get_literal_int;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_never;
 use mago_codex::ttype::get_null;
+use mago_codex::ttype::store_ints_as_floats;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -373,6 +374,21 @@ where
     }
 
     if let Some(assignment_span) = assignment_span {
+        let stored_type = match target_expression {
+            Expression::Access(Access::Property(property_access)) => artifacts.get_rc_expression_type(property_access),
+            Expression::Access(Access::StaticProperty(property_access)) => {
+                artifacts.get_rc_expression_type(property_access)
+            }
+            _ => None,
+        };
+
+        let source_type = match stored_type {
+            Some(stored_type) if successful && source_type.types.iter().any(TAtomic::is_int) => {
+                Rc::new(store_ints_as_floats(stored_type, (*source_type).clone()))
+            }
+            _ => source_type,
+        };
+
         artifacts.set_rc_expression_type(&assignment_span, source_type);
     }
 
