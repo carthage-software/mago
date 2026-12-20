@@ -121,11 +121,15 @@ impl TAtomic {
     /// Intersects two string atomics, returning `None` if either is not a string or no string satisfies both.
     #[must_use]
     pub fn intersect_strings(&self, other: &TAtomic) -> Option<TAtomic> {
-        let (TAtomic::Scalar(TScalar::String(left)), TAtomic::Scalar(TScalar::String(right))) = (self, other) else {
-            return None;
-        };
-
-        left.intersect(right).map(|string| TAtomic::Scalar(TScalar::String(string)))
+        match (self, other) {
+            (TAtomic::Scalar(TScalar::String(left)), TAtomic::Scalar(TScalar::String(right))) => {
+                left.intersect(right).map(|string| TAtomic::Scalar(TScalar::String(string)))
+            }
+            (TAtomic::Scalar(TScalar::ClassLikeString(left)), TAtomic::Scalar(TScalar::ClassLikeString(right))) => {
+                left.intersect(right).map(|string| TAtomic::Scalar(TScalar::ClassLikeString(string)))
+            }
+            _ => None,
+        }
     }
 
     #[must_use]

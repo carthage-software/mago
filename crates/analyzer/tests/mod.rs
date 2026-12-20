@@ -4560,6 +4560,7 @@ test_case!(existence_check_keeps_the_class_string);
 test_case!(unpacking_a_possibly_empty_array_into_new);
 test_case!(unpacking_a_possibly_empty_array_into_a_call_without_parameters);
 test_case!(loose_comparison_with_an_empty_array_narrows);
+test_case!(intersection_of_class_like_string_kinds);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
