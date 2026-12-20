@@ -24,6 +24,7 @@ use mago_syntax::cst::Trait;
 use mago_syntax::cst::TraitUseAliasAdaptation;
 
 use crate::internal::checker::MAY_BE_CALLABLE;
+use crate::internal::checker::argument;
 use crate::internal::checker::hint_type_mask;
 use crate::internal::checker::partial_application;
 use crate::internal::consts::ANONYMOUS_CLASS_NAME;
@@ -1229,6 +1230,8 @@ pub fn check_anonymous_class<'ast, 'arena>(
     }
 
     if let Some(argument_list) = &anonymous_class.argument_list {
+        argument::check_partial_argument_list(argument_list, context);
+
         for argument in &argument_list.arguments {
             partial_application::report_disallowed_partial_argument(
                 argument,
