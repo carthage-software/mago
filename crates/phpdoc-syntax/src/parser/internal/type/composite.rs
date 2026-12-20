@@ -32,14 +32,12 @@ where
         let mut inner = self.parse_primary_type()?;
 
         loop {
-            let is_inner_nullable = matches!(inner, Type::Nullable(_));
-
             let Some(token) = self.stream.lookahead(0) else {
                 return Ok(inner);
             };
 
             inner = match token.kind {
-                TokenKind::Pipe if !is_inner_nullable && min_precedence <= TypePrecedence::Union => {
+                TokenKind::Pipe if min_precedence <= TypePrecedence::Union => {
                     let pipe = self.stream.consume_span()?;
 
                     if self.is_at_union_closing_token() {
@@ -60,8 +58,7 @@ where
                     Type::Union(UnionType { left, pipe, right })
                 }
                 TokenKind::Ampersand
-                    if !is_inner_nullable
-                        && min_precedence <= TypePrecedence::Intersection
+                    if min_precedence <= TypePrecedence::Intersection
                         && !self.stream.lookahead(1).is_some_and(|t| {
                             matches!(
                                 t.kind,
@@ -81,8 +78,7 @@ where
                     Type::Intersection(IntersectionType { left, ampersand, right })
                 }
                 TokenKind::Identifier
-                    if !is_inner_nullable
-                        && min_precedence <= TypePrecedence::Conditional
+                    if min_precedence <= TypePrecedence::Conditional
                         && is_keyword(&token, TypeKeyword::Is)
                         && (self.parenthesis_depth > 0 || self.is_conditional_type_ahead()) =>
                 {
@@ -228,7 +224,9 @@ where
 
     pub(crate) fn parse_nullable_type(&mut self) -> Result<Type<'arena>, ParseError> {
         let question_mark = self.stream.consume_span()?;
-        let inner = self.parse_type()?;
+        // `?` binds tighter than `|` and `&`: `?Foo|Bar` is `(?Foo)|Bar`, which
+        // matters where the nullable is a callable's return type.
+        let inner = self.parse_type_with_precedence(TypePrecedence::Postfix)?;
 
         Ok(Type::Nullable(NullableType { question_mark, inner: self.alloc(inner) }))
     }

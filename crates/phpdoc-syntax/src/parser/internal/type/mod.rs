@@ -413,6 +413,35 @@ mod tests {
     }
 
     #[test]
+    fn nullable_binds_tighter_than_union_and_intersection() {
+        let arena = LocalArena::new();
+
+        let Type::Union(union) = parse(&arena, b"?Foo|null") else { panic!("expected a union") };
+        assert!(matches!(union.left, Type::Nullable(_)));
+        assert!(matches!(union.right, Type::Null(_)));
+
+        let Type::Intersection(intersection) = parse(&arena, b"?Foo&Bar") else { panic!("expected an intersection") };
+        assert!(matches!(intersection.left, Type::Nullable(_)));
+
+        let Type::Nullable(nullable) = parse(&arena, b"?Foo[]") else { panic!("expected a nullable") };
+        assert!(matches!(nullable.inner, Type::Slice(_)));
+    }
+
+    #[test]
+    fn nullable_callable_return_type_does_not_take_the_union() {
+        let arena = LocalArena::new();
+
+        let Type::Union(union) = parse(&arena, b"Closure(int): ?Foo|null") else { panic!("expected a union") };
+        let Type::Callable(callable) = union.left else { panic!("expected a callable on the left") };
+        let Some(return_type) = callable.specification.as_ref().and_then(|s| s.return_type.as_ref()) else {
+            panic!("expected a return type");
+        };
+        let Type::Nullable(nullable) = return_type.return_type else { panic!("expected a nullable return type") };
+        assert!(matches!(nullable.inner, Type::Reference(_)));
+        assert!(matches!(union.right, Type::Null(_)));
+    }
+
+    #[test]
     fn parses_conditional() {
         let arena = LocalArena::new();
         assert!(matches!(parse(&arena, b"T is int ? string : float"), Type::Conditional(_)));
