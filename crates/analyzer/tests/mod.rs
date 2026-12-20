@@ -4554,6 +4554,7 @@ test_case!(trait_method_exists_reaches_using_class);
 test_case!(trait_in_another_file_calls_method, vendored);
 test_case!(issue_3180, vendored);
 test_case!(missing_static_property_has_no_value);
+test_case!(array_cast_of_never_is_never);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

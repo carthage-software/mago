@@ -1294,16 +1294,6 @@ where
     A: Arena,
 {
     if operand_type.is_never() {
-        context.collector.report_with_code(
-            IssueCode::InvalidTypeCast,
-            Issue::error("Cannot cast type `never` to `array`.")
-                .with_annotation(
-                    Annotation::primary(cast_expression.span()).with_message("Invalid cast from `never` to `array`"),
-                )
-                .with_note("An expression of type `never` does not produce a value and thus cannot be cast.")
-                .with_help("Ensure the expression being cast can complete normally."),
-        );
-
         return get_never();
     }
 
