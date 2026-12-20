@@ -1355,19 +1355,48 @@ where
                     }
                 }
             }
-        } else if !unpacked_arguments.is_empty() && !reads_extra_arguments {
-            context.collector.report_with_code(
-                IssueCode::TooManyArguments,
-                Issue::error(format!(
-                    "Cannot unpack arguments into {} `{}` which expects no arguments.",
-                    invocation.target.guess_kind(),
-                    invocation.target.guess_name(context)
-                ))
-                .with_annotation(
-                    Annotation::primary(unpacked_arguments[0].span()).with_message("Unexpected argument unpacking"),
-                )
-                .with_help("Remove the argument unpacking (`...`)."),
-            );
+        } else if !reads_extra_arguments {
+            let mut passed_argument = None;
+            for unpacked_argument in &unpacked_arguments {
+                let Some(argument_expression) = unpacked_argument.value() else {
+                    continue;
+                };
+
+                if artifacts.get_expression_type(argument_expression).is_none() {
+                    analyze_and_store_argument_type(
+                        context,
+                        block_context,
+                        artifacts,
+                        &invocation.target,
+                        argument_expression,
+                        usize::MAX,
+                        &mut analyzed_argument_types,
+                        false,
+                        None,
+                    )?;
+                }
+
+                if passed_argument.is_none()
+                    && artifacts
+                        .get_expression_type(argument_expression)
+                        .is_some_and(|argument_type| minimum_unpacked_count(&with_template_bounds(argument_type)) > 0)
+                {
+                    passed_argument = Some(unpacked_argument.span());
+                }
+            }
+
+            if let Some(span) = passed_argument {
+                context.collector.report_with_code(
+                    IssueCode::TooManyArguments,
+                    Issue::error(format!(
+                        "Cannot unpack arguments into {} `{}` which expects no arguments.",
+                        invocation.target.guess_kind(),
+                        invocation.target.guess_name(context)
+                    ))
+                    .with_annotation(Annotation::primary(span).with_message("Unexpected argument unpacking"))
+                    .with_help("Remove the argument unpacking (`...`)."),
+                );
+            }
         }
     }
 
