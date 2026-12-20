@@ -4557,6 +4557,7 @@ test_case!(missing_static_property_has_no_value);
 test_case!(array_cast_of_never_is_never);
 test_case!(existence_check_on_scalar_keeps_class_string);
 test_case!(existence_check_keeps_the_class_string);
+test_case!(unpacking_a_possibly_empty_array_into_new);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

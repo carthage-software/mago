@@ -61,6 +61,7 @@ use crate::invocation::InvocationTargetParameter;
 use crate::invocation::arguments::analyze_and_store_argument_type;
 use crate::invocation::arguments::get_unpacked_argument_type;
 use crate::invocation::arguments::holds_closure;
+use crate::invocation::arguments::minimum_unpacked_count;
 use crate::invocation::arguments::verify_argument_type;
 use crate::invocation::resolver::resolve_invocation_type;
 use crate::invocation::template_inference::infer_parameter_templates_from_argument;
@@ -1324,21 +1325,7 @@ where
                             .get_expression_type(argument_expression)
                             .map_or_else(get_mixed, |argument_type| with_template_bounds(argument_type).into_owned());
 
-                        // Count the number of elements that would be unpacked
-                        let unpacked_count = argument_value_type
-                            .types
-                            .as_ref()
-                            .iter()
-                            .fold(None::<usize>, |minimum_size, argument_atomic| {
-                                let size = if let TAtomic::Array(array) = argument_atomic {
-                                    array.get_minimum_size()
-                                } else {
-                                    0
-                                };
-
-                                Some(minimum_size.map_or(size, |current| current.min(size)))
-                            })
-                            .unwrap_or(0);
+                        let unpacked_count = minimum_unpacked_count(&argument_value_type);
                         number_of_provided_parameters += unpacked_count;
                         if !argument_value_type.types.iter().all(TAtomic::is_array) {
                             get_unpacked_argument_type(context, &argument_value_type, argument_expression.span());

@@ -633,6 +633,17 @@ pub fn verify_argument_type<'arena, A>(
 }
 
 /// Gets the element type when unpacking an argument with the spread operator.
+/// The fewest arguments unpacking a value of this type passes: none unless every member is an array that cannot be
+/// empty.
+pub(crate) fn minimum_unpacked_count(argument_type: &TUnion) -> usize {
+    argument_type
+        .types
+        .iter()
+        .map(|atomic| if let TAtomic::Array(array) = atomic { array.get_minimum_size() } else { 0 })
+        .min()
+        .unwrap_or(0)
+}
+
 pub fn get_unpacked_argument_type<A>(
     context: &mut Context<'_, '_, A>,
     argument_value_type: &TUnion,

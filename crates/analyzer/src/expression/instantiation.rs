@@ -31,9 +31,13 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::Argument;
 use mago_syntax::cst::ArgumentList;
+use mago_syntax::cst::Expression;
 use mago_syntax::cst::Instantiation;
+use mago_syntax::cst::PartialArgument;
 use mago_syntax::cst::PartialArgumentList;
+use mago_syntax::cst::PositionalArgument;
 use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::word;
@@ -50,12 +54,14 @@ use crate::invocation::InvocationTarget;
 use crate::invocation::MethodInvocationKind;
 use crate::invocation::MethodTargetContext;
 use crate::invocation::analyzer::analyze_invocation;
+use crate::invocation::arguments::minimum_unpacked_count;
 use crate::invocation::post_process::post_invocation_process;
 use crate::invocation::template_inference::infer_parameter_templates_from_argument;
 use crate::resolver::class_name::ResolutionOrigin;
 use crate::resolver::class_name::ResolvedClassname;
 use crate::resolver::class_name::resolve_classnames_from_expression;
 use crate::utils::template::get_generic_parameter_for_offset;
+use crate::utils::template::with_template_bounds;
 use crate::visibility::check_method_visibility_by_id;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for Instantiation<'arena> {
@@ -481,7 +487,14 @@ where
     } else if let Some(argument_list) = &argument_list
         && !argument_list.arguments.is_empty()
     {
-        if !metadata.has_incomplete_hierarchy() {
+        argument_list.analyze(context, block_context, artifacts)?;
+
+        let unpacked_values = argument_list.arguments.iter().map(|argument| match argument {
+            Argument::Positional(PositionalArgument { ellipsis: Some(_), value }) => Some(*value),
+            _ => None,
+        });
+
+        if !metadata.has_incomplete_hierarchy() && passes_arguments(unpacked_values, artifacts) {
             context.collector.report_with_code(
                 IssueCode::TooManyArguments,
                 Issue::error(format!(
@@ -495,8 +508,6 @@ where
                 .with_help("Remove the arguments, or define a `__construct` method in the class if arguments are needed for initialization."),
             );
         }
-
-        argument_list.analyze(context, block_context, artifacts)?;
     } else if !metadata.template_types.is_empty() {
         type_parameters = Some(metadata.template_types.iter().map(|_| wrap_atomic(TAtomic::Placeholder)).collect());
     }
@@ -689,7 +700,14 @@ where
     } else if let Some(argument_list) = argument_list
         && !argument_list.arguments.is_empty()
     {
-        if !class_like_metadata.has_incomplete_hierarchy() {
+        argument_list.analyze(context, block_context, artifacts)?;
+
+        let unpacked_values = argument_list.arguments.iter().map(|argument| match argument {
+            PartialArgument::Positional(PositionalArgument { ellipsis: Some(_), value }) => Some(*value),
+            _ => None,
+        });
+
+        if !class_like_metadata.has_incomplete_hierarchy() && passes_arguments(unpacked_values, artifacts) {
             context.collector.report_with_code(
                 IssueCode::TooManyArguments,
                 Issue::error("Anonymous class has no `__construct` method, but arguments were provided.")
@@ -697,11 +715,24 @@ where
                     .with_help("Remove the arguments, or define a `__construct` method in the anonymous class."),
             );
         }
-
-        argument_list.analyze(context, block_context, artifacts)?;
     }
 
     Ok(())
+}
+
+/// Whether arguments, each given as its unpacked value or `None` when not unpacked, surely pass a value: unpacking
+/// an array that may be empty passes none.
+fn passes_arguments<'arena>(
+    mut unpacked_values: impl Iterator<Item = Option<&'arena Expression<'arena>>>,
+    artifacts: &AnalysisArtifacts,
+) -> bool {
+    unpacked_values.any(|value| {
+        value.is_none_or(|value| {
+            artifacts
+                .get_expression_type(value)
+                .is_some_and(|argument_type| minimum_unpacked_count(&with_template_bounds(argument_type)) > 0)
+        })
+    })
 }
 
 /// Reads a template of the instantiated class off what the inherited constructor bound in its
