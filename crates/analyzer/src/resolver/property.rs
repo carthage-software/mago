@@ -250,7 +250,12 @@ where
                 result.has_ambiguous_path = true;
 
                 if !block_context.flags.inside_isset() && !known_property {
-                    report_ambiguous_access(context, property_selector, object_expression.span(), word("object"));
+                    report_ambiguous_access(
+                        context,
+                        property_selector.span(),
+                        object_expression.span(),
+                        word("object"),
+                    );
                 }
 
                 continue;
@@ -278,7 +283,7 @@ where
                     if !block_context.flags.inside_isset() && !known_property {
                         report_ambiguous_access(
                             context,
-                            property_selector,
+                            property_selector.span(),
                             object_expression.span(),
                             object_type.get_id(),
                         );
@@ -314,7 +319,7 @@ where
                     if !block_context.flags.inside_isset() && !known_property {
                         report_ambiguous_access(
                             context,
-                            property_selector,
+                            property_selector.span(),
                             object_expression.span(),
                             object_type.get_id(),
                         );
@@ -347,7 +352,7 @@ where
                         if !block_context.flags.inside_isset() && !known_property {
                             report_ambiguous_access(
                                 context,
-                                property_selector,
+                                property_selector.span(),
                                 object_expression.span(),
                                 object_type.get_id(),
                             );
@@ -1307,6 +1312,21 @@ where
             return None;
         }
 
+        if let TObject::Named(named_object) = object
+            && named_object.get_intersection_types().is_some_and(|types| {
+                types.iter().any(|atomic| {
+                    matches!(atomic, TAtomic::GenericParameter(parameter) if parameter.constraint.types.iter().any(|constraint| matches!(constraint, TAtomic::Object(TObject::Any) | TAtomic::Mixed(_))))
+                })
+            })
+        {
+            result.has_ambiguous_path = true;
+            if !block_context.flags.inside_isset() {
+                report_ambiguous_access(context, selector.span(), object_expr.span(), word("object"));
+            }
+
+            return None;
+        }
+
         if class_metadata.flags.allows_dynamic_properties() {
             if !for_assignment && !block_context.flags.inside_isset() {
                 report_possibly_non_existent_property(
@@ -1894,7 +1914,7 @@ fn report_access_on_non_object<A>(
 
 fn report_ambiguous_access<A>(
     context: &mut Context<'_, '_, A>,
-    selector: &ClassLikeMemberSelector,
+    selector_span: Span,
     object_span: Span,
     object_type: Word,
 ) where
@@ -1903,7 +1923,7 @@ fn report_ambiguous_access<A>(
     context.collector.report_with_code(
         IssueCode::AmbiguousObjectPropertyAccess,
         Issue::warning(format!("Cannot statically verify property access on a generic `{object_type}` type."))
-            .with_annotation(Annotation::primary(selector.span()).with_message("Accessing property here"))
+            .with_annotation(Annotation::primary(selector_span).with_message("Accessing property here"))
             .with_annotation(
                 Annotation::secondary(object_span).with_message(format!("This expression has type `{object_type}`")),
             )
