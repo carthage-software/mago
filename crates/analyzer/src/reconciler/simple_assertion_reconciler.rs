@@ -2824,7 +2824,9 @@ where
                     acceptable_types.push(atomic);
                 }
             }
-            TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_)) => {
+            TAtomic::Scalar(
+                TScalar::String(_) | TScalar::ClassLikeString(_) | TScalar::ArrayKey | TScalar::Generic,
+            ) => {
                 acceptable_types.push(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any {
                     kind: TClassLikeStringKind::Class,
                 })));
@@ -2934,7 +2936,9 @@ where
                     acceptable_types.push(atomic);
                 }
             }
-            TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_)) => {
+            TAtomic::Scalar(
+                TScalar::String(_) | TScalar::ClassLikeString(_) | TScalar::ArrayKey | TScalar::Generic,
+            ) => {
                 acceptable_types.push(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any {
                     kind: TClassLikeStringKind::Class,
                 })));
