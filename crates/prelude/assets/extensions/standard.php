@@ -1556,7 +1556,11 @@ function str_repeat(string $string, int $times): string {}
 /**
  * @pure
  *
- * @return non-empty-list<non-negative-int>
+ * @return (
+ *   $mode is 0
+ *     ? non-empty-list<non-negative-int>
+ *     : ($mode is 1 ? array<int<0, 255>, positive-int> : ($mode is 2 ? array<int<0, 255>, 0> : string))
+ * )
  */
 function count_chars(string $string, int $mode = 0): array|string {}
 
