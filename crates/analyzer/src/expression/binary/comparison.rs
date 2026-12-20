@@ -737,15 +737,19 @@ fn check_comparison_operand<'ast, 'arena, A>(
             .with_help("Ensure this operand is non-null or that comparison with `null` is intended and handled safely."),
         );
     } else if operand_type.is_mixed() {
-        context.collector.report_with_code(
-            IssueCode::MixedOperand,
-            Issue::error(format!("{side} operand in `{op_str}` comparison has `mixed` type."))
-                .with_annotation(Annotation::primary(operand.span()).with_message("This has type `mixed`"))
-                .with_note(format!(
-                    "The result of comparing `mixed` types with `{op_str}` is unpredictable and can hide bugs."
-                ))
-                .with_help("Ensure this operand has a known, comparable type before using this comparison operator."),
-        );
+        if !context.collector.report_ignored(IssueCode::MixedOperand.as_str(), operand.span()) {
+            context.collector.report_with_code(
+                IssueCode::MixedOperand,
+                Issue::error(format!("{side} operand in `{op_str}` comparison has `mixed` type."))
+                    .with_annotation(Annotation::primary(operand.span()).with_message("This has type `mixed`"))
+                    .with_note(format!(
+                        "The result of comparing `mixed` types with `{op_str}` is unpredictable and can hide bugs."
+                    ))
+                    .with_help(
+                        "Ensure this operand has a known, comparable type before using this comparison operator.",
+                    ),
+            );
+        }
     } else if operand_type.is_false() {
         context.collector.report_with_code(
             IssueCode::FalseOperand,

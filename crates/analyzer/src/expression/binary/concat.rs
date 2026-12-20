@@ -388,7 +388,9 @@ fn analyze_string_concat_operand<'arena, A>(
                 current_atomic_is_valid = true;
             }
             TAtomic::Mixed(_) => {
-                if !reported_invalid_issue {
+                if !reported_invalid_issue
+                    && !context.collector.report_ignored(IssueCode::MixedOperand.as_str(), operand.span())
+                {
                     context.collector.report_with_code(
                         IssueCode::MixedOperand,
                         Issue::error(format!(
@@ -400,9 +402,9 @@ fn analyze_string_concat_operand<'arena, A>(
                         .with_note("Using `mixed` in string concatenation is unsafe as the actual runtime type and its string representation are unknown.")
                         .with_help("Ensure the operand has a known type (`string`, `int`, `null`, `false`, or stringable object) using type hints, assertions, or checks."),
                     );
-
-                    reported_invalid_issue = true;
                 }
+
+                reported_invalid_issue = true;
 
                 overall_type_match = false;
             }

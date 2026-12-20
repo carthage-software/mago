@@ -2101,7 +2101,7 @@ where
                     ),
                 );
             }
-        } else {
+        } else if !context.collector.report_ignored(IssueCode::MixedArrayAccess.as_str(), span) {
             context.collector.report_with_code(
                 IssueCode::MixedArrayAccess,
                 Issue::error(format!("Unsafe array access on type `{}`.", mixed.get_id()))
