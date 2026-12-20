@@ -4563,6 +4563,7 @@ test_case!(loose_comparison_with_an_empty_array_narrows);
 test_case!(intersection_of_class_like_string_kinds);
 test_case!(static_float_property_stores_ints_as_floats);
 test_case!(float_property_assignment_has_the_stored_value);
+test_case!(docblock_pragma_covers_its_docblock);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
