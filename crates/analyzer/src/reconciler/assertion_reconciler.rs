@@ -53,6 +53,8 @@ use mago_codex::ttype::get_never;
 use mago_codex::ttype::get_true;
 use mago_codex::ttype::get_undefined_null;
 use mago_codex::ttype::intersect_union_types;
+use mago_codex::ttype::template::TemplateResult;
+use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
 use mago_php_version::PHPVersion;
@@ -1206,7 +1208,8 @@ fn specialize_from_ancestor(
 
     let mut arguments: Vec<TUnion> =
         descendant_metadata.template_types.values().map(|template| template.constraint.clone()).collect();
-    let mut specialized = false;
+    let mut bound_templates = TemplateResult::default();
+    let mut specialized = vec![false; arguments.len()];
     for ((template_name, _), argument) in ancestor_metadata.template_types.iter().zip(ancestor_arguments) {
         if let Some(bound) = extended.get(template_name)
             && let Some(index) = get_bound_template_index(descendant_metadata, bound)
@@ -1221,11 +1224,30 @@ fn specialize_from_ancestor(
             )
         {
             arguments[index] = argument.clone();
-            specialized = true;
+            specialized[index] = true;
+            if let Some((name, _)) = descendant_metadata.template_types.get_index(index) {
+                bound_templates.add_lower_bound(
+                    *name,
+                    GenericParent::ClassLike(descendant_metadata.name),
+                    argument.clone(),
+                );
+            }
         }
     }
 
-    specialized.then(|| TNamedObject { type_parameters: Some(arguments.into_boxed_slice()), ..descendant.clone() })
+    if !specialized.contains(&true) {
+        return None;
+    }
+
+    for (argument, _) in arguments
+        .iter_mut()
+        .zip(&specialized)
+        .filter(|(argument, specialized)| !**specialized && argument.has_template_types())
+    {
+        *argument = inferred_type_replacer::replace(argument, &bound_templates, codebase);
+    }
+
+    Some(TNamedObject { type_parameters: Some(arguments.into_boxed_slice()), ..descendant.clone() })
 }
 
 fn get_bound_template_index(class_metadata: &ClassLikeMetadata, bound_type: &TUnion) -> Option<usize> {
