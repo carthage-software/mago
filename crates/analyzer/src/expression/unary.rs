@@ -1987,7 +1987,17 @@ where
                     } else if float.is_finite() {
                         possibilities.push(TAtomic::Scalar(TScalar::numeric_string()));
                     } else {
-                        possibilities.push(TAtomic::Scalar(TScalar::non_empty_string()));
+                        let finite = matches!(float, TFloat::Float).then(TScalar::numeric_string);
+                        let special: &[&str] = match float {
+                            TFloat::PositiveInfinite => &["INF"],
+                            TFloat::NegativeInfinite => &["-INF"],
+                            TFloat::Nan => &["NAN"],
+                            _ => &["INF", "-INF", "NAN"],
+                        };
+
+                        possibilities.extend(finite.into_iter().map(TAtomic::Scalar));
+                        possibilities
+                            .extend(special.iter().map(|value| TAtomic::Scalar(TScalar::literal_string(word(value)))));
                     }
                 }
                 TScalar::Numeric => possibilities.push(TAtomic::Scalar(TScalar::numeric_string())),
