@@ -52,7 +52,7 @@ pub(crate) fn is_contained_by(
 
     let mut all_parameters_match = true;
     for (parameter_offset, container_type_parameter) in container_type_parameters.iter().enumerate() {
-        let Some((template_name, _)) = container_metadata.template_types.get_index(parameter_offset) else {
+        let Some((template_name, template)) = container_metadata.template_types.get_index(parameter_offset) else {
             continue;
         };
 
@@ -135,6 +135,14 @@ pub(crate) fn is_contained_by(
             }
 
             continue;
+        }
+
+        if variance.is_covariant()
+            && input_is_container_class
+            && matches!(input_type_part, TAtomic::Object(TObject::Named(input_object))
+                if input_object.get_variance(parameter_offset).is_some_and(|variance| variance.is_bivariant()))
+        {
+            specialized_template_type = template.constraint.clone();
         }
 
         let forward_inside_assertion = inside_assertion && !specialized_template_type.has_template_types();

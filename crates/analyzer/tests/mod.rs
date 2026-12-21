@@ -4603,6 +4603,7 @@ test_case!(generator_send_type_is_contravariant);
 test_case!(generic_class_string_matches_class_name);
 test_case!(empty_generic_array_keeps_key_kind_union);
 test_case!(array_merge_iterable_overwrites_and_shifts_keys);
+test_case!(star_projection_fits_covariant_bound);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
