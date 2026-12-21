@@ -715,4 +715,82 @@ mod tests {
             }
         "#}
     }
+
+    test_lint_success! {
+        name = issue_3200_write_through_a_reference_is_used,
+        rule = NoRedundantVariableRule,
+        code = indoc! {r#"
+            <?php
+
+            function set_at_path(array &$data, string $path, mixed $value): void
+            {
+                $cursor = &$data;
+                foreach (explode('.', $path) as $key) {
+                    $cursor = &$cursor[$key];
+                }
+                $cursor = $value;
+            }
+
+            function list_reference(array $pair): array
+            {
+                [, &$second] = $pair;
+                $second = 2;
+                return $pair;
+            }
+
+            function foreach_reference(array $items): array
+            {
+                foreach ($items as &$item) {
+                    $item = 1;
+                }
+                $item = 2;
+                return $items;
+            }
+
+            function array_reference(): array
+            {
+                $count = 0;
+                $seen = ['count' => &$count];
+                $count = 3;
+                return $seen;
+            }
+        "#}
+    }
+
+    test_lint_success! {
+        name = issue_3200_index_of_a_destructured_element_is_read,
+        rule = NoRedundantVariableRule,
+        code = indoc! {r#"
+            <?php
+
+            function store_at(array $map): array
+            {
+                $key = 'a';
+                [$map[$key]] = [1];
+                return $map;
+            }
+
+            function list_key(array $pair): string
+            {
+                $key = 'a';
+                [$key => $value] = $pair;
+                return $value;
+            }
+        "#}
+    }
+
+    test_lint_success! {
+        name = issue_3200_variable_bound_by_reference_writes_through,
+        rule = NoRedundantVariableRule,
+        code = indoc! {r#"
+            <?php
+
+            function reset_rows(array $data): array
+            {
+                $alias = &$data;
+                $alias = [];
+                return $data;
+            }
+        "#}
+    }
 }

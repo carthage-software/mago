@@ -650,4 +650,149 @@ mod tests {
             }
         "#}
     }
+
+    test_lint_success! {
+        name = issue_3200_destructuring_into_elements_reads_the_base,
+        rule = NoDeadStoreRule,
+        code = indoc! {r#"
+            <?php
+
+            function split_day(array $row): array
+            {
+                $fields = $row;
+                [$fields['day'], $fields['suffix']] = ordinal((int) $fields['day']);
+                return $fields;
+            }
+
+            function store_at(array $map): array
+            {
+                $key = 'a';
+                [$map[$key]] = [1];
+                return $map;
+            }
+
+            function list_key(array $pair): string
+            {
+                $key = 'a';
+                [$key => $value] = $pair;
+                return $value;
+            }
+
+            function foreach_into_element(array $rows): array
+            {
+                $row = ['k' => 0, 'x' => 1];
+                foreach ($rows as $row['k']) {
+                    echo $row['x'];
+                }
+                return $row;
+            }
+        "#}
+    }
+
+    test_lint_success! {
+        name = issue_3200_short_circuit_assignment_is_conditional,
+        rule = NoDeadStoreRule,
+        code = indoc! {r#"
+            <?php
+
+            function short_circuit(bool $flag): string
+            {
+                $label = 'default';
+                $flag && $label = 'flagged';
+                return $label;
+            }
+
+            function first_existing(string $a, string $b): ?string
+            {
+                if (file_exists($path = $a) || file_exists($path = $b)) {
+                    return $path;
+                }
+                return null;
+            }
+
+            function coalesce(?string $given): string
+            {
+                $label = 'default';
+                echo $given ?? ($label = 'null');
+                return $label;
+            }
+
+            function ternary(bool $flag): string
+            {
+                $label = 'default';
+                echo $flag ? ($label = 'yes') : 'no';
+                return $label;
+            }
+
+            function elvis(string $given): string
+            {
+                $label = 'default';
+                echo $given ?: ($label = 'empty');
+                return $label;
+            }
+        "#}
+    }
+
+    test_lint_failure! {
+        name = issue_3200_store_before_a_short_circuit_and_a_later_store_is_dead,
+        rule = NoDeadStoreRule,
+        count = 2,
+        code = indoc! {r#"
+            <?php
+
+            function f(bool $flag): int
+            {
+                $x = 1;
+                $flag && $x = 2;
+                $x = 3;
+                return $x;
+            }
+        "#}
+    }
+
+    test_lint_failure! {
+        name = issue_3200_store_from_a_list_overwritten_before_a_read_is_dead,
+        rule = NoDeadStoreRule,
+        code = indoc! {r#"
+            <?php
+
+            function f(array $pair): int
+            {
+                [$a, $b] = $pair;
+                $a = 1;
+                return $a + $b;
+            }
+        "#}
+    }
+
+    test_lint_failure! {
+        name = issue_3200_store_before_a_reference_binding_is_dead,
+        rule = NoDeadStoreRule,
+        code = indoc! {r#"
+            <?php
+
+            function f(array $data): array
+            {
+                $cursor = 1;
+                $cursor = &$data;
+                $cursor = [];
+                return $data;
+            }
+        "#}
+    }
+
+    test_lint_failure! {
+        name = issue_3200_store_before_an_xor_assignment_is_dead,
+        rule = NoDeadStoreRule,
+        code = indoc! {r#"
+            <?php
+
+            function f(bool $flag): int
+            {
+                $x = 1;
+                $flag xor $x = 2;
+                return $x;
+            }
+        "#}
+    }
 }
