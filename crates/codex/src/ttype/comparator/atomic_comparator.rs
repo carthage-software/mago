@@ -731,7 +731,7 @@ fn specialize_property_type<'property>(
 
 /// Whether an alias reaches itself through aliases alone, with no array or object in between,
 /// as `A = B|int` with `B = A|string` does: such a cycle adds no values.
-fn alias_names_itself<'codebase>(
+pub(super) fn alias_names_itself<'codebase>(
     codebase: &'codebase CodebaseMetadata,
     alias: &TAtomic,
     body: &'codebase TUnion,

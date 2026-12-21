@@ -39,6 +39,25 @@ pub fn is_contained_by(
 
     let container_arrays = container_type.types.iter().filter(|atomic| atomic.is_array()).count();
     for input_type_part in input_type.types.as_ref() {
+        if let TAtomic::Alias(alias) = input_type_part
+            && container_type.types.len() > 1
+            && let Some(resolved) = alias.resolve(codebase)
+            && resolved.types.len() > 1
+            && !atomic_comparator::alias_names_itself(codebase, input_type_part, resolved, &mut Vec::new())
+        {
+            all_matched &= is_contained_by(
+                codebase,
+                resolved,
+                container_type,
+                ignore_null,
+                ignore_false,
+                inside_assertion,
+                union_comparison_result,
+            );
+
+            continue;
+        }
+
         if container_arrays > 1
             && let Some(variants) = split_shape_variants(input_type_part)
             && variants.iter().all(|variant| {
