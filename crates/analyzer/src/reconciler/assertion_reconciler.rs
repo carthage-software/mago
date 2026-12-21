@@ -2151,6 +2151,15 @@ where
                     TClassLikeString::OfType { constraint, .. } => constraint.as_ref(),
                 };
 
+                let erased_constraint;
+                let constraint = match constraint {
+                    TAtomic::Object(TObject::Named(named)) if named.type_parameters.is_some() => {
+                        erased_constraint = TAtomic::Object(TObject::Named(named.clone().with_type_parameters(None)));
+                        &erased_constraint
+                    }
+                    _ => constraint,
+                };
+
                 if is_contained_by(
                     context.codebase,
                     &TClassLikeString::literal(assertion_class_string_val).get_object_type(context.codebase),
