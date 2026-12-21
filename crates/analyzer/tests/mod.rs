@@ -4594,6 +4594,7 @@ test_case!(array_map_pads_shorter_arrays_with_null);
 test_case!(range_rejects_invalid_step);
 test_case!(date_suffix_and_literal_formats);
 test_case!(intdiv_divisor_crossing_zero);
+test_case!(override_void_over_mixed_and_by_reference_return);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

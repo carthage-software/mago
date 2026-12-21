@@ -27,6 +27,7 @@ pub enum SignatureCompatibilityIssue {
     ParameterCountMismatch { child_required_count: usize, parent_required_count: usize },
     IncompatibleParameterType { parameter_index: usize, child_type: Word, parent_type: Word },
     ParameterByReferenceMismatch { parameter_index: usize, child_is_by_reference: bool },
+    ReturnByReferenceMismatch,
     IncompatibleReturnType { child_type: Word, parent_type: Word },
     IncompatibleThrowType { child_type: Word, parent_type: Word, child_is_implicit: bool },
     MissingReturnTypeDeclaration { parent_type: Word },
@@ -265,6 +266,12 @@ pub fn validate_method_signature_compatibility(
         }
     }
 
+    if parent_method.flags.is_by_reference() && !child_method.flags.is_by_reference() {
+        issues.push(SignatureCompatibilityIssue::ReturnByReferenceMismatch);
+
+        return issues;
+    }
+
     let child_expansion_options = TypeExpansionOptions {
         self_class: Some(child_class_name),
         static_class_type: StaticClassType::Name(child_class_name),
@@ -431,8 +438,8 @@ pub fn validate_method_signature_compatibility(
         }
 
         let mut comparison_result = ComparisonResult::new();
-        let is_compatible =
-            union_comparator::is_contained_by(
+        let is_compatible = (!child_return.type_union.is_void() || parent_return.type_union.is_void())
+            && union_comparator::is_contained_by(
                 codebase,
                 &expanded_child_return_type,
                 &expanded_parent_return_type,
@@ -440,7 +447,8 @@ pub fn validate_method_signature_compatibility(
                 false,
                 false,
                 &mut comparison_result,
-            ) && !native_int_only_fits_as_float(Some(&child_return.type_union), Some(&parent_return.type_union));
+            )
+            && !native_int_only_fits_as_float(Some(&child_return.type_union), Some(&parent_return.type_union));
 
         if !is_compatible {
             issues.push(SignatureCompatibilityIssue::IncompatibleReturnType {

@@ -3622,6 +3622,23 @@ fn report_signature_compatibility_issue<'ctx, A>(
                 .with_help(format!("Pass `{param_name}` {parent_passing}, as the parent method does.")),
             );
         }
+        SignatureCompatibilityIssue::ReturnByReferenceMismatch => {
+            context.collector.report_with_code(
+                IssueCode::IncompatibleReturnType,
+                Issue::error(format!(
+                    "`{child_name}::{method_name}()` returns by value but parent `{parent_name}::{method_name}()` returns by reference"
+                ))
+                .with_annotation(Annotation::primary(primary_span).with_message("Returns by value here"))
+                .with_annotation(Annotation::secondary(parent_class_span).with_message(format!(
+                    "Parent method `{parent_name}::{method_name}()` returns by reference"
+                )))
+                .with_annotation(
+                    Annotation::secondary(child_class_span).with_message(format!("In class `{child_name}`")),
+                )
+                .with_note("PHP requires an override of a method that returns by reference to return by reference too: this is a fatal error.")
+                .with_help("Declare the method with `&`, as the parent method does."),
+            );
+        }
         SignatureCompatibilityIssue::IncompatibleReturnType { child_type, parent_type } => {
             context.collector.report_with_code(
                 IssueCode::IncompatibleReturnType,
