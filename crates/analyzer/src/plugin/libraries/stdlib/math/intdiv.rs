@@ -71,17 +71,15 @@ impl FunctionReturnTypeProvider for IntdivProvider {
             }
         };
 
-        let (lowest, highest) = bounds(0, b"num1")?;
+        let dividends: [i64; 2] = bounds(0, b"num1")?.into();
         let (smallest, largest) = bounds(1, b"num2")?;
-        if smallest <= 0 && largest >= 0 {
-            return None;
-        }
-
-        let corners = [(lowest, smallest), (lowest, largest), (highest, smallest), (highest, largest)]
-            .map(|(dividend, divisor)| i128::from(dividend) / i128::from(divisor));
+        let corners = [smallest, -1, 1, largest]
+            .into_iter()
+            .filter(|divisor| *divisor != 0 && (smallest..=largest).contains(divisor))
+            .flat_map(|divisor| dividends.map(|dividend| i128::from(dividend) / i128::from(divisor)));
         // `intdiv(PHP_INT_MIN, -1)` throws instead of returning `PHP_INT_MAX + 1`.
-        let minimum = corners.into_iter().min()? as i64;
-        let maximum = corners.into_iter().max()?.min(i128::from(i64::MAX)) as i64;
+        let minimum = corners.clone().min()? as i64;
+        let maximum = corners.max()?.min(i128::from(i64::MAX)) as i64;
 
         let integer = if strict {
             TInteger::from_bounds((minimum != i64::MIN).then_some(minimum), (maximum != i64::MAX).then_some(maximum))
