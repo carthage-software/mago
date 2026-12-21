@@ -101,7 +101,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Expression<'arena> {
             Expression::Array(expr) => expr.analyze(context, block_context, artifacts),
             Expression::LegacyArray(expr) => expr.analyze(context, block_context, artifacts),
             Expression::ArrayAccess(expr) => expr.analyze(context, block_context, artifacts),
-            Expression::ArrayAppend(_) => {
+            Expression::ArrayAppend(append) => {
+                append.array.analyze(context, block_context, artifacts)?;
                 context.collector.report_with_code(
                     IssueCode::ArrayAppendInReadContext,
                     Issue::error("Array append syntax `[]` cannot be used in a read context.")
