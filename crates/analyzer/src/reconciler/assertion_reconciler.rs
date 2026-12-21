@@ -28,6 +28,7 @@ use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::bool::TBool;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeStringKind;
+use mago_codex::ttype::atomic::scalar::class_like_string::is_valid_class_name;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
@@ -2024,6 +2025,11 @@ where
                 }
             }
             TAtomic::Scalar(TScalar::ClassLikeString(_)) => {
+                if !is_valid_class_name(assertion_str_val) {
+                    did_remove_type = true;
+                    continue;
+                }
+
                 if !context.codebase.class_like_exists(assertion_str_val) {
                     acceptable_types.push(literal_asserted_type.clone());
                     continue;

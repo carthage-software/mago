@@ -305,3 +305,15 @@ impl std::fmt::Display for TClassLikeStringKind {
         write!(f, "{}", mago_bytes::BytesDisplay(self.as_bytes()))
     }
 }
+
+/// Whether a string can name a class: identifiers joined by single backslashes, with at most one
+/// leading backslash.
+#[must_use]
+pub fn is_valid_class_name(name: &[u8]) -> bool {
+    name.strip_prefix(b"\\").unwrap_or(name).split(|byte| *byte == b'\\').all(|part| {
+        part.split_first().is_some_and(|(&first, rest)| {
+            (first == b'_' || first.is_ascii_alphabetic() || first >= 0x80)
+                && rest.iter().all(|byte| *byte == b'_' || byte.is_ascii_alphanumeric() || *byte >= 0x80)
+        })
+    })
+}

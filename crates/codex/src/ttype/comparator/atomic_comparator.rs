@@ -23,6 +23,7 @@ use crate::ttype::atomic::object::with_properties::TObjectWithProperties;
 use crate::ttype::atomic::reference::TReference;
 use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::class_like_string::TClassLikeString;
+use crate::ttype::atomic::scalar::class_like_string::is_valid_class_name;
 use crate::ttype::atomic::scalar::float::TFloat;
 use crate::ttype::atomic::scalar::int::TInteger;
 use crate::ttype::atomic::scalar::string::TString;
@@ -814,6 +815,7 @@ pub(crate) fn can_be_identical(
     {
         return match (class_string, string.get_known_literal_value()) {
             (TClassLikeString::Literal { value }, Some(str_value)) => value.as_bytes().eq_ignore_ascii_case(str_value),
+            (_, Some(str_value)) if !is_valid_class_name(str_value) => false,
             (_, Some(str_value)) => {
                 let name = str_value.strip_prefix(b"\\").unwrap_or(str_value);
 
