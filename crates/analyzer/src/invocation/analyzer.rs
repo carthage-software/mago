@@ -520,6 +520,9 @@ where
 
         let parameter_type = if let Some(mut pt) = parameter_type {
             filter_array_filter_callback_type(&invocation.target, &mut pt, &analyzed_argument_types);
+            if *argument_offset == 0 && !has_unpacked_arguments {
+                pad_array_map_callback_type(&invocation.target, &mut pt, &analyzed_argument_types);
+            }
             if let Some(base_parameter_type) = &base_parameter_type_for_inference
                 && match argument_expression {
                     Expression::Closure(closure) => closure.return_type_hint.is_some(),
@@ -2549,6 +2552,64 @@ fn filter_array_filter_callback_type(
             false
         }
     });
+}
+
+/// `array_map()` passes `null` for the missing values of the shorter arrays.
+fn pad_array_map_callback_type(
+    target: &InvocationTarget<'_>,
+    parameter_type: &mut TUnion,
+    analyzed_argument_types: &[Option<(Rc<TUnion>, Span)>],
+) {
+    if analyzed_argument_types.len() < 3
+        || !target.get_function_like_identifier().is_some_and(
+            |id| matches!(id, FunctionLikeIdentifier::Function(name) if name.as_bytes().eq_ignore_ascii_case(b"array_map")),
+        )
+    {
+        return;
+    }
+
+    let Some(sizes) = analyzed_argument_types[1..]
+        .iter()
+        .map(|argument| argument.as_ref().and_then(|(argument_type, _)| get_maximum_array_size(argument_type)))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return;
+    };
+
+    let longest = sizes.iter().copied().max().unwrap_or(0);
+    let padded = [sizes[0] < longest, sizes[1..].iter().any(|size| *size < longest)];
+    if !padded.contains(&true) {
+        return;
+    }
+
+    for atomic in parameter_type.types.to_mut() {
+        let TAtomic::Callable(TCallable::Signature(signature)) = atomic else {
+            continue;
+        };
+
+        for (parameter, padded) in signature.get_parameters_mut().iter_mut().zip(padded) {
+            if padded && let Some(parameter_type) = parameter.get_type_signature_mut() {
+                *parameter_type = std::mem::replace(parameter_type, get_mixed()).as_nullable();
+            }
+        }
+    }
+}
+
+fn get_maximum_array_size(array_type: &TUnion) -> Option<usize> {
+    array_type.types.iter().try_fold(0, |longest, atomic| {
+        let TAtomic::Array(array) = atomic else {
+            return None;
+        };
+
+        let size = match array {
+            _ if array.is_empty() => 0,
+            TArray::List(list) if list.element_type.is_never() => list.known_elements.as_ref()?.len(),
+            TArray::Keyed(keyed) if keyed.parameters.is_none() => keyed.known_items.as_ref()?.len(),
+            _ => return None,
+        };
+
+        Some(longest.max(size))
+    })
 }
 
 fn filter_array_map_callback_type(target: &InvocationTarget<'_>, parameter_type: &mut TUnion, argument_count: usize) {
