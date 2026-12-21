@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use mago_word::Word;
+
+use crate::consts::MAX_ENUM_CASES_FOR_ANALYSIS;
 use crate::metadata::CodebaseMetadata;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::array::TArray;
@@ -39,6 +42,23 @@ pub fn is_contained_by(
 
     let container_arrays = container_type.types.iter().filter(|atomic| atomic.is_array()).count();
     for input_type_part in input_type.types.as_ref() {
+        if let TAtomic::Object(TObject::Enum(r#enum)) = input_type_part
+            && r#enum.case.is_none()
+            && let Some(cases) = get_enum_cases_named_by(codebase, r#enum.name, container_type)
+        {
+            all_matched &= is_contained_by(
+                codebase,
+                &cases,
+                container_type,
+                ignore_null,
+                ignore_false,
+                inside_assertion,
+                union_comparison_result,
+            );
+
+            continue;
+        }
+
         if let TAtomic::Alias(alias) = input_type_part
             && container_type.types.len() > 1
             && let Some(resolved) = alias.resolve(codebase)
@@ -178,6 +198,28 @@ pub fn is_return_type_contained_by(
 /// Splits a sealed shape or list into the shapes it may be: each optional key present or absent,
 /// and a small union of literals at a key one literal at a time. `None` when there is nothing to
 /// split or the split grows past a few variants.
+/// The cases of an enum, when the container names some of them one by one.
+fn get_enum_cases_named_by(codebase: &CodebaseMetadata, enum_name: Word, container: &TUnion) -> Option<TUnion> {
+    if !container.types.iter().any(|atomic| {
+        matches!(atomic, TAtomic::Object(TObject::Enum(r#enum)) if r#enum.case.is_some() && r#enum.name.as_bytes().eq_ignore_ascii_case(enum_name.as_bytes()))
+    }) {
+        return None;
+    }
+
+    let metadata = codebase.get_enum(enum_name.as_bytes())?;
+    if metadata.enum_cases.is_empty() || metadata.enum_cases.len() > MAX_ENUM_CASES_FOR_ANALYSIS {
+        return None;
+    }
+
+    Some(TUnion::from_vec(
+        metadata
+            .enum_cases
+            .keys()
+            .map(|case| TAtomic::Object(TObject::new_enum_case(metadata.original_name, *case)))
+            .collect(),
+    ))
+}
+
 fn split_shape_variants(atomic: &TAtomic) -> Option<Vec<TAtomic>> {
     const MAXIMUM_VARIANTS: usize = 16;
 
