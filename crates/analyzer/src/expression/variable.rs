@@ -414,7 +414,7 @@ fn find_similar_variable_names(context: &BlockContext<'_>, target: &[u8]) -> Vec
         }
     }
 
-    suggestions.sort_by_key(|k| k.0);
+    suggestions.sort_unstable();
     suggestions.into_iter().map(|(_, name)| BytesDisplay(name).to_string()).collect()
 }
 
@@ -487,6 +487,45 @@ mod tests {
             IssueCode::PossiblyUndefinedVariable, // $key
             IssueCode::PossiblyUndefinedVariable, // $value
             IssueCode::PossiblyUndefinedVariable, // $y
+        ]
+    }
+
+    test_analysis! {
+        name = undefined_variable_in_nested_loop_is_reported_once,
+        code = indoc! {"
+            <?php
+
+            final class Box
+            {
+                public mixed $value = null;
+            }
+
+            /** @param list<int> $rows */
+            function nested(array $rows, Box $box): void
+            {
+                foreach ($rows as $row) {
+                    do {
+                        if ($box->value !== null) {
+                            for ($i = 1; $i < 3; $i++) {
+                                switch ($alpha) {
+                                    case 1:
+                                        if ($map) {
+                                            break;
+                                        }
+                                }
+                            }
+                        }
+                    } while ($alpha && $beta);
+                }
+            }
+        "},
+        issues = [
+            IssueCode::UndefinedVariable, // $map
+            IssueCode::PossiblyUndefinedVariable, // $alpha
+            IssueCode::PossiblyUndefinedVariable, // $alpha
+            IssueCode::PossiblyUndefinedVariable, // $beta
+            IssueCode::MixedOperand,
+            IssueCode::MixedOperand,
         ]
     }
 
