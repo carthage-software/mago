@@ -1234,7 +1234,12 @@ fn scrape_type_properties(
     if let TAtomic::Object(TObject::Named(named_object)) = &atomic {
         let fq_class_name = named_object.get_name();
         if let Some(type_parameters) = named_object.get_type_parameters() {
-            if named_object.has_intersection_types() {
+            if named_object.has_intersection_types()
+                || named_object
+                    .variances
+                    .as_ref()
+                    .is_some_and(|variances| variances.iter().any(|variance| !variance.is_invariant()))
+            {
                 combination.value_types.insert(atomic.get_id(), atomic);
 
                 return;
