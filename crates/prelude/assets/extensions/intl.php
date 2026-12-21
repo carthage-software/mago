@@ -2658,46 +2658,6 @@ class IntlRuleBasedBreakIterator extends IntlBreakIterator implements Traversabl
     public function __construct(string $rules, bool $compiled = false) {}
 
     /**
-     * @param string|null $locale
-     *
-     * @return IntlRuleBasedBreakIterator
-     */
-    public static function createCharacterInstance($locale = null) {}
-
-    /**
-     * @return IntlRuleBasedBreakIterator
-     */
-    public static function createCodePointInstance() {}
-
-    /**
-     * @param string|null $locale
-     *
-     * @return IntlRuleBasedBreakIterator
-     */
-    public static function createLineInstance($locale = null) {}
-
-    /**
-     * @param string|null $locale
-     *
-     * @return IntlRuleBasedBreakIterator
-     */
-    public static function createSentenceInstance($locale = null) {}
-
-    /**
-     * @param string|null $locale
-     *
-     * @return IntlRuleBasedBreakIterator
-     */
-    public static function createTitleInstance($locale = null) {}
-
-    /**
-     * @param string|null $locale
-     *
-     * @return IntlRuleBasedBreakIterator
-     */
-    public static function createWordInstance($locale = null) {}
-
-    /**
      * @pure
      */
     public function getBinaryRules(): string|false {}

@@ -4588,6 +4588,7 @@ test_case!(virtual_property_hook_implements_only_its_own_hooks);
 test_case!(enum_cases_referencing_each_other_across_enums);
 test_case!(readonly_implements_abstract_get_only_property);
 test_case!(increment_refreshes_narrowed_offset);
+test_case!(intl_rule_based_break_iterator_factories);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
