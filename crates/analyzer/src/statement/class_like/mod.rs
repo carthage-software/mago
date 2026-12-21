@@ -4026,8 +4026,12 @@ fn check_class_like_properties<'ctx, A>(
                     );
             }
 
-            if (property_metadata.write_visibility != property_metadata.read_visibility
-                || parent_property.write_visibility != parent_property.read_visibility)
+            let parent_is_abstract_get_only = parent_property.hooks.len() == 1
+                && parent_property.hooks.get(&word("get")).is_some_and(|hook| hook.is_abstract);
+
+            if !parent_is_abstract_get_only
+                && (property_metadata.write_visibility != property_metadata.read_visibility
+                    || parent_property.write_visibility != parent_property.read_visibility)
                 && property_metadata.write_visibility > parent_property.write_visibility
             {
                 context.collector.report_with_code(
@@ -4075,7 +4079,9 @@ fn check_class_like_properties<'ctx, A>(
             }
 
             // Check readonly modifier consistency
-            if property_metadata.flags.is_readonly() != parent_property.flags.is_readonly() {
+            if property_metadata.flags.is_readonly() != parent_property.flags.is_readonly()
+                && !(parent_is_abstract_get_only && property_metadata.flags.is_readonly())
+            {
                 let (child_modifier, parent_modifier) = if property_metadata.flags.is_readonly() {
                     ("readonly", "non-readonly")
                 } else {
