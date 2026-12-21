@@ -306,6 +306,9 @@ where
         Assertion::DoesNotHaveExactCount(count) => {
             Some(reconcile_not_exactly_countable(context, assertion, existing_var_type, key, negated, span, *count))
         }
+        Assertion::DoesNotHasAtLeastCount(count) => {
+            Some(reconcile_countable_below(context, assertion, existing_var_type, key, negated, span, *count))
+        }
         Assertion::NotCountable(_) => {
             let mut atomics = vec![];
             for existing_atomic in existing_var_type.types.as_ref() {
@@ -1648,6 +1651,22 @@ where
     let mut acceptable_types = vec![];
 
     for mut atomic in new_var_type.types.to_mut().drain(..) {
+        if let TAtomic::Array(array) = &mut atomic
+            && let Some(maximum_size) = get_sealed_size(array)
+            && maximum_size == count
+        {
+            did_remove_type = true;
+            if array.get_minimum_size() == count {
+                continue;
+            }
+
+            if let TArray::List(list) = array
+                && let Some(known_elements) = list.known_elements.as_mut()
+            {
+                Arc::make_mut(known_elements).remove(&(count - 1));
+            }
+        }
+
         if let TAtomic::Array(TArray::List(TList { known_count, .. })) = atomic {
             if let Some(known_count) = &known_count {
                 if *known_count == count {
@@ -1693,6 +1712,66 @@ where
         true,
         new_var_type,
     )
+}
+
+fn reconcile_countable_below<A>(
+    context: &mut Context<'_, '_, A>,
+    assertion: &Assertion,
+    existing_var_type: &TUnion,
+    key: Option<&[u8]>,
+    negated: bool,
+    span: Option<&Span>,
+    count: usize,
+) -> TUnion
+where
+    A: Arena,
+{
+    let mut new_var_type = existing_var_type.clone();
+    let mut acceptable_types = vec![];
+
+    for mut atomic in new_var_type.types.to_mut().drain(..) {
+        if let TAtomic::Array(array) = &mut atomic {
+            if array.get_minimum_size() >= count {
+                continue;
+            }
+
+            if let TArray::List(list) = array
+                && let Some(known_elements) = list.known_elements.as_mut()
+                && known_elements.keys().any(|index| index + 1 >= count)
+            {
+                Arc::make_mut(known_elements).retain(|index, _| index + 1 < count);
+                if known_elements.is_empty() {
+                    list.known_elements = None;
+                }
+            }
+        }
+
+        acceptable_types.push(atomic);
+    }
+
+    get_acceptable_type(
+        context,
+        acceptable_types,
+        true,
+        key,
+        span,
+        existing_var_type,
+        assertion,
+        negated,
+        false,
+        new_var_type,
+    )
+}
+
+fn get_sealed_size(array: &TArray) -> Option<usize> {
+    if !array.is_sealed() {
+        return None;
+    }
+
+    Some(match array {
+        TArray::Keyed(keyed) => keyed.known_items.as_ref().map_or(0, |items| items.len()),
+        TArray::List(list) => list.known_elements.as_ref().map_or(0, |elements| elements.len()),
+    })
 }
 
 fn reconcile_not_in_array<A>(

@@ -3816,7 +3816,7 @@ test_case!(
 test_case!(
     count_narrows_sealed_list,
     expected_issue_counts =
-        [("never-return", 1), ("redundant-condition-given-docblock-type", 3), ("docblock-type-contradiction", 1)]
+        [("never-return", 1), ("redundant-condition-given-docblock-type", 5), ("docblock-type-contradiction", 1)]
 );
 test_case!(isset_offset_of_ignore_nullable_array_may_be_null);
 test_case!(server_paths_may_be_empty_in_cli);
@@ -4571,6 +4571,7 @@ test_case!(conditional_on_int_array_is_not_a_float_array);
 test_case!(offset_write_drops_what_cannot_take_it);
 test_case!(finally_assigning_a_key_forgets_the_item);
 test_case!(loop_continue_after_a_call_forgets_the_property);
+test_case!(count_check_excludes_sealed_items);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
