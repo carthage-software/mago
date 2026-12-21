@@ -724,11 +724,13 @@ fn expand_member_reference(
     }
 
     if let TReferenceMemberSelector::Identifier(member_name) = member_selector
-        && let Some(type_alias) = class_like.type_aliases.get(member_name)
+        && class_like.type_aliases.contains_key(member_name)
     {
-        let mut alias_type = type_alias.type_union.clone();
-        expand_union(codebase, &mut alias_type, options);
-        new_return_type_parts.extend(alias_type.types.into_owned());
+        new_return_type_parts.extend(expand_alias(
+            &TAlias::new(class_like.original_name, *member_name),
+            codebase,
+            options,
+        ));
     }
 
     if new_return_type_parts.is_empty() {
@@ -1685,7 +1687,9 @@ fn expand_properties_of(
 
 #[cold]
 fn expand_alias(alias: &TAlias, codebase: &CodebaseMetadata, options: &TypeExpansionOptions) -> Vec<TAtomic> {
-    let class_name = alias.get_class_name();
+    let class_name = codebase
+        .get_class_like(alias.get_class_name().as_bytes())
+        .map_or(alias.get_class_name(), |class_like| class_like.original_name);
     let alias_name = alias.get_alias_name();
 
     // Check for cycle using the HashSet
