@@ -1213,6 +1213,37 @@ fn expand_or_fill_type_parameters(
                     .map(|template| template.default.as_ref().unwrap_or(&template.constraint).clone()),
             );
 
+            let mut bound_by_ancestor = vec![false; template_count];
+            for ancestor in named.intersection_types.iter().flat_map(|types| types.iter()) {
+                let TAtomic::Object(TObject::Named(ancestor)) = ancestor else {
+                    continue;
+                };
+
+                let (Some(ancestor_arguments), Some(ancestor_metadata)) =
+                    (ancestor.get_type_parameters(), codebase.get_class_like_by_name(ancestor.name))
+                else {
+                    continue;
+                };
+
+                let Some(extended) = class_metadata.template_extended_parameters.get(&ancestor_metadata.name) else {
+                    continue;
+                };
+
+                for ((ancestor_template, _), argument) in
+                    ancestor_metadata.template_types.iter().zip(ancestor_arguments)
+                {
+                    if let Some(bound) = extended.get(ancestor_template)
+                        && let [TAtomic::GenericParameter(parameter)] = bound.types.as_ref()
+                        && parameter.defining_entity == GenericParent::ClassLike(class_metadata.name)
+                        && let Some(index) = class_metadata.get_template_index_for_name(parameter.parameter_name)
+                        && index >= supplied_count
+                    {
+                        params[index] = argument.clone();
+                        bound_by_ancestor[index] = true;
+                    }
+                }
+            }
+
             // A default may name any template of the class, before or after it: resolve them against
             // each other until they settle, one round per template at most.
             for _ in 0..template_count {
@@ -1243,8 +1274,11 @@ fn expand_or_fill_type_parameters(
                 }
             }
 
-            for (filled, template) in
-                params[supplied_count..].iter_mut().zip(class_metadata.template_types.values().skip(supplied_count))
+            for ((filled, template), _) in params[supplied_count..]
+                .iter_mut()
+                .zip(class_metadata.template_types.values().skip(supplied_count))
+                .zip(&bound_by_ancestor[supplied_count..])
+                .filter(|(_, bound)| !**bound)
             {
                 if template.default.is_some() {
                     filled.set_from_template_default(true);
