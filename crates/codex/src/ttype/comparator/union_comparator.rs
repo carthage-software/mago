@@ -16,6 +16,8 @@ use crate::ttype::combiner::CombinerOptions;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::atomic_comparator;
 use crate::ttype::comparator::iterable_comparator;
+use crate::ttype::get_false;
+use crate::ttype::get_true;
 use crate::ttype::template::TemplateBound;
 use crate::ttype::union::TUnion;
 use crate::ttype::wrap_atomic;
@@ -231,16 +233,24 @@ fn split_shape_variants(atomic: &TAtomic) -> Option<Vec<TAtomic>> {
             || atomic.is_null()
     };
 
+    let split_values = |value: &TUnion| -> Vec<TUnion> {
+        if value.types.len() > 1 && value.types.iter().all(is_literal) {
+            value.types.iter().map(|atomic| TUnion::from_atomic(atomic.clone())).collect()
+        } else if let [TAtomic::Scalar(TScalar::Bool(bool))] = value.types.as_ref()
+            && bool.is_general()
+        {
+            vec![get_true(), get_false()]
+        } else {
+            vec![value.clone()]
+        }
+    };
+
     match atomic {
         TAtomic::Array(TArray::Keyed(keyed)) if keyed.parameters.is_none() => {
             let items = keyed.known_items.as_deref()?;
             let mut variants = vec![BTreeMap::new()];
             for (key, (optional, value)) in items {
-                let values: Vec<TUnion> = if value.types.len() > 1 && value.types.iter().all(is_literal) {
-                    value.types.iter().map(|atomic| TUnion::from_atomic(atomic.clone())).collect()
-                } else {
-                    vec![value.clone()]
-                };
+                let values = split_values(value);
 
                 let mut next = Vec::with_capacity(variants.len() * (values.len() + 1));
                 for variant in &variants {
@@ -278,7 +288,38 @@ fn split_shape_variants(atomic: &TAtomic) -> Option<Vec<TAtomic>> {
         }
         TAtomic::Array(TArray::List(list)) if list.element_type.is_never() => {
             let elements = list.known_elements.as_deref()?;
-            let first_optional = elements.iter().find(|(_, (optional, _))| *optional).map(|(index, _)| *index)?;
+            let Some(first_optional) = elements.iter().find(|(_, (optional, _))| *optional).map(|(index, _)| *index)
+            else {
+                let mut variants = vec![BTreeMap::new()];
+                for (index, (_, value)) in elements {
+                    let values = split_values(value);
+                    let mut next = Vec::with_capacity(variants.len() * values.len());
+                    for variant in &variants {
+                        for value in &values {
+                            let mut variant = variant.clone();
+                            variant.insert(*index, (false, value.clone()));
+                            next.push(variant);
+                        }
+                    }
+
+                    if next.len() > MAXIMUM_VARIANTS {
+                        return None;
+                    }
+
+                    variants = next;
+                }
+
+                return (variants.len() > 1).then(|| {
+                    variants
+                        .into_iter()
+                        .map(|elements| {
+                            let mut variant = list.clone();
+                            variant.known_elements = Some(elements.into());
+                            TAtomic::Array(TArray::List(variant))
+                        })
+                        .collect()
+                });
+            };
             if elements.len() - first_optional + 1 > MAXIMUM_VARIANTS {
                 return None;
             }
