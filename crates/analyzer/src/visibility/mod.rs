@@ -128,8 +128,7 @@ where
         return true;
     };
 
-    let declaring_class =
-        context.codebase.get_declaring_method_class_by_id(&lookup_id).unwrap_or_else(|| method_id.get_class_name());
+    let declaring_class = get_visibility_class(context.codebase, &lookup_id, method_id);
     let calling_class = block_context.and_then(|block_context| block_context.scope.get_class_like_name());
     let is_visible = is_member_visible_from_scope(
         context.codebase,
@@ -203,8 +202,7 @@ where
         return true;
     }
 
-    let declaring_class =
-        context.codebase.get_declaring_method_class_by_id(&lookup_id).unwrap_or_else(|| method_id.get_class_name());
+    let declaring_class = get_visibility_class(context.codebase, &lookup_id, method_id);
 
     is_member_visible_from_scope(
         context.codebase,
@@ -213,6 +211,23 @@ where
         ProtectedMember::Method(lookup_id.get_method_name()),
         block_context.scope.get_class_like_name(),
     ) || is_reached_through_narrowed_this(context.codebase, block_context, visibility, declaring_class.as_bytes())
+}
+
+fn get_visibility_class(
+    codebase: &CodebaseMetadata,
+    lookup_id: &MethodIdentifier,
+    method_id: &MethodIdentifier,
+) -> Word {
+    let declaring_class =
+        codebase.get_declaring_method_class_by_id(lookup_id).unwrap_or_else(|| method_id.get_class_name());
+    if !codebase.get_class_like_by_name(declaring_class).is_some_and(|metadata| metadata.kind.is_trait()) {
+        return declaring_class;
+    }
+
+    codebase
+        .get_class_like_by_name(lookup_id.get_class_name())
+        .and_then(|metadata| metadata.appearing_method_ids.get(&lookup_id.get_method_name()))
+        .map_or(declaring_class, MethodIdentifier::get_class_name)
 }
 
 /// Checks if a static property (`Class::$prop`) is readable from the current scope and
