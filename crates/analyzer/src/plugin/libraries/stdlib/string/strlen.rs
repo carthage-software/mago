@@ -43,9 +43,12 @@ impl FunctionReturnTypeProvider for StrlenProvider {
         let string_argument = invocation.get_argument(0, &[b"string"])?;
         let string_argument_type = context.get_expression_type(string_argument)?;
         let string_types = string_argument_type.types.as_ref();
+        let minimum_length = i64::from(string_types.iter().all(TAtomic::is_non_empty_string));
         let unknown_length = || {
             if context.settings().strict_arithmetic {
-                get_int_range(Some(0), Some(MAXIMUM_STRING_LENGTH))
+                get_int_range(Some(minimum_length), Some(MAXIMUM_STRING_LENGTH))
+            } else if minimum_length == 1 {
+                get_int_range(Some(1), None)
             } else {
                 get_non_negative_int()
             }
