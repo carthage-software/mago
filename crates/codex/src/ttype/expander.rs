@@ -38,6 +38,7 @@ use crate::ttype::atomic::derived::value_of::TValueOf;
 use crate::ttype::atomic::generic::TGenericParameter;
 use crate::ttype::atomic::mixed::TMixed;
 use crate::ttype::atomic::object::TObject;
+use crate::ttype::atomic::object::r#enum::TEnum;
 use crate::ttype::atomic::object::named::TNamedObject;
 use crate::ttype::atomic::reference::TGlobalReferenceSelector;
 use crate::ttype::atomic::reference::TReference;
@@ -1481,6 +1482,16 @@ fn expand_value_of(
     };
 
     if new_return_types.is_expandable() {
+        let _guard = match target_type.types.as_ref() {
+            [TAtomic::Object(TObject::Enum(TEnum { name, case: Some(case) }))] => {
+                match ConstantExpansionGuard::try_new(*name, *case) {
+                    Some(guard) => Some(guard),
+                    None => return vec![TAtomic::Mixed(TMixed::new())],
+                }
+            }
+            _ => None,
+        };
+
         expand_union(codebase, &mut new_return_types, options);
     }
 

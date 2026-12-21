@@ -4585,6 +4585,7 @@ test_case!(protected_trait_override_is_visible_from_the_parent);
 test_case!(call_on_intersection_returns_by_reference);
 test_case!(generic_object_against_object_shape);
 test_case!(virtual_property_hook_implements_only_its_own_hooks);
+test_case!(enum_cases_referencing_each_other_across_enums);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
