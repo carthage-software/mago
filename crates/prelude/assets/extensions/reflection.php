@@ -1680,6 +1680,11 @@ class ReflectionEnum extends ReflectionClass
     public function getCase(string $name): ReflectionEnumUnitCase {}
 
     /**
+     * @assert-if-true class-string<BackedEnum> $this->name
+     * @assert-if-true class-string<BackedEnum> $this->getName()
+     * @assert-if-true list<ReflectionEnumBackedCase> $this->getCases()
+     * @assert-if-true ReflectionNamedType $this->getBackingType()
+     *
      * @pure
      */
     public function isBacked(): bool {}
