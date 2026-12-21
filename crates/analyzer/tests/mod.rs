@@ -4575,6 +4575,7 @@ test_case!(count_check_excludes_sealed_items);
 test_case!(guarded_define_has_the_type_of_its_value);
 test_case!(condition_assignment_drops_stale_clauses_in_else);
 test_case!(isset_under_a_call_makes_the_array_non_empty);
+test_case!(concatenation_with_never_is_never);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

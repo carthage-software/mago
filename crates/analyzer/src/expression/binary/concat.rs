@@ -13,6 +13,7 @@ use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::atomic::scalar::string::TStringCasing;
 use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
 use mago_codex::ttype::get_mixed_maybe_from_loop;
+use mago_codex::ttype::get_never;
 use mago_codex::ttype::get_string;
 use mago_codex::ttype::get_string_with_props;
 use mago_codex::ttype::union::TUnion;
@@ -75,6 +76,12 @@ where
 
     for operand in &operands {
         operand.analyze(context, block_context, artifacts)?;
+    }
+
+    if operands.iter().any(|operand| artifacts.get_expression_type(operand).is_some_and(TUnion::is_never)) {
+        artifacts.set_expression_type(binary, get_never());
+
+        return Ok(());
     }
 
     if operands.iter().any(|operand| is_isset_from_loop_mixed(artifacts.get_expression_type(operand))) {
