@@ -130,6 +130,12 @@ pub(crate) fn check_property_write<A>(
         LocalInitializationState::EntryDependent
     };
 
+    let write_kind = if is_clone_reinitialization && write_kind == PropertyWriteKind::Mutation {
+        PropertyWriteKind::Direct
+    } else {
+        write_kind
+    };
+
     if write_kind == PropertyWriteKind::Direct
         && local_state == LocalInitializationState::Uninitialized
         && block_context.flags.inside_loop()

@@ -333,7 +333,13 @@ where
         forget_aliased_properties(context, block_context, artifacts, property_access, property_access_id);
     }
 
-    if matches!(write_kind, PropertyWriteKind::Direct | PropertyWriteKind::Coalesce) {
+    if matches!(write_kind, PropertyWriteKind::Direct | PropertyWriteKind::Coalesce)
+        || (write_kind == PropertyWriteKind::Mutation
+            && block_context
+                .scope
+                .get_function_like()
+                .is_some_and(|method| method.name.as_bytes().eq_ignore_ascii_case(b"__clone")))
+    {
         record_initialization(block_context, property_access);
     }
 
