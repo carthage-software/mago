@@ -4580,6 +4580,7 @@ test_case!(class_constant_static_is_the_fetched_on_class);
 test_case!(float_cast_to_string_is_numeric_or_special);
 test_case!(zero_float_may_be_negative_zero);
 test_case!(strlen_of_non_empty_string_is_positive);
+test_case!(array_splice_shift_unshift_renumber_int_keys);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

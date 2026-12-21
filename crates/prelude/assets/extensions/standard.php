@@ -4659,7 +4659,7 @@ function array_pop(array &$array): mixed {}
  * @template V
  *
  * @param array<K, V> $array
- * @param-out ($array is list<V> ? list<V> : array<K, V>) $array
+ * @param-out ($array is array<int, V> ? list<V> : array<K, V>) $array
  *
  * @return ($array is non-empty-array|non-empty-list ? V : null)
  *
@@ -4982,7 +4982,7 @@ function array_multisort(array &$array, array|int &...$rest): true {}
  * @param array<K, V> $array
  * @param V ...$values
  *
- * @param-out ($array is list<V> ? non-empty-list<V> : non-empty-array<K|non-negative-int, V>) $array
+ * @param-out ($array is array<int, V> ? non-empty-list<V> : non-empty-array<K|non-negative-int, V>) $array
  *
  * @return int<1, max>
  *
@@ -5005,20 +5005,12 @@ function array_unshift(array &$array, mixed ...$values): int {}
  * @param-out (
  *   $replacement is array<ReplacementKey, ReplacementValue> ? (
  *     $array is array<int, InputValue> ? (
- *       $replacement is list<ReplacementValue> ? (
- *         $replacement is non-empty-list<ReplacementValue> ? non-empty-list<InputValue|ReplacementValue> : list<InputValue|ReplacementValue>
- *       ) : (
- *         $replacement is non-empty-array<ReplacementKey, ReplacementValue> ? (
- *           non-empty-array<InputKey|ReplacementKey, InputValue|ReplacementValue>
- *         ) : (
- *           array<InputKey|ReplacementKey, InputValue|ReplacementValue>
- *         )
- *       )
+ *       $replacement is non-empty-array<ReplacementKey, ReplacementValue> ? non-empty-list<InputValue|ReplacementValue> : list<InputValue|ReplacementValue>
  *     ) : (
  *       $replacement is non-empty-array<ReplacementKey, ReplacementValue> ? (
- *         non-empty-array<InputKey|ReplacementKey, InputValue|ReplacementValue>
+ *         non-empty-array<InputKey|non-negative-int, InputValue|ReplacementValue>
  *       ) : (
- *         array<InputKey|ReplacementKey, InputValue|ReplacementValue>
+ *         array<InputKey, InputValue>
  *       )
  *     )
  *   ) : (
