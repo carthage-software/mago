@@ -338,6 +338,15 @@ where
                             if_types.entry(key_id).or_default().push(vec![assertion]);
                         }
 
+                        if assertion_context.get_expression_id(access).is_none()
+                            && artifacts
+                                .get_expression_type(array_access.array)
+                                .is_some_and(|array_type| array_type.types.iter().any(TAtomic::is_array))
+                            && let Some(array_id) = assertion_context.get_expression_id(array_access.array)
+                        {
+                            if_types.entry(array_id).or_default().push(vec![Assertion::NonEmptyCountable(false)]);
+                        }
+
                         access = array_access.array;
                     }
 
