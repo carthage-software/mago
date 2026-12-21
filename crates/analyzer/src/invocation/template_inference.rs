@@ -944,6 +944,7 @@ fn infer_templates_from_input_and_container_types<A>(
 
                         // A callable parameter is an input, so the type it accepts caps the template.
                         if let [TAtomic::GenericParameter(parameter)] = container_parameter_type.types.as_ref()
+                            && !has_callable_alternatives
                             && !input_signature.is_closure()
                             && input_signature.get_source().is_none()
                             && !input_param_for_inference.is_mixed()
