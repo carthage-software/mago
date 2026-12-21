@@ -1983,7 +1983,12 @@ where
                 }
                 TScalar::Float(float) => {
                     if let Some(value) = float.get_literal_value() {
-                        possibilities.push(TAtomic::Scalar(TScalar::literal_string(php_float_string(value))));
+                        if value == 0.0 {
+                            possibilities.push(TAtomic::Scalar(TScalar::literal_string(word("-0"))));
+                            possibilities.push(TAtomic::Scalar(TScalar::literal_string(word("0"))));
+                        } else {
+                            possibilities.push(TAtomic::Scalar(TScalar::literal_string(php_float_string(value))));
+                        }
                     } else if float.is_finite() {
                         possibilities.push(TAtomic::Scalar(TScalar::numeric_string()));
                     } else {

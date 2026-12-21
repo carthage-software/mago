@@ -827,6 +827,17 @@ fn determine_numeric_result(op: &BinaryOperator<'_>, left: &TAtomic, right: &TAt
                 }
 
                 if let (Some(l), Some(r)) = (left_f, right_f) {
+                    if matches!(op, BinaryOperator::Exponentiation(_))
+                        && l == 0.0
+                        && r < 0.0
+                        && r.rem_euclid(2.0) == 1.0
+                    {
+                        return vec![
+                            TAtomic::Scalar(TScalar::literal_float(f64::INFINITY)),
+                            TAtomic::Scalar(TScalar::literal_float(f64::NEG_INFINITY)),
+                        ];
+                    }
+
                     let result = match op {
                         BinaryOperator::Addition(_) => Some(l + r),
                         BinaryOperator::Subtraction(_) => Some(l - r),
