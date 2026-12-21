@@ -956,6 +956,12 @@ where
     if let Some(operand_id) = operand_id {
         block_context.assigned_variable_ids.insert(operand_id, operand.start_offset());
         block_context.possibly_assigned_variable_ids.insert(operand_id);
+
+        if matches!(operand, Expression::ArrayAccess(_))
+            && let Some(existing_type) = block_context.locals.get(&operand_id).cloned()
+        {
+            block_context.remove_descendants(context, operand_id, &existing_type, Some(&resulting_type_union));
+        }
     }
 
     let was_target_analyzed = block_context.flags.target_operands_analyzed();
@@ -1226,6 +1232,12 @@ where
     if let Some(operand_id) = operand_id {
         block_context.assigned_variable_ids.insert(operand_id, operand.start_offset());
         block_context.possibly_assigned_variable_ids.insert(operand_id);
+
+        if matches!(operand, Expression::ArrayAccess(_))
+            && let Some(existing_type) = block_context.locals.get(&operand_id).cloned()
+        {
+            block_context.remove_descendants(context, operand_id, &existing_type, Some(&resulting_type_union));
+        }
     }
 
     let was_target_analyzed = block_context.flags.target_operands_analyzed();
