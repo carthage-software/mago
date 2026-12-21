@@ -766,6 +766,33 @@ mod tests {
     }
 
     #[test]
+    fn a_nested_loop_keeps_the_type_of_its_inline_var_docblock() {
+        assert_analysis_parity(
+            "<?php
+            /** @param list<int> $rows */
+            function scan(array $rows, mixed $mode): void {
+                foreach ($rows as $row) {
+                    switch ($mode) {
+                        case 1:
+                            do {
+                            } while ($last_text);
+                            break;
+                        default:
+                            while ($more) {
+                                /** @var string $last_text */
+                                $more = 1;
+                            }
+                    }
+                }
+                if ($last_text) {
+                    echo $last_text;
+                }
+            }",
+            4,
+        );
+    }
+
+    #[test]
     fn nested_loops_reuse_the_results_of_all_earlier_passes() {
         let source = "<?php
             function nested(array $rows): void {
