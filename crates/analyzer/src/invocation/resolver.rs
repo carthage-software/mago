@@ -722,6 +722,12 @@ where
                 &target,
                 false,
                 false,
+            ) || !union_comparator::can_expression_types_be_identical(
+                context.codebase,
+                &subject_part,
+                &target,
+                true,
+                false,
             )
         });
 

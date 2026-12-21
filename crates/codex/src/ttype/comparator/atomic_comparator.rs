@@ -1342,7 +1342,8 @@ fn keyed_arrays_can_be_identical(
     inside_assertion: bool,
 ) -> bool {
     if first_array.non_empty || second_array.non_empty {
-        return parameters_can_be_identical(codebase, first_array, second_array, inside_assertion);
+        return parameters_can_be_identical(codebase, first_array, second_array, inside_assertion)
+            && (!inside_assertion || shared_items_can_be_identical(codebase, first_array, second_array));
     }
 
     match (&first_array.known_items, &second_array.known_items) {
@@ -1418,6 +1419,32 @@ fn keyed_arrays_can_be_identical(
     }
 
     parameters_can_be_identical(codebase, first_array, second_array, inside_assertion)
+}
+
+fn shared_items_can_be_identical(
+    codebase: &CodebaseMetadata,
+    first_array: &TKeyedArray,
+    second_array: &TKeyedArray,
+) -> bool {
+    let items_can_match = |array: &TKeyedArray, other: &TKeyedArray| {
+        array.known_items.as_ref().is_none_or(|items| {
+            items.iter().all(|(key, (optional, item_type))| {
+                let other_type = match other.known_items.as_ref().and_then(|other_items| other_items.get(key)) {
+                    Some((other_optional, _)) if *optional && *other_optional => return true,
+                    Some((_, other_type)) => other_type,
+                    None if *optional => return true,
+                    None => match &other.parameters {
+                        Some((_, value_type)) => value_type,
+                        None => return true,
+                    },
+                };
+
+                union_comparator::can_expression_types_be_identical(codebase, item_type, other_type, true, false)
+            })
+        })
+    };
+
+    items_can_match(first_array, second_array) && items_can_match(second_array, first_array)
 }
 
 fn can_atomic_be_closure(atomic: &TAtomic, codebase: &CodebaseMetadata) -> bool {
