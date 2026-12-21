@@ -4606,6 +4606,7 @@ test_case!(array_merge_iterable_overwrites_and_shifts_keys);
 test_case!(star_projection_fits_covariant_bound);
 test_case!(equivalent_recursive_aliases_are_compatible);
 test_case!(recursive_union_alias_member_narrowing);
+test_case!(class_string_of_final_class_excludes_its_name);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

@@ -9,6 +9,7 @@ use mago_word::Word;
 use mago_word::WordSet;
 use mago_word::word;
 
+use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
@@ -18,6 +19,7 @@ use mago_codex::ttype::atomic::object::r#enum::TEnum;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::bool::TBool;
+use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::combiner;
 use mago_codex::ttype::combiner::CombinerOptions;
@@ -574,9 +576,11 @@ where
                     (Some(existing_value), Some(assertion_value)) if existing_value == assertion_value => {
                         did_remove_type = true;
                     }
-                    (None, Some(_)) => {
+                    (None, Some(assertion_value)) => {
                         did_remove_type = true;
-                        acceptable_types.push(existing_atomic_type);
+                        if !names_only_final_class(context, &existing_atomic_type, assertion_value) {
+                            acceptable_types.push(existing_atomic_type);
+                        }
                     }
                     _ => {
                         acceptable_types.push(existing_atomic_type);
@@ -602,6 +606,28 @@ where
 
     new_var_type.types = Cow::Owned(acceptable_types);
     new_var_type
+}
+
+/// Whether a `class-string<C>` can only hold `class`: `C` is that final class or enum.
+fn names_only_final_class<A>(context: &Context<'_, '_, A>, class_string: &TAtomic, class: Word) -> bool
+where
+    A: Arena,
+{
+    let TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. })) = class_string else {
+        return false;
+    };
+
+    let name = match constraint.as_ref() {
+        TAtomic::Object(TObject::Named(named)) if !named.has_intersection_types() => named.name,
+        TAtomic::Object(TObject::Enum(r#enum)) if r#enum.case.is_none() => r#enum.name,
+        _ => return false,
+    };
+
+    name.as_bytes().eq_ignore_ascii_case(class.as_bytes())
+        && context
+            .codebase
+            .get_class_like(name.as_bytes())
+            .is_some_and(|metadata| metadata.flags.is_final() || metadata.kind.is_enum())
 }
 
 /// Returns `true` when two PHP-falsy atomics are equal under PHP 8's loose `==` semantics.
