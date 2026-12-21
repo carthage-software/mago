@@ -351,6 +351,19 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
                 all_arguments_are_lists = false;
                 all_keys_are_int = false;
                 has_parameters = true;
+                if !iterable_key.is_any_string() {
+                    next_int_key = None;
+                }
+
+                if !iterable_key.is_int() {
+                    for (key, (_, existing)) in merged_items.iter_mut() {
+                        if !matches!(key, ArrayKey::Integer(_)) {
+                            *existing =
+                                combine_union_types(existing, &iterable_value, codebase, CombinerOptions::default());
+                        }
+                    }
+                }
+
                 merged_key_type = Some(match merged_key_type {
                     Some(existing) => {
                         combine_union_types(&existing, &iterable_key, codebase, CombinerOptions::default())
