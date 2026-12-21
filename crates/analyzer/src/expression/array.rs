@@ -46,6 +46,7 @@ use mago_syntax::cst::Expression;
 use mago_syntax::cst::LegacyArray;
 use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::UnaryPrefixOperator;
+use mago_syntax::cst::Variable;
 use mago_syntax::cst::VariadicArrayElement;
 use mago_word::WordSet;
 use mago_word::ascii_lowercase_word;
@@ -193,10 +194,15 @@ where
     };
 
     for element in elements {
+        let mut value_analyzed = false;
         let (item_key_value, key_type, item_is_list_item, value) = match element {
             ArrayElement::KeyValue(key_value_array_element) => {
                 let was_inside_general_use = block_context.flags.inside_general_use();
                 block_context.flags.set_inside_general_use(true);
+                if let Expression::Variable(Variable::Direct(_)) = key_value_array_element.key {
+                    key_value_array_element.value.analyze(context, block_context, artifacts)?;
+                    value_analyzed = true;
+                }
                 key_value_array_element.key.analyze(context, block_context, artifacts)?;
                 block_context.flags.set_inside_general_use(was_inside_general_use);
 
@@ -393,10 +399,12 @@ where
             }
         };
 
-        let was_inside_general_use = block_context.flags.inside_general_use();
-        block_context.flags.set_inside_general_use(true);
-        value.analyze(context, block_context, artifacts)?;
-        block_context.flags.set_inside_general_use(was_inside_general_use);
+        if !value_analyzed {
+            let was_inside_general_use = block_context.flags.inside_general_use();
+            block_context.flags.set_inside_general_use(true);
+            value.analyze(context, block_context, artifacts)?;
+            block_context.flags.set_inside_general_use(was_inside_general_use);
+        }
 
         // `[&$object->property]` binds a reference to the property, which PHP treats as a write, as for
         // `$reference = &$object->property`.
