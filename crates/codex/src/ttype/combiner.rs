@@ -509,6 +509,10 @@ fn split_int_keyed_arrays(types: &[TAtomic]) -> Option<Vec<usize>> {
         };
 
         let known_keys = known_items.as_deref().map(BTreeMap::keys).into_iter().flatten();
+        if key.is_never() && known_items.is_none() {
+            continue;
+        }
+
         if key.is_int() && known_keys.clone().all(ArrayKey::is_integer) {
             int_keyed.push(index);
         } else if key.is_any_string() && known_keys.clone().all(ArrayKey::is_string) {
