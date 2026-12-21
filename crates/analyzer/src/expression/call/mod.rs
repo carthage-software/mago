@@ -182,6 +182,7 @@ where
         .filter(|variables| !variables.is_empty());
 
     let mut resulting_type = None;
+    let mut returns_by_reference = false;
     let mut all_targets_non_nullable_return = !invocation_targets.is_empty();
     let pre_invocation_locals = (invocation_targets.len() > 1).then(|| block_context.locals.clone());
     let assertion_range = (call_span.start.offset, call_span.end.offset);
@@ -309,6 +310,7 @@ where
         )?;
 
         all_targets_non_nullable_return &= !return_type.is_nullable();
+        returns_by_reference |= return_type.by_reference();
         let target_never_returns = return_type.is_never();
         resulting_type = Some(add_optional_union_type(return_type, resulting_type.as_ref(), context.codebase));
 
@@ -380,6 +382,10 @@ where
 
     if let Some(assertions) = merged_if_false_assertions.filter(|assertions| !assertions.is_empty()) {
         artifacts.if_false_assertions.insert(assertion_range, assertions);
+    }
+
+    if returns_by_reference && let Some(resulting_type) = resulting_type.as_mut() {
+        resulting_type.set_by_reference(true);
     }
 
     let resulting_type = if let Some(resulting_type) = resulting_type {
