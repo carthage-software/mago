@@ -798,6 +798,37 @@ mod tests {
     }
 
     #[test]
+    fn nested_loops_that_always_run_reuse_their_results() {
+        let source = "<?php
+            function nested(array $rows, string $name): void {
+                $total = 0;
+                for ($first = 0; $first < 3; $first++) {
+                    $a = 0;
+                    for ($second = 0; $second < 3; $second++) {
+                        $b = 0;
+                        for ($third = 0; $third < 3; $third++) {
+                            $a++;
+                            $b++;
+                            $total += $third;
+                            echo $rows[$third];
+                        }
+                        echo $b;
+                    }
+                    echo $a;
+                }
+                echo $total;
+                unset($name);
+                echo $name;
+            }";
+        assert_analysis_parity(source, 4);
+        assert_eq!(
+            count_body_passes(source),
+            14,
+            "a nested loop that always runs must not run again for a state it has already seen"
+        );
+    }
+
+    #[test]
     fn a_reused_loop_result_restores_its_constructor_returns() {
         assert_analysis_parity(
             "<?php
