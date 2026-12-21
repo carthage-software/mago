@@ -2537,6 +2537,10 @@ fn update_loop_scope_contexts<'ctx, A>(
     }
 
     if loop_scope.final_actions.contains(ControlAction::Continue) {
+        for variable_id in &loop_scope.forgotten_at_continues {
+            continue_context.locals.remove(variable_id);
+        }
+
         for (variable_id, variable_type) in &loop_scope.redefined_loop_variables {
             continue_context.locals.insert(*variable_id, Rc::clone(variable_type));
         }

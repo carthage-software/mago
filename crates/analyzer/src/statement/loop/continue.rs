@@ -185,6 +185,10 @@ pub(super) fn record_continue<A>(
         };
 
         for (variable_id, parent_type) in &loop_scope.parent_context_variables {
+            if variable_id.is_access_path() && !block_context.locals.contains_key(variable_id) {
+                loop_scope.forgotten_at_continues.insert(*variable_id);
+            }
+
             let combined = add_optional_union_type_rc(
                 block_context.locals.get(variable_id).unwrap_or(parent_type),
                 loop_scope.parent_variables_at_continues.get(variable_id).map(AsRef::as_ref),

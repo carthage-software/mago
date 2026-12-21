@@ -4570,6 +4570,7 @@ test_case!(template_intersected_with_a_class_is_not_null_or_false);
 test_case!(conditional_on_int_array_is_not_a_float_array);
 test_case!(offset_write_drops_what_cannot_take_it);
 test_case!(finally_assigning_a_key_forgets_the_item);
+test_case!(loop_continue_after_a_call_forgets_the_property);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
