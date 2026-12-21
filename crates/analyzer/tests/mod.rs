@@ -4599,6 +4599,7 @@ test_case!(readonly_clone_reinitialization_mutation);
 test_case!(enum_case_overrides_interface_constant);
 test_case!(enum_case_shadows_interface_constant);
 test_case!(array_plain_variable_key_read_after_value);
+test_case!(generator_send_type_is_contravariant);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
