@@ -4611,6 +4611,7 @@ test_case!(invalid_class_name_is_not_class_string);
 test_case!(instanceof_descendant_fills_default_from_bound_templates);
 test_case!(enum_fits_union_of_its_cases);
 test_case!(bool_in_shape_splits_against_shape_union);
+test_case!(instanceof_keeps_call_site_variance);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

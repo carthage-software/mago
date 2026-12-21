@@ -1658,9 +1658,7 @@ where
         && super_named_object.get_name() == named_object.get_name()
     {
         let object_intersection = match named_object.get_type_parameters() {
-            None if generic_coercion => super_named_object.get_type_parameters().map(|super_type_parameters| {
-                TNamedObject::new(named_object.name).with_type_parameters(Some(super_type_parameters.to_vec()))
-            }),
+            None if super_named_object.get_type_parameters().is_some() => Some(super_named_object.clone()),
             _ => None,
         };
 
