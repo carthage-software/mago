@@ -1,4 +1,5 @@
 use mago_allocator::Arena;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use mago_algebra::assertion_set::AssertionSet;
@@ -8,6 +9,7 @@ use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::combine_union_types;
+use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_null;
@@ -30,6 +32,7 @@ use crate::artifacts::ResolvedMethodCall;
 use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
+use crate::context::block::ReferenceConstraint;
 use crate::context::scope::control_action::ControlAction;
 use crate::error::AnalysisError;
 use crate::invocation::Invocation;
@@ -185,6 +188,9 @@ where
     let mut returns_by_reference = false;
     let mut all_targets_non_nullable_return = !invocation_targets.is_empty();
     let pre_invocation_locals = (invocation_targets.len() > 1).then(|| block_context.locals.clone());
+    let pre_invocation_constraints =
+        pre_invocation_locals.is_some().then(|| block_context.by_reference_constraints.clone());
+    let mut merged_constraints: WordMap<ReferenceConstraint> = WordMap::default();
     let assertion_range = (call_span.start.offset, call_span.end.offset);
     if pre_invocation_locals.is_some() {
         artifacts.if_true_assertions.remove(&assertion_range);
@@ -219,6 +225,12 @@ where
             && target_index > 0
         {
             block_context.locals.clone_from(pre_invocation_locals);
+        }
+
+        if let Some(pre_invocation_constraints) = &pre_invocation_constraints
+            && target_index > 0
+        {
+            block_context.by_reference_constraints.clone_from(pre_invocation_constraints);
         }
 
         if let InvocationTarget::FunctionLike { metadata, .. } = &target {
@@ -325,6 +337,31 @@ where
             true,
         )?;
 
+        if let Some(pre_invocation_constraints) = &pre_invocation_constraints {
+            for (variable_id, constraint) in &block_context.by_reference_constraints {
+                if pre_invocation_constraints.get(variable_id) == Some(constraint) {
+                    continue;
+                }
+
+                match merged_constraints.get_mut(variable_id) {
+                    Some(merged) => {
+                        merged.constraint_type = match (&merged.constraint_type, &constraint.constraint_type) {
+                            (Some(merged_type), Some(constraint_type)) => Some(Rc::new(combine_union_types(
+                                merged_type,
+                                constraint_type,
+                                context.codebase,
+                                CombinerOptions::default(),
+                            ))),
+                            _ => None,
+                        };
+                    }
+                    None => {
+                        merged_constraints.insert(*variable_id, constraint.clone());
+                    }
+                }
+            }
+        }
+
         if pre_invocation_locals.is_some() {
             let if_true_assertions = artifacts.if_true_assertions.remove(&assertion_range).unwrap_or_default();
             let if_false_assertions = artifacts.if_false_assertions.remove(&assertion_range).unwrap_or_default();
@@ -375,6 +412,8 @@ where
     if let Some(merged_locals) = merged_locals {
         block_context.locals = merged_locals;
     }
+
+    block_context.by_reference_constraints.extend(merged_constraints);
 
     if let Some(assertions) = merged_if_true_assertions.filter(|assertions| !assertions.is_empty()) {
         artifacts.if_true_assertions.insert(assertion_range, assertions);
