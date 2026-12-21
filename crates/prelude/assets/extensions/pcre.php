@@ -124,13 +124,15 @@ function preg_replace_callback_array(
 ): array|string|null {}
 
 /**
+ * @template K of array-key
+ *
  * @param string|array<string> $pattern
  * @param string|array<string> $replacement
- * @param string|array<string> $subject
+ * @param string|array<K, string> $subject
  *
  * @param-out non-negative-int $count
  *
- * @return ($subject is string ? string|null : array<string>|null)
+ * @return ($subject is string ? string|null : array<K, string>)
  */
 function preg_filter(
     array|string $pattern,

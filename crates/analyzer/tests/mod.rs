@@ -4616,6 +4616,7 @@ test_case!(intersection_fills_descendant_arguments_from_ancestor);
 test_case!(clamp_bounds_int_results);
 test_case!(union_keeps_call_site_variance);
 test_case!(imported_recursive_alias_matches_declared);
+test_case!(preg_filter_keeps_subject_keys);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
