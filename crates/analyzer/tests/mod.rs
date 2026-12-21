@@ -4583,6 +4583,7 @@ test_case!(strlen_of_non_empty_string_is_positive);
 test_case!(array_splice_shift_unshift_renumber_int_keys);
 test_case!(protected_trait_override_is_visible_from_the_parent);
 test_case!(call_on_intersection_returns_by_reference);
+test_case!(generic_object_against_object_shape);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

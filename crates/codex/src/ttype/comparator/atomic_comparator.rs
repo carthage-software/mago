@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::str::from_utf8;
 use std::sync::Arc;
@@ -38,6 +39,8 @@ use crate::ttype::comparator::resource_comparator;
 use crate::ttype::comparator::scalar_comparator;
 use crate::ttype::comparator::union_comparator;
 use crate::ttype::get_specialized_template_type;
+use crate::ttype::template::TemplateResult;
+use crate::ttype::template::inferred_type_replacer;
 use crate::ttype::template::variance::Variance;
 use crate::ttype::union::TUnion;
 
@@ -428,6 +431,11 @@ pub fn is_contained_by(
                     return false;
                 };
 
+                let type_parameters = match input_object {
+                    TObject::Named(named) => named.get_type_parameters(),
+                    _ => None,
+                };
+
                 for (container_property_name, (container_property_indefinite, container_property_type)) in
                     &container_object_with_properties.known_properties
                 {
@@ -467,7 +475,12 @@ pub fn is_contained_by(
                         Some(property_type_metadata) => {
                             if !union_comparator::is_contained_by(
                                 codebase,
-                                &property_type_metadata.type_union,
+                                &specialize_property_type(
+                                    codebase,
+                                    &property_type_metadata.type_union,
+                                    class_like_metadata,
+                                    type_parameters,
+                                ),
                                 container_property_type,
                                 false,
                                 false,
@@ -685,6 +698,35 @@ fn type_parameters_can_overlap(
             false,
         )
     })
+}
+
+fn specialize_property_type<'property>(
+    codebase: &CodebaseMetadata,
+    property_type: &'property TUnion,
+    class_like_metadata: &ClassLikeMetadata,
+    type_parameters: Option<&[TUnion]>,
+) -> Cow<'property, TUnion> {
+    if !property_type.has_template_types() {
+        return Cow::Borrowed(property_type);
+    }
+
+    let mut template_result = TemplateResult::default();
+    for template in property_type.get_template_types() {
+        if let TAtomic::GenericParameter(parameter) = template
+            && let GenericParent::ClassLike(defining_class) = parameter.defining_entity
+            && let Some(specialized) = get_specialized_template_type(
+                codebase,
+                parameter.parameter_name,
+                defining_class,
+                class_like_metadata,
+                type_parameters,
+            )
+        {
+            template_result.add_lower_bound(parameter.parameter_name, parameter.defining_entity, specialized);
+        }
+    }
+
+    Cow::Owned(inferred_type_replacer::replace(property_type, &template_result, codebase))
 }
 
 pub(crate) fn can_be_identical(
