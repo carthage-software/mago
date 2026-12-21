@@ -83,6 +83,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
                 || (!final_actions.is_empty() && !final_actions.contains(ControlAction::None))
         };
 
+        let pre_condition_clauses = block_context.clauses.clone();
         let if_conditional_scope =
             conditional::analyze(context, block_context, artifacts, &mut if_scope, self.condition, true)?;
 
@@ -302,6 +303,16 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
         else_block_context
             .definitely_uninitialized_property_ids
             .clone_from(&temporary_else_context.definitely_uninitialized_property_ids);
+
+        if !assigned_in_conditional_variable_ids.is_empty() {
+            let stale_clauses = BlockContext::remove_reconciled_clause_refs(
+                &pre_condition_clauses,
+                &assigned_in_conditional_variable_ids.keys().copied().collect::<WordSet>(),
+            )
+            .1;
+
+            else_block_context.clauses.retain(|clause| !stale_clauses.contains(clause));
+        }
 
         else_block_context.clauses = mago_algebra::saturate_shared_clauses(
             else_block_context.clauses.iter().cloned().chain(if_scope.negated_clauses.iter().cloned()),
