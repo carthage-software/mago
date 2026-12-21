@@ -97,7 +97,7 @@ pub fn is_contained_by(
         };
 
         let Some(_guard) = AliasComparisonGuard::try_new(input_type_part, container_type_part) else {
-            return false;
+            return !alias_names_itself(codebase, container_type_part, container_union, &mut Vec::new());
         };
 
         for container_atomic in container_union.types.iter() {
@@ -727,6 +727,32 @@ fn specialize_property_type<'property>(
     }
 
     Cow::Owned(inferred_type_replacer::replace(property_type, &template_result, codebase))
+}
+
+/// Whether an alias reaches itself through aliases alone, with no array or object in between,
+/// as `A = B|int` with `B = A|string` does: such a cycle adds no values.
+fn alias_names_itself<'codebase>(
+    codebase: &'codebase CodebaseMetadata,
+    alias: &TAtomic,
+    body: &'codebase TUnion,
+    visited: &mut Vec<&'codebase TAtomic>,
+) -> bool {
+    body.types.iter().any(|atomic| {
+        let TAtomic::Alias(inner) = atomic else {
+            return false;
+        };
+
+        if atomic == alias {
+            return true;
+        }
+
+        if visited.contains(&atomic) {
+            return false;
+        }
+
+        visited.push(atomic);
+        inner.resolve(codebase).is_some_and(|inner_body| alias_names_itself(codebase, alias, inner_body, visited))
+    })
 }
 
 pub(crate) fn can_be_identical(
