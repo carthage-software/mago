@@ -4572,6 +4572,7 @@ test_case!(offset_write_drops_what_cannot_take_it);
 test_case!(finally_assigning_a_key_forgets_the_item);
 test_case!(loop_continue_after_a_call_forgets_the_property);
 test_case!(count_check_excludes_sealed_items);
+test_case!(guarded_define_has_the_type_of_its_value);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

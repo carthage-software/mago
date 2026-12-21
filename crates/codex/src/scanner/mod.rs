@@ -15,6 +15,8 @@ use mago_syntax::cst::AnonymousClass;
 use mago_syntax::cst::ArrowFunction;
 use mago_syntax::cst::Assignment;
 use mago_syntax::cst::AssignmentOperator;
+use mago_syntax::cst::Binary;
+use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Call;
 use mago_syntax::cst::Class;
 use mago_syntax::cst::ClassLikeMemberSelector;
@@ -76,6 +78,10 @@ use crate::scanner::function_like::scan_closure;
 use crate::scanner::function_like::scan_function;
 use crate::scanner::function_like::scan_method;
 use crate::scanner::property::scan_promoted_property;
+use crate::ttype::atomic::TAtomic;
+use crate::ttype::atomic::scalar::TScalar;
+use crate::ttype::atomic::scalar::string::TString;
+use crate::ttype::atomic::scalar::string::TStringCasing;
 use crate::ttype::combine_union_types;
 use crate::ttype::combiner::CombinerOptions;
 use crate::ttype::resolution::TypeResolutionContext;
@@ -371,6 +377,24 @@ where
         self.scope.populate_from_use(r#use);
     }
 
+    fn walk_binary(&mut self, binary: &'arena Binary<'arena>, context: &mut Context<'ctx, 'arena, A>) {
+        self.walk_expression(binary.lhs, context);
+
+        let guarded = matches!(
+            (&binary.operator, classify_polyfill_guard(binary.lhs)),
+            (BinaryOperator::Or(_) | BinaryOperator::LowOr(_), PolyfillGuardBranch::Else)
+                | (BinaryOperator::And(_) | BinaryOperator::LowAnd(_), PolyfillGuardBranch::Then)
+        );
+
+        if guarded {
+            self.polyfill_depth = self.polyfill_depth.saturating_add(1);
+        }
+        self.walk_expression(binary.rhs, context);
+        if guarded {
+            self.polyfill_depth = self.polyfill_depth.saturating_sub(1);
+        }
+    }
+
     fn walk_if(&mut self, r#if: &'arena If<'arena>, context: &mut Context<'ctx, 'arena, A>) {
         self.walk_keyword(&r#if.r#if, context);
         self.walk_expression(r#if.condition, context);
@@ -648,6 +672,23 @@ where
 
         if self.polyfill_depth > 0 {
             constant_metadata.flags |= MetadataFlags::POLYFILL;
+            if let Some(inferred_type) = constant_metadata.inferred_type.as_mut() {
+                for atomic in inferred_type.types.to_mut() {
+                    if let TAtomic::Scalar(TScalar::String(string)) = atomic
+                        && string.literal.is_some()
+                    {
+                        *string = TString::general_with_props(
+                            false,
+                            string.is_truthy,
+                            string.is_non_empty,
+                            false,
+                            TStringCasing::Unspecified,
+                        );
+                    }
+                }
+
+                inferred_type.widen_literals();
+            }
         }
 
         let name = constant_metadata.name;
