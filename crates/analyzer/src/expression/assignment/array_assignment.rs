@@ -137,25 +137,7 @@ where
     let definite = writes_every_key(block_context, &key_values, current_index);
 
     let mut root_array_type = Rc::unwrap_or_clone(root_array_type);
-    if root_array_type
-        .types
-        .iter()
-        .any(|atomic| !matches!(atomic, TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_) | TScalar::Bool(_))))
-    {
-        let types = root_array_type
-            .types
-            .iter()
-            .filter_map(|atomic| match atomic {
-                TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_)) => None,
-                TAtomic::Scalar(TScalar::Bool(boolean)) if !root_is_string => {
-                    (!boolean.is_true()).then_some(TAtomic::Null)
-                }
-                atomic => Some(atomic.clone()),
-            })
-            .collect();
-
-        *root_array_type.types.to_mut() = types;
-    }
+    drop_offset_write_failures(context, &mut root_array_type, root_is_string);
 
     let root_array_type = if !key_values.is_empty() {
         update_type_with_key_values(context, root_array_type, &current_type, &key_values, index_type.as_ref(), definite)
@@ -696,6 +678,41 @@ where
     }
 
     atomic_type
+}
+
+/// Drops what a write to an offset throws on, and turns `false` into the `null` PHP turns into an array, unless
+/// nothing would be left.
+fn drop_offset_write_failures<A>(context: &Context<'_, '_, A>, value: &mut TUnion, keeps_bools: bool)
+where
+    A: Arena,
+{
+    let rejects = |atomic: &TAtomic| match atomic {
+        TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_)) => true,
+        TAtomic::Scalar(TScalar::Bool(_)) => !keeps_bools,
+        TAtomic::Object(_) => !atomic.extends_or_implements(context.codebase, b"ArrayAccess"),
+        TAtomic::GenericParameter(parameter) => {
+            parameter.is_constrained_as_objecty() && !atomic.extends_or_implements(context.codebase, b"ArrayAccess")
+        }
+        _ => false,
+    };
+
+    if !value.types.iter().any(rejects) {
+        return;
+    }
+
+    let types: Vec<TAtomic> = value
+        .types
+        .iter()
+        .filter_map(|atomic| match atomic {
+            TAtomic::Scalar(TScalar::Bool(boolean)) if !keeps_bools => (!boolean.is_true()).then_some(TAtomic::Null),
+            atomic if rejects(atomic) => None,
+            atomic => Some(atomic.clone()),
+        })
+        .collect();
+
+    if !types.is_empty() {
+        *value.types.to_mut() = types;
+    }
 }
 
 fn can_hold_nested_write(value: &TUnion, strings: bool) -> bool {
@@ -1265,6 +1282,8 @@ where
 
     for (i, array_target) in array_target_expressions.iter().enumerate() {
         let mut array_expr_type = artifacts.get_expression_type(array_target).cloned().unwrap_or_else(get_mixed);
+        let keeps_bools = i == 0 && array_expr_type.has_string();
+        drop_offset_write_failures(context, &mut array_expr_type, keeps_bools);
 
         let index_type = if let Some(current_index) = last_array_expression_index {
             artifacts.get_rc_expression_type(current_index).cloned()
