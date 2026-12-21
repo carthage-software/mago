@@ -551,6 +551,29 @@ mod tests {
         "#}
     }
 
+    test_lint_failure! {
+        name = unused_variable_in_32_nested_loops,
+        rule = NoRedundantVariableRule,
+        code = indoc! {r"
+            <?php
+
+            function drain(int $n): void
+            {
+                while ($n > 0) while ($n > 0) while ($n > 0) while ($n > 0)
+                while ($n > 0) while ($n > 0) while ($n > 0) while ($n > 0)
+                while ($n > 0) while ($n > 0) while ($n > 0) while ($n > 0)
+                while ($n > 0) while ($n > 0) while ($n > 0) while ($n > 0)
+                while ($n > 0) while ($n > 0) while ($n > 0) while ($n > 0)
+                while ($n > 0) while ($n > 0) while ($n > 0) while ($n > 0)
+                while ($n > 0) while ($n > 0) while ($n > 0) while ($n > 0)
+                while ($n > 0) while ($n > 0) while ($n > 0) while ($n > 0)
+                {
+                    $unused = $n--;
+                }
+            }
+        "}
+    }
+
     test_lint_success! {
         name = for_loop_condition_observes_body_write_on_wraparound,
         rule = NoRedundantVariableRule,

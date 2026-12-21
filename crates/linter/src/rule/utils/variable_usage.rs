@@ -129,7 +129,7 @@ impl<'arena> Recorder<'arena> for RedundantRecorder<'arena> {
     }
 
     fn rescans_loops(&self) -> bool {
-        true
+        !self.in_rescan()
     }
 }
 
