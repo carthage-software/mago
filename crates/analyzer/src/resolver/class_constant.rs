@@ -429,7 +429,14 @@ where
             &mut const_type,
             &TypeExpansionOptions {
                 self_class: Some(metadata.name),
-                static_class_type: StaticClassType::Name(metadata.name),
+                static_class_type: if matches!(
+                    resolution_origin,
+                    ResolutionOrigin::Static { .. } | ResolutionOrigin::Object { is_this: true, .. }
+                ) {
+                    StaticClassType::Name(metadata.name)
+                } else {
+                    StaticClassType::Exact(metadata.name)
+                },
                 function_is_final: metadata.flags.is_final(),
                 ..Default::default()
             },
