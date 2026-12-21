@@ -672,7 +672,7 @@ fn expand_member_reference(
     for (constant_name, constant) in
         constant.into_iter().chain(constants.into_iter().flat_map(|constants| constants.iter()))
     {
-        if !member_selector.matches(*constant_name) {
+        if !member_selector.matches(*constant_name) || class_like.enum_cases.contains_key(constant_name) {
             continue;
         }
 

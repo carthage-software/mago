@@ -372,7 +372,9 @@ where
     }
 
     // Check for a defined constant
-    if let Some(constant_metadata) = metadata.constants.get(&const_name) {
+    if let Some(constant_metadata) =
+        metadata.constants.get(&const_name).filter(|_| !metadata.enum_cases.contains_key(&const_name))
+    {
         if !block_context.is_enclosing_scope_deprecated() {
             report_deprecated_class_constant(context, metadata, constant_metadata, const_span);
         }
