@@ -806,6 +806,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
 
             block_context.possibly_undefined_variable_ids.extend(finally_block_context.possibly_undefined_variable_ids);
 
+            for variable_id in &finally_assigned_variable_ids {
+                block_context.remove_access_paths_of(*variable_id);
+            }
+
             for variable_id in &finally_block_context.possibly_assigned_variable_ids {
                 if !finally_block_context.locals.contains_key(variable_id)
                     && !variable_id.as_bytes().contains(&b'[')

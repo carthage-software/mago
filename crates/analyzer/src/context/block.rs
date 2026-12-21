@@ -690,16 +690,18 @@ impl<'ctx> BlockContext<'ctx> {
             if existing_type.is_mixed() { None } else { new_type },
         );
 
-        self.locals.retain(|var_id, _| {
-            if !var_id.may_be_access_path() {
-                return *var_id != remove_var_id;
-            }
+        self.locals.retain(|var_id, _| *var_id != remove_var_id);
+        self.remove_access_paths_of(remove_var_id);
+    }
 
-            !var_has_root(*var_id, remove_var_id)
-                && !uses_variable_as_offset(var_id.as_bytes(), remove_var_id.as_bytes())
+    pub(crate) fn remove_access_paths_of(&mut self, variable_id: Word) {
+        self.locals.retain(|var_id, _| {
+            !var_id.may_be_access_path()
+                || (!var_has_root(*var_id, variable_id)
+                    && !uses_variable_as_offset(var_id.as_bytes(), variable_id.as_bytes()))
         });
         self.object_alias_sources
-            .retain(|alias, source| !var_has_root(*alias, remove_var_id) && !var_has_root(*source, remove_var_id));
+            .retain(|alias, source| !var_has_root(*alias, variable_id) && !var_has_root(*source, variable_id));
     }
 
     /// Forgets what a true `in_array()` proved about an array whose items changed.
