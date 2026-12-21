@@ -5,6 +5,7 @@ use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
+use mago_codex::ttype::get_never;
 use mago_codex::ttype::get_non_empty_list;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
@@ -53,6 +54,15 @@ impl FunctionReturnTypeProvider for RangeProvider {
 
         let start_type = context.get_expression_type(start_expr)?;
         let end_type = context.get_expression_type(end_expr)?;
+        let version = context.settings().version;
+
+        if let Some(step) = invocation.get_argument(2, &[b"step"])
+            && let Some(step) = context.get_expression_type(step).and_then(get_literal_number)
+            && version >= PHPVersion::PHP80
+            && step_is_rejected(step, literal_bound(start_type, version), literal_bound(end_type, version), version)
+        {
+            return Some(get_never());
+        }
 
         // Every item lies between the lowest and the highest bound either argument can take.
         let element_type = if start_type.types.iter().all(TAtomic::is_int) && end_type.types.iter().all(TAtomic::is_int)
@@ -66,13 +76,13 @@ impl FunctionReturnTypeProvider for RangeProvider {
                 return None;
             }
 
-            infer_range_element_type(start_type.get_single(), end_type.get_single(), context.settings().version)?
+            infer_range_element_type(start_type.get_single(), end_type.get_single(), version)?
         };
         let element_is_number = element_type.is_int() || element_type.is_float();
         let floats = TAtomic::Scalar(TScalar::Float(TFloat::Finite));
 
         // Since PHP 8.3 a float step without a fraction counts as an int; before, any float step gives floats.
-        let integral_step_is_int = context.settings().version >= PHPVersion::PHP83;
+        let integral_step_is_int = version >= PHPVersion::PHP83;
         let element_type = match invocation.get_argument(2, &[b"step"]) {
             None => wrap_atomic(element_type),
             Some(step) => match context.get_expression_type(step)?.types.as_ref() {
@@ -95,6 +105,40 @@ impl FunctionReturnTypeProvider for RangeProvider {
         };
 
         Some(get_non_empty_list(element_type))
+    }
+}
+
+/// Whether PHP throws a `ValueError` for this step: zero, not finite, negative on an increasing range
+/// (since PHP 8.3), or wider than the span between two different bounds.
+fn step_is_rejected(step: f64, start: Option<f64>, end: Option<f64>, version: PHPVersion) -> bool {
+    if (!step.is_finite() || step == 0.0) && version >= PHPVersion::PHP83 {
+        return true;
+    }
+
+    let (Some(start), Some(end)) = (start, end) else {
+        return false;
+    };
+
+    start != end
+        && (step == 0.0
+            || step.abs() > (end - start).abs()
+            || (step < 0.0 && start < end && version >= PHPVersion::PHP83))
+}
+
+fn get_literal_number(union: &TUnion) -> Option<f64> {
+    match union.types.as_ref() {
+        [TAtomic::Scalar(TScalar::Integer(int))] => int.get_literal_value().map(|value| value as f64),
+        [TAtomic::Scalar(TScalar::Float(float))] => float.get_literal_value(),
+        _ => None,
+    }
+}
+
+fn literal_bound(union: &TUnion, version: PHPVersion) -> Option<f64> {
+    match classify(union.types.first().filter(|_| union.is_single())?, version) {
+        ArgKind::Int(value) => value.map(|value| value as f64),
+        ArgKind::Float(value) => value,
+        ArgKind::EmptyString => Some(0.0),
+        _ => None,
     }
 }
 
