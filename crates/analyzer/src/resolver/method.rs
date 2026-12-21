@@ -225,7 +225,7 @@ where
         while let Some((object_atomic, generic_receiver)) = object_atomics.pop() {
             if let TAtomic::GenericParameter(parameter) = object_atomic {
                 let receiver = generic_receiver.or(Some(parameter));
-                object_atomics.extend(parameter.constraint.types.iter().map(|atomic| (atomic, receiver)));
+                object_atomics.extend(parameter.get_bound_types().map(|atomic| (atomic, receiver)));
                 continue;
             }
 

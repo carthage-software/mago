@@ -182,8 +182,8 @@ where
 
     let mut object_atomics = object_type.types.iter().collect::<Vec<_>>();
     while let Some(object_atomic) = object_atomics.pop() {
-        if let TAtomic::GenericParameter(TGenericParameter { constraint, .. }) = object_atomic {
-            object_atomics.extend(constraint.types.iter());
+        if let TAtomic::GenericParameter(parameter) = object_atomic {
+            object_atomics.extend(parameter.get_bound_types());
 
             continue;
         }

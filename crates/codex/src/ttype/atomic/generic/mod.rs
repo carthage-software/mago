@@ -69,6 +69,15 @@ impl TGenericParameter {
         self.constraint.is_objecty()
     }
 
+    pub fn get_bound_types(&self) -> impl Iterator<Item = &TAtomic> {
+        let is_object = self
+            .intersection_types
+            .as_ref()
+            .is_some_and(|types| types.iter().any(|atomic| matches!(atomic, TAtomic::Object(_))));
+
+        self.constraint.types.iter().filter(move |atomic| !is_object || !(atomic.is_null() || atomic.is_false()))
+    }
+
     #[must_use]
     pub fn with_constraint(&self, constraint: TUnion) -> Self {
         Self {

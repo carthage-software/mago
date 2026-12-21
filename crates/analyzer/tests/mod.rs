@@ -4566,6 +4566,7 @@ test_case!(float_property_assignment_has_the_stored_value);
 test_case!(docblock_pragma_covers_its_docblock);
 test_case!(count_chars_return_type_follows_the_mode);
 test_case!(property_of_an_intersection_with_an_open_template);
+test_case!(template_intersected_with_a_class_is_not_null_or_false);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
