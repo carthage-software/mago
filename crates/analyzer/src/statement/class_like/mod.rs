@@ -25,6 +25,7 @@ use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::atomic::object::r#enum::TEnum;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
@@ -4715,6 +4716,76 @@ fn check_class_like_constants<'ctx, 'arena, A>(
                         );
                 }
             }
+        }
+    }
+
+    if !class_like_metadata.kind.is_enum() {
+        return;
+    }
+
+    for member in members {
+        let ClassLikeMember::EnumCase(case) = member else {
+            continue;
+        };
+
+        let case_span = case.item.name().span();
+        let case_name = word(case.item.name().value);
+        let class_name = class_like_metadata.original_name;
+        let mut checked_spans = Vec::new();
+
+        for interface_fqcn in &class_like_metadata.all_parent_interfaces {
+            let Some(interface_metadata) = context.codebase.get_class_like_by_name(*interface_fqcn) else {
+                continue;
+            };
+
+            let Some(interface_constant) = interface_metadata.constants.get(&case_name) else {
+                continue;
+            };
+
+            if checked_spans.contains(&interface_constant.span) {
+                continue;
+            }
+
+            checked_spans.push(interface_constant.span);
+            let interface_name = interface_metadata.original_name;
+
+            if interface_constant.flags.is_final() {
+                context.collector.report_with_code(
+                    IssueCode::OverrideFinalConstant,
+                    Issue::error(format!(
+                        "Enum case `{class_name}::{case_name}` cannot override final constant `{interface_name}::{case_name}`."
+                    ))
+                    .with_annotation(Annotation::primary(case_span).with_message("This case overrides a final constant"))
+                    .with_annotation(
+                        Annotation::secondary(interface_constant.span)
+                            .with_message(format!("The constant is declared as final in interface `{interface_name}` here")),
+                    )
+                    .with_help(format!("Rename the case or remove the final modifier from `{interface_name}::{case_name}`.")),
+                );
+            }
+
+            let Some(interface_type) = &interface_constant.type_declaration else {
+                continue;
+            };
+
+            let case_type = TUnion::from_atomic(TAtomic::Object(TObject::Enum(TEnum::new_case(class_name, case_name))));
+            if is_type_compatible(context.codebase, &case_type, &interface_type.type_union) {
+                continue;
+            }
+
+            let interface_type_id = interface_type.type_union.get_id();
+            context.collector.report_with_code(
+                IssueCode::IncompatibleConstantType,
+                Issue::error(format!(
+                    "Enum case `{class_name}::{case_name}` is not compatible with type `{interface_type_id}` of constant `{interface_name}::{case_name}`."
+                ))
+                .with_annotation(Annotation::primary(case_span).with_message(format!("This case is a `{class_name}`")))
+                .with_annotation(
+                    Annotation::secondary(interface_type.span)
+                        .with_message(format!("The interface constant is declared as `{interface_type_id}` here")),
+                )
+                .with_help(format!("Rename the case or widen the type of `{interface_name}::{case_name}`.")),
+            );
         }
     }
 }
