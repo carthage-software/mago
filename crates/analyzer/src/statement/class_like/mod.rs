@@ -1013,7 +1013,7 @@ where
                                     return true;
                                 }
 
-                                p.hooks.values().any(|h| !h.is_abstract)
+                                !p.flags.is_virtual_property()
                             }
                         })
                         .unwrap_or_else(|| {
@@ -1032,7 +1032,7 @@ where
                                             return true;
                                         }
 
-                                        !prop.flags.is_virtual_property() || prop.hooks.values().any(|h| !h.is_abstract)
+                                        !prop.flags.is_virtual_property()
                                     })
                             })
                         });
