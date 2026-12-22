@@ -71,6 +71,7 @@ test_case!(opening_tag_with_namespace_and_trailing_close_tag);
 test_case!(opening_tag_with_namespace_and_trailing_close_tag_without_newline);
 test_case!(opening_tag_with_close_tag_ending_statement);
 test_case!(callee_needs_parens);
+test_case!(nested_unary_signs);
 test_case!(binary_before_static_access);
 test_case!(php83_instantiation_with_member_access_parentheses, PHPVersion::PHP83);
 test_case!(php84_instantiation_with_member_access_parentheses, PHPVersion::PHP84);

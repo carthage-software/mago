@@ -12,6 +12,7 @@ use mago_syntax::cst::Instantiation;
 use mago_syntax::cst::Literal;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::PartialApplication;
+use mago_syntax::cst::UnaryPrefixOperator;
 use mago_syntax::cst::Yield;
 use mago_syntax::token::Associativity;
 use mago_syntax::token::GetPrecedence;
@@ -449,6 +450,34 @@ where
             }
 
             if matches!(operand, Expression::Literal(Literal::Integer(_) | Literal::Float(_))) {
+                return true;
+            }
+        }
+
+        // Without parentheses, `-(-$a)` would print as `--$a`, which decrements `$a`.
+        if let Node::UnaryPrefix(unary) = node {
+            let parent = self.stack.iter().rev().skip(1).find(|parent| match parent {
+                Node::Expression(_) => false,
+                // `**` binds tighter than a sign, so `-(--$a ** 2)` also prints the two signs together.
+                Node::Binary(binary) => {
+                    !matches!(binary.operator, BinaryOperator::Exponentiation(_))
+                        || unary.operand.start_position() > binary.operator.start_position()
+                }
+                _ => true,
+            });
+
+            if let Some(Node::UnaryPrefix(outer)) = parent
+                && matches!(
+                    (&outer.operator, &unary.operator),
+                    (
+                        UnaryPrefixOperator::Negation(_),
+                        UnaryPrefixOperator::Negation(_) | UnaryPrefixOperator::PreDecrement(_)
+                    ) | (
+                        UnaryPrefixOperator::Plus(_),
+                        UnaryPrefixOperator::Plus(_) | UnaryPrefixOperator::PreIncrement(_)
+                    )
+                )
+            {
                 return true;
             }
         }
