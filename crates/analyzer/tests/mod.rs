@@ -4642,6 +4642,7 @@ test_case!(array_slice_renumbers_int_keys_beside_string_keys);
 test_case!(range_float_step_keeps_possible_ints);
 test_case!(filter_var_with_unknown_options_may_give_anything);
 test_case!(arithmetic_folds_literal_numeric_strings);
+test_case!(properties_of_reads_type_arguments_and_static);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

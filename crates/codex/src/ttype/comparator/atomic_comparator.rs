@@ -739,7 +739,7 @@ fn type_parameters_can_overlap(
 
 /// The class `self` names in a property's type: the class declaring it, or for a trait the nearest class of
 /// the object that uses the trait.
-fn property_self_class(
+pub(crate) fn property_self_class(
     codebase: &CodebaseMetadata,
     class_like_metadata: &ClassLikeMetadata,
     declaring_class: Option<Word>,
@@ -762,7 +762,7 @@ fn property_self_class(
     user.original_name
 }
 
-fn specialize_property_type<'property>(
+pub(crate) fn specialize_property_type<'property>(
     codebase: &CodebaseMetadata,
     property_type: &'property TUnion,
     class_like_metadata: &ClassLikeMetadata,

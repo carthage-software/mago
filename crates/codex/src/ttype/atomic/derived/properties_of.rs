@@ -13,9 +13,15 @@ use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::array::TArray;
 use crate::ttype::atomic::array::key::ArrayKey;
 use crate::ttype::atomic::array::keyed::TKeyedArray;
+use crate::ttype::atomic::derived::TDerived;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::object::r#enum::TEnum;
 use crate::ttype::atomic::scalar::TScalar;
+use crate::ttype::comparator::atomic_comparator::property_self_class;
+use crate::ttype::comparator::atomic_comparator::specialize_property_type;
+use crate::ttype::expander::StaticClassType;
+use crate::ttype::expander::TypeExpansionOptions;
+use crate::ttype::expander::expand_union;
 use crate::ttype::get_mixed;
 use crate::ttype::get_non_empty_string;
 use crate::ttype::union::TUnion;
@@ -131,10 +137,38 @@ impl TPropertiesOf {
                             continue;
                         }
 
-                        let property_type = property_metadata
-                            .type_metadata
-                            .as_ref()
-                            .map_or_else(get_mixed, |type_metadata| type_metadata.type_union.clone());
+                        let property_type =
+                            property_metadata.type_metadata.as_ref().map_or_else(get_mixed, |type_metadata| {
+                                let mut property_type = specialize_property_type(
+                                    codebase,
+                                    &type_metadata.type_union,
+                                    class_like_metadata,
+                                    named.get_type_parameters(),
+                                )
+                                .into_owned();
+
+                                if property_type.is_expandable()
+                                    && !property_type.get_all_child_nodes().into_iter().any(|node| {
+                                        matches!(node, TypeRef::Atomic(TAtomic::Derived(TDerived::PropertiesOf(_))))
+                                    })
+                                {
+                                    expand_union(
+                                        codebase,
+                                        &mut property_type,
+                                        &TypeExpansionOptions {
+                                            self_class: Some(property_self_class(
+                                                codebase,
+                                                class_like_metadata,
+                                                Some(*declaring_class),
+                                            )),
+                                            static_class_type: StaticClassType::Object(TObject::Named(named.clone())),
+                                            ..Default::default()
+                                        },
+                                    );
+                                }
+
+                                property_type
+                            });
                         let key = ArrayKey::String(Word::from(prop_name.as_bytes().trim_prefix(b"$")));
 
                         if let Some((_, existing_union)) = known_items.get_mut(&key) {
