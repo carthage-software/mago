@@ -992,90 +992,19 @@ impl IncrementalAnalysisService {
                 safe_symbols,
                 changed_symbols,
             );
-            let SelectiveAnalysisOutput {
-                result: mut analysis_result,
-                native_symbol_references,
-                external_symbol_references,
-                late_symbol_references,
-                mut late_symbol_references_by_file,
-                mut per_file_issues,
-                per_file_pragmas,
-                snapshots,
-                editor_files,
-                codebase_issues: new_codebase_issues,
-            } = self.run_analyzer_selective(&mut merged_codebase, symbol_references, &self.settings, &files_to_skip)?;
-            self.external_symbol_references = external_symbol_references;
-            self.late_symbol_references = late_symbol_references;
-            self.replace_references(&mut analysis_result, native_symbol_references);
-            self.lifecycle_issues = Arc::new(std::mem::take(&mut analysis_result.issues));
-            self.editor_files.retain(|file_id, _| current_editor_files.contains(file_id));
-            for (file_id, editor_data) in editor_files {
-                self.editor_files.entry(file_id).insert_entry(editor_data);
-            }
-            self.analysis_snapshots.retain(|file_id, _| current_file_ids.contains(file_id));
-            for snapshot in snapshots {
-                self.analysis_snapshots.insert(snapshot.file_id(), snapshot);
-            }
+            let output =
+                self.run_analyzer_selective(&mut merged_codebase, symbol_references, &self.settings, &files_to_skip)?;
 
-            // Drain codebase issues from metadata and distribute to changed files only.
-            // Unchanged files keep their cached codebase_issues from previous runs.
-            let changed_file_ids: HashSet<FileId> = scanned_entries.iter().map(|(fid, _)| *fid).collect();
-            let re_analyzed_unchanged: Vec<FileId> = per_file_issues
-                .keys()
-                .filter(|file_id| self.file_states.contains_key(file_id) && !changed_file_ids.contains(file_id))
-                .copied()
-                .collect();
-
-            // Clear codebase issues for every file analyzed in this generation.
-            for (file_id, state) in self.file_states.iter_mut() {
-                if !files_to_skip.contains(file_id) {
-                    state.codebase_issues = Arc::default();
-                }
-            }
-
-            // Keep orphan codebase issues; distribute file-attributable ones.
-            self.codebase_issues = Arc::default();
-            self.distribute_codebase_issues(new_codebase_issues);
-
-            for file_id in re_analyzed_unchanged {
-                if let Some(issues) = per_file_issues.remove(&file_id)
-                    && let Some(state) = self.file_states.get_mut(&file_id)
-                {
-                    state.unreconciled_analysis_issues = Arc::new(issues);
-                    state.analysis_issues = Arc::clone(&state.unreconciled_analysis_issues);
-                    state.deferred_pragmas = per_file_pragmas.get(&file_id).cloned();
-                    state.late_symbol_references = late_symbol_references_by_file.remove(&file_id).unwrap_or_default();
-                }
-            }
-
-            for (file_id, entry_spans) in scanned_entries {
-                let content_hash = file_hashes[&file_id];
-                let analysis_issues = Arc::new(per_file_issues.remove(&file_id).unwrap_or_default());
-                // Owned keys (spans match merged) so a future touch of this file does
-                // not clobber a rival file that won the tiebreak over this one.
-                let entry_keys = entry_spans.into_owned_keys(&merged_codebase);
-                let codebase_issues =
-                    self.file_states.get(&file_id).map(|s| Arc::clone(&s.codebase_issues)).unwrap_or_default();
-                let deferred_pragmas = per_file_pragmas.get(&file_id).cloned();
-                let late_symbol_references = late_symbol_references_by_file.remove(&file_id).unwrap_or_default();
-                self.file_states.insert(
-                    file_id,
-                    FileState {
-                        content_hash,
-                        entry_keys,
-                        unreconciled_analysis_issues: Arc::clone(&analysis_issues),
-                        analysis_issues,
-                        codebase_issues,
-                        deferred_pragmas,
-                        late_symbol_references,
-                    },
-                );
-            }
-
-            self.codebase = merged_codebase;
-            self.refresh_late_reference_issues();
-
-            return Ok(Some(analysis_result));
+            return Ok(Some(self.finish_selective_analysis(
+                output,
+                merged_codebase,
+                scanned_entries,
+                &file_hashes,
+                &files_to_skip,
+                &current_editor_files,
+                &current_file_ids,
+                false,
+            )));
         }
 
         let mut merged_codebase = std::mem::take(&mut self.codebase);
@@ -1233,6 +1162,34 @@ impl IncrementalAnalysisService {
             }
         }
 
+        let output =
+            self.run_analyzer_selective(&mut merged_codebase, symbol_references, &self.settings, &files_to_skip)?;
+
+        Ok(Some(self.finish_selective_analysis(
+            output,
+            merged_codebase,
+            scanned_entries,
+            &file_hashes,
+            &files_to_skip,
+            &current_editor_files,
+            &current_file_ids,
+            true,
+        )))
+    }
+
+    /// Applies the output of a selective analysis to the cached per-file state.
+    #[allow(clippy::too_many_arguments)]
+    fn finish_selective_analysis(
+        &mut self,
+        output: SelectiveAnalysisOutput,
+        merged_codebase: CodebaseMetadata,
+        scanned_entries: Vec<(FileId, CodebaseEntrySpans)>,
+        file_hashes: &HashMap<FileId, u64>,
+        files_to_skip: &HashSet<FileId>,
+        current_editor_files: &HashSet<FileId>,
+        current_file_ids: &HashSet<FileId>,
+        prune_file_states: bool,
+    ) -> AnalysisResult {
         let SelectiveAnalysisOutput {
             result: mut analysis_result,
             native_symbol_references,
@@ -1244,7 +1201,7 @@ impl IncrementalAnalysisService {
             snapshots,
             editor_files,
             codebase_issues: new_codebase_issues,
-        } = self.run_analyzer_selective(&mut merged_codebase, symbol_references, &self.settings, &files_to_skip)?;
+        } = output;
         self.external_symbol_references = external_symbol_references;
         self.late_symbol_references = late_symbol_references;
         self.replace_references(&mut analysis_result, native_symbol_references);
@@ -1258,7 +1215,9 @@ impl IncrementalAnalysisService {
             self.analysis_snapshots.insert(snapshot.file_id(), snapshot);
         }
 
-        self.file_states.retain(|id, _| current_file_ids.contains(id));
+        if prune_file_states {
+            self.file_states.retain(|id, _| current_file_ids.contains(id));
+        }
 
         let changed_file_ids: HashSet<FileId> = scanned_entries.iter().map(|(fid, _)| *fid).collect();
         let re_analyzed_unchanged: Vec<FileId> = per_file_issues
@@ -1317,7 +1276,7 @@ impl IncrementalAnalysisService {
         self.codebase = merged_codebase;
         self.refresh_late_reference_issues();
 
-        Ok(Some(analysis_result))
+        analysis_result
     }
 
     fn can_skip_file(&self, codebase: &CodebaseMetadata, file_id: FileId, invalid_files: &WordSet) -> bool {
