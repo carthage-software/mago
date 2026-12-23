@@ -56,6 +56,7 @@ pub(crate) fn is_contained_by(
             continue;
         };
 
+
         let Some(mut specialized_template_type) = get_specialized_template_type(
             codebase,
             *template_name,
@@ -79,6 +80,22 @@ pub(crate) fn is_contained_by(
         if input_type_parameters.is_none() && !bound_by_extends {
             specialized_template_type.set_from_unspecified_template(true);
         }
+
+        let bound = &template.constraint;
+        let fits_bound = |input: &TUnion, container: &TUnion| {
+            union_comparator::is_contained_by(codebase, input, container, false, false, false, &mut ComparisonResult::new())
+        };
+        let container_type_parameter = if !bound.is_mixed()
+            && !bound.has_template_types()
+            && !container_type_parameter.from_template_fallback()
+            && !fits_bound(container_type_parameter, bound)
+            && fits_bound(bound, container_type_parameter)
+            && fits_bound(&specialized_template_type, bound)
+        {
+            bound
+        } else {
+            container_type_parameter
+        };
 
         let mut parameter_comparison_result = ComparisonResult::new();
 
