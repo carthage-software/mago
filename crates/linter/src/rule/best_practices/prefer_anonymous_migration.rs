@@ -47,7 +47,7 @@ impl LintRule for PreferAnonymousMigrationRule {
     type Config = PreferAnonymousMigrationConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Anonymous Migration",
             code: "prefer-anonymous-migration",
             description: indoc! {"
@@ -103,15 +103,11 @@ impl LintRule for PreferAnonymousMigrationRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::Integration(Integration::Laravel),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Class];
-
-        TARGETS
+        &[NodeKind::Class]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

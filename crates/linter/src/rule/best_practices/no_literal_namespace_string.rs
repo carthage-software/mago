@@ -49,7 +49,7 @@ impl LintRule for NoLiteralNamespaceStringRule {
     type Config = NoLiteralNamespaceStringConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Literal Namespace String",
             code: "no-literal-namespace-string",
             description: indoc! {"
@@ -68,15 +68,11 @@ impl LintRule for NoLiteralNamespaceStringRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::LiteralString];
-
-        TARGETS
+        &[NodeKind::LiteralString]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

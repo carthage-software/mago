@@ -47,7 +47,7 @@ impl LintRule for NoEmptyCatchClauseRule {
     type Config = NoEmptyCatchClauseConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Empty Catch Clause",
             code: "no-empty-catch-clause",
             description: indoc! {r#"
@@ -79,15 +79,11 @@ impl LintRule for NoEmptyCatchClauseRule {
             category: Category::Correctness,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Try];
-
-        TARGETS
+        &[NodeKind::Try]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

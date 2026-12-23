@@ -50,7 +50,7 @@ impl LintRule for NoRedundantFileRule {
     type Config = NoRedundantFileConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant File",
             code: "no-redundant-file",
             description: indoc! {"
@@ -74,15 +74,11 @@ impl LintRule for NoRedundantFileRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

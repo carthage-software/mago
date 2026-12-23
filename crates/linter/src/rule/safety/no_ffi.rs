@@ -48,7 +48,7 @@ impl LintRule for NoFfiRule {
     type Config = NoFfiConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No FFI",
             code: "no-ffi",
             description: indoc! {"
@@ -77,9 +77,7 @@ impl LintRule for NoFfiRule {
             category: Category::Safety,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {

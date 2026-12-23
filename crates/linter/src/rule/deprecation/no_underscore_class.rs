@@ -74,9 +74,7 @@ impl LintRule for NoUnderscoreClassRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Class, NodeKind::Interface, NodeKind::Trait, NodeKind::Enum];
-
-        TARGETS
+        &[NodeKind::Class, NodeKind::Interface, NodeKind::Trait, NodeKind::Enum]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

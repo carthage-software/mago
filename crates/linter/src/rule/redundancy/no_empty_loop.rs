@@ -55,7 +55,7 @@ impl LintRule for NoEmptyLoopRule {
     type Config = NoEmptyLoopConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Empty Loop",
             code: "no-empty-loop",
             description: indoc! {r"
@@ -82,15 +82,11 @@ impl LintRule for NoEmptyLoopRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::For, NodeKind::Foreach, NodeKind::While, NodeKind::DoWhile];
-
-        TARGETS
+        &[NodeKind::For, NodeKind::Foreach, NodeKind::While, NodeKind::DoWhile]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

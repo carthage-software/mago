@@ -55,7 +55,7 @@ impl LintRule for RedundantStaticRule {
     type Config = RedundantStaticConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Redundant Static",
             code: "redundant-static",
             description: indoc! {"
@@ -88,22 +88,18 @@ impl LintRule for RedundantStaticRule {
             "},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[
+        &[
             NodeKind::Instantiation,
             NodeKind::StaticMethodCall,
             NodeKind::StaticMethodPartialApplication,
             NodeKind::StaticPropertyAccess,
             NodeKind::ClassConstantAccess,
             NodeKind::Method,
-        ];
-
-        TARGETS
+        ]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

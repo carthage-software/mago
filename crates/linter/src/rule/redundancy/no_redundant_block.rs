@@ -48,7 +48,7 @@ impl LintRule for NoRedundantBlockRule {
     type Config = NoRedundantBlockConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Block",
             code: "no-redundant-block",
             description: indoc! {"
@@ -69,9 +69,7 @@ impl LintRule for NoRedundantBlockRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {

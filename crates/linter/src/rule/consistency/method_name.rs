@@ -62,7 +62,7 @@ impl LintRule for MethodNameRule {
     type Config = MethodNameConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Method Name",
             code: "method-name",
             description: indoc! {r#"
@@ -94,14 +94,11 @@ impl LintRule for MethodNameRule {
             "},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Method];
-        TARGETS
+        &[NodeKind::Method]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

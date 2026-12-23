@@ -48,7 +48,7 @@ impl LintRule for TooManyPropertiesRule {
     type Config = TooManyPropertiesConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Too Many Properties",
             code: "too-many-properties",
             description: indoc::indoc! {r"
@@ -76,15 +76,11 @@ impl LintRule for TooManyPropertiesRule {
             category: Category::Maintainability,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Class, NodeKind::Trait, NodeKind::Interface, NodeKind::AnonymousClass];
-
-        TARGETS
+        &[NodeKind::Class, NodeKind::Trait, NodeKind::Interface, NodeKind::AnonymousClass]
     }
 
     fn build(settings: &RuleSettings<TooManyPropertiesConfig>) -> Self {

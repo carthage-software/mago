@@ -50,7 +50,7 @@ impl LintRule for PslOutputRule {
     type Config = PslOutputConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Psl Output",
             code: "psl-output",
             description: indoc! {"
@@ -70,15 +70,11 @@ impl LintRule for PslOutputRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::Integration(Integration::Psl),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Echo, NodeKind::PrintConstruct, NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::Echo, NodeKind::PrintConstruct, NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

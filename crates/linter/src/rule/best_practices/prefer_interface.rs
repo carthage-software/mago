@@ -48,7 +48,7 @@ impl LintRule for PreferInterfaceRule {
     type Config = PreferInterfaceConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Interface",
             code: "prefer-interface",
             description: indoc! {"
@@ -83,15 +83,11 @@ impl LintRule for PreferInterfaceRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::Integration(Integration::Symfony),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Hint];
-
-        TARGETS
+        &[NodeKind::Hint]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -48,7 +48,7 @@ impl LintRule for LowercaseKeywordRule {
     type Config = LowercaseKeywordConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Lowercase Keyword",
             code: "lowercase-keyword",
             description: indoc! {"
@@ -80,15 +80,11 @@ impl LintRule for LowercaseKeywordRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Keyword];
-
-        TARGETS
+        &[NodeKind::Keyword]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

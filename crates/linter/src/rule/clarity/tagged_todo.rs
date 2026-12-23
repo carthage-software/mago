@@ -52,7 +52,7 @@ impl LintRule for TaggedTodoRule {
     type Config = TaggedTodoConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Tagged TODO",
             code: "tagged-todo",
             description: indoc! {"
@@ -75,15 +75,11 @@ impl LintRule for TaggedTodoRule {
             category: Category::Clarity,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

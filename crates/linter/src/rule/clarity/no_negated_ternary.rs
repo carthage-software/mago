@@ -56,7 +56,7 @@ impl LintRule for NoNegatedTernaryRule {
     type Config = NoNegatedTernaryConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Negated Ternary",
             code: "no-negated-ternary",
             description: indoc! {"
@@ -82,15 +82,11 @@ impl LintRule for NoNegatedTernaryRule {
             "#},
             category: Category::Clarity,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Conditional];
-
-        TARGETS
+        &[NodeKind::Conditional]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

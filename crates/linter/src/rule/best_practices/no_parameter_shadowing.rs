@@ -51,7 +51,7 @@ impl LintRule for NoParameterShadowingRule {
     type Config = NoParameterShadowingConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Parameter Shadowing",
             code: "no-parameter-shadowing",
             description: indoc! {"
@@ -85,15 +85,11 @@ impl LintRule for NoParameterShadowingRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Function, NodeKind::Method, NodeKind::Closure];
-
-        TARGETS
+        &[NodeKind::Function, NodeKind::Method, NodeKind::Closure]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

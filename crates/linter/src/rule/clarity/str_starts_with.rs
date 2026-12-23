@@ -93,9 +93,7 @@ impl LintRule for StrStartsWithRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Binary];
-
-        TARGETS
+        &[NodeKind::Binary]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

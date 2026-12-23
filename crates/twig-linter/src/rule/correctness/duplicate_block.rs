@@ -47,7 +47,7 @@ impl LintRule for DuplicateBlockRule {
     type Config = DuplicateBlockConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Duplicate Block",
             code: "twig-duplicate-block",
             description: indoc! {r"
@@ -64,15 +64,11 @@ impl LintRule for DuplicateBlockRule {
             "},
             category: Category::Correctness,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Template, NodeKind::Embed];
-
-        TARGETS
+        &[NodeKind::Template, NodeKind::Embed]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

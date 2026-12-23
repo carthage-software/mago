@@ -50,7 +50,7 @@ impl LintRule for NoDuplicateMatchArmRule {
     type Config = NoDuplicateMatchArmConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Duplicate Match Arm",
             code: "no-duplicate-match-arm",
             description: indoc! {"
@@ -80,15 +80,11 @@ impl LintRule for NoDuplicateMatchArmRule {
             "#},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Match];
-
-        TARGETS
+        &[NodeKind::Match]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

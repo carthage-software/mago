@@ -53,7 +53,7 @@ impl LintRule for IneffectiveFormatIgnoreNextRule {
     type Config = IneffectiveFormatIgnoreNextConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Ineffective Format Ignore Next",
             code: "ineffective-format-ignore-next",
             description: indoc! {"
@@ -90,15 +90,11 @@ impl LintRule for IneffectiveFormatIgnoreNextRule {
             category: Category::Correctness,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

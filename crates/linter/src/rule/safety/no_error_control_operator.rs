@@ -47,7 +47,7 @@ impl LintRule for NoErrorControlOperatorRule {
     type Config = NoErrorControlOperatorConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Error Control Operator",
             code: "no-error-control-operator",
             description: indoc! {"
@@ -72,15 +72,11 @@ impl LintRule for NoErrorControlOperatorRule {
             category: Category::Safety,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::UnaryPrefix];
-
-        TARGETS
+        &[NodeKind::UnaryPrefix]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

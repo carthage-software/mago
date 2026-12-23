@@ -73,9 +73,7 @@ impl LintRule for ExplicitOctalRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::LiteralInteger];
-
-        TARGETS
+        &[NodeKind::LiteralInteger]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

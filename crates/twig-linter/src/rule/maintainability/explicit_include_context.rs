@@ -52,7 +52,7 @@ impl LintRule for ExplicitIncludeContextRule {
     type Config = ExplicitIncludeContextConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Explicit Include Context",
             code: "twig-explicit-include-context",
             description: indoc! {r"
@@ -70,15 +70,11 @@ impl LintRule for ExplicitIncludeContextRule {
             "},
             category: Category::Maintainability,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Include, NodeKind::Embed, NodeKind::Call];
-
-        TARGETS
+        &[NodeKind::Include, NodeKind::Embed, NodeKind::Call]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

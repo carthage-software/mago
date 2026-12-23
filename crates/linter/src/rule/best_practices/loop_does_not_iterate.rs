@@ -57,7 +57,7 @@ impl LintRule for LoopDoesNotIterateRule {
     type Config = LoopDoesNotIterateConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Loop Does Not Iterate",
             code: "loop-does-not-iterate",
             description: indoc! {r"
@@ -85,13 +85,11 @@ impl LintRule for LoopDoesNotIterateRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::None,
-        };
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::For, NodeKind::Foreach, NodeKind::While, NodeKind::DoWhile];
-        TARGETS
+        &[NodeKind::For, NodeKind::Foreach, NodeKind::While, NodeKind::DoWhile]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

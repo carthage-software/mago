@@ -46,7 +46,7 @@ impl LintRule for DuplicateParameterRule {
     type Config = DuplicateParameterConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Duplicate Macro Parameter",
             code: "twig-duplicate-parameter",
             description: indoc! {r"
@@ -61,15 +61,11 @@ impl LintRule for DuplicateParameterRule {
             "},
             category: Category::Correctness,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Macro];
-
-        TARGETS
+        &[NodeKind::Macro]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

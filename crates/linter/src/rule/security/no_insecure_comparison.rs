@@ -50,7 +50,7 @@ impl LintRule for NoInsecureComparisonRule {
     type Config = NoInsecureComparisonConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Insecure Comparison",
             code: "no-insecure-comparison",
             description: indoc! {r"
@@ -79,15 +79,11 @@ impl LintRule for NoInsecureComparisonRule {
             category: Category::Security,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Binary];
-
-        TARGETS
+        &[NodeKind::Binary]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

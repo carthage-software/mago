@@ -55,7 +55,7 @@ impl LintRule for SingleClassPerFileRule {
     type Config = SingleClassPerFileConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Single Class Per File",
             code: "single-class-per-file",
             description: indoc! {"
@@ -85,15 +85,11 @@ impl LintRule for SingleClassPerFileRule {
             "#},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

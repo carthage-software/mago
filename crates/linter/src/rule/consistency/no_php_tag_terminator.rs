@@ -47,7 +47,7 @@ impl LintRule for NoPhpTagTerminatorRule {
     type Config = NoPhpTagTerminatorConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Php Tag Terminator",
             code: "no-php-tag-terminator",
             description: indoc! {"
@@ -67,15 +67,11 @@ impl LintRule for NoPhpTagTerminatorRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Terminator];
-
-        TARGETS
+        &[NodeKind::Terminator]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

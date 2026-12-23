@@ -51,7 +51,7 @@ impl LintRule for MiddlewareInRoutesRule {
     type Config = MiddlewareInRoutesConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Middleware In Routes",
             code: "middleware-in-routes",
             description: indoc! {r"
@@ -81,15 +81,11 @@ impl LintRule for MiddlewareInRoutesRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::Integration(Integration::Laravel),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::MethodCall];
-
-        TARGETS
+        &[NodeKind::MethodCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

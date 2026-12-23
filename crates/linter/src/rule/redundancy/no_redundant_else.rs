@@ -54,7 +54,7 @@ impl LintRule for NoRedundantElseRule {
     type Config = NoRedundantElseConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Else",
             code: "no-redundant-else",
             description: indoc! {"
@@ -89,15 +89,11 @@ impl LintRule for NoRedundantElseRule {
             "#},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::If];
-
-        TARGETS
+        &[NodeKind::If]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

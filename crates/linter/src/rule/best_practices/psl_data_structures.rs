@@ -51,7 +51,7 @@ impl LintRule for PslDataStructuresRule {
     type Config = PslDataStructuresConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Psl Data Structures",
             code: "psl-data-structures",
             description: indoc! {"
@@ -78,15 +78,11 @@ impl LintRule for PslDataStructuresRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::Integration(Integration::Psl),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Instantiation];
-
-        TARGETS
+        &[NodeKind::Instantiation]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

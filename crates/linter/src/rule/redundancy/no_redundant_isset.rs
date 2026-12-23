@@ -50,7 +50,7 @@ impl LintRule for NoRedundantIssetRule {
     type Config = NoRedundantIssetConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Isset",
             code: "no-redundant-isset",
             description: indoc! {"
@@ -76,15 +76,11 @@ impl LintRule for NoRedundantIssetRule {
             "},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::IssetConstruct];
-
-        TARGETS
+        &[NodeKind::IssetConstruct]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

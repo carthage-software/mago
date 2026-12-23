@@ -47,7 +47,7 @@ impl LintRule for NoVariableVariableRule {
     type Config = NoVariableVariableConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Variable Variable",
             code: "no-variable-variable",
             description: indoc! {r"
@@ -72,15 +72,11 @@ impl LintRule for NoVariableVariableRule {
             "},
             category: Category::Clarity,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Variable];
-
-        TARGETS
+        &[NodeKind::Variable]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

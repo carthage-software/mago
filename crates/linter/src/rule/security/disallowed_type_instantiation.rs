@@ -100,7 +100,7 @@ impl LintRule for DisallowedTypeInstantiationRule {
     type Config = DisallowedTypeInstantiationConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Disallowed Type Instantiation",
             code: "disallowed-type-instantiation",
             description: indoc! {r"
@@ -143,14 +143,11 @@ impl LintRule for DisallowedTypeInstantiationRule {
             "},
             category: Category::Security,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Instantiation];
-        TARGETS
+        &[NodeKind::Instantiation]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

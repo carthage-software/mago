@@ -55,7 +55,7 @@ impl LintRule for NoArrayAccumulationInLoopRule {
     type Config = NoArrayAccumulationInLoopConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Array Accumulation In Loop",
             code: "no-array-accumulation-in-loop",
             description: indoc! {"
@@ -87,15 +87,11 @@ impl LintRule for NoArrayAccumulationInLoopRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::For, NodeKind::Foreach, NodeKind::While, NodeKind::DoWhile];
-
-        TARGETS
+        &[NodeKind::For, NodeKind::Foreach, NodeKind::While, NodeKind::DoWhile]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

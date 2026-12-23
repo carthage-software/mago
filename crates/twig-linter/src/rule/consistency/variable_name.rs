@@ -56,7 +56,7 @@ impl LintRule for VariableNameRule {
     type Config = VariableNameConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Variable Name",
             code: "twig-variable-name",
             description: indoc! {r"
@@ -73,22 +73,18 @@ impl LintRule for VariableNameRule {
             "},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[
+        &[
             NodeKind::For,
             NodeKind::Set,
             NodeKind::Import,
             NodeKind::ImportedMacro,
             NodeKind::ArrowFunction,
             NodeKind::Binary,
-        ];
-
-        TARGETS
+        ]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

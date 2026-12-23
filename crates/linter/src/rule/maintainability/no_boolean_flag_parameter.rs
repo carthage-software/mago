@@ -61,7 +61,7 @@ impl LintRule for NoBooleanFlagParameterRule {
     type Config = NoBooleanFlagParameterConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Boolean Flag Parameter",
             code: "no-boolean-flag-parameter",
             description: indoc! {r"
@@ -111,15 +111,11 @@ impl LintRule for NoBooleanFlagParameterRule {
             category: Category::Maintainability,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionLikeParameter];
-
-        TARGETS
+        &[NodeKind::FunctionLikeParameter]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

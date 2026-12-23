@@ -55,7 +55,7 @@ impl LintRule for NoDbSchemaChangeRule {
     type Config = NoDbSchemaChangeConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Database Schema Changes",
             code: "no-db-schema-change",
             description: indoc! {"
@@ -84,15 +84,11 @@ impl LintRule for NoDbSchemaChangeRule {
             "#},
             category: Category::Security,
             requirements: RuleRequirements::Integration(Integration::WordPress),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::MethodCall];
-
-        TARGETS
+        &[NodeKind::MethodCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

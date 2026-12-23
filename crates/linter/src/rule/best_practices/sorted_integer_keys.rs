@@ -50,7 +50,7 @@ impl LintRule for SortedIntegerKeysRule {
     type Config = SortedIntegerKeysConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Sorted Integer Keys",
             code: "sorted-integer-keys",
             description: indoc! {"
@@ -87,15 +87,11 @@ impl LintRule for SortedIntegerKeysRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Array, NodeKind::LegacyArray];
-
-        TARGETS
+        &[NodeKind::Array, NodeKind::LegacyArray]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

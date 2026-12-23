@@ -178,7 +178,7 @@ impl LintRule for UseSimplerExpectationRule {
     type Config = UseSimplerExpectationConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Use Simpler Expectation",
             code: "use-simpler-expectation",
             description: indoc! {"
@@ -222,15 +222,11 @@ impl LintRule for UseSimplerExpectationRule {
             "#},
             category: Category::Clarity,
             requirements: RuleRequirements::Integration(Integration::Pest),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::MethodCall];
-
-        TARGETS
+        &[NodeKind::MethodCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

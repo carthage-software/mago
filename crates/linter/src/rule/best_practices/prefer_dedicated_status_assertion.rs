@@ -52,7 +52,7 @@ impl LintRule for PreferDedicatedStatusAssertionRule {
     type Config = PreferDedicatedStatusAssertionConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Dedicated Status Assertion",
             code: "prefer-dedicated-status-assertion",
             description: indoc! {"
@@ -72,15 +72,11 @@ impl LintRule for PreferDedicatedStatusAssertionRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::Integration(Integration::Laravel),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::MethodCall];
-
-        TARGETS
+        &[NodeKind::MethodCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -46,7 +46,7 @@ impl LintRule for IdentityComparisonRule {
     type Config = IdentityComparisonConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Identity Comparison",
             code: "identity-comparison",
             description: indoc! {"
@@ -69,15 +69,11 @@ impl LintRule for IdentityComparisonRule {
             category: Category::Correctness,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Binary];
-
-        TARGETS
+        &[NodeKind::Binary]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

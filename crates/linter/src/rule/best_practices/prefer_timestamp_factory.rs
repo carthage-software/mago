@@ -86,9 +86,7 @@ impl LintRule for PreferTimestampFactoryRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Instantiation];
-
-        TARGETS
+        &[NodeKind::Instantiation]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

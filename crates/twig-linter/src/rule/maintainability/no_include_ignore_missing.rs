@@ -53,7 +53,7 @@ impl LintRule for NoIncludeIgnoreMissingRule {
     type Config = NoIncludeIgnoreMissingConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Ignored Missing Include",
             code: "twig-no-include-ignore-missing",
             description: indoc! {r"
@@ -70,15 +70,11 @@ impl LintRule for NoIncludeIgnoreMissingRule {
             "},
             category: Category::Maintainability,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Include, NodeKind::Embed, NodeKind::Call];
-
-        TARGETS
+        &[NodeKind::Include, NodeKind::Embed, NodeKind::Call]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

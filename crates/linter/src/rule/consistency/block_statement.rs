@@ -52,7 +52,7 @@ impl LintRule for BlockStatementRule {
     type Config = BlockStatementConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Block Statement",
             code: "block-statement",
             description: indoc! {"
@@ -84,9 +84,7 @@ impl LintRule for BlockStatementRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {

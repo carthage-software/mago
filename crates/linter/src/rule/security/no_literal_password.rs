@@ -53,7 +53,7 @@ impl LintRule for NoLiteralPasswordRule {
     type Config = NoLiteralPasswordConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Literal Password",
             code: "no-literal-password",
             description: indoc! {r"
@@ -74,13 +74,11 @@ impl LintRule for NoLiteralPasswordRule {
             category: Category::Security,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[
+        &[
             NodeKind::Assignment,
             NodeKind::ArrayElement,
             NodeKind::ConstantItem,
@@ -88,9 +86,7 @@ impl LintRule for NoLiteralPasswordRule {
             NodeKind::PropertyConcreteItem,
             NodeKind::FunctionLikeParameter,
             NodeKind::NamedArgument,
-        ];
-
-        TARGETS
+        ]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

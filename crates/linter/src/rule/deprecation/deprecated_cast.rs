@@ -83,9 +83,7 @@ impl LintRule for DeprecatedCastRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::UnaryPrefix];
-
-        TARGETS
+        &[NodeKind::UnaryPrefix]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -48,7 +48,7 @@ impl LintRule for NoElseClauseRule {
     type Config = NoElseClauseConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Else Clause",
             code: "no-else-clause",
             description: indoc! {r"
@@ -86,15 +86,11 @@ impl LintRule for NoElseClauseRule {
             category: Category::Maintainability,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::If];
-
-        TARGETS
+        &[NodeKind::If]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

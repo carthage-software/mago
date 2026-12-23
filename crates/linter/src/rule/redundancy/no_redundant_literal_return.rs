@@ -70,7 +70,7 @@ impl LintRule for NoRedundantLiteralReturnRule {
     type Config = NoRedundantLiteralReturnConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Literal Return",
             code: "no-redundant-literal-return",
             description: indoc! {"
@@ -126,13 +126,11 @@ impl LintRule for NoRedundantLiteralReturnRule {
             "},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[
+        &[
             NodeKind::Program,
             NodeKind::Block,
             NodeKind::Namespace,
@@ -143,9 +141,7 @@ impl LintRule for NoRedundantLiteralReturnRule {
             NodeKind::IfColonDelimitedBody,
             NodeKind::IfColonDelimitedBodyElseIfClause,
             NodeKind::IfColonDelimitedBodyElseClause,
-        ];
-
-        TARGETS
+        ]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -55,7 +55,7 @@ impl LintRule for NoIsNullRule {
     type Config = NoIsNullConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Is Null",
             code: "no-is-null",
             description: indoc! {"
@@ -80,15 +80,11 @@ impl LintRule for NoIsNullRule {
             "},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

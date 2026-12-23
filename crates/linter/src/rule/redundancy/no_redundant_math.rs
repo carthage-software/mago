@@ -54,7 +54,7 @@ impl LintRule for NoRedundantMathRule {
     type Config = NoRedundantMathConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Math",
             code: "no-redundant-math",
             description: indoc! {"
@@ -81,15 +81,11 @@ impl LintRule for NoRedundantMathRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Binary];
-
-        TARGETS
+        &[NodeKind::Binary]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

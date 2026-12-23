@@ -56,7 +56,7 @@ impl LintRule for NoRedundantMethodOverrideRule {
     type Config = NoRedundantMethodOverrideConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Method Override",
             code: "no-redundant-method-override",
             description: indoc! {"
@@ -105,15 +105,11 @@ impl LintRule for NoRedundantMethodOverrideRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Method];
-
-        TARGETS
+        &[NodeKind::Method]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

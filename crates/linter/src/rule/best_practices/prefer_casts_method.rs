@@ -51,7 +51,7 @@ impl LintRule for PreferCastsMethodRule {
     type Config = PreferCastsMethodConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Casts Method",
             code: "prefer-casts-method",
             description: indoc! {"
@@ -84,15 +84,11 @@ impl LintRule for PreferCastsMethodRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::Integration(Integration::Laravel),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Property];
-
-        TARGETS
+        &[NodeKind::Property]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

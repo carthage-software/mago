@@ -70,9 +70,7 @@ impl LintRule for DeprecatedAttributeRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Call];
-
-        TARGETS
+        &[NodeKind::Call]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

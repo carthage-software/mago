@@ -54,7 +54,7 @@ impl LintRule for PreferSelfReturnTypeRule {
     type Config = PreferSelfReturnTypeConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Self Return Type",
             code: "prefer-self-return-type",
             description: indoc! {"
@@ -93,9 +93,7 @@ impl LintRule for PreferSelfReturnTypeRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {

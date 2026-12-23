@@ -51,7 +51,7 @@ impl LintRule for AmbiguousFunctionCallRule {
     type Config = AmbiguousFunctionCallConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Ambiguous Function Call",
             code: "ambiguous-function-call",
             description: indoc! {"
@@ -97,15 +97,11 @@ impl LintRule for AmbiguousFunctionCallRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

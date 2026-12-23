@@ -53,7 +53,7 @@ impl LintRule for PslMathFunctionsRule {
     type Config = PslMathFunctionsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Psl Math Functions",
             code: "psl-math-functions",
             description: indoc! {"
@@ -73,15 +73,11 @@ impl LintRule for PslMathFunctionsRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::Integration(Integration::Psl),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

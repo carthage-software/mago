@@ -52,7 +52,7 @@ impl LintRule for NoUnescapedOutputRule {
     type Config = NoUnescapedOutputConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Unescaped Output",
             code: "no-unescaped-output",
             description: indoc! {"
@@ -75,9 +75,7 @@ impl LintRule for NoUnescapedOutputRule {
             "},
             category: Category::Security,
             requirements: RuleRequirements::Integration(Integration::WordPress),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {

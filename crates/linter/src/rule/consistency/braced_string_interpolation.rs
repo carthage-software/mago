@@ -52,7 +52,7 @@ impl LintRule for BracedStringInterpolationRule {
     type Config = BracedStringInterpolationConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Braced String Interpolation",
             code: "braced-string-interpolation",
             description: indoc! {"
@@ -80,15 +80,11 @@ impl LintRule for BracedStringInterpolationRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::CompositeString];
-
-        TARGETS
+        &[NodeKind::CompositeString]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

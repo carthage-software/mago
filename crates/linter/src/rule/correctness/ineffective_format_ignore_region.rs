@@ -57,7 +57,7 @@ impl LintRule for IneffectiveFormatIgnoreRegionRule {
     type Config = IneffectiveFormatIgnoreRegionConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Ineffective Format Ignore Region",
             code: "ineffective-format-ignore-region",
             description: indoc! {"
@@ -94,15 +94,11 @@ impl LintRule for IneffectiveFormatIgnoreRegionRule {
             category: Category::Correctness,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

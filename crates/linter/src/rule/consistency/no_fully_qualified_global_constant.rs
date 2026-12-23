@@ -52,7 +52,7 @@ impl LintRule for NoFullyQualifiedGlobalConstantRule {
     type Config = NoFullyQualifiedGlobalConstantConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Fully Qualified Global Constant",
             code: "no-fully-qualified-global-constant",
             description: indoc! {"
@@ -80,15 +80,11 @@ impl LintRule for NoFullyQualifiedGlobalConstantRule {
             "#},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::ConstantAccess];
-
-        TARGETS
+        &[NodeKind::ConstantAccess]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

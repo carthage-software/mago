@@ -52,7 +52,7 @@ impl LintRule for NamedArgumentNameRule {
     type Config = NamedArgumentNameConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Named Argument Name",
             code: "twig-named-argument-name",
             description: indoc! {r"
@@ -69,15 +69,11 @@ impl LintRule for NamedArgumentNameRule {
             "},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::NamedArgument];
-
-        TARGETS
+        &[NodeKind::NamedArgument]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

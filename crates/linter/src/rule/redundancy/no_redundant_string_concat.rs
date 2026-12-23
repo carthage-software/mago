@@ -53,7 +53,7 @@ impl LintRule for NoRedundantStringConcatRule {
     type Config = NoRedundantStringConcatConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant String Concat",
             code: "no-redundant-string-concat",
             description: indoc! {"
@@ -72,15 +72,11 @@ impl LintRule for NoRedundantStringConcatRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Binary];
-
-        TARGETS
+        &[NodeKind::Binary]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

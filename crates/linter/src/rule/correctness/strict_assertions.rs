@@ -56,7 +56,7 @@ impl LintRule for StrictAssertionsRule {
     type Config = StrictAssertionsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Strict Assertions",
             code: "strict-assertions",
             description: indoc! {"
@@ -96,15 +96,11 @@ impl LintRule for StrictAssertionsRule {
             "},
             category: Category::Correctness,
             requirements: RuleRequirements::Integration(Integration::PHPUnit),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Method];
-
-        TARGETS
+        &[NodeKind::Method]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

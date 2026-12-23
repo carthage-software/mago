@@ -93,13 +93,12 @@ impl LintRule for LiteralNamedArgumentRule {
             category: Category::Clarity,
             requirements: RuleRequirements::PHPVersion(PHPVersionRange::from(PHPVersion::PHP80)),
         };
+
         &META
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Call];
-
-        TARGETS
+        &[NodeKind::Call]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

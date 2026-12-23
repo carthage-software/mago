@@ -67,7 +67,7 @@ impl LintRule for InlineVariableReturnRule {
     type Config = InlineVariableReturnConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Inline Variable Return",
             code: "inline-variable-return",
             description: indoc! {"
@@ -104,13 +104,11 @@ impl LintRule for InlineVariableReturnRule {
             "},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[
+        &[
             NodeKind::Program,
             NodeKind::Block,
             NodeKind::Namespace,
@@ -121,9 +119,7 @@ impl LintRule for InlineVariableReturnRule {
             NodeKind::IfColonDelimitedBody,
             NodeKind::IfColonDelimitedBodyElseIfClause,
             NodeKind::IfColonDelimitedBodyElseClause,
-        ];
-
-        TARGETS
+        ]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

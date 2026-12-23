@@ -49,7 +49,7 @@ impl LintRule for NoRedundantBinaryStringPrefixRule {
     type Config = NoRedundantBinaryStringPrefixConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Binary String Prefix",
             code: "no-redundant-binary-string-prefix",
             description: indoc! {"
@@ -71,15 +71,11 @@ impl LintRule for NoRedundantBinaryStringPrefixRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::LiteralString, NodeKind::InterpolatedString, NodeKind::DocumentString];
-
-        TARGETS
+        &[NodeKind::LiteralString, NodeKind::InterpolatedString, NodeKind::DocumentString]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

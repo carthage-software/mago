@@ -50,7 +50,7 @@ impl LintRule for NoRedundantReadonlyRule {
     type Config = NoRedundantReadonlyConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Readonly",
             code: "no-redundant-readonly",
             description: indoc! {"
@@ -75,15 +75,11 @@ impl LintRule for NoRedundantReadonlyRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Class];
-
-        TARGETS
+        &[NodeKind::Class]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

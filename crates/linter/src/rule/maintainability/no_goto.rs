@@ -46,7 +46,7 @@ impl LintRule for NoGotoRule {
     type Config = NoGotoConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Goto",
             code: "no-goto",
             description: indoc! {r#"
@@ -81,15 +81,11 @@ impl LintRule for NoGotoRule {
             category: Category::Maintainability,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Goto, NodeKind::Label];
-
-        TARGETS
+        &[NodeKind::Goto, NodeKind::Label]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

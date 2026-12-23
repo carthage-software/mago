@@ -72,9 +72,7 @@ impl LintRule for DuplicateMacroRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Template, NodeKind::Embed];
-
-        TARGETS
+        &[NodeKind::Template, NodeKind::Embed]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

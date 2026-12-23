@@ -53,7 +53,7 @@ impl LintRule for NoMissingFormatArgumentRule {
     type Config = NoMissingFormatArgumentConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Missing Format Argument",
             code: "no-missing-format-argument",
             description: indoc! {"
@@ -79,15 +79,11 @@ impl LintRule for NoMissingFormatArgumentRule {
             "#},
             category: Category::Correctness,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

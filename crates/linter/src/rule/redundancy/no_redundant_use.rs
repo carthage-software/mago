@@ -62,7 +62,7 @@ impl LintRule for NoRedundantUseRule {
     type Config = NoRedundantUseConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Use",
             code: "no-redundant-use",
             description: indoc! {"
@@ -88,14 +88,11 @@ impl LintRule for NoRedundantUseRule {
             "},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -52,7 +52,7 @@ impl LintRule for SingleQuotesRule {
     type Config = SingleQuotesConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Single-Quoted Strings",
             code: "twig-single-quotes",
             description: indoc! {r"
@@ -69,15 +69,11 @@ impl LintRule for SingleQuotesRule {
             "#},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::StringLiteral];
-
-        TARGETS
+        &[NodeKind::StringLiteral]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

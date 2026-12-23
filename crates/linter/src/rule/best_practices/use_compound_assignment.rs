@@ -49,7 +49,7 @@ impl LintRule for UseCompoundAssignmentRule {
     type Config = UseCompoundAssignmentConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Use Compound Assignment",
             code: "use-compound-assignment",
             description: indoc! {"
@@ -75,15 +75,11 @@ impl LintRule for UseCompoundAssignmentRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Assignment];
-
-        TARGETS
+        &[NodeKind::Assignment]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

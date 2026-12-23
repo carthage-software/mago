@@ -50,7 +50,7 @@ impl LintRule for InvalidOpenTagRule {
     type Config = InvalidOpenTagConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Invalid Open Tag",
             code: "invalid-open-tag",
             description: indoc! {"
@@ -74,15 +74,11 @@ impl LintRule for InvalidOpenTagRule {
             category: Category::Correctness,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Inline];
-
-        TARGETS
+        &[NodeKind::Inline]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

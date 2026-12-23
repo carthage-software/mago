@@ -51,7 +51,7 @@ impl LintRule for NoRedundantLabelRule {
     type Config = NoRedundantLabelConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Label",
             code: "no-redundant-label",
             description: indoc! {"
@@ -73,15 +73,11 @@ impl LintRule for NoRedundantLabelRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

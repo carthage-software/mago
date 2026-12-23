@@ -70,9 +70,7 @@ impl LintRule for OptionalParamOrderRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionLikeParameterList];
-
-        TARGETS
+        &[NodeKind::FunctionLikeParameterList]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

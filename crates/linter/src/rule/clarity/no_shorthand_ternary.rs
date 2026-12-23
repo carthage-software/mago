@@ -47,7 +47,7 @@ impl LintRule for NoShorthandTernaryRule {
     type Config = NoShorthandTernaryConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Shorthand Ternary",
             code: "no-shorthand-ternary",
             description: indoc! {"
@@ -69,15 +69,11 @@ impl LintRule for NoShorthandTernaryRule {
             category: Category::Clarity,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Conditional];
-
-        TARGETS
+        &[NodeKind::Conditional]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

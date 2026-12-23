@@ -49,7 +49,7 @@ impl LintRule for HalsteadRule {
     type Config = HalsteadConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Halstead",
             code: "halstead",
             description: indoc::indoc! {r"
@@ -157,21 +157,17 @@ impl LintRule for HalsteadRule {
             "},
             category: Category::Maintainability,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[
+        &[
             NodeKind::PropertyHookConcreteBody,
             NodeKind::Method,
             NodeKind::Function,
             NodeKind::Closure,
             NodeKind::ArrowFunction,
-        ];
-
-        TARGETS
+        ]
     }
 
     fn build(settings: &RuleSettings<HalsteadConfig>) -> Self {

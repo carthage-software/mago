@@ -47,7 +47,7 @@ impl LintRule for NoMultiAssignmentsRule {
     type Config = NoMultiAssignmentsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Multi Assignments",
             code: "no-multi-assignments",
             description: indoc! {r"
@@ -68,15 +68,11 @@ impl LintRule for NoMultiAssignmentsRule {
             category: Category::Clarity,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Assignment];
-
-        TARGETS
+        &[NodeKind::Assignment]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

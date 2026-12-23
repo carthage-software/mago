@@ -48,7 +48,7 @@ impl LintRule for LowercaseTypeHintRule {
     type Config = LowercaseTypeHintConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Lowercase Type Hint",
             code: "lowercase-type-hint",
             description: indoc! {"
@@ -73,15 +73,11 @@ impl LintRule for LowercaseTypeHintRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Hint];
-
-        TARGETS
+        &[NodeKind::Hint]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

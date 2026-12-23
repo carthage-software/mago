@@ -47,7 +47,7 @@ impl LintRule for NoRequestVariableRule {
     type Config = NoRequestVariableConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Request Variable",
             code: "no-request-variable",
             description: indoc! {"
@@ -68,15 +68,11 @@ impl LintRule for NoRequestVariableRule {
             category: Category::Safety,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::DirectVariable];
-
-        TARGETS
+        &[NodeKind::DirectVariable]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

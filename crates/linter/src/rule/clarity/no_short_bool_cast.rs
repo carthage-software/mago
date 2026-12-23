@@ -53,7 +53,7 @@ impl LintRule for NoShortBoolCastRule {
     type Config = NoShortBoolCastConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Short Bool Cast",
             code: "no-short-bool-cast",
             description: indoc! {"
@@ -74,15 +74,11 @@ impl LintRule for NoShortBoolCastRule {
             "},
             category: Category::Clarity,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::UnaryPrefix];
-
-        TARGETS
+        &[NodeKind::UnaryPrefix]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

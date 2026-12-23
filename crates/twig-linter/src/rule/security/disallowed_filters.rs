@@ -55,7 +55,7 @@ impl LintRule for DisallowedFiltersRule {
     type Config = DisallowedFiltersConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Disallowed Filters",
             code: "twig-disallowed-filters",
             description: indoc! {r"
@@ -71,15 +71,11 @@ impl LintRule for DisallowedFiltersRule {
             "},
             category: Category::Security,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Filter, NodeKind::FilterApplication];
-
-        TARGETS
+        &[NodeKind::Filter, NodeKind::FilterApplication]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

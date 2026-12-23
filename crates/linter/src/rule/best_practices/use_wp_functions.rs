@@ -52,7 +52,7 @@ impl LintRule for UseWpFunctionsRule {
     type Config = UseWpFunctionsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Use WordPress API Functions",
             code: "use-wp-functions",
             description: indoc! {"
@@ -86,15 +86,11 @@ impl LintRule for UseWpFunctionsRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::Integration(Integration::WordPress),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

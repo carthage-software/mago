@@ -49,7 +49,7 @@ impl LintRule for NoNestedTernaryRule {
     type Config = NoNestedTernaryConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Nested Ternary",
             code: "no-nested-ternary",
             description: indoc! {"
@@ -74,15 +74,11 @@ impl LintRule for NoNestedTernaryRule {
             category: Category::Clarity,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Conditional];
-
-        TARGETS
+        &[NodeKind::Conditional]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

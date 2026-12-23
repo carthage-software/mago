@@ -51,7 +51,7 @@ impl LintRule for NoSelfAssignmentRule {
     type Config = NoSelfAssignmentConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Self Assignment",
             code: "no-self-assignment",
             description: indoc! {"
@@ -77,15 +77,11 @@ impl LintRule for NoSelfAssignmentRule {
             "},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::ExpressionStatement];
-
-        TARGETS
+        &[NodeKind::ExpressionStatement]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

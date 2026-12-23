@@ -50,7 +50,7 @@ impl LintRule for AmbiguousConstantAccessRule {
     type Config = AmbiguousConstantAccessConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Ambiguous Constant Access",
             code: "ambiguous-constant-access",
             description: indoc! {"
@@ -86,15 +86,11 @@ impl LintRule for AmbiguousConstantAccessRule {
             "#},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::ConstantAccess];
-
-        TARGETS
+        &[NodeKind::ConstantAccess]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

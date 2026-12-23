@@ -53,7 +53,7 @@ impl LintRule for CombineConsecutiveIssetsRule {
     type Config = CombineConsecutiveIssetsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Combine Consecutive Issets",
             code: "combine-consecutive-issets",
             description: indoc! {r"
@@ -80,14 +80,11 @@ impl LintRule for CombineConsecutiveIssetsRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Binary];
-        TARGETS
+        &[NodeKind::Binary]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

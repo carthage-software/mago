@@ -50,7 +50,7 @@ impl LintRule for NoAliasFunctionRule {
     type Config = NoAliasFunctionConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Alias Function",
             code: "no-alias-function",
             description: indoc! {"
@@ -73,15 +73,11 @@ impl LintRule for NoAliasFunctionRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

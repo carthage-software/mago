@@ -48,7 +48,7 @@ impl LintRule for NoGlobalRule {
     type Config = NoGlobalConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Global",
             code: "no-global",
             description: indoc! {"
@@ -74,15 +74,11 @@ impl LintRule for NoGlobalRule {
             category: Category::Safety,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Global, NodeKind::DirectVariable];
-
-        TARGETS
+        &[NodeKind::Global, NodeKind::DirectVariable]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

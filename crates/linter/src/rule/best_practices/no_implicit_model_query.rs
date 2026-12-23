@@ -50,7 +50,7 @@ impl LintRule for NoImplicitModelQueryRule {
     type Config = NoImplicitModelQueryConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Implicit Model Query",
             code: "no-implicit-model-query",
             description: indoc! {"
@@ -70,15 +70,11 @@ impl LintRule for NoImplicitModelQueryRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::Integration(Integration::Laravel),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::StaticMethodCall];
-
-        TARGETS
+        &[NodeKind::StaticMethodCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -91,7 +91,7 @@ impl LintRule for UseDedicatedExpectationRule {
     type Config = UseDedicatedExpectationConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Use Dedicated Expectation",
             code: "use-dedicated-expectation",
             description: indoc! {"
@@ -133,15 +133,11 @@ impl LintRule for UseDedicatedExpectationRule {
             "#},
             category: Category::Clarity,
             requirements: RuleRequirements::Integration(Integration::Pest),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::MethodCall];
-
-        TARGETS
+        &[NodeKind::MethodCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

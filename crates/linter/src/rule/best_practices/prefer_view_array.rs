@@ -52,7 +52,7 @@ impl LintRule for PreferViewArrayRule {
     type Config = PreferViewArrayConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer View Array",
             code: "prefer-view-array",
             description: indoc! {"
@@ -80,15 +80,11 @@ impl LintRule for PreferViewArrayRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::Integration(Integration::Laravel),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::MethodCall];
-
-        TARGETS
+        &[NodeKind::MethodCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

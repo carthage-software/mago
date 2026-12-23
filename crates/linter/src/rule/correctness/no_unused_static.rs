@@ -51,7 +51,7 @@ impl LintRule for NoUnusedStaticRule {
     type Config = NoUnusedStaticConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Unused Static",
             code: "no-unused-static",
             description: indoc! {"
@@ -84,15 +84,11 @@ impl LintRule for NoUnusedStaticRule {
             "#},
             category: Category::Correctness,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Function, NodeKind::Method, NodeKind::Closure];
-
-        TARGETS
+        &[NodeKind::Function, NodeKind::Method, NodeKind::Closure]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

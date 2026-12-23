@@ -49,7 +49,7 @@ impl LintRule for NoDirectDbQueryRule {
     type Config = NoDirectDbQueryConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Direct Database Queries",
             code: "no-direct-db-query",
             description: indoc! {"
@@ -70,15 +70,11 @@ impl LintRule for NoDirectDbQueryRule {
             "#},
             category: Category::BestPractices,
             requirements: RuleRequirements::Integration(Integration::WordPress),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::MethodCall];
-
-        TARGETS
+        &[NodeKind::MethodCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

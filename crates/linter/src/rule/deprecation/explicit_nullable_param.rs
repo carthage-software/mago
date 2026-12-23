@@ -86,9 +86,7 @@ impl LintRule for ExplicitNullableParamRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionLikeParameter];
-
-        TARGETS
+        &[NodeKind::FunctionLikeParameter]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

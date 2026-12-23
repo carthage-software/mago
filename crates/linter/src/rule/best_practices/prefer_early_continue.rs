@@ -55,7 +55,7 @@ impl LintRule for PreferEarlyContinueRule {
     type Config = PreferEarlyContinueConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Early Continue",
             code: "prefer-early-continue",
             description: indoc! {"
@@ -84,13 +84,11 @@ impl LintRule for PreferEarlyContinueRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::For, NodeKind::Foreach, NodeKind::While, NodeKind::DoWhile];
-        TARGETS
+        &[NodeKind::For, NodeKind::Foreach, NodeKind::While, NodeKind::DoWhile]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -68,9 +68,7 @@ impl LintRule for DeprecatedSpacelessRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Filter, NodeKind::FilterApplication];
-
-        TARGETS
+        &[NodeKind::Filter, NodeKind::FilterApplication]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

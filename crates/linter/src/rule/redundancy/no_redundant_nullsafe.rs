@@ -51,7 +51,7 @@ impl LintRule for NoRedundantNullsafeRule {
     type Config = NoRedundantNullsafeConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Nullsafe",
             code: "no-redundant-nullsafe",
             description: indoc! {"
@@ -85,15 +85,11 @@ impl LintRule for NoRedundantNullsafeRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Binary, NodeKind::IssetConstruct];
-
-        TARGETS
+        &[NodeKind::Binary, NodeKind::IssetConstruct]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

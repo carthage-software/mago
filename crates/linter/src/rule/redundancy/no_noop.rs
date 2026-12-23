@@ -48,7 +48,7 @@ impl LintRule for NoNoopRule {
     type Config = NoNoopConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Noop",
             code: "no-noop",
             description: indoc! {"
@@ -66,9 +66,7 @@ impl LintRule for NoNoopRule {
             "},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {

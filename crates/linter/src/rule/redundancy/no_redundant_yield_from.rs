@@ -49,7 +49,7 @@ impl LintRule for NoRedundantYieldFromRule {
     type Config = NoRedundantYieldFromConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Yield From",
             code: "no-redundant-yield-from",
             description: indoc! {"
@@ -76,14 +76,11 @@ impl LintRule for NoRedundantYieldFromRule {
             "},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::YieldFrom];
-        TARGETS
+        &[NodeKind::YieldFrom]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

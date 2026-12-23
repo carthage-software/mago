@@ -55,7 +55,7 @@ impl LintRule for PreferPreIncrementRule {
     type Config = PreferPreIncrementConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Pre-Increment",
             code: "prefer-pre-increment",
             description: indoc! {"
@@ -79,15 +79,11 @@ impl LintRule for PreferPreIncrementRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::Integration(Integration::Symfony),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::ExpressionStatement, NodeKind::For];
-
-        TARGETS
+        &[NodeKind::ExpressionStatement, NodeKind::For]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

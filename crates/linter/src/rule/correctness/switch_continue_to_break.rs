@@ -57,7 +57,7 @@ impl LintRule for SwitchContinueToBreakRule {
     type Config = SwitchContinueToBreakConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Switch Continue to Break",
             code: "switch-continue-to-break",
             description: indoc! {"
@@ -89,15 +89,11 @@ impl LintRule for SwitchContinueToBreakRule {
             "},
             category: Category::Correctness,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Switch];
-
-        TARGETS
+        &[NodeKind::Switch]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

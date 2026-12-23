@@ -47,7 +47,7 @@ impl LintRule for RequirePregQuoteDelimiterRule {
     type Config = RequirePregQuoteDelimiterConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Require `preg_quote` Delimiter",
             code: "require-preg-quote-delimiter",
             description: indoc! {"
@@ -70,15 +70,11 @@ impl LintRule for RequirePregQuoteDelimiterRule {
             "},
             category: Category::Security,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

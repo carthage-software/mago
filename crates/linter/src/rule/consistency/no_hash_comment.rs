@@ -46,7 +46,7 @@ impl LintRule for NoHashCommentRule {
     type Config = NoHashCommentConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Hash Comment",
             code: "no-hash-comment",
             description: indoc! {"
@@ -66,15 +66,11 @@ impl LintRule for NoHashCommentRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

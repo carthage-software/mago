@@ -52,7 +52,7 @@ impl LintRule for PslStringFunctionsRule {
     type Config = PslStringFunctionsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Psl String Functions",
             code: "psl-string-functions",
             description: indoc! {"                This rule enforces the usage of Psl string functions over their PHP counterparts.
@@ -72,15 +72,11 @@ impl LintRule for PslStringFunctionsRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::Integration(Integration::Psl),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

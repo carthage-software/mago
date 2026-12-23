@@ -47,7 +47,7 @@ impl LintRule for AssertDescriptionRule {
     type Config = AssertDescriptionConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Assert Description",
             code: "assert-description",
             description: indoc! {"
@@ -68,15 +68,11 @@ impl LintRule for AssertDescriptionRule {
             category: Category::Correctness,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

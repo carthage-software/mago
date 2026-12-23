@@ -48,7 +48,7 @@ impl LintRule for NoRedundantParenthesesRule {
     type Config = NoRedundantParenthesesConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Parentheses",
             code: "no-redundant-parentheses",
             description: indoc! {"
@@ -67,13 +67,11 @@ impl LintRule for NoRedundantParenthesesRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[
+        &[
             NodeKind::Parenthesized,
             NodeKind::ExpressionStatement,
             NodeKind::PositionalArgument,
@@ -86,9 +84,7 @@ impl LintRule for NoRedundantParenthesesRule {
             NodeKind::PropertyConcreteItem,
             NodeKind::ConstantItem,
             NodeKind::ClassLikeConstantItem,
-        ];
-
-        TARGETS
+        ]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

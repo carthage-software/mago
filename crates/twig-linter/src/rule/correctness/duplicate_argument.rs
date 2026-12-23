@@ -51,7 +51,7 @@ impl LintRule for DuplicateArgumentRule {
     type Config = DuplicateArgumentConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Duplicate Named Argument",
             code: "twig-duplicate-argument",
             description: indoc! {r"
@@ -69,15 +69,11 @@ impl LintRule for DuplicateArgumentRule {
             "},
             category: Category::Correctness,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::ArgumentList];
-
-        TARGETS
+        &[NodeKind::ArgumentList]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

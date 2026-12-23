@@ -49,7 +49,7 @@ impl LintRule for NoClosingTagRule {
     type Config = NoClosingTagConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Closing Tag",
             code: "no-closing-tag",
             description: indoc! {"
@@ -70,15 +70,11 @@ impl LintRule for NoClosingTagRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

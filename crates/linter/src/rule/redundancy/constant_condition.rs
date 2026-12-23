@@ -52,7 +52,7 @@ impl LintRule for ConstantConditionRule {
     type Config = ConstantConditionConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Constant Condition",
             code: "constant-condition",
             description: indoc! {"
@@ -82,15 +82,11 @@ impl LintRule for ConstantConditionRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::If];
-
-        TARGETS
+        &[NodeKind::If]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

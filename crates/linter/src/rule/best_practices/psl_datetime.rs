@@ -53,7 +53,7 @@ impl LintRule for PslDatetimeRule {
     type Config = PslDatetimeConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Psl DateTime",
             code: "psl-datetime",
             description: indoc! {"
@@ -74,15 +74,11 @@ impl LintRule for PslDatetimeRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::Integration(Integration::Psl),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall, NodeKind::Instantiation, NodeKind::StaticMethodCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall, NodeKind::Instantiation, NodeKind::StaticMethodCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

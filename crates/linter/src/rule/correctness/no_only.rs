@@ -54,7 +54,7 @@ impl LintRule for NoOnlyRule {
     type Config = NoOnlyConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Only",
             code: "no-only",
             description: indoc! {"
@@ -87,15 +87,11 @@ impl LintRule for NoOnlyRule {
             "#},
             category: Category::Correctness,
             requirements: RuleRequirements::Integration(Integration::Pest),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::MethodCall];
-
-        TARGETS
+        &[NodeKind::MethodCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -50,7 +50,7 @@ impl LintRule for NoRedundantFinalRule {
     type Config = NoRedundantFinalConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Final",
             code: "no-redundant-final",
             description: indoc! {"
@@ -77,15 +77,11 @@ impl LintRule for NoRedundantFinalRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Class, NodeKind::Enum];
-
-        TARGETS
+        &[NodeKind::Class, NodeKind::Enum]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -52,7 +52,7 @@ impl LintRule for ConstantConditionRule {
     type Config = ConstantConditionConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Constant Condition",
             code: "twig-constant-condition",
             description: indoc! {r"
@@ -69,15 +69,11 @@ impl LintRule for ConstantConditionRule {
             "},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::IfBranch, NodeKind::Conditional];
-
-        TARGETS
+        &[NodeKind::IfBranch, NodeKind::Conditional]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

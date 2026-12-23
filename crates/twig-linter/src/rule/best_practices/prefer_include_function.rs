@@ -52,7 +52,7 @@ impl LintRule for PreferIncludeFunctionRule {
     type Config = PreferIncludeFunctionConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Include Function",
             code: "twig-prefer-include-function",
             description: indoc! {r"
@@ -68,15 +68,11 @@ impl LintRule for PreferIncludeFunctionRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Include];
-
-        TARGETS
+        &[NodeKind::Include]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

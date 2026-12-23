@@ -53,7 +53,7 @@ impl LintRule for EndBlockNameRule {
     type Config = EndBlockNameConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Named Closing Tag",
             code: "twig-end-block-name",
             description: indoc! {r"
@@ -69,15 +69,11 @@ impl LintRule for EndBlockNameRule {
             "},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Block, NodeKind::Macro];
-
-        TARGETS
+        &[NodeKind::Block, NodeKind::Macro]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

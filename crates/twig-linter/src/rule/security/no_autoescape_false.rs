@@ -52,7 +52,7 @@ impl LintRule for NoAutoescapeFalseRule {
     type Config = NoAutoescapeFalseConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Disabled Autoescaping",
             code: "twig-no-autoescape-false",
             description: indoc! {r"
@@ -68,15 +68,11 @@ impl LintRule for NoAutoescapeFalseRule {
             "},
             category: Category::Security,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Autoescape];
-
-        TARGETS
+        &[NodeKind::Autoescape]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

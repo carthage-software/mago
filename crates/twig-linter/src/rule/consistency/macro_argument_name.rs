@@ -52,7 +52,7 @@ impl LintRule for MacroArgumentNameRule {
     type Config = MacroArgumentNameConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Macro Argument Name",
             code: "twig-macro-argument-name",
             description: indoc! {r"
@@ -69,15 +69,11 @@ impl LintRule for MacroArgumentNameRule {
             "},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::MacroArgument];
-
-        TARGETS
+        &[NodeKind::MacroArgument]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -52,7 +52,7 @@ impl LintRule for TaggedFixmeRule {
     type Config = TaggedFixmeConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Tagged FIXME",
             code: "tagged-fixme",
             description: indoc! {"
@@ -75,15 +75,11 @@ impl LintRule for TaggedFixmeRule {
             category: Category::Clarity,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

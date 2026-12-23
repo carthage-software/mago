@@ -50,7 +50,7 @@ impl LintRule for PreferArrayValidationRulesRule {
     type Config = PreferArrayValidationRulesConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Array Validation Rules",
             code: "prefer-array-validation-rules",
             description: indoc! {"
@@ -86,15 +86,11 @@ impl LintRule for PreferArrayValidationRulesRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::Integration(Integration::Laravel),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::KeyValueArrayElement];
-
-        TARGETS
+        &[NodeKind::KeyValueArrayElement]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

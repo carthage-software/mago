@@ -52,7 +52,7 @@ impl LintRule for NoUnusedClosureCaptureRule {
     type Config = NoUnusedClosureCaptureConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Unused Closure Capture",
             code: "no-unused-closure-capture",
             description: indoc! {"
@@ -88,15 +88,11 @@ impl LintRule for NoUnusedClosureCaptureRule {
             "#},
             category: Category::Correctness,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Closure];
-
-        TARGETS
+        &[NodeKind::Closure]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

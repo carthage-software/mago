@@ -47,7 +47,7 @@ impl LintRule for NoShellExecuteStringRule {
     type Config = NoShellExecuteStringConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Shell Execute String",
             code: "no-shell-execute-string",
             description: indoc! {"
@@ -65,15 +65,11 @@ impl LintRule for NoShellExecuteStringRule {
             "},
             category: Category::Safety,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::ShellExecuteString];
-
-        TARGETS
+        &[NodeKind::ShellExecuteString]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

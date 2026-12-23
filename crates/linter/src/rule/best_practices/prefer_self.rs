@@ -54,7 +54,7 @@ impl LintRule for PreferSelfRule {
     type Config = PreferSelfConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Self",
             code: "prefer-self",
             description: indoc! {"
@@ -107,21 +107,17 @@ impl LintRule for PreferSelfRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[
+        &[
             NodeKind::Instantiation,
             NodeKind::StaticMethodCall,
             NodeKind::StaticMethodPartialApplication,
             NodeKind::StaticPropertyAccess,
             NodeKind::ClassConstantAccess,
-        ];
-
-        TARGETS
+        ]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

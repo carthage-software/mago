@@ -48,7 +48,7 @@ impl LintRule for NoUnsafeFinallyRule {
     type Config = NoUnsafeFinallyConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Unsafe Finally",
             code: "no-unsafe-finally",
             description: indoc! {"
@@ -82,15 +82,11 @@ impl LintRule for NoUnsafeFinallyRule {
             category: Category::Safety,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Try];
-
-        TARGETS
+        &[NodeKind::Try]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

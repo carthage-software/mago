@@ -50,7 +50,7 @@ impl LintRule for PreferStaticClosureRule {
     type Config = PreferStaticClosureConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Static Closure",
             code: "prefer-static-closure",
             description: indoc! {"
@@ -93,14 +93,11 @@ impl LintRule for PreferStaticClosureRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Closure, NodeKind::ArrowFunction];
-        TARGETS
+        &[NodeKind::Closure, NodeKind::ArrowFunction]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

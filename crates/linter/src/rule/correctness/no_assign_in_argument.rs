@@ -55,7 +55,7 @@ impl LintRule for NoAssignInArgumentRule {
     type Config = NoAssignInArgumentConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Assign In Argument",
             code: "no-assign-in-argument",
             description: indoc! {"
@@ -75,15 +75,11 @@ impl LintRule for NoAssignInArgumentRule {
             "},
             category: Category::Correctness,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::ArgumentList, NodeKind::PartialArgumentList];
-
-        TARGETS
+        &[NodeKind::ArgumentList, NodeKind::PartialArgumentList]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

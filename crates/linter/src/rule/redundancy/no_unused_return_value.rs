@@ -63,7 +63,7 @@ impl LintRule for NoUnusedReturnValueRule {
     type Config = NoUnusedReturnValueConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Unused Return Value",
             code: "no-unused-return-value",
             description: indoc! {"
@@ -114,15 +114,11 @@ impl LintRule for NoUnusedReturnValueRule {
             "},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Class, NodeKind::Enum, NodeKind::AnonymousClass];
-
-        TARGETS
+        &[NodeKind::Class, NodeKind::Enum, NodeKind::AnonymousClass]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

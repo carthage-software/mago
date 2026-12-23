@@ -46,7 +46,7 @@ impl LintRule for NoEvalRule {
     type Config = NoEvalConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Eval",
             code: "no-eval",
             description: indoc! {"
@@ -67,15 +67,11 @@ impl LintRule for NoEvalRule {
             category: Category::Safety,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::EvalConstruct];
-
-        TARGETS
+        &[NodeKind::EvalConstruct]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

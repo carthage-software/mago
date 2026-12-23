@@ -48,7 +48,7 @@ impl LintRule for ValidDocblockRule {
     type Config = ValidDocblockConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Valid Docblock",
             code: "valid-docblock",
             description: indoc! {"
@@ -87,15 +87,11 @@ impl LintRule for ValidDocblockRule {
             category: Category::Clarity,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -73,9 +73,7 @@ impl LintRule for NamedArgumentSeparatorRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::NamedArgument];
-
-        TARGETS
+        &[NodeKind::NamedArgument]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

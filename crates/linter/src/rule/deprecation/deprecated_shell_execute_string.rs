@@ -77,9 +77,7 @@ impl LintRule for DeprecatedShellExecuteStringRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::ShellExecuteString];
-
-        TARGETS
+        &[NodeKind::ShellExecuteString]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

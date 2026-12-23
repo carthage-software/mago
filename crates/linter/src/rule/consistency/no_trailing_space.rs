@@ -48,7 +48,7 @@ impl LintRule for NoTrailingSpaceRule {
     type Config = NoTrailingSpaceConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Trailing Space",
             code: "no-trailing-space",
             description: indoc! {"
@@ -67,15 +67,11 @@ impl LintRule for NoTrailingSpaceRule {
             "},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

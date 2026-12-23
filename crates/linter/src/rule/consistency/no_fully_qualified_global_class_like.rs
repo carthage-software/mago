@@ -119,7 +119,7 @@ impl LintRule for NoFullyQualifiedGlobalClassLikeRule {
     type Config = NoFullyQualifiedGlobalClassLikeConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Fully Qualified Global Class-Like",
             code: "no-fully-qualified-global-class-like",
             description: indoc! {"
@@ -152,13 +152,11 @@ impl LintRule for NoFullyQualifiedGlobalClassLikeRule {
             "#},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[
+        &[
             NodeKind::Attribute,
             NodeKind::Binary,
             NodeKind::ClassConstantAccess,
@@ -170,9 +168,7 @@ impl LintRule for NoFullyQualifiedGlobalClassLikeRule {
             NodeKind::StaticMethodPartialApplication,
             NodeKind::StaticPropertyAccess,
             NodeKind::TraitUse,
-        ];
-
-        TARGETS
+        ]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -53,7 +53,7 @@ impl LintRule for NoIteratorToArrayInForeachRule {
     type Config = NoIteratorToArrayInForeachConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Iterator To Array In Foreach",
             code: "no-iterator-to-array-in-foreach",
             description: indoc! {"
@@ -78,15 +78,11 @@ impl LintRule for NoIteratorToArrayInForeachRule {
             "},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Foreach];
-
-        TARGETS
+        &[NodeKind::Foreach]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

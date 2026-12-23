@@ -49,7 +49,7 @@ impl LintRule for NoRawRule {
     type Config = NoRawConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Raw Filter",
             code: "twig-no-raw",
             description: indoc! {r"
@@ -66,15 +66,11 @@ impl LintRule for NoRawRule {
             "},
             category: Category::Security,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Filter, NodeKind::FilterApplication];
-
-        TARGETS
+        &[NodeKind::Filter, NodeKind::FilterApplication]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -58,7 +58,7 @@ impl LintRule for ExcessiveMethodLengthRule {
     type Config = ExcessiveMethodLengthConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Excessive Method Length",
             code: "excessive-method-length",
             description: indoc! {r"
@@ -182,15 +182,11 @@ impl LintRule for ExcessiveMethodLengthRule {
             "},
             category: Category::Maintainability,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Method, NodeKind::Function];
-
-        TARGETS
+        &[NodeKind::Method, NodeKind::Function]
     }
 
     fn build(settings: &RuleSettings<ExcessiveMethodLengthConfig>) -> Self {

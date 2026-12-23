@@ -48,7 +48,7 @@ impl LintRule for NoRedundantWriteVisibilityRule {
     type Config = NoRedundantWriteVisibilityConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Write Visibility",
             code: "no-redundant-write-visibility",
             description: indoc! {"
@@ -73,15 +73,11 @@ impl LintRule for NoRedundantWriteVisibilityRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Property];
-
-        TARGETS
+        &[NodeKind::Property]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

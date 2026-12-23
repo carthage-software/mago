@@ -47,7 +47,7 @@ impl LintRule for NoShortOpeningTagRule {
     type Config = NoShortOpeningTagConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Short Opening Tag",
             code: "no-short-opening-tag",
             description: indoc! {r"
@@ -72,15 +72,11 @@ impl LintRule for NoShortOpeningTagRule {
             category: Category::Security,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::ShortOpeningTag];
-
-        TARGETS
+        &[NodeKind::ShortOpeningTag]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

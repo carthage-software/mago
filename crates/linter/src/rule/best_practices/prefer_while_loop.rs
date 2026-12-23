@@ -46,7 +46,7 @@ impl LintRule for PreferWhileLoopRule {
     type Config = PreferWhileLoopConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer While Loop",
             code: "prefer-while-loop",
             description: indoc! {"
@@ -74,15 +74,11 @@ impl LintRule for PreferWhileLoopRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::For];
-
-        TARGETS
+        &[NodeKind::For]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

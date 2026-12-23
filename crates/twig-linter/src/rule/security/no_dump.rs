@@ -46,7 +46,7 @@ impl LintRule for NoDumpRule {
     type Config = NoDumpConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Debug Output",
             code: "twig-no-dump",
             description: indoc! {r"
@@ -63,15 +63,11 @@ impl LintRule for NoDumpRule {
             "},
             category: Category::Security,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Call];
-
-        TARGETS
+        &[NodeKind::Call]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

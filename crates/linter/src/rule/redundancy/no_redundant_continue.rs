@@ -54,7 +54,7 @@ impl LintRule for NoRedundantContinueRule {
     type Config = NoRedundantContinueConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Continue",
             code: "no-redundant-continue",
             description: indoc! {"
@@ -78,15 +78,11 @@ impl LintRule for NoRedundantContinueRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Foreach, NodeKind::For, NodeKind::While, NodeKind::DoWhile];
-
-        TARGETS
+        &[NodeKind::Foreach, NodeKind::For, NodeKind::While, NodeKind::DoWhile]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

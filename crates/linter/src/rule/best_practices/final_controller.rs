@@ -49,7 +49,7 @@ impl LintRule for FinalControllerRule {
     type Config = FinalControllerConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Final Controller",
             code: "final-controller",
             description: indoc! {r"
@@ -90,15 +90,11 @@ impl LintRule for FinalControllerRule {
                 RuleRequirements::Integration(Integration::CakePHP),
                 RuleRequirements::Integration(Integration::Yii),
             ]),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Class];
-
-        TARGETS
+        &[NodeKind::Class]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

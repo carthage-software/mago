@@ -68,7 +68,7 @@ impl LintRule for PreparedSqlRule {
     type Config = PreparedSqlConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prepared SQL",
             code: "prepared-sql",
             description: indoc! {"
@@ -91,15 +91,11 @@ impl LintRule for PreparedSqlRule {
             "#},
             category: Category::Security,
             requirements: RuleRequirements::Integration(Integration::WordPress),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::MethodCall];
-
-        TARGETS
+        &[NodeKind::MethodCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

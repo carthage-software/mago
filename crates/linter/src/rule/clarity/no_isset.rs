@@ -48,7 +48,7 @@ impl LintRule for NoIssetRule {
     type Config = NoIssetConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Isset",
             code: "no-isset",
             description: indoc! {"
@@ -78,15 +78,11 @@ impl LintRule for NoIssetRule {
             category: Category::Clarity,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::IssetConstruct];
-
-        TARGETS
+        &[NodeKind::IssetConstruct]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

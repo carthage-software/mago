@@ -98,9 +98,7 @@ impl LintRule for DeprecatedSwitchSemicolonRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::SwitchCaseSeparator];
-
-        TARGETS
+        &[NodeKind::SwitchCaseSeparator]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

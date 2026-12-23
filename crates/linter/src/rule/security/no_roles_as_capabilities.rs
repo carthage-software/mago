@@ -54,7 +54,7 @@ impl LintRule for NoRolesAsCapabilitiesRule {
     type Config = NoRolesAsCapabilitiesConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Roles As Capabilities",
             code: "no-roles-as-capabilities",
             description: indoc! {"
@@ -75,15 +75,11 @@ impl LintRule for NoRolesAsCapabilitiesRule {
             "},
             category: Category::Security,
             requirements: RuleRequirements::Integration(Integration::WordPress),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

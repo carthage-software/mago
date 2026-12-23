@@ -55,7 +55,7 @@ impl LintRule for NoNullPropertyInitRule {
     type Config = NoNullPropertyInitConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Null Property Initialization",
             code: "no-null-property-init",
             description: indoc! {"
@@ -80,15 +80,11 @@ impl LintRule for NoNullPropertyInitRule {
             "},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::PlainProperty];
-
-        TARGETS
+        &[NodeKind::PlainProperty]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

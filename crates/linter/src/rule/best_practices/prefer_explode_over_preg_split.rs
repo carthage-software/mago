@@ -56,7 +56,7 @@ impl LintRule for PreferExplodeOverPregSplitRule {
     type Config = PreferExplodeOverPregSplitConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Explode Over Preg Split",
             code: "prefer-explode-over-preg-split",
             description: indoc! {r"
@@ -86,15 +86,11 @@ impl LintRule for PreferExplodeOverPregSplitRule {
             "#},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

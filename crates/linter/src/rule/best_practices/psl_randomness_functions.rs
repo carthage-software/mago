@@ -52,7 +52,7 @@ impl LintRule for PslRandomnessFunctionsRule {
     type Config = PslRandomnessFunctionsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Psl Randomness Functions",
             code: "psl-randomness-functions",
             description: indoc! {"
@@ -73,15 +73,11 @@ impl LintRule for PslRandomnessFunctionsRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::Integration(Integration::Psl),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

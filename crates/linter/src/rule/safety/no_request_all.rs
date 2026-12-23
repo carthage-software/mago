@@ -65,7 +65,7 @@ impl LintRule for NoRequestAllRule {
     type Config = NoRequestAllConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Request All",
             code: "no-request-all",
             description: indoc! {"
@@ -119,15 +119,11 @@ impl LintRule for NoRequestAllRule {
             category: Category::Safety,
 
             requirements: RuleRequirements::Integration(Integration::Laravel),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Function, NodeKind::Method, NodeKind::Closure];
-
-        TARGETS
+        &[NodeKind::Function, NodeKind::Method, NodeKind::Closure]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

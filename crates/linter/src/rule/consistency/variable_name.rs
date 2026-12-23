@@ -63,7 +63,7 @@ impl LintRule for VariableNameRule {
     type Config = VariableNameConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Variable Name",
             code: "variable-name",
             description: indoc! {"
@@ -88,15 +88,11 @@ impl LintRule for VariableNameRule {
             "},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Assignment, NodeKind::FunctionLikeParameter];
-
-        TARGETS
+        &[NodeKind::Assignment, NodeKind::FunctionLikeParameter]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

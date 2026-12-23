@@ -49,7 +49,7 @@ impl LintRule for ConstantNameRule {
     type Config = ConstantNameConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Constant Name",
             code: "constant-name",
             description: indoc! {"
@@ -82,15 +82,11 @@ impl LintRule for ConstantNameRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Constant, NodeKind::ClassLikeConstant];
-
-        TARGETS
+        &[NodeKind::Constant, NodeKind::ClassLikeConstant]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

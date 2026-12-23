@@ -46,7 +46,7 @@ impl LintRule for NoEmptyRule {
     type Config = NoEmptyConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Empty",
             code: "no-empty",
             description: indoc! {"
@@ -73,15 +73,11 @@ impl LintRule for NoEmptyRule {
             category: Category::Clarity,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::EmptyConstruct];
-
-        TARGETS
+        &[NodeKind::EmptyConstruct]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

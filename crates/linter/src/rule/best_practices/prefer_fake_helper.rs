@@ -52,7 +52,7 @@ impl LintRule for PreferFakeHelperRule {
     type Config = PreferFakeHelperConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Fake Helper",
             code: "prefer-fake-helper",
             description: indoc! {"
@@ -83,15 +83,11 @@ impl LintRule for PreferFakeHelperRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::Integration(Integration::Laravel),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::PropertyAccess];
-
-        TARGETS
+        &[NodeKind::PropertyAccess]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

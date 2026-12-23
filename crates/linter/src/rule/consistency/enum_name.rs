@@ -51,7 +51,7 @@ impl LintRule for EnumNameRule {
     type Config = EnumNameConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Enum Name",
             code: "enum-name",
             description: indoc! {"
@@ -74,15 +74,11 @@ impl LintRule for EnumNameRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Enum];
-
-        TARGETS
+        &[NodeKind::Enum]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

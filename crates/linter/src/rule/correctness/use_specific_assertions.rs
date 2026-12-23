@@ -66,7 +66,7 @@ impl LintRule for UseSpecificAssertionsRule {
     type Config = UseSpecificAssertionsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Use Specific Assertions",
             code: "use-specific-assertions",
             description: indoc! {"
@@ -112,15 +112,11 @@ impl LintRule for UseSpecificAssertionsRule {
             "},
             category: Category::Correctness,
             requirements: RuleRequirements::Integration(Integration::PHPUnit),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Method];
-
-        TARGETS
+        &[NodeKind::Method]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

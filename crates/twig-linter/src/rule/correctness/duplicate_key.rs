@@ -52,7 +52,7 @@ impl LintRule for DuplicateKeyRule {
     type Config = DuplicateKeyConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Duplicate Mapping Key",
             code: "twig-duplicate-key",
             description: indoc! {r"
@@ -69,15 +69,11 @@ impl LintRule for DuplicateKeyRule {
             "},
             category: Category::Correctness,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::HashMap];
-
-        TARGETS
+        &[NodeKind::HashMap]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

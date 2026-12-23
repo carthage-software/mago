@@ -49,7 +49,7 @@ impl LintRule for NoProtectedInFinalRule {
     type Config = NoProtectedInFinalConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Protected in Final",
             code: "no-protected-in-final",
             description: indoc! {"
@@ -83,15 +83,11 @@ impl LintRule for NoProtectedInFinalRule {
             "},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Class, NodeKind::Enum];
-
-        TARGETS
+        &[NodeKind::Class, NodeKind::Enum]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -56,7 +56,7 @@ impl LintRule for NoAlternativeSyntaxRule {
     type Config = NoAlternativeSyntaxConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Alternative Syntax",
             code: "no-alternative-syntax",
             description: indoc! {"
@@ -82,9 +82,7 @@ impl LintRule for NoAlternativeSyntaxRule {
             "},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
