@@ -97,6 +97,8 @@ use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_non_nullsafe_expression_id;
 use crate::utils::expression::uses_property_as_offset;
 use crate::utils::expression::uses_variable_as_offset;
+use crate::utils::misc::is_count_function;
+use crate::utils::misc::may_count_with_side_effects;
 use crate::utils::misc::unwrap_expression;
 
 pub fn post_invocation_process<'ctx, 'arena, A>(
@@ -1336,12 +1338,23 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
     A: Arena,
 {
     let metadata = invocation.target.get_function_like_metadata();
+    let counts_with_side_effects = metadata.is_some_and(|metadata| {
+        is_count_function(metadata.name.as_bytes())
+            && invocation
+                .arguments_source
+                .get_argument(0)
+                .and_then(|argument| argument.value())
+                .and_then(|value| artifacts.get_expression_type(value))
+                .is_some_and(|value_type| may_count_with_side_effects(context.codebase, value_type))
+    });
     let suspends_fiber = metadata.is_some_and(|metadata| metadata.flags.suspends_fiber());
-    let preserves_stable_method_results = metadata
-        .is_some_and(|metadata| (metadata.flags.is_pure() || metadata.flags.is_mutation_free()) && !suspends_fiber);
+    let preserves_stable_method_results = metadata.is_some_and(|metadata| {
+        (metadata.flags.is_pure() || metadata.flags.is_mutation_free()) && !suspends_fiber && !counts_with_side_effects
+    });
     let preserves_property_narrowings = metadata.is_some_and(|metadata| {
         (metadata.flags.is_pure() || metadata.flags.is_mutation_free() || metadata.flags.is_external_mutation_free())
             && !suspends_fiber
+            && !counts_with_side_effects
     });
 
     if !preserves_stable_method_results {

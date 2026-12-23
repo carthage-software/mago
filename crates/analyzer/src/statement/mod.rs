@@ -38,6 +38,8 @@ use crate::utils::docblock::populate_docblock_variables_keeping;
 use crate::utils::expression::expression_has_observable_side_effect;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_function_like_id_from_call;
+use crate::utils::misc::is_count_function;
+use crate::utils::misc::may_count_with_side_effects;
 use crate::utils::misc::unwrap_expression;
 
 pub mod attributes;
@@ -434,7 +436,7 @@ fn detect_unused_statement_expressions<'ast, 'arena, A>(
 
             "A binary operation used as a statement likely has no effect."
         }
-        Expression::Call(Call::Function(FunctionCall { function, .. })) => {
+        Expression::Call(Call::Function(FunctionCall { function, argument_list })) => {
             let Expression::Identifier(function_name) = function else {
                 return;
             };
@@ -454,6 +456,16 @@ fn detect_unused_statement_expressions<'ast, 'arena, A>(
 
             // If the function has side effects, we don't report it as useless.
             if !function.flags.is_pure() {
+                return;
+            }
+
+            if is_count_function(function.name.as_bytes())
+                && argument_list
+                    .arguments
+                    .first()
+                    .and_then(|argument| artifacts.get_expression_type(argument.value()))
+                    .is_some_and(|value_type| may_count_with_side_effects(context.codebase, value_type))
+            {
                 return;
             }
 
