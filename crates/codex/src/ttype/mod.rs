@@ -2008,6 +2008,13 @@ pub fn get_specialized_template_type(
         }
     }
 
+    resolve_unbound_generic_parameters(
+        codebase,
+        instantiated_class_metadata,
+        instantiated_type_parameters,
+        &mut template_type,
+    );
+
     expander::expand_union(
         codebase,
         &mut template_type,

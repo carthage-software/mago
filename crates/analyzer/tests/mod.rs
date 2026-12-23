@@ -4628,6 +4628,7 @@ test_case!(int_range_at_platform_limits_is_contained);
 test_case!(nested_write_under_optional_item);
 test_case!(write_or_unset_under_one_of_several_keys);
 test_case!(count_skips_optional_never_items);
+test_case!(raw_generic_descendant_uses_its_bound_in_parent);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
