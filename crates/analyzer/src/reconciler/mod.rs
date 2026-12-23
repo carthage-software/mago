@@ -12,6 +12,7 @@ use mago_bytes::BytesDisplay;
 use mago_codex::assertion::Assertion;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::misc::GenericParent;
+use mago_codex::ttype::TType;
 use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
@@ -1872,6 +1873,24 @@ where
     }
 
     Some(property_type)
+}
+
+pub(crate) fn report_impossible<A>(
+    context: &mut Context<'_, '_, A>,
+    existing_var_type: &TUnion,
+    key: Option<&[u8]>,
+    span: Option<&Span>,
+    assertion: &Assertion,
+    redundant: bool,
+    negated: bool,
+) where
+    A: Arena,
+{
+    if let Some(key) = key
+        && let Some(span) = span
+    {
+        trigger_issue_for_impossible(context, existing_var_type.get_id(), key, assertion, redundant, negated, span);
+    }
 }
 
 pub(crate) fn trigger_issue_for_impossible<A>(

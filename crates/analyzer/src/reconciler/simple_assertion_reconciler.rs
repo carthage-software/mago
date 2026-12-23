@@ -67,6 +67,7 @@ use crate::reconciler::Context;
 use crate::reconciler::map_concrete_generic_constraint;
 use crate::reconciler::map_generic_constraint_or_else;
 use crate::reconciler::refine_array_key;
+use crate::reconciler::report_impossible;
 use crate::reconciler::simple_negated_assertion_reconciler::reconcile_falsy_or_empty;
 use crate::reconciler::simple_negated_assertion_reconciler::subtract_null;
 use crate::reconciler::trigger_issue_for_impossible;
@@ -545,13 +546,8 @@ where
         }
     }
 
-    if (acceptable_types.is_empty() || !did_remove_type)
-        && let Some(key) = key
-        && let Some(span) = span
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, span);
+    if acceptable_types.is_empty() || !did_remove_type {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if !acceptable_types.is_empty() {
@@ -621,13 +617,8 @@ where
         }
     }
 
-    if (acceptable_types.is_empty() || !did_remove_type)
-        && let Some(key) = key
-        && let Some(span) = span
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, span);
+    if acceptable_types.is_empty() || !did_remove_type {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if !acceptable_types.is_empty() {
@@ -705,13 +696,8 @@ where
         }
     }
 
-    if (object_types.is_empty() || (!did_remove_type && !is_equality))
-        && let Some(key) = key
-        && let Some(span) = span
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, span);
+    if object_types.is_empty() || (!did_remove_type && !is_equality) {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if !object_types.is_empty() {
@@ -735,19 +721,8 @@ fn finalize<A>(
 where
     A: Arena,
 {
-    if (acceptable_types.is_empty() || (!did_remove_type && !is_equality))
-        && let Some(key) = key
-        && let Some(span) = span
-    {
-        trigger_issue_for_impossible(
-            context,
-            existing_var_type.get_id(),
-            key,
-            assertion,
-            !did_remove_type,
-            negated,
-            span,
-        );
+    if acceptable_types.is_empty() || (!did_remove_type && !is_equality) {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if !acceptable_types.is_empty() {
@@ -1812,13 +1787,8 @@ where
     }
 
     // every type was removed, this is an impossible assertion
-    if let Some(key) = key
-        && let Some(span) = span
-        && (!did_remove_type || acceptable_types.is_empty())
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, span);
+    if !did_remove_type || acceptable_types.is_empty() {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if acceptable_types.is_empty() {
@@ -1908,14 +1878,10 @@ where
         }
     }
 
-    if let Some(key) = key
-        && let Some(span) = span
-        && ((!did_remove_type && !assertion.has_equality() && *assertion != Assertion::NonEmptyCountable(false))
-            || acceptable_types.is_empty())
+    if (!did_remove_type && !assertion.has_equality() && *assertion != Assertion::NonEmptyCountable(false))
+        || acceptable_types.is_empty()
     {
-        let old_var_type_atom = existing_var_type.get_id();
-
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, span);
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if acceptable_types.is_empty() {
@@ -2147,13 +2113,7 @@ where
 
     if redundant || countable_types.is_empty() {
         // every type was removed, this is an impossible assertion
-        if let Some(key) = key
-            && let Some(span) = span
-        {
-            let old_var_type_atom = existing_var_type.get_id();
-
-            trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, redundant, negated, span);
-        }
+        report_impossible(context, existing_var_type, key, span, assertion, redundant, negated);
 
         if countable_types.is_empty() {
             return get_never();
@@ -2332,13 +2292,7 @@ where
 
     if new_var_type.types.is_empty() {
         // every type was removed, this is an impossible assertion
-        if let Some(key) = key
-            && let Some(span) = span
-        {
-            let old_var_type_atom = existing_var_type.get_id();
-
-            trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, false, negated, span);
-        }
+        report_impossible(context, existing_var_type, key, span, assertion, false, negated);
 
         return get_never();
     }
@@ -2372,11 +2326,7 @@ where
         return intersection;
     }
 
-    if let Some(key) = key
-        && let Some(span) = span
-    {
-        trigger_issue_for_impossible(context, existing_var_type.get_id(), key, assertion, true, negated, span);
-    }
+    report_impossible(context, existing_var_type, key, span, assertion, true, negated);
 
     existing_var_type.clone()
 }
@@ -2514,13 +2464,8 @@ where
     }
 
     // every type was removed, this is an impossible assertion
-    if let Some(key) = key
-        && let Some(span) = span
-        && (!did_remove_type || acceptable_types.is_empty())
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, span);
+    if !did_remove_type || acceptable_types.is_empty() {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if acceptable_types.is_empty() {
@@ -2707,13 +2652,8 @@ where
     // Only report issues if all types became incompatible (truly impossible)
     // Don't report redundancy just because the type already satisfied the assertion,
     // as the check might be part of a more specific condition (e.g., is_string after isset)
-    if let Some(key) = key
-        && let Some(span) = span
-        && acceptable_types.is_empty()
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, false, negated, span);
+    if acceptable_types.is_empty() {
+        report_impossible(context, existing_var_type, key, span, assertion, false, negated);
     }
 
     if acceptable_types.is_empty() {
@@ -2956,14 +2896,8 @@ pub(crate) fn get_acceptable_type<A>(
 where
     A: Arena,
 {
-    if trigger_issue
-        && (acceptable_types.is_empty() || !did_remove_type)
-        && let Some(key) = key
-        && let Some(span) = span
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, span);
+    if trigger_issue && (acceptable_types.is_empty() || !did_remove_type) {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if acceptable_types.is_empty() {

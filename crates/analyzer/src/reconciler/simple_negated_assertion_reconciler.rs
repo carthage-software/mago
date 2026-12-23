@@ -35,11 +35,11 @@ use mago_word::word;
 use crate::reconciler::Context;
 use crate::reconciler::map_generic_constraint;
 use crate::reconciler::negated_assertion_reconciler;
+use crate::reconciler::report_impossible;
 use crate::reconciler::simple_assertion_reconciler::get_acceptable_type;
 use crate::reconciler::simple_assertion_reconciler::get_callable_array_shape;
 use crate::reconciler::simple_assertion_reconciler::intersect_null;
 use crate::reconciler::simple_assertion_reconciler::reconcile_non_empty_countable;
-use crate::reconciler::trigger_issue_for_impossible;
 
 pub(crate) fn reconcile<A>(
     context: &mut Context<'_, '_, A>,
@@ -1172,12 +1172,8 @@ where
         }
     }
 
-    if (new_existing_var_type.types.is_empty() || !did_remove_type)
-        && let Some(key) = key
-        && let Some(pos) = span
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, pos);
+    if new_existing_var_type.types.is_empty() || !did_remove_type {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if new_existing_var_type.types.is_empty() {
@@ -1238,12 +1234,8 @@ where
         }
     }
 
-    if (new_existing_var_type.types.is_empty() || !did_remove_type)
-        && let Some(key) = key
-        && let Some(pos) = span
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, pos);
+    if new_existing_var_type.types.is_empty() || !did_remove_type {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if new_existing_var_type.types.is_empty() {
@@ -1446,12 +1438,8 @@ where
         }
     }
 
-    if (new_existing_var_type.types.is_empty() || !did_remove_type)
-        && let Some(key) = key
-        && let Some(pos) = span
-    {
-        let old_var_type_atom = existing_var_type.get_id();
-        trigger_issue_for_impossible(context, old_var_type_atom, key, assertion, !did_remove_type, negated, pos);
+    if new_existing_var_type.types.is_empty() || !did_remove_type {
+        report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }
 
     if new_existing_var_type.types.is_empty() {
@@ -1792,11 +1780,7 @@ where
         return existing_var_type.clone();
     }
 
-    if let Some(key) = key
-        && let Some(pos) = span
-    {
-        trigger_issue_for_impossible(context, existing_var_type.get_id(), key, assertion, true, negated, pos);
-    }
+    report_impossible(context, existing_var_type, key, span, assertion, true, negated);
 
     existing_var_type.clone()
 }
