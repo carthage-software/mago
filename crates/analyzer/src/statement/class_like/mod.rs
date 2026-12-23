@@ -130,7 +130,7 @@ fn report_duplicate_definition<A>(
 /// settings for inheritance checks (no null/false ignoring, not inside assertion).
 #[inline]
 fn is_type_compatible(codebase: &CodebaseMetadata, child: &TUnion, parent: &TUnion) -> bool {
-    union_comparator::is_contained_by(codebase, child, parent, false, false, false, &mut ComparisonResult::default())
+    union_comparator::is_contained(codebase, child, parent)
 }
 
 /// Checks whether a child's property type violates the variance rules imposed by the parent.

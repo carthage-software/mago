@@ -288,15 +288,7 @@ fn bind_own_templates_in(
 
             let bound =
                 if parameter_type.has_null() { container_type.to_non_nullable() } else { container_type.clone() };
-            if union_comparator::is_contained_by(
-                codebase,
-                &bound,
-                &template.constraint,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            ) {
+            if union_comparator::is_contained(codebase, &bound, &template.constraint) {
                 bounds.add_lower_bound(generic.parameter_name, generic.defining_entity, bound);
             }
         }

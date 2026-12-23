@@ -1189,15 +1189,7 @@ fn intersect_traversable_with_iterable(
         };
 
         let refines_argument = object.get_type_parameters().is_none()
-            || mago_codex::ttype::comparator::union_comparator::is_contained_by(
-                codebase,
-                iterated_type,
-                existing_type,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            );
+            || mago_codex::ttype::comparator::union_comparator::is_contained(codebase, iterated_type, existing_type);
         let (Some(index), true) = (index, refines_argument) else {
             if !can_expression_types_be_identical(codebase, existing_type, iterated_type, true, false) {
                 return None;
@@ -1295,15 +1287,7 @@ fn specialize_from_ancestor(
     for ((template_name, _), argument) in ancestor_metadata.template_types.iter().zip(ancestor_arguments) {
         if let Some(bound) = extended.get(template_name)
             && let Some(index) = get_bound_template_index(descendant_metadata, bound)
-            && mago_codex::ttype::comparator::union_comparator::is_contained_by(
-                codebase,
-                argument,
-                &arguments[index],
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            )
+            && mago_codex::ttype::comparator::union_comparator::is_contained(codebase, argument, &arguments[index])
         {
             arguments[index] = argument.clone();
             specialized[index] = true;

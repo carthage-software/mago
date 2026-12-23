@@ -935,15 +935,7 @@ fn infer_templates_from_input_and_container_types<A>(
                         let input_param_for_inference = match container_parameter_type.types.as_ref() {
                             [TAtomic::GenericParameter(parameter)] if !parameter.constraint.is_mixed() => {
                                 let fits = |input: &TUnion, container: &TUnion| {
-                                    union_comparator::is_contained_by(
-                                        context.codebase,
-                                        input,
-                                        container,
-                                        false,
-                                        false,
-                                        false,
-                                        &mut ComparisonResult::default(),
-                                    )
+                                    union_comparator::is_contained(context.codebase, input, container)
                                 };
 
                                 if fits(&parameter.constraint, &input_param_for_inference) {
@@ -1258,14 +1250,10 @@ fn infer_templates_from_input_and_container_types<A>(
                                     );
 
                                     if !constraint.has_template_types()
-                                        && !union_comparator::is_contained_by(
+                                        && !union_comparator::is_contained(
                                             context.codebase,
                                             &inferred_bound,
                                             &constraint,
-                                            false,
-                                            false,
-                                            false,
-                                            &mut ComparisonResult::default(),
                                         )
                                     {
                                         violations.push(TemplateInferenceViolation {
@@ -1716,15 +1704,7 @@ fn infer_templates_from_input_and_container_types<A>(
         }
 
         if re_resolved_constraint != constraint
-            && union_comparator::is_contained_by(
-                context.codebase,
-                &inferred_type,
-                &re_resolved_constraint,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::default(),
-            )
+            && union_comparator::is_contained(context.codebase, &inferred_type, &re_resolved_constraint)
         {
             continue;
         }
@@ -1795,15 +1775,7 @@ pub fn infer_templates_for_method_call<'ctx, A>(
             continue;
         };
 
-        if !union_comparator::is_contained_by(
-            context.codebase,
-            &actual_type,
-            &where_constraint.type_union,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::default(),
-        ) {
+        if !union_comparator::is_contained(context.codebase, &actual_type, &where_constraint.type_union) {
             continue;
         }
 

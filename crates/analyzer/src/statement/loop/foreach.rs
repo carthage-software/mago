@@ -6,7 +6,6 @@ use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::combine_union_types;
-use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_arraykey;
@@ -308,15 +307,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
             && let Some(refined) = refine_foreach_array_values(iterator_type, &entry_type)
         {
             if let Some(property_item_type) = property_item_type {
-                let keeps_item_type = union_comparator::is_contained_by(
-                    context.codebase,
-                    &entry_type,
-                    &property_item_type,
-                    false,
-                    false,
-                    false,
-                    &mut ComparisonResult::default(),
-                );
+                let keeps_item_type =
+                    union_comparator::is_contained(context.codebase, &entry_type, &property_item_type);
 
                 if !keeps_item_type {
                     assign_to_expression(

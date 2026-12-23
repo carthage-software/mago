@@ -2143,16 +2143,7 @@ where
             let array_key_type = if key_type.is_mixed() {
                 Some(get_arraykey())
             } else {
-                union_comparator::is_contained_by(
-                    context.codebase,
-                    key_type,
-                    &get_arraykey(),
-                    false,
-                    false,
-                    false,
-                    &mut ComparisonResult::new(),
-                )
-                .then(|| key_type.clone())
+                union_comparator::is_contained(context.codebase, key_type, &get_arraykey()).then(|| key_type.clone())
             };
 
             if let Some(array_key_type) = array_key_type {

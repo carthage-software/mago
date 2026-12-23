@@ -18,7 +18,6 @@ use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::combiner::CombinerOptions;
-use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
@@ -876,15 +875,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                 };
 
                 if current_type != finally_type
-                    && union_comparator::is_contained_by(
-                        context.codebase,
-                        finally_type,
-                        current_type,
-                        false,
-                        false,
-                        false,
-                        &mut ComparisonResult::default(),
-                    )
+                    && union_comparator::is_contained(context.codebase, finally_type, current_type)
                 {
                     let mut narrowed_type = (**finally_type).clone();
                     narrowed_type.set_possibly_undefined(
@@ -1253,15 +1244,7 @@ where
     A: Arena,
 {
     let thrown_type = TUnion::from_atomic(generic_throw.atomic_type.clone());
-    if union_comparator::is_contained_by(
-        context.codebase,
-        &thrown_type,
-        caught_type,
-        false,
-        false,
-        false,
-        &mut ComparisonResult::default(),
-    ) {
+    if union_comparator::is_contained(context.codebase, &thrown_type, caught_type) {
         return true;
     }
 

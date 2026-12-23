@@ -36,7 +36,6 @@ use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combine_union_types_preserving_array_shapes;
 use mago_codex::ttype::combine_union_types_rc;
 use mago_codex::ttype::combiner::CombinerOptions;
-use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_arraykey;
@@ -2928,15 +2927,7 @@ fn widen_growing_integers(codebase: &CodebaseMetadata, current: &TUnion, previou
     let depth = array_depth(current);
     if depth > GROWING_ARRAY_DEPTH_LIMIT && depth > array_depth(previous) {
         // A type that already holds the deeper one, such as a recursive alias, needs no widening.
-        if union_comparator::is_contained_by(
-            codebase,
-            current,
-            previous,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        ) {
+        if union_comparator::is_contained(codebase, current, previous) {
             return Some(previous.clone());
         }
 

@@ -65,15 +65,7 @@ pub fn validate_method_throw_type_covariance(
     let (parent_throw_type, parent_throw_type_id, _) =
         get_method_throw_contract(codebase, parent_class_name, parent_class_name, parent_method);
 
-    if union_comparator::is_contained_by(
-        codebase,
-        &child_throw_type,
-        &parent_throw_type,
-        false,
-        false,
-        false,
-        &mut ComparisonResult::new(),
-    ) {
+    if union_comparator::is_contained(codebase, &child_throw_type, &parent_throw_type) {
         return None;
     }
 
@@ -360,15 +352,7 @@ pub fn validate_method_signature_compatibility(
                     && !docblock.type_union.has_template_types()
                     && !docblock.type_union.is_expandable()
                     && !native.type_union.has_template_types()
-                    && !union_comparator::is_contained_by(
-                        codebase,
-                        &docblock.type_union,
-                        &native.type_union,
-                        false,
-                        false,
-                        false,
-                        &mut ComparisonResult::new(),
-                    ) =>
+                    && !union_comparator::is_contained(codebase, &docblock.type_union, &native.type_union) =>
             {
                 &native.type_union
             }
@@ -396,18 +380,12 @@ pub fn validate_method_signature_compatibility(
             expand_union(codebase, &mut expanded_child_param_type, &child_expansion_options);
         }
 
-        let is_compatible = union_comparator::is_contained_by(
-            codebase,
-            &expanded_parent_param_type,
-            &expanded_child_param_type,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        ) && !native_int_only_fits_as_float(
-            parent_param.type_declaration_metadata.as_ref().map(|metadata| &metadata.type_union),
-            child_param.type_declaration_metadata.as_ref().map(|metadata| &metadata.type_union),
-        );
+        let is_compatible =
+            union_comparator::is_contained(codebase, &expanded_parent_param_type, &expanded_child_param_type)
+                && !native_int_only_fits_as_float(
+                    parent_param.type_declaration_metadata.as_ref().map(|metadata| &metadata.type_union),
+                    child_param.type_declaration_metadata.as_ref().map(|metadata| &metadata.type_union),
+                );
 
         if !is_compatible {
             issues.push(SignatureCompatibilityIssue::IncompatibleParameterType {
@@ -430,15 +408,8 @@ pub fn validate_method_signature_compatibility(
             replace_used_trait_with_class(codebase, &mut child_native_type, child_class_name);
             expand_union(codebase, &mut child_native_type, &child_expansion_options);
 
-            if !union_comparator::is_contained_by(
-                codebase,
-                &parent_native_type,
-                &child_native_type,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            ) || native_int_only_fits_as_float(Some(&parent_native.type_union), Some(&child_native.type_union))
+            if !union_comparator::is_contained(codebase, &parent_native_type, &child_native_type)
+                || native_int_only_fits_as_float(Some(&parent_native.type_union), Some(&child_native.type_union))
             {
                 issues.push(SignatureCompatibilityIssue::IncompatibleParameterType {
                     parameter_index: index,

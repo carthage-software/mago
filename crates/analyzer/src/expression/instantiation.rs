@@ -12,7 +12,6 @@ use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
-use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::StaticClassType;
@@ -464,15 +463,7 @@ where
                 let literal = (!template.constraint.is_mixed()).then(|| template_type.clone());
                 template_type.widen_scalars();
                 if let Some(literal) = literal
-                    && !union_comparator::is_contained_by(
-                        context.codebase,
-                        &template_type,
-                        &template.constraint,
-                        false,
-                        false,
-                        false,
-                        &mut ComparisonResult::default(),
-                    )
+                    && !union_comparator::is_contained(context.codebase, &template_type, &template.constraint)
                 {
                     template_type = literal;
                 }

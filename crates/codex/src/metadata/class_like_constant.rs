@@ -10,7 +10,6 @@ use crate::metadata::attribute::AttributeMetadata;
 use crate::metadata::flags::MetadataFlags;
 use crate::metadata::ttype::TypeMetadata;
 use crate::metadata::version_constraint::VersionConstraint;
-use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
 use crate::ttype::expander::StaticClassType;
 use crate::ttype::expander::TypeExpansionOptions;
@@ -82,17 +81,7 @@ impl ClassLikeConstantMetadata {
 
         let value = store_ints_as_floats(&declared, value);
 
-        let contained = |input: &TUnion, container: &TUnion| {
-            union_comparator::is_contained_by(
-                codebase,
-                input,
-                container,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            )
-        };
+        let contained = |input: &TUnion, container: &TUnion| union_comparator::is_contained(codebase, input, container);
 
         if contained(&value, &declared) {
             value

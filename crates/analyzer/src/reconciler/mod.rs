@@ -25,7 +25,6 @@ use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
 use mago_codex::ttype::combiner::CombinerOptions;
-use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::StaticClassType;
@@ -643,15 +642,7 @@ fn refresh_offsets_of_narrowed_keys<A>(
             .filter(|refreshed| {
                 !refreshed.is_never()
                     && *refreshed != *recorded
-                    && union_comparator::is_contained_by(
-                        context.codebase,
-                        refreshed,
-                        &recorded,
-                        false,
-                        false,
-                        false,
-                        &mut ComparisonResult::new(),
-                    )
+                    && union_comparator::is_contained(context.codebase, refreshed, &recorded)
             });
 
             block_context.locals.insert(offset, refreshed.map_or(recorded, Rc::new));
@@ -2250,17 +2241,10 @@ pub(crate) fn narrowing_keeps_property(
         return false;
     }
 
-    before.types.iter().all(|before_part| {
-        union_comparator::is_contained_by(
-            codebase,
-            after,
-            &TUnion::from_atomic(before_part.clone()),
-            false,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        )
-    })
+    before
+        .types
+        .iter()
+        .all(|before_part| union_comparator::is_contained(codebase, after, &TUnion::from_atomic(before_part.clone())))
 }
 
 #[cfg(test)]

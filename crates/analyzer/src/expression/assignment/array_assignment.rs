@@ -655,15 +655,7 @@ where
                             .parameters
                             .as_ref()
                             .filter(|(rest_key, _)| {
-                                union_comparator::is_contained_by(
-                                    context.codebase,
-                                    &array_key.to_union(),
-                                    rest_key,
-                                    false,
-                                    false,
-                                    false,
-                                    &mut ComparisonResult::new(),
-                                )
+                                union_comparator::is_contained(context.codebase, &array_key.to_union(), rest_key)
                             })
                             .map(|(_, rest_value)| Arc::clone(rest_value));
 

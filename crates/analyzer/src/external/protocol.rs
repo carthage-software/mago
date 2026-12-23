@@ -63,7 +63,6 @@ use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::atomic::scalar::string::TStringCasing;
 use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
-use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::get_bool;
@@ -2620,15 +2619,7 @@ fn compare_types(
 ) -> Result<bool, ExternalAnalyzerError> {
     match operation {
         TYPE_COMPARISON_EQUAL => Ok(left == right),
-        TYPE_COMPARISON_CONTAINED_BY => Ok(union_comparator::is_contained_by(
-            codebase,
-            left,
-            right,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::default(),
-        )),
+        TYPE_COMPARISON_CONTAINED_BY => Ok(union_comparator::is_contained(codebase, left, right)),
         TYPE_COMPARISON_CAN_BE_IDENTICAL => {
             Ok(union_comparator::can_expression_types_be_identical(codebase, left, right, false, false))
         }

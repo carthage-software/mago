@@ -194,15 +194,7 @@ where
                             !(declared.has_float()
                                 && !declared.types.iter().any(TAtomic::is_int)
                                 && inferred_return_type.types.iter().any(TAtomic::is_int))
-                                && union_comparator::is_contained_by(
-                                    context.codebase,
-                                    &inferred_return_type,
-                                    declared,
-                                    false,
-                                    false,
-                                    false,
-                                    &mut ComparisonResult::new(),
-                                )
+                                && union_comparator::is_contained(context.codebase, &inferred_return_type, declared)
                         });
 
                 if fits_declared {
@@ -874,15 +866,7 @@ fn flatten_template_conditionals(codebase: &CodebaseMetadata, union: &TUnion, at
 
         let narrowed = match conditional.subject.types.as_ref() {
             [TAtomic::GenericParameter(parameter)]
-                if union_comparator::is_contained_by(
-                    codebase,
-                    &conditional.target,
-                    &parameter.constraint,
-                    false,
-                    false,
-                    false,
-                    &mut ComparisonResult::default(),
-                ) =>
+                if union_comparator::is_contained(codebase, &conditional.target, &parameter.constraint) =>
             {
                 Some(parameter)
             }
@@ -1573,15 +1557,7 @@ fn report_unhandled_thrown_types<'ctx, A>(
 
         let mut is_expected = false;
         for expected_type in expected_throw_types {
-            if union_comparator::is_contained_by(
-                context.codebase,
-                &thrown_type_union,
-                expected_type,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::default(),
-            ) {
+            if union_comparator::is_contained(context.codebase, &thrown_type_union, expected_type) {
                 is_expected = true;
                 break;
             }
@@ -1685,15 +1661,7 @@ fn check_too_wide_throw_types<'ctx, A>(
                 .any(|thrown_type| {
                     let thrown_exception = TUnion::from_atomic(TAtomic::Object(TObject::new_named(*thrown_type)));
 
-                    union_comparator::is_contained_by(
-                        context.codebase,
-                        &thrown_exception,
-                        &declared_exception,
-                        false,
-                        false,
-                        false,
-                        &mut ComparisonResult::default(),
-                    )
+                    union_comparator::is_contained(context.codebase, &thrown_exception, &declared_exception)
                 });
 
             let is_thrown_as_generic = block_context
@@ -1748,14 +1716,10 @@ where
         return false;
     }
 
-    union_comparator::is_contained_by(
+    union_comparator::is_contained(
         context.codebase,
         &TUnion::from_atomic(thrown_type.clone()),
         &TUnion::from_atomic(expected_type.clone()),
-        false,
-        false,
-        false,
-        &mut ComparisonResult::default(),
     )
 }
 

@@ -781,14 +781,10 @@ where
             if argument_type.is_some_and(|argument_type| {
                 argument_type.types.iter().any(
                     |atomic| matches!(atomic, TAtomic::Scalar(TScalar::String(string)) if string.literal.is_some()),
-                ) || union_comparator::is_contained_by(
+                ) || union_comparator::is_contained(
                     assertion_context.codebase,
                     argument_type,
                     &TUnion::from_atomic(asserted.clone()),
-                    false,
-                    false,
-                    false,
-                    &mut ComparisonResult::new(),
                 )
             }) {
                 return None;

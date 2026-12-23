@@ -1204,26 +1204,10 @@ fn handle_variadic_array_element<'arena, A>(
                 continue;
             }
 
-            let is_string_key = union_comparator::is_contained_by(
-                context.codebase,
-                &key_type,
-                &get_string(),
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            );
+            let is_string_key = union_comparator::is_contained(context.codebase, &key_type, &get_string());
 
-            let is_array_key_key = is_string_key
-                || union_comparator::is_contained_by(
-                    context.codebase,
-                    &key_type,
-                    &get_arraykey(),
-                    false,
-                    false,
-                    false,
-                    &mut ComparisonResult::new(),
-                );
+            let is_array_key_key =
+                is_string_key || union_comparator::is_contained(context.codebase, &key_type, &get_arraykey());
 
             if is_string_key {
                 array_creation_info.is_list = false;

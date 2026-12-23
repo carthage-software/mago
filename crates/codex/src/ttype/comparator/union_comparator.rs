@@ -24,6 +24,14 @@ use crate::ttype::wrap_atomic;
 
 use super::integer_comparator;
 
+/// Whether `input_type` is contained by `container_type`, without ignoring `null` or `false`
+/// and outside of an assertion.
+#[inline]
+#[must_use]
+pub fn is_contained(codebase: &CodebaseMetadata, input_type: &TUnion, container_type: &TUnion) -> bool {
+    is_contained_by(codebase, input_type, container_type, false, false, false, &mut ComparisonResult::new())
+}
+
 #[inline]
 #[allow(clippy::too_many_arguments)]
 pub fn is_contained_by(

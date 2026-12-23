@@ -24,7 +24,6 @@ use crate::ttype::atomic::scalar::int::TInteger;
 use crate::ttype::atomic::scalar::string::TString;
 use crate::ttype::atomic::scalar::string::TStringCasing;
 use crate::ttype::atomic::scalar::string::TStringLiteral;
-use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
 use crate::ttype::expander::StaticClassType;
 use crate::ttype::expander::TypeExpansionOptions;
@@ -1259,25 +1258,9 @@ pub fn intersect_union_types(type_1: &TUnion, type_2: &TUnion, codebase: &Codeba
 
     // If atomic-level intersection didn't yield a result, check for subtyping at the union level.
     if !intersection_performed {
-        if union_comparator::is_contained_by(
-            codebase,
-            type_1,
-            type_2,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::default(),
-        ) {
+        if union_comparator::is_contained(codebase, type_1, type_2) {
             combined_type = Some(type_1.clone());
-        } else if union_comparator::is_contained_by(
-            codebase,
-            type_2,
-            type_1,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::default(),
-        ) {
+        } else if union_comparator::is_contained(codebase, type_2, type_1) {
             combined_type = Some(type_2.clone());
         }
     }
@@ -1348,26 +1331,10 @@ fn intersect_atomic_types(
     let mut narrower_type = None;
     let mut wider_type = None;
 
-    if union_comparator::is_contained_by(
-        codebase,
-        &t2_union,
-        &t1_union,
-        false,
-        false,
-        false,
-        &mut ComparisonResult::default(),
-    ) {
+    if union_comparator::is_contained(codebase, &t2_union, &t1_union) {
         narrower_type = Some(type_2);
         wider_type = Some(type_1);
-    } else if union_comparator::is_contained_by(
-        codebase,
-        &t1_union,
-        &t2_union,
-        false,
-        false,
-        false,
-        &mut ComparisonResult::default(),
-    ) {
+    } else if union_comparator::is_contained(codebase, &t1_union, &t2_union) {
         narrower_type = Some(type_1);
         wider_type = Some(type_2);
     }
@@ -1714,18 +1681,7 @@ fn get_primary_iterable_parameters(
 }
 
 fn prefer_iterator_method_type(codebase: &CodebaseMetadata, declared: TUnion, method: TUnion) -> TUnion {
-    if method.is_mixed()
-        || (!declared.is_mixed()
-            && union_comparator::is_contained_by(
-                codebase,
-                &declared,
-                &method,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            ))
-    {
+    if method.is_mixed() || (!declared.is_mixed() && union_comparator::is_contained(codebase, &declared, &method)) {
         declared
     } else {
         method

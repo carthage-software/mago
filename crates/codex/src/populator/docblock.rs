@@ -39,9 +39,7 @@ use crate::ttype::template::inferred_type_replacer;
 use crate::ttype::union::TUnion;
 
 fn fits_native(atomic: &TAtomic, native: &TUnion, codebase: &CodebaseMetadata) -> bool {
-    let contained = |member: &TUnion| {
-        union_comparator::is_contained_by(codebase, member, native, false, false, false, &mut ComparisonResult::new())
-    };
+    let contained = |member: &TUnion| union_comparator::is_contained(codebase, member, native);
 
     let mut member = TUnion::from_atomic(atomic.clone());
 
@@ -170,15 +168,8 @@ fn should_inherit_docblock_type(
         }
 
         if covariant {
-            let child_contained_in_parent_docblock = union_comparator::is_contained_by(
-                codebase,
-                child_native,
-                parent_docblock_type,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            );
+            let child_contained_in_parent_docblock =
+                union_comparator::is_contained(codebase, child_native, parent_docblock_type);
 
             if child_contained_in_parent_docblock && !drops_late_static(parent_docblock_type, child_native) {
                 return false;
@@ -190,69 +181,31 @@ fn should_inherit_docblock_type(
                 Cow::Borrowed(parent_docblock_type)
             };
 
-            return union_comparator::is_contained_by(
-                codebase,
-                &docblock_type,
-                child_native,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            ) || docblock_type.types.iter().all(|atomic| fits_native(atomic, child_native, codebase))
+            return union_comparator::is_contained(codebase, &docblock_type, child_native)
+                || docblock_type.types.iter().all(|atomic| fits_native(atomic, child_native, codebase))
                 || narrow_inherited_iterable_to_array(child_native, &docblock_type, codebase).is_some()
                 || keep_members_fitting_native(child_native, &docblock_type, codebase).is_some();
         }
 
-        let parent_docblock_contained_in_child = union_comparator::is_contained_by(
-            codebase,
-            parent_docblock_type,
-            child_native,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        );
+        let parent_docblock_contained_in_child =
+            union_comparator::is_contained(codebase, parent_docblock_type, child_native);
 
         return parent_docblock_contained_in_child;
     };
 
     if covariant {
-        let child_contained_in_parent = union_comparator::is_contained_by(
-            codebase,
-            child_native,
-            parent_native,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        );
+        let child_contained_in_parent = union_comparator::is_contained(codebase, child_native, parent_native);
 
         let types_equal = (is_static_return(child_native) && is_static_return(parent_native))
-            || child_contained_in_parent
-                && union_comparator::is_contained_by(
-                    codebase,
-                    parent_native,
-                    child_native,
-                    false,
-                    false,
-                    false,
-                    &mut ComparisonResult::new(),
-                );
+            || child_contained_in_parent && union_comparator::is_contained(codebase, parent_native, child_native);
 
         if types_equal {
             return true;
         }
 
         if let Some(parent_docblock) = parent_docblock {
-            let child_contained_in_parent_docblock = union_comparator::is_contained_by(
-                codebase,
-                child_native,
-                &parent_docblock.type_union,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            );
+            let child_contained_in_parent_docblock =
+                union_comparator::is_contained(codebase, child_native, &parent_docblock.type_union);
 
             if child_contained_in_parent_docblock && !drops_late_static(&parent_docblock.type_union, child_native) {
                 return false;
@@ -264,15 +217,7 @@ fn should_inherit_docblock_type(
                 Cow::Borrowed(&parent_docblock.type_union)
             };
 
-            let docblock_compatible_with_child = union_comparator::is_contained_by(
-                codebase,
-                &docblock_type,
-                child_native,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            );
+            let docblock_compatible_with_child = union_comparator::is_contained(codebase, &docblock_type, child_native);
 
             return docblock_compatible_with_child
                 || docblock_type.types.iter().all(|atomic| fits_native(atomic, child_native, codebase))
@@ -282,26 +227,10 @@ fn should_inherit_docblock_type(
 
         false
     } else {
-        let parent_contained_in_child = union_comparator::is_contained_by(
-            codebase,
-            parent_native,
-            child_native,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        );
+        let parent_contained_in_child = union_comparator::is_contained(codebase, parent_native, child_native);
 
-        let types_equal = parent_contained_in_child
-            && union_comparator::is_contained_by(
-                codebase,
-                child_native,
-                parent_native,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            );
+        let types_equal =
+            parent_contained_in_child && union_comparator::is_contained(codebase, child_native, parent_native);
 
         types_equal || !parent_contained_in_child
     }
@@ -499,15 +428,7 @@ fn docblock_fits_native(docblock: Option<&TypeMetadata>, native: Option<&TUnion>
 
     docblock.type_union.has_template_types()
         || docblock.type_union.is_expandable()
-        || union_comparator::is_contained_by(
-            codebase,
-            &docblock.type_union,
-            native,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        )
+        || union_comparator::is_contained(codebase, &docblock.type_union, native)
 }
 
 fn has_docblock_types(method: &FunctionLikeMetadata) -> bool {
@@ -1018,22 +939,14 @@ fn resolve_method_inheritance(
                 let child_matches_parent_native = parent_native_return_type.is_some_and(|parent_native_return| {
                     (is_static_return(&child_native_return.type_union)
                         && is_static_return(&parent_native_return.type_union))
-                        || union_comparator::is_contained_by(
+                        || union_comparator::is_contained(
                             codebase,
                             &child_native_return.type_union,
                             &parent_native_return.type_union,
-                            false,
-                            false,
-                            false,
-                            &mut ComparisonResult::new(),
-                        ) && union_comparator::is_contained_by(
+                        ) && union_comparator::is_contained(
                             codebase,
                             &parent_native_return.type_union,
                             &child_native_return.type_union,
-                            false,
-                            false,
-                            false,
-                            &mut ComparisonResult::new(),
                         )
                 });
 

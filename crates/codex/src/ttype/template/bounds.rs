@@ -18,7 +18,6 @@ use crate::ttype::add_union_type;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::generic::TGenericParameter;
 use crate::ttype::combiner::CombinerOptions;
-use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
 use crate::ttype::get_mixed;
 use crate::ttype::get_never;
@@ -94,15 +93,7 @@ pub fn get_most_specific_type_from_bounds(lower_bounds: &[TemplateBound], codeba
 
     match (lower, upper) {
         (Some(lower), Some(upper)) => {
-            if union_comparator::is_contained_by(
-                codebase,
-                &lower,
-                &upper,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            ) {
+            if union_comparator::is_contained(codebase, &lower, &upper) {
                 lower
             } else {
                 upper
@@ -117,9 +108,7 @@ pub fn get_most_specific_type_from_bounds(lower_bounds: &[TemplateBound], codeba
 /// The type both bounds allow: the narrower when one contains the other, else their intersection.
 #[must_use]
 pub fn narrowest_of(first: TUnion, second: &TUnion, codebase: &CodebaseMetadata) -> TUnion {
-    let contained = |input: &TUnion, container: &TUnion| {
-        union_comparator::is_contained_by(codebase, input, container, false, false, false, &mut ComparisonResult::new())
-    };
+    let contained = |input: &TUnion, container: &TUnion| union_comparator::is_contained(codebase, input, container);
 
     if contained(&first, second) {
         first

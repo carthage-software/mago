@@ -81,17 +81,8 @@ pub(crate) fn is_contained_by(
         }
 
         let bound = &template.constraint;
-        let fits_bound = |input: &TUnion, container: &TUnion| {
-            union_comparator::is_contained_by(
-                codebase,
-                input,
-                container,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            )
-        };
+        let fits_bound =
+            |input: &TUnion, container: &TUnion| union_comparator::is_contained(codebase, input, container);
         let container_type_parameter = if !bound.is_mixed()
             && !bound.has_template_types()
             && !container_type_parameter.from_template_fallback()
@@ -283,30 +274,14 @@ fn raw_input_fits_contravariant_parameter(
     let fixed_arms: Vec<TAtomic> =
         input_parameter.types.iter().filter(|atomic| !names_own_template(atomic)).cloned().collect();
     if !fixed_arms.is_empty()
-        && union_comparator::is_contained_by(
-            codebase,
-            container_parameter,
-            &TUnion::from_vec(fixed_arms),
-            false,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        )
+        && union_comparator::is_contained(codebase, container_parameter, &TUnion::from_vec(fixed_arms))
     {
         return Some(true);
     }
 
     Some(input_parameter.types.iter().any(|atomic| match atomic {
         TAtomic::GenericParameter(parameter) if parameter.defining_entity == own_entity => {
-            union_comparator::is_contained_by(
-                codebase,
-                container_parameter,
-                &parameter.constraint,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            )
+            union_comparator::is_contained(codebase, container_parameter, &parameter.constraint)
         }
         _ => false,
     }))

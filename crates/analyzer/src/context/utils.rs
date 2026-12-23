@@ -1,6 +1,5 @@
 use mago_allocator::Arena;
 use mago_codex::ttype::TType;
-use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -59,15 +58,7 @@ pub(crate) fn inherit_branch_context_properties<'ctx, A>(
             continue;
         };
 
-        if union_comparator::is_contained_by(
-            context.codebase,
-            constraint_type,
-            outer_constraint_type,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::default(),
-        ) {
+        if union_comparator::is_contained(context.codebase, constraint_type, outer_constraint_type) {
             destination_context.by_reference_constraints.insert(*variable, constraint.clone());
         } else {
             let constraint_type_str = constraint_type.get_id();
