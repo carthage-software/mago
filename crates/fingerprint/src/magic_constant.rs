@@ -4,16 +4,13 @@ use mago_syntax::cst::MagicConstant;
 use crate::FingerprintOptions;
 use crate::Fingerprintable;
 use std::hash::Hash;
+use std::hash::Hasher;
 
 impl Fingerprintable for MagicConstant<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        _resolved_names: &ResolvedNames,
-        _options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, _names: &ResolvedNames, _opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         match self {
             MagicConstant::Line(_) => "magic_line".hash(hasher),

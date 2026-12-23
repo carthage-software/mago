@@ -1,4 +1,5 @@
 use std::hash::Hash;
+use std::hash::Hasher;
 
 use mago_names::ResolvedNames;
 use mago_syntax::cst::Hint;
@@ -12,22 +13,18 @@ use crate::Fingerprintable;
 
 impl Fingerprintable for Hint<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         match self {
             Hint::Identifier(id) => {
-                id.fingerprint_with_hasher(hasher, resolved_names, options);
+                id.fingerprint_with_hasher(hasher, names, opts);
             }
-            Hint::Parenthesized(p) => p.fingerprint_with_hasher(hasher, resolved_names, options),
-            Hint::Nullable(n) => n.fingerprint_with_hasher(hasher, resolved_names, options),
-            Hint::Union(u) => u.fingerprint_with_hasher(hasher, resolved_names, options),
-            Hint::Intersection(i) => i.fingerprint_with_hasher(hasher, resolved_names, options),
+            Hint::Parenthesized(p) => p.fingerprint_with_hasher(hasher, names, opts),
+            Hint::Nullable(n) => n.fingerprint_with_hasher(hasher, names, opts),
+            Hint::Union(u) => u.fingerprint_with_hasher(hasher, names, opts),
+            Hint::Intersection(i) => i.fingerprint_with_hasher(hasher, names, opts),
             Hint::Null(_) => "null".hash(hasher),
             Hint::True(_) => "true".hash(hasher),
             Hint::False(_) => "false".hash(hasher),
@@ -51,61 +48,45 @@ impl Fingerprintable for Hint<'_> {
 
 impl Fingerprintable for ParenthesizedHint<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
-        self.hint.fingerprint_with_hasher(hasher, resolved_names, options);
+        self.hint.fingerprint_with_hasher(hasher, names, opts);
     }
 }
 
 impl Fingerprintable for NullableHint<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "nullable".hash(hasher);
-        self.hint.fingerprint_with_hasher(hasher, resolved_names, options);
+        self.hint.fingerprint_with_hasher(hasher, names, opts);
     }
 }
 
 impl Fingerprintable for UnionHint<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "union".hash(hasher);
-        self.left.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.right.fingerprint_with_hasher(hasher, resolved_names, options);
+        self.left.fingerprint_with_hasher(hasher, names, opts);
+        self.right.fingerprint_with_hasher(hasher, names, opts);
     }
 }
 
 impl Fingerprintable for IntersectionHint<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "intersection".hash(hasher);
-        self.left.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.right.fingerprint_with_hasher(hasher, resolved_names, options);
+        self.left.fingerprint_with_hasher(hasher, names, opts);
+        self.right.fingerprint_with_hasher(hasher, names, opts);
     }
 }

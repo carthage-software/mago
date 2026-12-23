@@ -1,4 +1,5 @@
 use std::hash::Hash;
+use std::hash::Hasher;
 
 use mago_names::ResolvedNames;
 use mago_syntax::cst::FullyQualifiedIdentifier;
@@ -11,33 +12,25 @@ use crate::Fingerprintable;
 
 impl Fingerprintable for Identifier<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         match self {
-            Identifier::Local(ident) => ident.fingerprint_with_hasher(hasher, resolved_names, options),
-            Identifier::Qualified(ident) => ident.fingerprint_with_hasher(hasher, resolved_names, options),
-            Identifier::FullyQualified(ident) => ident.fingerprint_with_hasher(hasher, resolved_names, options),
+            Identifier::Local(ident) => ident.fingerprint_with_hasher(hasher, names, opts),
+            Identifier::Qualified(ident) => ident.fingerprint_with_hasher(hasher, names, opts),
+            Identifier::FullyQualified(ident) => ident.fingerprint_with_hasher(hasher, names, opts),
         }
     }
 }
 
 impl Fingerprintable for LocalIdentifier<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        _options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, _opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
-        if let Some(name) = resolved_names.resolve(self) {
+        if let Some(name) = names.resolve(self) {
             crate::hash_ascii_lowercase(name, hasher);
         } else {
             self.value.hash(hasher);
@@ -47,15 +40,11 @@ impl Fingerprintable for LocalIdentifier<'_> {
 
 impl Fingerprintable for QualifiedIdentifier<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        _options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, _opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
-        if let Some(name) = resolved_names.resolve(self) {
+        if let Some(name) = names.resolve(self) {
             crate::hash_ascii_lowercase(name, hasher);
         } else {
             self.value.hash(hasher);
@@ -65,15 +54,11 @@ impl Fingerprintable for QualifiedIdentifier<'_> {
 
 impl Fingerprintable for FullyQualifiedIdentifier<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        _options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, _opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
-        if let Some(name) = resolved_names.resolve(self) {
+        if let Some(name) = names.resolve(self) {
             crate::hash_ascii_lowercase(name, hasher);
         } else {
             self.value.hash(hasher);

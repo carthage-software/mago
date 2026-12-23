@@ -1,4 +1,5 @@
 use std::hash::Hash;
+use std::hash::Hasher;
 
 use mago_names::ResolvedNames;
 use mago_syntax::cst::DirectVariable;
@@ -11,31 +12,23 @@ use crate::Fingerprintable;
 
 impl Fingerprintable for Variable<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         match self {
-            Variable::Direct(var) => var.fingerprint_with_hasher(hasher, resolved_names, options),
-            Variable::Indirect(var) => var.fingerprint_with_hasher(hasher, resolved_names, options),
-            Variable::Nested(var) => var.fingerprint_with_hasher(hasher, resolved_names, options),
+            Variable::Direct(var) => var.fingerprint_with_hasher(hasher, names, opts),
+            Variable::Indirect(var) => var.fingerprint_with_hasher(hasher, names, opts),
+            Variable::Nested(var) => var.fingerprint_with_hasher(hasher, names, opts),
         }
     }
 }
 
 impl Fingerprintable for DirectVariable<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        _resolved_names: &ResolvedNames,
-        _options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, _names: &ResolvedNames, _opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "var".hash(hasher);
         self.name.hash(hasher);
@@ -44,31 +37,23 @@ impl Fingerprintable for DirectVariable<'_> {
 
 impl Fingerprintable for IndirectVariable<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "var_indirect".hash(hasher);
-        self.expression.fingerprint_with_hasher(hasher, resolved_names, options);
+        self.expression.fingerprint_with_hasher(hasher, names, opts);
     }
 }
 
 impl Fingerprintable for NestedVariable<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "var_nested".hash(hasher);
-        self.variable.fingerprint_with_hasher(hasher, resolved_names, options);
+        self.variable.fingerprint_with_hasher(hasher, names, opts);
     }
 }
 

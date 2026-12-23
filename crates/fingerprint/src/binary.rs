@@ -4,33 +4,26 @@ use mago_names::ResolvedNames;
 use mago_syntax::cst::Binary;
 use mago_syntax::cst::BinaryOperator;
 use std::hash::Hash;
+use std::hash::Hasher;
 
 impl Fingerprintable for Binary<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "binary".hash(hasher);
-        self.lhs.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.operator.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.rhs.fingerprint_with_hasher(hasher, resolved_names, options);
+        self.lhs.fingerprint_with_hasher(hasher, names, opts);
+        self.operator.fingerprint_with_hasher(hasher, names, opts);
+        self.rhs.fingerprint_with_hasher(hasher, names, opts);
     }
 }
 
 impl Fingerprintable for BinaryOperator<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        _resolved_names: &ResolvedNames,
-        _options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, _names: &ResolvedNames, _opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         use BinaryOperator::Addition;
         use BinaryOperator::And;

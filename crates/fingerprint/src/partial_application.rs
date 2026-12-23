@@ -7,22 +7,19 @@ use mago_syntax::cst::StaticMethodPartialApplication;
 use crate::FingerprintOptions;
 use crate::Fingerprintable;
 use std::hash::Hash;
+use std::hash::Hasher;
 
 impl Fingerprintable for PartialApplication<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         match self {
-            PartialApplication::Function(partial) => partial.fingerprint_with_hasher(hasher, resolved_names, options),
-            PartialApplication::Method(partial) => partial.fingerprint_with_hasher(hasher, resolved_names, options),
+            PartialApplication::Function(partial) => partial.fingerprint_with_hasher(hasher, names, opts),
+            PartialApplication::Method(partial) => partial.fingerprint_with_hasher(hasher, names, opts),
             PartialApplication::StaticMethod(partial) => {
-                partial.fingerprint_with_hasher(hasher, resolved_names, options);
+                partial.fingerprint_with_hasher(hasher, names, opts);
             }
         }
     }
@@ -30,50 +27,38 @@ impl Fingerprintable for PartialApplication<'_> {
 
 impl Fingerprintable for FunctionPartialApplication<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "fn_partial".hash(hasher);
-        self.function.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.argument_list.fingerprint_with_hasher(hasher, resolved_names, options);
+        self.function.fingerprint_with_hasher(hasher, names, opts);
+        self.argument_list.fingerprint_with_hasher(hasher, names, opts);
     }
 }
 
 impl Fingerprintable for MethodPartialApplication<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "method_partial".hash(hasher);
-        self.object.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.method.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.argument_list.fingerprint_with_hasher(hasher, resolved_names, options);
+        self.object.fingerprint_with_hasher(hasher, names, opts);
+        self.method.fingerprint_with_hasher(hasher, names, opts);
+        self.argument_list.fingerprint_with_hasher(hasher, names, opts);
     }
 }
 
 impl Fingerprintable for StaticMethodPartialApplication<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "static_method_partial".hash(hasher);
-        self.class.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.method.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.argument_list.fingerprint_with_hasher(hasher, resolved_names, options);
+        self.class.fingerprint_with_hasher(hasher, names, opts);
+        self.method.fingerprint_with_hasher(hasher, names, opts);
+        self.argument_list.fingerprint_with_hasher(hasher, names, opts);
     }
 }

@@ -3,51 +3,48 @@ use crate::Fingerprintable;
 use mago_names::ResolvedNames;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Parenthesized;
+use std::hash::Hasher;
 
 impl Fingerprintable for Expression<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         match self {
-            Expression::Binary(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::UnaryPrefix(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::UnaryPostfix(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Parenthesized(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Literal(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::CompositeString(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Assignment(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Conditional(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Array(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::LegacyArray(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::List(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::ArrayAccess(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::ArrayAppend(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::AnonymousClass(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Closure(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::ArrowFunction(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Variable(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::ConstantAccess(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Identifier(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Match(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Yield(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Construct(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Throw(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Clone(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Call(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Access(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::PartialApplication(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Parent(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Static(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Self_(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Instantiation(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::MagicConstant(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
-            Expression::Pipe(node) => node.fingerprint_with_hasher(hasher, resolved_names, options),
+            Expression::Binary(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::UnaryPrefix(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::UnaryPostfix(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Parenthesized(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Literal(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::CompositeString(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Assignment(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Conditional(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Array(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::LegacyArray(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::List(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::ArrayAccess(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::ArrayAppend(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::AnonymousClass(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Closure(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::ArrowFunction(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Variable(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::ConstantAccess(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Identifier(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Match(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Yield(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Construct(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Throw(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Clone(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Call(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Access(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::PartialApplication(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Parent(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Static(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Self_(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Instantiation(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::MagicConstant(node) => node.fingerprint_with_hasher(hasher, names, opts),
+            Expression::Pipe(node) => node.fingerprint_with_hasher(hasher, names, opts),
             Expression::Error(_) => {
                 hasher.write(b"__error__");
             }
@@ -62,15 +59,11 @@ impl Fingerprintable for Expression<'_> {
 
 impl Fingerprintable for Parenthesized<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
-        self.expression.fingerprint_with_hasher(hasher, resolved_names, options);
+        self.expression.fingerprint_with_hasher(hasher, names, opts);
     }
 }
 
