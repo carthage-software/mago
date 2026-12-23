@@ -57,9 +57,11 @@ use mago_span::Span;
 use mago_syntax::cst::Argument;
 use mago_syntax::cst::ArrayAccess;
 use mago_syntax::cst::ArrayAppend;
+use mago_syntax::cst::ArrayElement;
 use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Literal;
+use mago_syntax::cst::PartialApplication;
 use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::WordSet;
@@ -1366,6 +1368,21 @@ fn forget_closure_captured_properties(
     }
 }
 
+/// The object a callable argument such as `[$object, 'method']` or `$object->method(...)` runs a method of.
+fn callback_object<'ast, 'arena>(expression: &'ast Expression<'arena>) -> Option<&'ast Expression<'arena>> {
+    let elements = match expression {
+        Expression::PartialApplication(PartialApplication::Method(application)) => return Some(application.object),
+        Expression::Array(array) => &array.elements,
+        Expression::LegacyArray(array) => &array.elements,
+        _ => return None,
+    };
+
+    match elements.as_slice() {
+        [ArrayElement::Value(object), ArrayElement::Value(_)] => Some(object.value),
+        _ => None,
+    }
+}
+
 /// A reference stored in an array item survives copying the array, so a callee that
 /// gets the array may write the variable bound into it.
 fn forget_variables_bound_into_arguments<'ctx, 'arena, A>(
@@ -1672,11 +1689,14 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
         has_object_argument = true;
     }
 
-    for argument in invocation.arguments_source.iter_arguments() {
-        let Some(expression) = argument.value() else {
-            continue;
-        };
+    let may_run_callbacks = !metadata.is_some_and(|metadata| metadata.flags.is_built_in())
+        || invocation.target.get_function_like_identifier().and_then(immediate_callback_parameter_offset).is_some();
+    let argument_expressions =
+        invocation.arguments_source.iter_arguments().filter_map(|argument| argument.value()).flat_map(|expression| {
+            std::iter::once(expression).chain(callback_object(expression).filter(|_| may_run_callbacks))
+        });
 
+    for expression in argument_expressions {
         let Some(argument_id) = get_block_expression_id(expression, context, block_context) else {
             continue;
         };
