@@ -772,15 +772,12 @@ impl HasSpan for InvocationArgumentsSource<'_, '_> {
     }
 }
 
-impl HasSpan for InvocationArgument<'_, '_> {
-    fn span(&self) -> Span {
-        match self {
-            InvocationArgument::PipedValue(expr) => expr.span(),
-            InvocationArgument::Positional(pos_arg) => pos_arg.span(),
-            InvocationArgument::Named(named_arg) => named_arg.span(),
-            InvocationArgument::Placeholder(placeholder) => placeholder.span(),
-            InvocationArgument::NamedPlaceholder(named_placeholder) => named_placeholder.span(),
-            InvocationArgument::VariadicPlaceholder(variadic_placeholder) => variadic_placeholder.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(
+    InvocationArgument<'_, '_>,
+    PipedValue,
+    Positional,
+    Named,
+    Placeholder,
+    NamedPlaceholder,
+    VariadicPlaceholder
+);

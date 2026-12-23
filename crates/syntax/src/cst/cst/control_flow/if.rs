@@ -174,14 +174,7 @@ impl HasSpan for If<'_> {
     }
 }
 
-impl HasSpan for IfBody<'_> {
-    fn span(&self) -> Span {
-        match self {
-            IfBody::Statement(body) => body.span(),
-            IfBody::ColonDelimited(body) => body.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(IfBody<'_>, Statement, ColonDelimited);
 
 impl HasSpan for IfStatementBody<'_> {
     fn span(&self) -> Span {

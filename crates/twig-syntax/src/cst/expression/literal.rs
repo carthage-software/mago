@@ -92,14 +92,7 @@ impl HasSpan for Interpolation<'_> {
     }
 }
 
-impl HasSpan for StringPart<'_> {
-    fn span(&self) -> Span {
-        match self {
-            StringPart::Literal(l) => l.span(),
-            StringPart::Interpolation(i) => i.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(StringPart<'_>, Literal, Interpolation);
 
 impl HasSpan for InterpolatedString<'_> {
     fn span(&self) -> Span {

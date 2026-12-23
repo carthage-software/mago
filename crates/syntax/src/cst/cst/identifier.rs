@@ -86,15 +86,7 @@ impl<'arena> Identifier<'arena> {
     }
 }
 
-impl HasSpan for Identifier<'_> {
-    fn span(&self) -> Span {
-        match self {
-            Identifier::Local(local) => local.span(),
-            Identifier::Qualified(qualified) => qualified.span(),
-            Identifier::FullyQualified(fully_qualified) => fully_qualified.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(Identifier<'_>, Local, Qualified, FullyQualified);
 
 impl HasSpan for LocalIdentifier<'_> {
     fn span(&self) -> Span {

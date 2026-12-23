@@ -81,14 +81,7 @@ impl HasSpan for DeclareItem<'_> {
     }
 }
 
-impl HasSpan for DeclareBody<'_> {
-    fn span(&self) -> Span {
-        match self {
-            DeclareBody::Statement(s) => s.span(),
-            DeclareBody::ColonDelimited(c) => c.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(DeclareBody<'_>, Statement, ColonDelimited);
 
 impl HasSpan for DeclareColonDelimitedBody<'_> {
     fn span(&self) -> Span {

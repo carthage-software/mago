@@ -92,14 +92,7 @@ impl HasSpan for ArgumentList<'_> {
     }
 }
 
-impl HasSpan for Argument<'_> {
-    fn span(&self) -> Span {
-        match self {
-            Argument::Positional(a) => a.span(),
-            Argument::Named(a) => a.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(Argument<'_>, Positional, Named);
 
 impl HasSpan for PositionalArgument<'_> {
     fn span(&self) -> Span {

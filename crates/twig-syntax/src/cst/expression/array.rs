@@ -97,15 +97,7 @@ impl HasSpan for Array<'_> {
     }
 }
 
-impl HasSpan for ArrayElement<'_> {
-    fn span(&self) -> Span {
-        match self {
-            ArrayElement::Value(e) => e.span(),
-            ArrayElement::Variadic(e) => e.span(),
-            ArrayElement::Missing(e) => e.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(ArrayElement<'_>, Value, Variadic, Missing);
 
 impl HasSpan for MissingArrayElement {
     fn span(&self) -> Span {

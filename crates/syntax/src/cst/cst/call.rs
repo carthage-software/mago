@@ -70,16 +70,7 @@ impl<'arena> Call<'arena> {
     }
 }
 
-impl HasSpan for Call<'_> {
-    fn span(&self) -> Span {
-        match self {
-            Call::Function(f) => f.span(),
-            Call::Method(m) => m.span(),
-            Call::NullSafeMethod(n) => n.span(),
-            Call::StaticMethod(s) => s.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(Call<'_>, Function, Method, NullSafeMethod, StaticMethod);
 
 impl HasSpan for FunctionCall<'_> {
     fn span(&self) -> Span {

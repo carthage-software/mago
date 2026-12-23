@@ -76,15 +76,7 @@ pub struct NestedVariable<'arena> {
     pub variable: &'arena Variable<'arena>,
 }
 
-impl HasSpan for Variable<'_> {
-    fn span(&self) -> Span {
-        match self {
-            Variable::Direct(node) => node.span(),
-            Variable::Indirect(node) => node.span(),
-            Variable::Nested(node) => node.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(Variable<'_>, Direct, Indirect, Nested);
 
 impl HasSpan for DirectVariable<'_> {
     fn span(&self) -> Span {

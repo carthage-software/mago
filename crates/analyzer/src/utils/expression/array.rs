@@ -56,7 +56,6 @@ use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
-use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::ArrayAccess;
 use mago_syntax::cst::ArrayAppend;
@@ -117,14 +116,7 @@ impl<'ast, 'arena> ArrayTarget<'ast, 'arena> {
     }
 }
 
-impl HasSpan for ArrayTarget<'_, '_> {
-    fn span(&self) -> Span {
-        match self {
-            ArrayTarget::Access(array_access) => array_access.span(),
-            ArrayTarget::Append(array_append) => array_append.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(ArrayTarget<'_, '_>, Access, Append);
 
 impl<'ast, 'arena> From<&'ast ArrayAccess<'arena>> for ArrayTarget<'ast, 'arena> {
     fn from(array_access: &'ast ArrayAccess<'arena>) -> Self {

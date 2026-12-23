@@ -1,8 +1,5 @@
 use strum::Display;
 
-use mago_span::HasSpan;
-use mago_span::Span;
-
 use crate::cst::cst::identifier::LocalIdentifier;
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, PartialOrd, Ord, Display)]
@@ -37,18 +34,15 @@ impl<'arena> MagicConstant<'arena> {
     }
 }
 
-impl HasSpan for MagicConstant<'_> {
-    fn span(&self) -> Span {
-        match self {
-            MagicConstant::Line(value) => value.span(),
-            MagicConstant::File(value) => value.span(),
-            MagicConstant::Directory(value) => value.span(),
-            MagicConstant::Trait(value) => value.span(),
-            MagicConstant::Method(value) => value.span(),
-            MagicConstant::Function(value) => value.span(),
-            MagicConstant::Property(value) => value.span(),
-            MagicConstant::Namespace(value) => value.span(),
-            MagicConstant::Class(value) => value.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(
+    MagicConstant<'_>,
+    Line,
+    File,
+    Directory,
+    Trait,
+    Method,
+    Function,
+    Property,
+    Namespace,
+    Class
+);

@@ -117,17 +117,7 @@ impl<'arena> CallLikeNode<'arena> {
     }
 }
 
-impl HasSpan for CallLikeNode<'_> {
-    fn span(&self) -> Span {
-        match self {
-            CallLikeNode::Call(call) => call.span(),
-            CallLikeNode::Instantiation(new) => new.span(),
-            CallLikeNode::Attribute(attr) => attr.span(),
-            CallLikeNode::DieConstruct(die) => die.span(),
-            CallLikeNode::ExitConstruct(exit) => exit.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(CallLikeNode<'_>, Call, Instantiation, Attribute, DieConstruct, ExitConstruct);
 
 pub(super) fn print_call_like_node<'arena, A>(
     f: &mut FormatterState<'_, 'arena, A>,

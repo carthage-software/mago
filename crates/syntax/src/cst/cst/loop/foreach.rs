@@ -142,14 +142,7 @@ impl HasSpan for Foreach<'_> {
     }
 }
 
-impl HasSpan for ForeachTarget<'_> {
-    fn span(&self) -> Span {
-        match self {
-            ForeachTarget::Value(value) => value.span(),
-            ForeachTarget::KeyValue(key_value) => key_value.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(ForeachTarget<'_>, Value, KeyValue);
 
 impl HasSpan for ForeachValueTarget<'_> {
     fn span(&self) -> Span {
@@ -163,14 +156,7 @@ impl HasSpan for ForeachKeyValueTarget<'_> {
     }
 }
 
-impl HasSpan for ForeachBody<'_> {
-    fn span(&self) -> Span {
-        match self {
-            ForeachBody::Statement(statement) => statement.span(),
-            ForeachBody::ColonDelimited(body) => body.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(ForeachBody<'_>, Statement, ColonDelimited);
 
 impl HasSpan for ForeachColonDelimitedBody<'_> {
     fn span(&self) -> Span {

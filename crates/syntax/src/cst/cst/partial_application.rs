@@ -59,15 +59,7 @@ impl<'arena> PartialApplication<'arena> {
     }
 }
 
-impl HasSpan for PartialApplication<'_> {
-    fn span(&self) -> Span {
-        match self {
-            PartialApplication::Function(f) => f.span(),
-            PartialApplication::Method(m) => m.span(),
-            PartialApplication::StaticMethod(s) => s.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(PartialApplication<'_>, Function, Method, StaticMethod);
 
 impl HasSpan for FunctionPartialApplication<'_> {
     fn span(&self) -> Span {

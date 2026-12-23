@@ -124,22 +124,19 @@ impl Construct<'_> {
     }
 }
 
-impl HasSpan for Construct<'_> {
-    fn span(&self) -> Span {
-        match self {
-            Construct::Isset(c) => c.span(),
-            Construct::Empty(c) => c.span(),
-            Construct::Eval(c) => c.span(),
-            Construct::Include(c) => c.span(),
-            Construct::IncludeOnce(c) => c.span(),
-            Construct::Require(c) => c.span(),
-            Construct::RequireOnce(c) => c.span(),
-            Construct::Print(c) => c.span(),
-            Construct::Exit(c) => c.span(),
-            Construct::Die(c) => c.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(
+    Construct<'_>,
+    Isset,
+    Empty,
+    Eval,
+    Include,
+    IncludeOnce,
+    Require,
+    RequireOnce,
+    Print,
+    Exit,
+    Die
+);
 
 impl HasSpan for IssetConstruct<'_> {
     fn span(&self) -> Span {

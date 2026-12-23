@@ -63,14 +63,7 @@ impl HasSpan for Static<'_> {
     }
 }
 
-impl HasSpan for StaticItem<'_> {
-    fn span(&self) -> Span {
-        match self {
-            StaticItem::Abstract(item) => item.span(),
-            StaticItem::Concrete(item) => item.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(StaticItem<'_>, Abstract, Concrete);
 
 impl HasSpan for StaticAbstractItem<'_> {
     fn span(&self) -> Span {

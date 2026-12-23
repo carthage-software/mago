@@ -51,18 +51,7 @@ pub struct LiteralFloat<'arena> {
     pub value: OrderedFloat<f64>,
 }
 
-impl HasSpan for Literal<'_> {
-    fn span(&self) -> Span {
-        match self {
-            Literal::String(value) => value.span(),
-            Literal::Integer(value) => value.span(),
-            Literal::Float(value) => value.span(),
-            Literal::True(value) => value.span(),
-            Literal::False(value) => value.span(),
-            Literal::Null(value) => value.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(Literal<'_>, String, Integer, Float, True, False, Null);
 
 impl HasSpan for LiteralString<'_> {
     fn span(&self) -> Span {

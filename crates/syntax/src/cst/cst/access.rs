@@ -63,16 +63,7 @@ impl HasSpan for ConstantAccess<'_> {
     }
 }
 
-impl HasSpan for Access<'_> {
-    fn span(&self) -> Span {
-        match self {
-            Access::Property(p) => p.span(),
-            Access::NullSafeProperty(n) => n.span(),
-            Access::StaticProperty(s) => s.span(),
-            Access::ClassConstant(c) => c.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(Access<'_>, Property, NullSafeProperty, StaticProperty, ClassConstant);
 
 impl HasSpan for PropertyAccess<'_> {
     fn span(&self) -> Span {

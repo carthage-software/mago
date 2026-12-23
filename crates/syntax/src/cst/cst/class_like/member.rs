@@ -167,17 +167,7 @@ impl<'arena> ClassLikeMemberSequenceExt<'arena> for Sequence<'arena, ClassLikeMe
     }
 }
 
-impl HasSpan for ClassLikeMember<'_> {
-    fn span(&self) -> Span {
-        match self {
-            ClassLikeMember::TraitUse(trait_use) => trait_use.span(),
-            ClassLikeMember::Constant(constant) => constant.span(),
-            ClassLikeMember::Property(property) => property.span(),
-            ClassLikeMember::EnumCase(enum_case) => enum_case.span(),
-            ClassLikeMember::Method(method) => method.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(ClassLikeMember<'_>, TraitUse, Constant, Property, EnumCase, Method);
 
 impl HasSpan for ClassLikeMemberSelector<'_> {
     fn span(&self) -> Span {

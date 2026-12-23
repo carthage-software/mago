@@ -48,14 +48,7 @@ pub enum SetBody<'arena> {
     Capture(SetCapture<'arena>),
 }
 
-impl HasSpan for SetBody<'_> {
-    fn span(&self) -> Span {
-        match self {
-            SetBody::Inline(i) => i.span(),
-            SetBody::Capture(c) => c.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(SetBody<'_>, Inline, Capture);
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]

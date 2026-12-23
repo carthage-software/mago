@@ -101,14 +101,7 @@ impl HasSpan for Method<'_> {
     }
 }
 
-impl HasSpan for MethodBody<'_> {
-    fn span(&self) -> Span {
-        match self {
-            MethodBody::Abstract(body) => body.span(),
-            MethodBody::Concrete(body) => body.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(MethodBody<'_>, Abstract, Concrete);
 
 impl HasSpan for MethodAbstractBody<'_> {
     fn span(&self) -> Span {

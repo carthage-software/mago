@@ -40,15 +40,7 @@ impl HasSpan for Text<'_> {
     }
 }
 
-impl HasSpan for TextSegment<'_> {
-    fn span(&self) -> Span {
-        match self {
-            TextSegment::InlineCode(code) => code.span(),
-            TextSegment::PlainText(plain) => plain.span(),
-            TextSegment::InlineTag(tag) => tag.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(TextSegment<'_>, InlineCode, PlainText, InlineTag);
 
 impl HasSpan for InlineTag<'_> {
     fn span(&self) -> Span {

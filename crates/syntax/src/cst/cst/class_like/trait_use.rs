@@ -88,14 +88,7 @@ impl HasSpan for TraitUse<'_> {
     }
 }
 
-impl HasSpan for TraitUseSpecification<'_> {
-    fn span(&self) -> Span {
-        match self {
-            TraitUseSpecification::Abstract(specification) => specification.span(),
-            TraitUseSpecification::Concrete(specification) => specification.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(TraitUseSpecification<'_>, Abstract, Concrete);
 
 impl HasSpan for TraitUseAbstractSpecification<'_> {
     fn span(&self) -> Span {
@@ -109,14 +102,7 @@ impl HasSpan for TraitUseConcreteSpecification<'_> {
     }
 }
 
-impl HasSpan for TraitUseAdaptation<'_> {
-    fn span(&self) -> Span {
-        match self {
-            TraitUseAdaptation::Precedence(adaptation) => adaptation.span(),
-            TraitUseAdaptation::Alias(adaptation) => adaptation.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(TraitUseAdaptation<'_>, Precedence, Alias);
 
 impl HasSpan for TraitUsePrecedenceAdaptation<'_> {
     fn span(&self) -> Span {
@@ -130,14 +116,7 @@ impl HasSpan for TraitUseAliasAdaptation<'_> {
     }
 }
 
-impl HasSpan for TraitUseMethodReference<'_> {
-    fn span(&self) -> Span {
-        match self {
-            TraitUseMethodReference::Identifier(identifier) => identifier.span(),
-            TraitUseMethodReference::Absolute(absolute) => absolute.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(TraitUseMethodReference<'_>, Identifier, Absolute);
 
 impl HasSpan for TraitUseAbsoluteMethodReference<'_> {
     fn span(&self) -> Span {

@@ -46,14 +46,7 @@ impl HasSpan for LiteralIntType<'_> {
     }
 }
 
-impl HasSpan for LiteralIntOrFloatType<'_> {
-    fn span(&self) -> Span {
-        match self {
-            LiteralIntOrFloatType::Int(int) => int.span(),
-            LiteralIntOrFloatType::Float(float) => float.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(LiteralIntOrFloatType<'_>, Int, Float);
 
 impl HasSpan for LiteralStringType<'_> {
     fn span(&self) -> Span {

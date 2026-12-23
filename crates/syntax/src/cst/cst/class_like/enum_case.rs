@@ -61,14 +61,7 @@ impl HasSpan for EnumCase<'_> {
     }
 }
 
-impl HasSpan for EnumCaseItem<'_> {
-    fn span(&self) -> Span {
-        match self {
-            EnumCaseItem::Unit(item) => item.span(),
-            EnumCaseItem::Backed(item) => item.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(EnumCaseItem<'_>, Unit, Backed);
 
 impl HasSpan for EnumCaseUnitItem<'_> {
     fn span(&self) -> Span {

@@ -235,26 +235,16 @@ impl HasSpan for PartialArgumentList<'_> {
     }
 }
 
-impl HasSpan for Argument<'_> {
-    fn span(&self) -> Span {
-        match self {
-            Argument::Positional(argument) => argument.span(),
-            Argument::Named(argument) => argument.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(Argument<'_>, Positional, Named);
 
-impl HasSpan for PartialArgument<'_> {
-    fn span(&self) -> Span {
-        match self {
-            PartialArgument::Positional(argument) => argument.span(),
-            PartialArgument::Named(argument) => argument.span(),
-            PartialArgument::NamedPlaceholder(argument) => argument.span(),
-            PartialArgument::Placeholder(placeholder) => placeholder.span(),
-            PartialArgument::VariadicPlaceholder(placeholder) => placeholder.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(
+    PartialArgument<'_>,
+    Positional,
+    Named,
+    NamedPlaceholder,
+    Placeholder,
+    VariadicPlaceholder
+);
 
 impl HasSpan for PositionalArgument<'_> {
     fn span(&self) -> Span {

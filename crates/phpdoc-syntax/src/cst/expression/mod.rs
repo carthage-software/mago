@@ -1,6 +1,3 @@
-use mago_span::HasSpan;
-use mago_span::Span;
-
 use crate::cst::keyword::Keyword;
 
 pub use crate::cst::expression::access::*;
@@ -29,19 +26,16 @@ pub enum ConstantExpression<'arena> {
     Array(ArrayConstant<'arena>),
 }
 
-impl HasSpan for ConstantExpression<'_> {
-    fn span(&self) -> Span {
-        match self {
-            ConstantExpression::Integer(expression) => expression.span(),
-            ConstantExpression::Float(expression) => expression.span(),
-            ConstantExpression::String(expression) => expression.span(),
-            ConstantExpression::True(keyword) => keyword.span(),
-            ConstantExpression::False(keyword) => keyword.span(),
-            ConstantExpression::Null(keyword) => keyword.span(),
-            ConstantExpression::UnaryPrefix(expression) => expression.span(),
-            ConstantExpression::ConstantAccess(expression) => expression.span(),
-            ConstantExpression::ClassLikeConstantAccess(expression) => expression.span(),
-            ConstantExpression::Array(expression) => expression.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(
+    ConstantExpression<'_>,
+    Integer,
+    Float,
+    String,
+    True,
+    False,
+    Null,
+    UnaryPrefix,
+    ConstantAccess,
+    ClassLikeConstantAccess,
+    Array
+);

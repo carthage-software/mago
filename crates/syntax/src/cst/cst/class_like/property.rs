@@ -334,14 +334,7 @@ impl HasSpan for HookedProperty<'_> {
     }
 }
 
-impl HasSpan for PropertyItem<'_> {
-    fn span(&self) -> Span {
-        match self {
-            PropertyItem::Abstract(item) => item.span(),
-            PropertyItem::Concrete(item) => item.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(PropertyItem<'_>, Abstract, Concrete);
 
 impl HasSpan for PropertyAbstractItem<'_> {
     fn span(&self) -> Span {
@@ -379,14 +372,7 @@ impl HasSpan for PropertyHook<'_> {
     }
 }
 
-impl HasSpan for PropertyHookBody<'_> {
-    fn span(&self) -> Span {
-        match self {
-            PropertyHookBody::Abstract(body) => body.span(),
-            PropertyHookBody::Concrete(body) => body.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(PropertyHookBody<'_>, Abstract, Concrete);
 
 impl HasSpan for PropertyHookAbstractBody {
     fn span(&self) -> Span {
@@ -394,14 +380,7 @@ impl HasSpan for PropertyHookAbstractBody {
     }
 }
 
-impl HasSpan for PropertyHookConcreteBody<'_> {
-    fn span(&self) -> Span {
-        match self {
-            PropertyHookConcreteBody::Block(body) => body.span(),
-            PropertyHookConcreteBody::Expression(body) => body.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(PropertyHookConcreteBody<'_>, Block, Expression);
 
 impl HasSpan for PropertyHookConcreteExpressionBody<'_> {
     fn span(&self) -> Span {

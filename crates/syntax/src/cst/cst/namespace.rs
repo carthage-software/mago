@@ -73,14 +73,7 @@ impl HasSpan for Namespace<'_> {
     }
 }
 
-impl HasSpan for NamespaceBody<'_> {
-    fn span(&self) -> Span {
-        match self {
-            NamespaceBody::Implicit(body) => body.span(),
-            NamespaceBody::BraceDelimited(body) => body.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(NamespaceBody<'_>, Implicit, BraceDelimited);
 
 impl HasSpan for NamespaceImplicitBody<'_> {
     fn span(&self) -> Span {

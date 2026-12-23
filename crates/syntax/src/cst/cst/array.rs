@@ -236,16 +236,7 @@ impl HasSpan for LegacyArray<'_> {
     }
 }
 
-impl HasSpan for ArrayElement<'_> {
-    fn span(&self) -> Span {
-        match self {
-            ArrayElement::KeyValue(element) => element.span(),
-            ArrayElement::Value(element) => element.span(),
-            ArrayElement::Variadic(element) => element.span(),
-            ArrayElement::Missing(element) => element.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(ArrayElement<'_>, KeyValue, Value, Variadic, Missing);
 
 impl HasSpan for KeyValueArrayElement<'_> {
     fn span(&self) -> Span {

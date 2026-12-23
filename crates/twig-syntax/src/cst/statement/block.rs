@@ -47,14 +47,7 @@ pub enum BlockBody<'arena> {
     Long(BlockLong<'arena>),
 }
 
-impl HasSpan for BlockBody<'_> {
-    fn span(&self) -> Span {
-        match self {
-            BlockBody::Short(s) => s.span(),
-            BlockBody::Long(l) => l.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(BlockBody<'_>, Short, Long);
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
