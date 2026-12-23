@@ -287,6 +287,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             .as_ref()
             .is_some_and(|loop_scope| !loop_scope.final_actions.contains(ControlAction::None));
 
+        let try_clauses = (!all_catches_leave).then(|| block_context.clauses.clone());
         if all_catches_leave {
             for assigned_variable_id in newly_assigned_variable_ids.keys() {
                 try_block_context.remove_variable_from_conflicting_clauses(context, *assigned_variable_id, None);
@@ -641,6 +642,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             }
         }
 
+        if all_catches_leave && let Some(try_clauses) = try_clauses {
+            block_context.clauses = try_clauses;
+        }
+
         if !try_leaves_loop && let Some(loop_scope) = artifacts.loop_scope.as_mut() {
             loop_scope.final_actions.insert(ControlAction::None);
         }
@@ -870,7 +875,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             }
         }
 
-        if let Some(pre_try_clauses) = pre_try_clauses {
+        if let Some(pre_try_clauses) = pre_try_clauses
+            && !all_catches_leave
+        {
             block_context.clauses.retain(|clause| pre_try_clauses.contains(clause));
         }
 
