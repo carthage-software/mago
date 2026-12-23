@@ -25,7 +25,7 @@ final class ReversedOrder
 {
     public function run(LabelFactory $factory): string
     {
-        /** @var $label Label */ // @mago-expect analysis:invalid-docblock(2)
+        /** @var $label Label */ // @mago-expect analysis:invalid-docblock
         $label = $factory->create(); // @mago-expect analysis:mixed-assignment
 
         return $label->getStatus(); // @mago-expect analysis:mixed-method-access,mixed-return-statement
