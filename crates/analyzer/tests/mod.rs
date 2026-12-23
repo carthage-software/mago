@@ -4677,6 +4677,7 @@ test_case!(array_merge_keeps_keys_a_generic_array_cannot_hold);
 test_case!(spread_renumbers_int_keys);
 test_case!(concat_union_reports_each_invalid_member);
 test_case!(count_of_countable_runs_its_count_method);
+test_case!(loop_changed_by_unnamed_write_is_analyzed_again);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

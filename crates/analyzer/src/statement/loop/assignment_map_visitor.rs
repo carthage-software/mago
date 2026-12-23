@@ -5,15 +5,20 @@ use mago_syntax::cst::ArgumentList;
 use mago_syntax::cst::ArrowFunction;
 use mago_syntax::cst::Assignment;
 use mago_syntax::cst::Closure;
+use mago_syntax::cst::Construct;
 use mago_syntax::cst::DoWhile;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::For;
 use mago_syntax::cst::Foreach;
 use mago_syntax::cst::ForeachTarget;
+use mago_syntax::cst::FunctionCall;
 use mago_syntax::cst::MethodCall;
 use mago_syntax::cst::MethodPartialApplication;
+use mago_syntax::cst::NullSafeMethodCall;
+use mago_syntax::cst::Pipe;
 use mago_syntax::cst::Statement;
 use mago_syntax::cst::StaticItem;
+use mago_syntax::cst::StaticMethodCall;
 use mago_syntax::cst::UnaryPostfix;
 use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::Unset;
@@ -64,6 +69,14 @@ struct AssignmentMapWalker {
 }
 
 impl AssignmentMapWalker {
+    /// Records a write the map cannot name, such as a static call or an `include`.
+    fn record_unfollowed_write(&mut self) {
+        if !self.skip_call_arguments {
+            let id = Word::from("*unfollowed");
+            self.assignment_map.entry(id).or_default().insert(id);
+        }
+    }
+
     /// Records the variables a write target assigns, looking into nested `[...]` / `list(...)` targets.
     fn record_targets(&mut self, target: &Expression<'_>, source_id: Word) {
         if let Some(array_elements) = target.get_array_like_elements() {
@@ -139,6 +152,40 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for AssignmentMapWalker {
         if let Some(root_expression_id) = root_expression_id {
             self.assignment_map.entry(root_expression_id).or_default().insert(Word::from("isset"));
         }
+    }
+
+    fn walk_out_null_safe_method_call(&mut self, method_call: &'ast NullSafeMethodCall<'arena>, _context: &mut ()) {
+        if let Some(root_expression_id) = get_root_expression_id(method_call.object) {
+            self.assignment_map.entry(root_expression_id).or_default().insert(Word::from("isset"));
+        }
+    }
+
+    fn walk_in_static_method_call(&mut self, _static_method_call: &'ast StaticMethodCall<'arena>, _context: &mut ()) {
+        self.record_unfollowed_write();
+    }
+
+    fn walk_in_function_call(&mut self, function_call: &'ast FunctionCall<'arena>, _context: &mut ()) {
+        if let Expression::Identifier(identifier) = function_call.function
+            && let name = identifier.value().strip_prefix(b"\\").unwrap_or(identifier.value())
+            && [b"extract".as_slice(), b"call_user_func", b"call_user_func_array"]
+                .iter()
+                .any(|function| name.eq_ignore_ascii_case(function))
+        {
+            self.record_unfollowed_write();
+        }
+    }
+
+    fn walk_in_construct(&mut self, construct: &'ast Construct<'arena>, _context: &mut ()) {
+        if matches!(
+            construct,
+            Construct::Include(_) | Construct::IncludeOnce(_) | Construct::Require(_) | Construct::RequireOnce(_)
+        ) {
+            self.record_unfollowed_write();
+        }
+    }
+
+    fn walk_in_pipe(&mut self, _pipe: &'ast Pipe<'arena>, _context: &mut ()) {
+        self.record_unfollowed_write();
     }
 
     fn walk_out_method_partial_application(
