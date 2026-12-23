@@ -110,13 +110,9 @@ impl FunctionReturnTypeProvider for ArrayIsListProvider {
         FunctionTarget::Exact(b"array_is_list")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let array = invocation.get_argument(0, &[b"array"])?;
-        let array_type = context.get_expression_type(array)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let array = call.get_argument(0, &[b"array"])?;
+        let array_type = ctx.get_expression_type(array)?;
 
         array_type
             .types

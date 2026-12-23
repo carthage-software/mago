@@ -31,13 +31,9 @@ impl FunctionReturnTypeProvider for RandomBytesProvider {
         FunctionTarget::Exact(b"random_bytes")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let length_argument = invocation.get_argument(0, &[b"length"])?;
-        let length_argument_type = context.get_expression_type(length_argument)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let length_argument = call.get_argument(0, &[b"length"])?;
+        let length_argument_type = ctx.get_expression_type(length_argument)?;
         let length_argument_integer = length_argument_type.get_single_int()?;
         let minimum_value = length_argument_integer.get_minimum_value()?;
 

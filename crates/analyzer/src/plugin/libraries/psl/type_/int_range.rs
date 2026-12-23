@@ -39,16 +39,12 @@ impl FunctionReturnTypeProvider for IntRangeProvider {
         FunctionTarget::Exact(b"psl\\type\\int_range")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let min_arg = invocation.get_argument(0, &[b"min"])?;
-        let max_arg = invocation.get_argument(1, &[b"max"])?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let min_arg = call.get_argument(0, &[b"min"])?;
+        let max_arg = call.get_argument(1, &[b"max"])?;
 
-        let min_type = context.get_expression_type(min_arg)?;
-        let max_type = context.get_expression_type(max_arg)?;
+        let min_type = ctx.get_expression_type(min_arg)?;
+        let max_type = ctx.get_expression_type(max_arg)?;
 
         let min_bound = extract_minimum_bound(min_type);
         let max_bound = extract_maximum_bound(max_type);

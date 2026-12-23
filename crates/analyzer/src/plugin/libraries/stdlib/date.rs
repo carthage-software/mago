@@ -32,14 +32,10 @@ impl FunctionReturnTypeProvider for DateProvider {
         FunctionTarget::ExactMultiple(&[b"date", b"gmdate", b"date_format"])
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let position = usize::from(invocation.function_name().eq_ignore_ascii_case("date_format"));
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let position = usize::from(call.function_name().eq_ignore_ascii_case("date_format"));
 
-        get_formatted_date_type(context, invocation, position)
+        get_formatted_date_type(ctx, call, position)
     }
 }
 

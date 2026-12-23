@@ -30,13 +30,9 @@ impl FunctionReturnTypeProvider for PowProvider {
         FunctionTarget::Exact(b"pow")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let base = context.get_expression_type(invocation.get_argument(0, &[b"num"])?)?;
-        let exponent = context.get_expression_type(invocation.get_argument(1, &[b"exponent"])?)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let base = ctx.get_expression_type(call.get_argument(0, &[b"num"])?)?;
+        let exponent = ctx.get_expression_type(call.get_argument(1, &[b"exponent"])?)?;
 
         let mut result = vec![];
         for base_atomic in base.types.iter() {
@@ -52,7 +48,7 @@ impl FunctionReturnTypeProvider for PowProvider {
                             Some(value) => result.push(TAtomic::Scalar(TScalar::literal_int(value))),
                             None => {
                                 let mut power = integer_power_result(*base, *exponent);
-                                if context.settings().strict_arithmetic {
+                                if ctx.settings().strict_arithmetic {
                                     add_power_overflow_float(&mut power);
                                 }
 

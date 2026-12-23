@@ -37,13 +37,9 @@ impl FunctionReturnTypeProvider for RoundingProvider {
         FunctionTarget::ExactMultiple(&[b"floor", b"ceil", b"round"])
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let number_type = context.get_expression_type(invocation.get_argument(0, &[b"num"])?)?;
-        let rounding: Option<fn(f64) -> f64> = match invocation.function_name().to_ascii_lowercase().as_str() {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let number_type = ctx.get_expression_type(call.get_argument(0, &[b"num"])?)?;
+        let rounding: Option<fn(f64) -> f64> = match call.function_name().to_ascii_lowercase().as_str() {
             "floor" => Some(f64::floor),
             "ceil" => Some(f64::ceil),
             _ => None,
@@ -51,9 +47,8 @@ impl FunctionReturnTypeProvider for RoundingProvider {
 
         // `round()` of an int to a precision of zero or more is the int itself.
         let keeps_ints = rounding.is_some()
-            || invocation.get_argument(1, &[b"precision"]).is_none_or(|precision| {
-                context
-                    .get_expression_type(precision)
+            || call.get_argument(1, &[b"precision"]).is_none_or(|precision| {
+                ctx.get_expression_type(precision)
                     .and_then(TUnion::get_single_literal_int_value)
                     .is_some_and(|precision| precision >= 0)
             });
@@ -75,6 +70,6 @@ impl FunctionReturnTypeProvider for RoundingProvider {
             results.push(TAtomic::Scalar(TScalar::Float(float)));
         }
 
-        Some(TUnion::from_vec(combiner::combine(results, context.codebase(), CombinerOptions::default())))
+        Some(TUnion::from_vec(combiner::combine(results, ctx.codebase(), CombinerOptions::default())))
     }
 }

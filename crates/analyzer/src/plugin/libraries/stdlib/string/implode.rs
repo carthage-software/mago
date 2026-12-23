@@ -33,17 +33,13 @@ impl FunctionReturnTypeProvider for ImplodeProvider {
         FunctionTarget::ExactMultiple(&[b"implode", b"join"])
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let (separator_type, pieces_type) = match invocation.get_argument(1, &[b"array"]) {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let (separator_type, pieces_type) = match call.get_argument(1, &[b"array"]) {
             Some(pieces) => (
-                Some(context.get_expression_type(invocation.get_argument(0, &[b"separator"])?)?),
-                context.get_expression_type(pieces)?,
+                Some(ctx.get_expression_type(call.get_argument(0, &[b"separator"])?)?),
+                ctx.get_expression_type(pieces)?,
             ),
-            None => (None, context.get_expression_type(invocation.get_argument(0, &[b"separator"])?)?),
+            None => (None, ctx.get_expression_type(call.get_argument(0, &[b"separator"])?)?),
         };
 
         let TAtomic::Array(array) = (pieces_type.is_single().then(|| pieces_type.get_single()))? else {

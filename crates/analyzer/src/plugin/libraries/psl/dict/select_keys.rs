@@ -46,16 +46,12 @@ impl FunctionReturnTypeProvider for SelectKeysProvider {
         FunctionTarget::Exact(b"psl\\dict\\select_keys")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let iterable_expr = invocation.get_argument(0, &[b"iterable"])?;
-        let keys_expr = invocation.get_argument(1, &[b"keys"])?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let iterable_expr = call.get_argument(0, &[b"iterable"])?;
+        let keys_expr = call.get_argument(1, &[b"keys"])?;
 
-        let iterable_type = context.get_expression_type(iterable_expr)?;
-        let keys_type = context.get_expression_type(keys_expr)?;
+        let iterable_type = ctx.get_expression_type(iterable_expr)?;
+        let keys_type = ctx.get_expression_type(keys_expr)?;
 
         if !keys_type.is_single() {
             return None;
@@ -66,7 +62,7 @@ impl FunctionReturnTypeProvider for SelectKeysProvider {
             return None;
         }
 
-        let codebase = context.codebase();
+        let codebase = ctx.codebase();
 
         let mut known_items: BTreeMap<ArrayKey, (bool, TUnion)> = BTreeMap::new();
         let mut generic_value_type: Option<TUnion> = None;

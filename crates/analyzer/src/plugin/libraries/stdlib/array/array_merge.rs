@@ -54,17 +54,13 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
         FunctionTarget::ExactMultiple(&TARGETS)
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let arguments = invocation.arguments();
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let arguments = call.arguments();
         if arguments.is_empty() {
             return None;
         }
 
-        let codebase = context.codebase();
+        let codebase = ctx.codebase();
 
         let mut merged_items: BTreeMap<ArrayKey, (bool, TUnion)> = BTreeMap::new();
         let mut merged_list_elements: BTreeMap<usize, (bool, TUnion)> = BTreeMap::new();
@@ -82,7 +78,7 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
 
         for (argument_index, invocation_argument) in arguments.iter().enumerate() {
             let argument_expr = invocation_argument.value()?;
-            let bound_type = with_template_bounds(context.get_expression_type(argument_expr)?);
+            let bound_type = with_template_bounds(ctx.get_expression_type(argument_expr)?);
             let argument_type = &*bound_type;
             let merged_members = (!argument_type.is_single() && !invocation_argument.is_unpacked())
                 .then(|| merge_spread_members(argument_type, codebase, CombinerOptions::default()))

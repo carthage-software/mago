@@ -50,13 +50,9 @@ impl FunctionReturnTypeProvider for ArrayFlipProvider {
         FunctionTarget::Exact(b"array_flip")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let array_argument = invocation.get_argument(0, &[b"array"])?;
-        let array_type = context.get_expression_type(array_argument)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let array_argument = call.get_argument(0, &[b"array"])?;
+        let array_type = ctx.get_expression_type(array_argument)?;
 
         if !array_type.is_single() {
             return None;
@@ -67,8 +63,8 @@ impl FunctionReturnTypeProvider for ArrayFlipProvider {
         };
 
         match array {
-            TArray::Keyed(keyed) => flip_keyed_array(keyed, context.codebase()),
-            TArray::List(list) => flip_list(list, context.codebase()),
+            TArray::Keyed(keyed) => flip_keyed_array(keyed, ctx.codebase()),
+            TArray::List(list) => flip_list(list, ctx.codebase()),
         }
     }
 }

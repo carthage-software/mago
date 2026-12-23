@@ -37,21 +37,17 @@ impl FunctionReturnTypeProvider for ArrayReplaceProvider {
         FunctionTarget::Exact(b"array_replace")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        if let Some(list) = replace_lists(context, invocation) {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        if let Some(list) = replace_lists(ctx, call) {
             return Some(list);
         }
 
         let mut replaced: Option<TKeyedArray> = None;
-        for argument in invocation.arguments() {
-            let bound_type = with_template_bounds(context.get_expression_type(argument.value()?)?);
+        for argument in call.arguments() {
+            let bound_type = with_template_bounds(ctx.get_expression_type(argument.value()?)?);
             let argument_type = &*bound_type;
             let merged_members = (!argument_type.is_single())
-                .then(|| merge_spread_members(argument_type, context.codebase(), CombinerOptions::default()))
+                .then(|| merge_spread_members(argument_type, ctx.codebase(), CombinerOptions::default()))
                 .flatten();
             let argument_type = merged_members.as_ref().unwrap_or(argument_type);
             if argument.is_unpacked() || !argument_type.is_single() {

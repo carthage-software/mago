@@ -49,17 +49,13 @@ impl FunctionReturnTypeProvider for LiteralCallProvider {
         ])
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
         let argument = |index: usize, name: &[u8]| {
-            invocation.get_argument(index, &[name]).and_then(|argument| context.get_expression_type(argument))
+            call.get_argument(index, &[name]).and_then(|argument| ctx.get_expression_type(argument))
         };
         // `__DIR__` and `__FILE__` hold the path at analysis time, which may differ where the code runs.
         let string = |index: usize| {
-            let argument = invocation.get_argument(index, &[b"string"])?;
+            let argument = call.get_argument(index, &[b"string"])?;
             if matches!(
                 argument.unparenthesized(),
                 Expression::MagicConstant(MagicConstant::Directory(_) | MagicConstant::File(_))
@@ -67,11 +63,11 @@ impl FunctionReturnTypeProvider for LiteralCallProvider {
                 return None;
             }
 
-            context.get_expression_type(argument)?.get_single_literal_string_value()
+            ctx.get_expression_type(argument)?.get_single_literal_string_value()
         };
         let int = |index: usize, name: &[u8]| argument(index, name)?.get_single_literal_int_value();
 
-        let name = invocation.function_name().to_ascii_lowercase();
+        let name = call.function_name().to_ascii_lowercase();
         let result = match name.as_str() {
             "strrev" => string(0)?.iter().rev().copied().collect(),
             "ucfirst" | "lcfirst" => {
@@ -109,9 +105,9 @@ impl FunctionReturnTypeProvider for LiteralCallProvider {
             }
             "substr" => {
                 let value = string(0)?;
-                let length = match invocation.get_argument(2, &[b"length"]) {
+                let length = match call.get_argument(2, &[b"length"]) {
                     Some(argument) => {
-                        let length = context.get_expression_type(argument)?;
+                        let length = ctx.get_expression_type(argument)?;
                         if length.is_null() { None } else { Some(length.get_single_literal_int_value()?) }
                     }
                     None => None,

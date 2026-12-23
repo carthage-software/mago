@@ -51,18 +51,14 @@ impl FunctionReturnTypeProvider for IntdivProvider {
         FunctionTarget::Exact(b"intdiv")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        if context.get_expression_type(invocation.get_argument(1, &[b"num2"])?).is_some_and(is_definitely_zero) {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        if ctx.get_expression_type(call.get_argument(1, &[b"num2"])?).is_some_and(is_definitely_zero) {
             return Some(get_never());
         }
 
-        let strict = context.settings().strict_arithmetic;
+        let strict = ctx.settings().strict_arithmetic;
         let bounds = |index: usize, name: &[u8]| {
-            let integer = context.get_expression_type(invocation.get_argument(index, &[name])?)?.get_single_int()?;
+            let integer = ctx.get_expression_type(call.get_argument(index, &[name])?)?.get_single_int()?;
             let (minimum, maximum) = integer.get_bounds();
             if strict {
                 Some((minimum.unwrap_or(i64::MIN), maximum.unwrap_or(i64::MAX)))

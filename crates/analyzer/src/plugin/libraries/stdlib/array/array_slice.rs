@@ -38,17 +38,13 @@ impl FunctionReturnTypeProvider for ArraySliceProvider {
         FunctionTarget::Exact(b"array_slice")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let array = invocation.get_argument(0, &[b"array"])?;
-        let offset = invocation.get_argument(1, &[b"offset"])?;
-        let array_type = context.get_expression_type(array)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let array = call.get_argument(0, &[b"array"])?;
+        let offset = call.get_argument(1, &[b"offset"])?;
+        let array_type = ctx.get_expression_type(array)?;
 
         let TArray::List(list) = array_type.get_single_array()? else {
-            return renumber_int_keys(context, invocation, array_type);
+            return renumber_int_keys(ctx, call, array_type);
         };
 
         let elements = list.known_elements.as_ref()?;
@@ -57,18 +53,18 @@ impl FunctionReturnTypeProvider for ArraySliceProvider {
         }
 
         let count = i64::try_from(elements.len()).ok()?;
-        let offset = context.get_expression_type(offset)?.get_single_literal_int_value()?;
-        let length = match invocation.get_argument(2, &[b"length"]) {
+        let offset = ctx.get_expression_type(offset)?.get_single_literal_int_value()?;
+        let length = match call.get_argument(2, &[b"length"]) {
             Some(length) => {
-                let length_type = context.get_expression_type(length)?;
+                let length_type = ctx.get_expression_type(length)?;
                 if length_type.is_null() { None } else { Some(length_type.get_single_literal_int_value()?) }
             }
             None => None,
         };
 
-        let preserve_keys = match invocation.get_argument(3, &[b"preserve_keys"]) {
+        let preserve_keys = match call.get_argument(3, &[b"preserve_keys"]) {
             Some(preserve_keys) => {
-                let preserve_keys_type = context.get_expression_type(preserve_keys)?;
+                let preserve_keys_type = ctx.get_expression_type(preserve_keys)?;
                 if preserve_keys_type.is_true() {
                     true
                 } else if preserve_keys_type.is_false() {

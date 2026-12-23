@@ -60,26 +60,22 @@ impl FunctionReturnTypeProvider for JsonEncodeProvider {
         FunctionTarget::Exact(b"json_encode")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let flags = literal_flags(context, invocation);
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let flags = literal_flags(ctx, call);
 
         let throws = match flags {
             Some(value) => value & JSON_THROW_ON_ERROR > 0,
-            None => flags_contain(context, invocation.get_argument(1, &[b"flags"])?, JSON_THROW_ON_ERROR),
+            None => flags_contain(ctx, call.get_argument(1, &[b"flags"])?, JSON_THROW_ON_ERROR),
         };
 
-        if context.settings().version >= PHPVersion::PHP86
-            && let Some(depth_argument) = invocation.get_argument(2, &[b"depth"])
-            && let Some(depth_type) = context.get_expression_type(depth_argument)
+        if ctx.settings().version >= PHPVersion::PHP86
+            && let Some(depth_argument) = call.get_argument(2, &[b"depth"])
+            && let Some(depth_type) = ctx.get_expression_type(depth_argument)
         {
-            report_depth_outside_int32(context, depth_argument, depth_type);
+            report_depth_outside_int32(ctx, depth_argument, depth_type);
         }
 
-        let outcome = call_outcome(context, invocation, flags);
+        let outcome = call_outcome(ctx, call, flags);
 
         // With `JSON_PARTIAL_OUTPUT_ON_ERROR`, `INF` and `NAN` encode as `0`.
         let partial = flags.is_none_or(|value| value & JSON_PARTIAL_OUTPUT_ON_ERROR > 0);

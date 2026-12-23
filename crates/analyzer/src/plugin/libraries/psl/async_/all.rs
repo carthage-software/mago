@@ -43,17 +43,13 @@ impl FunctionReturnTypeProvider for AllProvider {
         FunctionTarget::Exact(b"psl\\async\\all")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let awaitables_arg = invocation.get_argument(0, &[b"awaitables"])?;
-        let awaitables_type = context.get_expression_type(awaitables_arg)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let awaitables_arg = call.get_argument(0, &[b"awaitables"])?;
+        let awaitables_type = ctx.get_expression_type(awaitables_arg)?;
 
         let array = awaitables_type.get_single_array()?;
 
-        unwrap_awaitable_array(array, context)
+        unwrap_awaitable_array(array, ctx)
     }
 }
 

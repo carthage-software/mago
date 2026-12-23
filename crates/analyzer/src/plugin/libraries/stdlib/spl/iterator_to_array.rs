@@ -44,13 +44,9 @@ impl FunctionReturnTypeProvider for IteratorToArrayProvider {
         FunctionTarget::Exact(b"iterator_to_array")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let preserve_keys = match invocation.get_argument(1, &[b"preserve_keys"]) {
-            Some(argument) => context.get_expression_type(argument).and_then(|argument_type| {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let preserve_keys = match call.get_argument(1, &[b"preserve_keys"]) {
+            Some(argument) => ctx.get_expression_type(argument).and_then(|argument_type| {
                 if argument_type.is_always_truthy() {
                     Some(true)
                 } else if argument_type.is_always_falsy() {
@@ -62,13 +58,13 @@ impl FunctionReturnTypeProvider for IteratorToArrayProvider {
             None => Some(true),
         };
 
-        let iterator_argument = invocation
+        let iterator_argument = call
             .get_argument(0, &[b"iterator"])
-            .and_then(|arg| context.get_rc_expression_type(arg))
+            .and_then(|arg| ctx.get_rc_expression_type(arg))
             .cloned()
             .unwrap_or_else(|| Rc::new(get_mixed_iterable()));
 
-        let codebase = context.codebase();
+        let codebase = ctx.codebase();
 
         let mut key_type: Option<TUnion> = None;
         let mut value_type: Option<TUnion> = None;

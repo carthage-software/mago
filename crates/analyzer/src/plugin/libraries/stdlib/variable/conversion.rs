@@ -62,12 +62,8 @@ impl FunctionReturnTypeProvider for FloatvalProvider {
         FunctionTarget::ExactMultiple(&[b"floatval", b"doubleval"])
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let value_type = context.get_expression_type(invocation.get_argument(0, &[b"value"])?)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let value_type = ctx.get_expression_type(call.get_argument(0, &[b"value"])?)?;
 
         let mut floats = Vec::with_capacity(value_type.types.len());
         for atomic in value_type.types.iter() {
@@ -95,7 +91,7 @@ impl FunctionReturnTypeProvider for FloatvalProvider {
         }
 
         let atomics = floats.into_iter().map(|float| TAtomic::Scalar(TScalar::Float(float))).collect();
-        Some(TUnion::from_vec(combiner::combine(atomics, context.codebase(), CombinerOptions::default())))
+        Some(TUnion::from_vec(combiner::combine(atomics, ctx.codebase(), CombinerOptions::default())))
     }
 }
 
@@ -104,19 +100,15 @@ impl FunctionReturnTypeProvider for IntvalProvider {
         FunctionTarget::Exact(b"intval")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
         // Another base reads strings differently from the cast.
-        if let Some(base) = invocation.get_argument(1, &[b"base"])
-            && context.get_expression_type(base)?.get_single_literal_int_value() != Some(10)
+        if let Some(base) = call.get_argument(1, &[b"base"])
+            && ctx.get_expression_type(base)?.get_single_literal_int_value() != Some(10)
         {
             return None;
         }
 
-        let value_type = context.get_expression_type(invocation.get_argument(0, &[b"value"])?)?;
+        let value_type = ctx.get_expression_type(call.get_argument(0, &[b"value"])?)?;
 
         let mut integers = Vec::with_capacity(value_type.types.len());
         for atomic in value_type.types.iter() {
@@ -137,7 +129,7 @@ impl FunctionReturnTypeProvider for IntvalProvider {
         }
 
         let atomics = integers.into_iter().map(|integer| TAtomic::Scalar(TScalar::Integer(integer))).collect();
-        Some(TUnion::from_vec(combiner::combine(atomics, context.codebase(), CombinerOptions::default())))
+        Some(TUnion::from_vec(combiner::combine(atomics, ctx.codebase(), CombinerOptions::default())))
     }
 }
 
@@ -146,12 +138,8 @@ impl FunctionReturnTypeProvider for BoolvalProvider {
         FunctionTarget::Exact(b"boolval")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let value_type = context.get_expression_type(invocation.get_argument(0, &[b"value"])?)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let value_type = ctx.get_expression_type(call.get_argument(0, &[b"value"])?)?;
         if value_type.types.is_empty() {
             return None;
         }

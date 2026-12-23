@@ -39,25 +39,21 @@ impl FunctionReturnTypeProvider for GetObjectVarsProvider {
         FunctionTarget::Exact(b"get_object_vars")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let argument = invocation.get_argument(0, &[b"object"])?;
-        let argument_type = context.get_expression_type(argument)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let argument = call.get_argument(0, &[b"object"])?;
+        let argument_type = ctx.get_expression_type(argument)?;
         let object = argument_type.get_single_named_object()?;
 
-        let class_metadata = context.get_class_like(object.name)?;
+        let class_metadata = ctx.get_class_like(object.name)?;
         if class_metadata.kind.is_enum() {
             return None;
         }
 
-        let current_class = context.current_class_name();
+        let current_class = ctx.current_class_name();
 
         let mut known_items: BTreeMap<ArrayKey, (bool, TUnion)> = BTreeMap::new();
         for (property_name, declaring_class) in class_metadata.appearing_property_ids.iter() {
-            let Some(property) = context.codebase().get_property(declaring_class.as_bytes(), property_name.as_bytes())
+            let Some(property) = ctx.codebase().get_property(declaring_class.as_bytes(), property_name.as_bytes())
             else {
                 continue;
             };
@@ -67,7 +63,7 @@ impl FunctionReturnTypeProvider for GetObjectVarsProvider {
             }
 
             if !is_visible_from_scope(
-                context.codebase(),
+                ctx.codebase(),
                 property.read_visibility,
                 declaring_class.as_bytes(),
                 current_class,
@@ -82,7 +78,7 @@ impl FunctionReturnTypeProvider for GetObjectVarsProvider {
             let mut property_type =
                 property.type_metadata.as_ref().map(|metadata| metadata.type_union.clone()).unwrap_or_else(get_mixed);
             expander::expand_union(
-                context.codebase(),
+                ctx.codebase(),
                 &mut property_type,
                 &TypeExpansionOptions { self_class: Some(*declaring_class), ..Default::default() },
             );

@@ -38,12 +38,8 @@ impl FunctionReturnTypeProvider for CompactProvider {
         FunctionTarget::Exact(b"compact")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let arguments = invocation.arguments();
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let arguments = call.arguments();
         let mut known_items: BTreeMap<ArrayKey, (bool, TUnion)> = BTreeMap::new();
         let mut has_unknown = false;
 
@@ -57,13 +53,13 @@ impl FunctionReturnTypeProvider for CompactProvider {
                 continue;
             };
 
-            let argument_type = context.get_expression_type(argument_expr)?;
+            let argument_type = ctx.get_expression_type(argument_expr)?;
             let mut names = Vec::new();
             has_unknown |= !collect_variable_names(argument_type, &mut names);
 
             for variable_name in names {
                 let variable_id_word = mago_word::concat_word!(b"$", variable_name);
-                if let Some(variable_type) = context.get_variable_type(variable_id_word.as_bytes()) {
+                if let Some(variable_type) = ctx.get_variable_type(variable_id_word.as_bytes()) {
                     let key = ArrayKey::String(mago_word::word(variable_name));
                     known_items.insert(key, (false, (**variable_type).clone()));
                 } else {

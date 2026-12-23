@@ -54,31 +54,27 @@ impl FunctionReturnTypeProvider for ArrayFilterProvider {
         FunctionTarget::Exact(b"array_filter")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let array_argument = invocation.get_argument(0, &[b"array"])?;
-        let array_type = context.get_expression_type(array_argument)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let array_argument = call.get_argument(0, &[b"array"])?;
+        let array_type = ctx.get_expression_type(array_argument)?;
 
-        let callback_argument = invocation.get_argument(1, &[b"callback"]);
+        let callback_argument = call.get_argument(1, &[b"callback"]);
 
-        let codebase = context.codebase();
+        let codebase = ctx.codebase();
 
         if let Some(callback_arg) = callback_argument {
-            let callback_type = context.get_expression_type(callback_arg)?;
+            let callback_type = ctx.get_expression_type(callback_arg)?;
             if callback_type.is_null() {
                 return filter_arrays(array_type, codebase, filter_falsy_atomics, None);
             }
 
-            let callback_metadata = context.get_callable_metadata(callback_arg)?;
+            let callback_metadata = ctx.get_callable_metadata(callback_arg)?;
             if callback_metadata.if_true_assertions.is_empty() {
                 return None;
             }
 
-            let mode = match invocation.get_argument(2, &[b"mode"]) {
-                Some(mode) => context.get_expression_type(mode)?.get_single_literal_int_value()?,
+            let mode = match call.get_argument(2, &[b"mode"]) {
+                Some(mode) => ctx.get_expression_type(mode)?.get_single_literal_int_value()?,
                 None => 0,
             };
 
