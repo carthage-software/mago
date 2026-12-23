@@ -4634,6 +4634,10 @@ test_case!(method_callable_binds_generic_parent_templates);
 test_case!(object_shape_reads_class_properties_like_access);
 test_case!(array_cast_reads_template_bound);
 test_case!(class_string_template_beside_scalar_binds);
+test_case!(
+    use_import_of_namespace_with_functions_or_constants,
+    mago_analyzer::settings::Settings { check_use_statements: true, ..crate::framework::default_test_settings() }
+);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
