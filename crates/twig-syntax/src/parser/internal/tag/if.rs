@@ -1,13 +1,14 @@
 use crate::cst::ElseBranch;
 use crate::cst::If;
 use crate::cst::IfBranch;
+use crate::cst::Keyword;
 use crate::cst::Sequence;
 use crate::cst::Statement;
 use crate::error::ParseError;
 use crate::parser::Parser;
 use crate::parser::internal::BlockTerminator;
-use crate::token::TwigToken;
 use mago_allocator::prelude::*;
+use mago_span::Span;
 
 impl<'arena, A> Parser<'_, 'arena, A>
 where
@@ -15,12 +16,9 @@ where
 {
     pub(crate) fn parse_if(
         &mut self,
-        open_tag_tok: TwigToken<'arena>,
-        keyword_tok: TwigToken<'arena>,
+        first_open_tag: Span,
+        first_keyword: Keyword<'arena>,
     ) -> Result<Statement<'arena>, ParseError<'arena>> {
-        let first_open_tag = self.stream.span_of(&open_tag_tok);
-        let first_keyword = self.keyword_from(&keyword_tok);
-
         let mut branches = self.new_vec();
         let mut current_open_tag = first_open_tag;
         let mut current_keyword = first_keyword;

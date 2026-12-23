@@ -5,8 +5,8 @@ use crate::cst::Statement;
 use crate::cst::WithExpressionClause;
 use crate::error::ParseError;
 use crate::parser::Parser;
-use crate::token::TwigToken;
 use mago_allocator::prelude::*;
+use mago_span::Span;
 
 pub(super) type IncludeTail<'arena> =
     (Option<IgnoreMissingClause<'arena>>, Option<WithExpressionClause<'arena>>, Option<Keyword<'arena>>);
@@ -17,11 +17,9 @@ where
 {
     pub(crate) fn parse_include(
         &mut self,
-        open_tag_tok: TwigToken<'arena>,
-        keyword_tok: TwigToken<'arena>,
+        open_tag: Span,
+        keyword: Keyword<'arena>,
     ) -> Result<Statement<'arena>, ParseError<'arena>> {
-        let open_tag = self.stream.span_of(&open_tag_tok);
-        let keyword = self.keyword_from(&keyword_tok);
         let template = self.parse_expression()?;
         let (ignore_missing, with_clause, only_keyword) = self.parse_include_tail()?;
         let close_tag = self.stream.expect_block_end()?;

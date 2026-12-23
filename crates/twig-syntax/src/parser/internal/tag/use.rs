@@ -1,12 +1,13 @@
 use crate::cst::BlockAlias;
+use crate::cst::Keyword;
 use crate::cst::Statement;
 use crate::cst::TokenSeparatedSequence;
 use crate::cst::Use;
 use crate::error::ParseError;
 use crate::parser::Parser;
-use crate::token::TwigToken;
 use crate::token::TwigTokenKind;
 use mago_allocator::prelude::*;
+use mago_span::Span;
 
 impl<'arena, A> Parser<'_, 'arena, A>
 where
@@ -14,11 +15,9 @@ where
 {
     pub(crate) fn parse_use(
         &mut self,
-        open_tag_tok: TwigToken<'arena>,
-        keyword_tok: TwigToken<'arena>,
+        open_tag: Span,
+        keyword: Keyword<'arena>,
     ) -> Result<Statement<'arena>, ParseError<'arena>> {
-        let open_tag = self.stream.span_of(&open_tag_tok);
-        let keyword = self.keyword_from(&keyword_tok);
         let template = self.parse_expression()?;
 
         let (with_keyword, aliases) = if let Some(with_keyword) = self.try_consume_name_keyword(b"with")? {
