@@ -483,6 +483,30 @@ impl<'arena, R: Recorder<'arena>> UsageWalker<'arena, R> {
             self.walk_expression(value, ctx);
         }
     }
+
+    fn walk_write_target<'ast>(&mut self, target: &'ast Expression<'arena>, ctx: &mut ())
+    where
+        R: Sync + Send,
+    {
+        let elements = match target {
+            Expression::List(list) => &list.elements,
+            Expression::Array(array) => &array.elements,
+            Expression::LegacyArray(array) => &array.elements,
+            Expression::Variable(_) => return self.with_ctx(ExprCtx::Write, |w| w.walk_expression(target, ctx)),
+            _ => return self.with_ctx(ExprCtx::Read, |w| w.walk_expression(target, ctx)),
+        };
+
+        for element in elements.iter() {
+            match element {
+                ArrayElement::KeyValue(element) => {
+                    self.with_ctx(ExprCtx::Read, |w| w.walk_expression(element.key, ctx));
+                    self.walk_write_target(element.value, ctx);
+                }
+                ArrayElement::Value(element) => self.walk_write_target(element.value, ctx),
+                _ => self.with_ctx(ExprCtx::Read, |w| w.walk_array_element(element, ctx)),
+            }
+        }
+    }
 }
 
 impl<'ast, 'arena, R: Recorder<'arena> + Sync + Send> MutWalker<'ast, 'arena, ()> for UsageWalker<'arena, R> {
@@ -520,12 +544,18 @@ impl<'ast, 'arena, R: Recorder<'arena> + Sync + Send> MutWalker<'ast, 'arena, ()
                 } else {
                     self.rec.record_read_then_write(d.name, d.span);
                 }
+
+                if let Expression::UnaryPrefix(u) = a.rhs
+                    && u.operator.is_reference()
+                {
+                    self.rec.declare_external(d.name);
+                }
             }
             Expression::Variable(Variable::Indirect(_) | Variable::Nested(_)) => {
                 self.rec.bail();
             }
             Expression::List(_) | Expression::Array(_) | Expression::LegacyArray(_) => {
-                self.with_ctx(ExprCtx::Write, |w| w.walk_expression(a.lhs, ctx));
+                self.walk_write_target(a.lhs, ctx);
             }
             _ => self.with_ctx(ExprCtx::Read, |w| w.walk_expression(a.lhs, ctx)),
         }
@@ -546,7 +576,16 @@ impl<'ast, 'arena, R: Recorder<'arena> + Sync + Send> MutWalker<'ast, 'arena, ()
             (true, Expression::Variable(Variable::Indirect(_) | Variable::Nested(_))) => {
                 self.rec.bail();
             }
-            _ => self.with_ctx(ExprCtx::Read, |w| w.walk_expression(u.operand, ctx)),
+            _ => {
+                if u.operator.is_reference()
+                    && let Expression::Variable(Variable::Direct(d)) = u.operand
+                    && !self.excluded.contains(&d.name)
+                {
+                    self.rec.declare_external(d.name);
+                }
+
+                self.with_ctx(ExprCtx::Read, |w| w.walk_expression(u.operand, ctx));
+            }
         }
     }
 
@@ -600,11 +639,11 @@ impl<'ast, 'arena, R: Recorder<'arena> + Sync + Send> MutWalker<'ast, 'arena, ()
         }
 
         match &fe.target {
-            ForeachTarget::Value(v) => self.with_ctx(ExprCtx::Write, |w| w.walk_expression(v.value, ctx)),
-            ForeachTarget::KeyValue(kv) => self.with_ctx(ExprCtx::Write, |w| {
-                w.walk_expression(kv.key, ctx);
-                w.walk_expression(kv.value, ctx);
-            }),
+            ForeachTarget::Value(v) => self.walk_write_target(v.value, ctx),
+            ForeachTarget::KeyValue(kv) => {
+                self.walk_write_target(kv.key, ctx);
+                self.walk_write_target(kv.value, ctx);
+            }
         }
 
         self.rec.enter_arm();
@@ -626,6 +665,49 @@ impl<'ast, 'arena, R: Recorder<'arena> + Sync + Send> MutWalker<'ast, 'arena, ()
         }
 
         self.rec.commit_arm_pending();
+        self.rec.exit_arm();
+    }
+
+    fn walk_binary(&mut self, binary: &'ast Binary<'arena>, ctx: &mut ()) {
+        let mut spine = vec![binary];
+        let mut current = binary.lhs;
+        while let Expression::Binary(inner) = current {
+            spine.push(inner);
+            current = inner.lhs;
+        }
+
+        self.walk_expression(current, ctx);
+        for binary in spine.into_iter().rev() {
+            let short_circuits = matches!(
+                binary.operator,
+                BinaryOperator::And(_)
+                    | BinaryOperator::Or(_)
+                    | BinaryOperator::LowAnd(_)
+                    | BinaryOperator::LowOr(_)
+                    | BinaryOperator::NullCoalesce(_)
+            );
+
+            if short_circuits {
+                self.rec.enter_arm();
+            }
+
+            self.walk_expression(binary.rhs, ctx);
+            if short_circuits {
+                self.rec.exit_arm();
+            }
+        }
+    }
+
+    fn walk_conditional(&mut self, conditional: &'ast Conditional<'arena>, ctx: &mut ()) {
+        self.walk_expression(conditional.condition, ctx);
+        if let Some(then) = conditional.then {
+            self.rec.enter_arm();
+            self.walk_expression(then, ctx);
+            self.rec.exit_arm();
+        }
+
+        self.rec.enter_arm();
+        self.walk_expression(conditional.r#else, ctx);
         self.rec.exit_arm();
     }
 
