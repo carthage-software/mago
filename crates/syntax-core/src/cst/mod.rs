@@ -8,6 +8,51 @@ use mago_span::HasPosition;
 use mago_span::HasSpan;
 use mago_span::Span;
 
+macro_rules! node_slice_methods {
+    () => {
+        #[inline]
+        #[must_use]
+        pub fn len(&self) -> usize {
+            self.nodes.len()
+        }
+
+        #[inline]
+        #[must_use]
+        pub fn is_empty(&self) -> bool {
+            self.nodes.is_empty()
+        }
+
+        #[inline]
+        #[must_use]
+        pub fn get(&self, index: usize) -> Option<&T> {
+            self.nodes.get(index)
+        }
+
+        #[inline]
+        #[must_use]
+        pub fn first(&self) -> Option<&T> {
+            self.nodes.first()
+        }
+
+        #[inline]
+        #[must_use]
+        pub fn last(&self) -> Option<&T> {
+            self.nodes.last()
+        }
+
+        #[inline]
+        pub fn iter(&self) -> Iter<'_, T> {
+            self.nodes.iter()
+        }
+
+        #[inline]
+        #[must_use]
+        pub fn as_slice(&self) -> &[T] {
+            self.nodes
+        }
+    };
+}
+
 /// A sequence of CST nodes allocated in an arena.
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -40,46 +85,7 @@ impl<'arena, T> Sequence<'arena, T> {
         Self { nodes: &[] }
     }
 
-    #[inline]
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.nodes.len()
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.nodes.is_empty()
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn get(&self, index: usize) -> Option<&T> {
-        self.nodes.get(index)
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn first(&self) -> Option<&T> {
-        self.nodes.first()
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn last(&self) -> Option<&T> {
-        self.nodes.last()
-    }
-
-    #[inline]
-    pub fn iter(&self) -> Iter<'_, T> {
-        self.nodes.iter()
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn as_slice(&self) -> &[T] {
-        self.nodes
-    }
+    node_slice_methods!();
 }
 
 impl<T: HasSpan> Sequence<'_, T> {
@@ -182,46 +188,7 @@ impl<'arena, T, Tok> TokenSeparatedSequence<'arena, T, Tok> {
         Self { nodes: &[], tokens: &[] }
     }
 
-    #[inline]
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.nodes.len()
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.nodes.is_empty()
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn get(&self, index: usize) -> Option<&T> {
-        self.nodes.get(index)
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn first(&self) -> Option<&T> {
-        self.nodes.first()
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn last(&self) -> Option<&T> {
-        self.nodes.last()
-    }
-
-    #[inline]
-    pub fn iter(&self) -> Iter<'_, T> {
-        self.nodes.iter()
-    }
-
-    #[inline]
-    #[must_use]
-    pub fn as_slice(&self) -> &[T] {
-        self.nodes
-    }
+    node_slice_methods!();
 
     /// Iterate yielding `(index, node, optional trailing token)` tuples.
     ///
