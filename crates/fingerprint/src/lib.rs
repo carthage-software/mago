@@ -6,6 +6,45 @@ use foldhash::fast::FixedState;
 use mago_names::ResolvedNames;
 use mago_syntax::cst::Trivia;
 
+macro_rules! fingerprint_fields {
+    ($type:ty, $($tag:literal,)? $($field:ident),+) => {
+        impl $crate::Fingerprintable for $type {
+            #[inline]
+            fn fingerprint_with_hasher<H>(
+                &self,
+                hasher: &mut H,
+                names: &mago_names::ResolvedNames,
+                opts: &$crate::FingerprintOptions<'_>,
+            ) where
+                H: std::hash::Hasher,
+            {
+                $(std::hash::Hash::hash($tag, hasher);)?
+                $(self.$field.fingerprint_with_hasher(hasher, names, opts);)+
+            }
+        }
+    };
+}
+
+macro_rules! fingerprint_variants {
+    ($type:ty, $($variant:ident),+) => {
+        impl $crate::Fingerprintable for $type {
+            #[inline]
+            fn fingerprint_with_hasher<H>(
+                &self,
+                hasher: &mut H,
+                names: &mago_names::ResolvedNames,
+                opts: &$crate::FingerprintOptions<'_>,
+            ) where
+                H: std::hash::Hasher,
+            {
+                match self {
+                    $(Self::$variant(inner) => inner.fingerprint_with_hasher(hasher, names, opts),)+
+                }
+            }
+        }
+    };
+}
+
 pub mod access;
 pub mod argument;
 pub mod array;

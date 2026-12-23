@@ -57,13 +57,4 @@ impl Fingerprintable for Statement<'_> {
     }
 }
 
-impl Fingerprintable for ExpressionStatement<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        self.expression.fingerprint_with_hasher(hasher, names, opts);
-        self.terminator.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(ExpressionStatement<'_>, expression, terminator);

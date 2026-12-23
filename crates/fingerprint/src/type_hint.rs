@@ -46,47 +46,10 @@ impl Fingerprintable for Hint<'_> {
     }
 }
 
-impl Fingerprintable for ParenthesizedHint<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        self.hint.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(ParenthesizedHint<'_>, hint);
 
-impl Fingerprintable for NullableHint<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "nullable".hash(hasher);
-        self.hint.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(NullableHint<'_>, "nullable", hint);
 
-impl Fingerprintable for UnionHint<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "union".hash(hasher);
-        self.left.fingerprint_with_hasher(hasher, names, opts);
-        self.right.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(UnionHint<'_>, "union", left, right);
 
-impl Fingerprintable for IntersectionHint<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "intersection".hash(hasher);
-        self.left.fingerprint_with_hasher(hasher, names, opts);
-        self.right.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(IntersectionHint<'_>, "intersection", left, right);

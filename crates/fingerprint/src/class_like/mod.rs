@@ -190,16 +190,7 @@ impl Fingerprintable for TraitUseMethodReference<'_> {
     }
 }
 
-impl Fingerprintable for TraitUseAbsoluteMethodReference<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        self.trait_name.fingerprint_with_hasher(hasher, names, opts);
-        self.method_name.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(TraitUseAbsoluteMethodReference<'_>, trait_name, method_name);
 
 impl Fingerprintable for ClassLikeConstant<'_> {
     #[inline]
@@ -221,17 +212,7 @@ impl Fingerprintable for ClassLikeConstant<'_> {
     }
 }
 
-impl Fingerprintable for ClassLikeConstantItem<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "const_item".hash(hasher);
-        self.name.fingerprint_with_hasher(hasher, names, opts);
-        self.value.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(ClassLikeConstantItem<'_>, "const_item", name, value);
 
 impl Fingerprintable for Property<'_> {
     #[inline]
@@ -569,13 +550,4 @@ impl Fingerprintable for Enum<'_> {
     }
 }
 
-impl Fingerprintable for EnumBackingTypeHint<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "enum_backing_type".hash(hasher);
-        self.hint.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(EnumBackingTypeHint<'_>, "enum_backing_type", hint);

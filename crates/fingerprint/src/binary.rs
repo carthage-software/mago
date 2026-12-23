@@ -6,18 +6,7 @@ use mago_syntax::cst::BinaryOperator;
 use std::hash::Hash;
 use std::hash::Hasher;
 
-impl Fingerprintable for Binary<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "binary".hash(hasher);
-        self.lhs.fingerprint_with_hasher(hasher, names, opts);
-        self.operator.fingerprint_with_hasher(hasher, names, opts);
-        self.rhs.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(Binary<'_>, "binary", lhs, operator, rhs);
 
 impl Fingerprintable for BinaryOperator<'_> {
     #[inline]

@@ -24,14 +24,4 @@ impl Fingerprintable for Constant<'_> {
     }
 }
 
-impl Fingerprintable for ConstantItem<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "const_item".hash(hasher);
-        self.name.fingerprint_with_hasher(hasher, names, opts);
-        self.value.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(ConstantItem<'_>, "const_item", name, value);

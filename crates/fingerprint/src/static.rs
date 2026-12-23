@@ -23,38 +23,8 @@ impl Fingerprintable for Static<'_> {
     }
 }
 
-impl Fingerprintable for StaticItem<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        match self {
-            StaticItem::Abstract(item) => item.fingerprint_with_hasher(hasher, names, opts),
-            StaticItem::Concrete(item) => item.fingerprint_with_hasher(hasher, names, opts),
-        }
-    }
-}
+fingerprint_variants!(StaticItem<'_>, Abstract, Concrete);
 
-impl Fingerprintable for StaticAbstractItem<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "static_abstract".hash(hasher);
-        self.variable.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(StaticAbstractItem<'_>, "static_abstract", variable);
 
-impl Fingerprintable for StaticConcreteItem<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "static_concrete".hash(hasher);
-        self.variable.fingerprint_with_hasher(hasher, names, opts);
-        self.value.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(StaticConcreteItem<'_>, "static_concrete", variable, value);

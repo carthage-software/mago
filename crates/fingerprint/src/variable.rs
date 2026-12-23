@@ -10,19 +10,7 @@ use mago_syntax::cst::Variable;
 use crate::FingerprintOptions;
 use crate::Fingerprintable;
 
-impl Fingerprintable for Variable<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        match self {
-            Variable::Direct(var) => var.fingerprint_with_hasher(hasher, names, opts),
-            Variable::Indirect(var) => var.fingerprint_with_hasher(hasher, names, opts),
-            Variable::Nested(var) => var.fingerprint_with_hasher(hasher, names, opts),
-        }
-    }
-}
+fingerprint_variants!(Variable<'_>, Direct, Indirect, Nested);
 
 impl Fingerprintable for DirectVariable<'_> {
     #[inline]
@@ -35,27 +23,9 @@ impl Fingerprintable for DirectVariable<'_> {
     }
 }
 
-impl Fingerprintable for IndirectVariable<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "var_indirect".hash(hasher);
-        self.expression.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(IndirectVariable<'_>, "var_indirect", expression);
 
-impl Fingerprintable for NestedVariable<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "var_nested".hash(hasher);
-        self.variable.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(NestedVariable<'_>, "var_nested", variable);
 
 #[cfg(test)]
 mod tests {

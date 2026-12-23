@@ -8,18 +8,7 @@ use std::hash::Hasher;
 use crate::FingerprintOptions;
 use crate::Fingerprintable;
 
-impl Fingerprintable for OpeningTag<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        match self {
-            OpeningTag::Full(tag) => tag.fingerprint_with_hasher(hasher, names, opts),
-            OpeningTag::Short(tag) => tag.fingerprint_with_hasher(hasher, names, opts),
-        }
-    }
-}
+fingerprint_variants!(OpeningTag<'_>, Full, Short);
 
 impl Fingerprintable for FullOpeningTag<'_> {
     #[inline]

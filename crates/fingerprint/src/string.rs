@@ -141,16 +141,7 @@ impl Fingerprintable for LiteralStringPart<'_> {
     }
 }
 
-impl Fingerprintable for BracedExpressionStringPart<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "string_braced_expr".hash(hasher);
-        self.expression.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(BracedExpressionStringPart<'_>, "string_braced_expr", expression);
 
 #[cfg(test)]
 mod tests {

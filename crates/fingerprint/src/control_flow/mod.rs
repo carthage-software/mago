@@ -40,18 +40,7 @@ impl Fingerprintable for Match<'_> {
     }
 }
 
-impl Fingerprintable for MatchArm<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        match self {
-            MatchArm::Expression(arm) => arm.fingerprint_with_hasher(hasher, names, opts),
-            MatchArm::Default(arm) => arm.fingerprint_with_hasher(hasher, names, opts),
-        }
-    }
-}
+fingerprint_variants!(MatchArm<'_>, Expression, Default);
 
 impl Fingerprintable for MatchExpressionArm<'_> {
     #[inline]
@@ -67,41 +56,11 @@ impl Fingerprintable for MatchExpressionArm<'_> {
     }
 }
 
-impl Fingerprintable for MatchDefaultArm<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "match_default_arm".hash(hasher);
-        self.expression.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(MatchDefaultArm<'_>, "match_default_arm", expression);
 
-impl Fingerprintable for If<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "if".hash(hasher);
-        self.condition.fingerprint_with_hasher(hasher, names, opts);
-        self.body.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(If<'_>, "if", condition, body);
 
-impl Fingerprintable for IfBody<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        match self {
-            IfBody::Statement(body) => body.fingerprint_with_hasher(hasher, names, opts),
-            IfBody::ColonDelimited(body) => body.fingerprint_with_hasher(hasher, names, opts),
-        }
-    }
-}
+fingerprint_variants!(IfBody<'_>, Statement, ColonDelimited);
 
 impl Fingerprintable for IfStatementBody<'_> {
     #[inline]
@@ -118,28 +77,9 @@ impl Fingerprintable for IfStatementBody<'_> {
     }
 }
 
-impl Fingerprintable for IfStatementBodyElseIfClause<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "elseif".hash(hasher);
-        self.condition.fingerprint_with_hasher(hasher, names, opts);
-        self.statement.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(IfStatementBodyElseIfClause<'_>, "elseif", condition, statement);
 
-impl Fingerprintable for IfStatementBodyElseClause<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "else".hash(hasher);
-        self.statement.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(IfStatementBodyElseClause<'_>, "else", statement);
 
 impl Fingerprintable for IfColonDelimitedBody<'_> {
     #[inline]
@@ -186,30 +126,9 @@ impl Fingerprintable for IfColonDelimitedBodyElseClause<'_> {
     }
 }
 
-impl Fingerprintable for Switch<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "switch".hash(hasher);
-        self.expression.fingerprint_with_hasher(hasher, names, opts);
-        self.body.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(Switch<'_>, "switch", expression, body);
 
-impl Fingerprintable for SwitchBody<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        match self {
-            SwitchBody::BraceDelimited(body) => body.fingerprint_with_hasher(hasher, names, opts),
-            SwitchBody::ColonDelimited(body) => body.fingerprint_with_hasher(hasher, names, opts),
-        }
-    }
-}
+fingerprint_variants!(SwitchBody<'_>, BraceDelimited, ColonDelimited);
 
 impl Fingerprintable for SwitchBraceDelimitedBody<'_> {
     #[inline]
@@ -240,18 +159,7 @@ impl Fingerprintable for SwitchColonDelimitedBody<'_> {
     }
 }
 
-impl Fingerprintable for SwitchCase<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        match self {
-            SwitchCase::Expression(case) => case.fingerprint_with_hasher(hasher, names, opts),
-            SwitchCase::Default(case) => case.fingerprint_with_hasher(hasher, names, opts),
-        }
-    }
-}
+fingerprint_variants!(SwitchCase<'_>, Expression, Default);
 
 impl Fingerprintable for SwitchExpressionCase<'_> {
     #[inline]

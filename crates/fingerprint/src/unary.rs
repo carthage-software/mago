@@ -8,29 +8,9 @@ use mago_syntax::cst::UnaryPrefixOperator;
 use std::hash::Hash;
 use std::hash::Hasher;
 
-impl Fingerprintable for UnaryPrefix<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "unary_prefix".hash(hasher);
-        self.operator.fingerprint_with_hasher(hasher, names, opts);
-        self.operand.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(UnaryPrefix<'_>, "unary_prefix", operator, operand);
 
-impl Fingerprintable for UnaryPostfix<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "unary_postfix".hash(hasher);
-        self.operand.fingerprint_with_hasher(hasher, names, opts);
-        self.operator.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(UnaryPostfix<'_>, "unary_postfix", operand, operator);
 
 impl Fingerprintable for UnaryPrefixOperator<'_> {
     #[inline]

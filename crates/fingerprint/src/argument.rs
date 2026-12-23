@@ -32,18 +32,7 @@ impl Fingerprintable for ArgumentList<'_> {
     }
 }
 
-impl Fingerprintable for Argument<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        match self {
-            Argument::Positional(arg) => arg.fingerprint_with_hasher(hasher, names, opts),
-            Argument::Named(arg) => arg.fingerprint_with_hasher(hasher, names, opts),
-        }
-    }
-}
+fingerprint_variants!(Argument<'_>, Positional, Named);
 
 impl Fingerprintable for PositionalArgument<'_> {
     #[inline]
@@ -57,17 +46,7 @@ impl Fingerprintable for PositionalArgument<'_> {
     }
 }
 
-impl Fingerprintable for NamedArgument<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "named_arg".hash(hasher);
-        self.name.fingerprint_with_hasher(hasher, names, opts);
-        self.value.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(NamedArgument<'_>, "named_arg", name, value);
 
 impl Fingerprintable for PartialArgumentList<'_> {
     #[inline]
@@ -128,13 +107,4 @@ impl Fingerprintable for VariadicPlaceholderArgument {
     }
 }
 
-impl Fingerprintable for NamedPlaceholderArgument<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "named_placeholder".hash(hasher);
-        self.name.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(NamedPlaceholderArgument<'_>, "named_placeholder", name);

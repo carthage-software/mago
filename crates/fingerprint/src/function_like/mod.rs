@@ -144,24 +144,6 @@ impl Fingerprintable for FunctionLikeParameter<'_> {
     }
 }
 
-impl Fingerprintable for FunctionLikeParameterDefaultValue<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "default_value".hash(hasher);
-        self.value.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(FunctionLikeParameterDefaultValue<'_>, "default_value", value);
 
-impl Fingerprintable for FunctionLikeReturnTypeHint<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "return_type".hash(hasher);
-        self.hint.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(FunctionLikeReturnTypeHint<'_>, "return_type", hint);

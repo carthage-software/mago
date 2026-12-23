@@ -30,20 +30,7 @@ impl Fingerprintable for Use<'_> {
     }
 }
 
-impl Fingerprintable for UseItems<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        match self {
-            UseItems::Sequence(items) => items.fingerprint_with_hasher(hasher, names, opts),
-            UseItems::TypedSequence(items) => items.fingerprint_with_hasher(hasher, names, opts),
-            UseItems::TypedList(items) => items.fingerprint_with_hasher(hasher, names, opts),
-            UseItems::MixedList(items) => items.fingerprint_with_hasher(hasher, names, opts),
-        }
-    }
-}
+fingerprint_variants!(UseItems<'_>, Sequence, TypedSequence, TypedList, MixedList);
 
 impl Fingerprintable for UseType<'_> {
     #[inline]
@@ -126,25 +113,6 @@ impl Fingerprintable for MaybeTypedUseItem<'_> {
     }
 }
 
-impl Fingerprintable for UseItem<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "use_item".hash(hasher);
-        self.name.fingerprint_with_hasher(hasher, names, opts);
-        self.alias.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(UseItem<'_>, "use_item", name, alias);
 
-impl Fingerprintable for UseItemAlias<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "as".hash(hasher);
-        self.identifier.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(UseItemAlias<'_>, "as", identifier);

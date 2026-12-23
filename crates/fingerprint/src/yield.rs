@@ -6,7 +6,6 @@ use mago_syntax::cst::YieldValue;
 
 use crate::FingerprintOptions;
 use crate::Fingerprintable;
-use std::hash::Hash;
 use std::hash::Hasher;
 
 impl Fingerprintable for Yield<'_> {
@@ -27,36 +26,8 @@ impl Fingerprintable for Yield<'_> {
     }
 }
 
-impl Fingerprintable for YieldValue<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "yield".hash(hasher);
-        self.value.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(YieldValue<'_>, "yield", value);
 
-impl Fingerprintable for YieldPair<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "yield_pair".hash(hasher);
-        self.key.fingerprint_with_hasher(hasher, names, opts);
-        self.value.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(YieldPair<'_>, "yield_pair", key, value);
 
-impl Fingerprintable for YieldFrom<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "yield_from".hash(hasher);
-        self.iterator.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(YieldFrom<'_>, "yield_from", iterator);

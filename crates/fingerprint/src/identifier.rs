@@ -10,19 +10,7 @@ use mago_syntax::cst::QualifiedIdentifier;
 use crate::FingerprintOptions;
 use crate::Fingerprintable;
 
-impl Fingerprintable for Identifier<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        match self {
-            Identifier::Local(ident) => ident.fingerprint_with_hasher(hasher, names, opts),
-            Identifier::Qualified(ident) => ident.fingerprint_with_hasher(hasher, names, opts),
-            Identifier::FullyQualified(ident) => ident.fingerprint_with_hasher(hasher, names, opts),
-        }
-    }
-}
+fingerprint_variants!(Identifier<'_>, Local, Qualified, FullyQualified);
 
 impl Fingerprintable for LocalIdentifier<'_> {
     #[inline]

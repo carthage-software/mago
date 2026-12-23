@@ -23,26 +23,6 @@ impl Fingerprintable for Try<'_> {
     }
 }
 
-impl Fingerprintable for TryCatchClause<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "catch".hash(hasher);
-        self.hint.fingerprint_with_hasher(hasher, names, opts);
-        self.variable.fingerprint_with_hasher(hasher, names, opts);
-        self.block.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(TryCatchClause<'_>, "catch", hint, variable, block);
 
-impl Fingerprintable for TryFinallyClause<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
-    where
-        H: Hasher,
-    {
-        "finally".hash(hasher);
-        self.block.fingerprint_with_hasher(hasher, names, opts);
-    }
-}
+fingerprint_fields!(TryFinallyClause<'_>, "finally", block);
