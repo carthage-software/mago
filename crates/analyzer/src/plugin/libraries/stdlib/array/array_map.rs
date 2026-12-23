@@ -21,6 +21,7 @@ use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::get_array_parameters;
+use mago_codex::ttype::get_null;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
@@ -95,6 +96,8 @@ impl FunctionReturnTypeProvider for ArrayMapProvider {
                 return None;
             }
 
+            let return_type = if return_type.is_void() { get_null() } else { return_type };
+
             return Some(wrap_atomic(TAtomic::Array(TArray::List(TList::new(Arc::new(return_type))))));
         }
 
@@ -112,6 +115,9 @@ impl FunctionReturnTypeProvider for ArrayMapProvider {
             None
         };
         let mut raw_return_type = declared_return_type.or(inferred_return_type)?.clone();
+        if raw_return_type.is_void() {
+            raw_return_type = get_null();
+        }
 
         let array_type = context.get_expression_type(array_arg)?;
 

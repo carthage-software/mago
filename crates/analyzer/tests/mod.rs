@@ -4723,6 +4723,7 @@ test_case!(arrow_function_sees_extracted_variables);
 test_case!(arrow_function_keeps_variable_key_offset_narrowing);
 test_case!(list_missing_key_drops_later_keys);
 test_case!(psalm_inheritance_tags_win_over_phpstan);
+test_case!(array_map_void_callback_holds_null);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
