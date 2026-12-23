@@ -614,6 +614,7 @@ test_case!(issue_3206);
 test_case!(issue_3206_concatenation);
 test_case!(double_unary_sign);
 test_case!(low_precedence_operand_of_yield_and_print);
+test_case!(pipe_and_assignment_operand_parentheses);
 
 #[test]
 fn trailing_closing_tag_as_braceless_body() {

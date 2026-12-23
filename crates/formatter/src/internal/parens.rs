@@ -196,7 +196,8 @@ where
             return false;
         };
 
-        self.is_unary_or_binary_or_ternary(parent_node) || matches!(parent_node, Node::VariadicArrayElement(_))
+        self.is_unary_or_binary_or_ternary(parent_node)
+            || matches!(parent_node, Node::VariadicArrayElement(_) | Node::Clone(_))
     }
 
     fn pipe_node_needs_parens(&self, node: Node<'arena, 'arena>) -> bool {
@@ -211,7 +212,9 @@ where
                 | Node::UnaryPostfix(_)
                 | Node::VariadicArrayElement(_)
                 | Node::ArrayAppend(_)
-                | Node::Conditional(_),
+                | Node::Conditional(_)
+                | Node::Clone(_)
+                | Node::Pipe(_),
             ) => true,
             _ => false,
         }
