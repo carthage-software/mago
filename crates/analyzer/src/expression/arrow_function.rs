@@ -75,6 +75,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
         let mut inner_block_context = BlockContext::new(scope, context.settings.register_super_globals);
         inner_block_context.known_functions.clone_from(&block_context.known_functions);
         inner_block_context.known_constants.clone_from(&block_context.known_constants);
+        inner_block_context.flags.set_has_extracted_variables(block_context.flags.has_extracted_variables());
 
         if !inner_block_context.scope.is_static()
             && artifacts.closure_bind_scope.as_ref().is_none_or(|bind_scope| bind_scope.class_name.is_none())
