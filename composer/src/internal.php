@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mago\Internal;
 
 use Composer\InstalledVersions;
+use CurlHandle;
 use PharData;
 use RuntimeException;
 use Throwable;
@@ -445,6 +446,21 @@ function progress_due(int|float|null $lastEmitNs, int|float $nowNs): bool
 }
 
 /**
+ * @throws RuntimeException If the cURL handle cannot be initialized.
+ *
+ * @internal
+ */
+function initialize_curl_handle(string $url): CurlHandle
+{
+    $handle = curl_init($url);
+    if ($handle === false) {
+        throw new RuntimeException("Failed to initialize cURL for the mago binary download.\nURL: {$url}");
+    }
+
+    return $handle;
+}
+
+/**
  * Download a file using the curl extension with a progress bar.
  *
  * @throws RuntimeException If the download fails or the server returns an error status.
@@ -453,7 +469,7 @@ function progress_due(int|float|null $lastEmitNs, int|float $nowNs): bool
  */
 function download_with_curl(string $url, string $destination): void
 {
-    $ch = curl_init($url);
+    $ch = namespace\initialize_curl_handle($url);
     $fh = fopen($destination, 'w');
     curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
     curl_setopt($ch, CURLOPT_FILE, $fh);
