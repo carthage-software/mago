@@ -44,6 +44,7 @@ use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_empty_keyed_array;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_never;
+use mago_codex::ttype::shared::EMPTY_KEYED_ARRAY_ATOMIC;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::bounds::get_most_specific_type_from_bounds;
 use mago_codex::ttype::template::bounds::get_relevant_bounds;
@@ -1190,12 +1191,24 @@ fn remaining_after_shift_or_pop(target: &InvocationTarget<'_>, argument_type: &T
         return None;
     }
 
-    let TAtomic::Array(array) = argument_type.get_single() else {
-        return None;
-    };
+    let mut remaining = Vec::with_capacity(argument_type.types.len());
+    for atomic in argument_type.types.iter() {
+        let TAtomic::Array(array) = atomic else {
+            return None;
+        };
 
+        let atomic = remaining_array_after_shift_or_pop(array, shifts)?;
+        if !remaining.contains(&atomic) {
+            remaining.push(atomic);
+        }
+    }
+
+    Some(TUnion::from_vec(remaining))
+}
+
+fn remaining_array_after_shift_or_pop(array: &TArray, shifts: bool) -> Option<TAtomic> {
     if array.is_empty() {
-        return Some(get_empty_keyed_array());
+        return Some(EMPTY_KEYED_ARRAY_ATOMIC.clone());
     }
 
     let TArray::List(list) = array else {
@@ -1218,15 +1231,15 @@ fn remaining_after_shift_or_pop(target: &InvocationTarget<'_>, argument_type: &T
     };
 
     if remaining.is_empty() && list.element_type.is_never() {
-        return Some(get_empty_keyed_array());
+        return Some(EMPTY_KEYED_ARRAY_ATOMIC.clone());
     }
 
-    Some(TUnion::from_atomic(TAtomic::Array(TArray::List(TList {
+    Some(TAtomic::Array(TArray::List(TList {
         element_type: Arc::clone(&list.element_type),
         non_empty: !remaining.is_empty(),
         known_elements: (!remaining.is_empty()).then(|| Arc::new(remaining)),
         known_count: None,
-    }))))
+    })))
 }
 
 fn multisorted(argument_type: &TUnion, codebase: &CodebaseMetadata) -> TUnion {
