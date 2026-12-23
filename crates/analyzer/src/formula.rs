@@ -9,6 +9,7 @@ use mago_algebra::disjoin_clauses;
 use mago_algebra::negate_formula;
 use mago_codex::assertion::Assertion;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::union::TUnion;
 use mago_span::HasSpan;
 use mago_span::Span;
@@ -1172,6 +1173,26 @@ pub(crate) fn add_access_base_clauses<A>(
         push_not_null_clause(base, formula, conditional_object_id, creating_object_id, assertion_context);
     }
 
+    // A property read on `false` gives nothing, so an object-or-`false` holder of a read property is an object.
+    let mut current = unwrap_expression(expression);
+    while let Expression::Access(Access::Property(PropertyAccess { object, .. })) = current {
+        if artifacts
+            .get_expression_type(object)
+            .is_some_and(|object_type| object_type.has_object_type() && object_type.types.iter().any(TAtomic::is_false))
+            && let Some(object_id) = assertion_context.get_expression_id(object)
+        {
+            push_assertion_clause_for_id(
+                object_id,
+                Assertion::IsNotType(TAtomic::Scalar(TScalar::r#false())),
+                formula,
+                conditional_object_id,
+                creating_object_id,
+            );
+        }
+
+        current = unwrap_expression(object);
+    }
+
     if get_isset_expression_id(expression, artifacts, assertion_context).is_none()
         && let Some(array_id) = get_isset_array_id(expression, artifacts, assertion_context)
     {
@@ -1344,7 +1365,22 @@ fn push_not_null_clause_for_id(
     conditional_object_id: Span,
     creating_object_id: Span,
 ) {
-    let assertion = Assertion::IsNotType(TAtomic::Null);
+    push_assertion_clause_for_id(
+        base_id,
+        Assertion::IsNotType(TAtomic::Null),
+        formula,
+        conditional_object_id,
+        creating_object_id,
+    );
+}
+
+fn push_assertion_clause_for_id(
+    base_id: Word,
+    assertion: Assertion,
+    formula: &mut Vec<Clause>,
+    conditional_object_id: Span,
+    creating_object_id: Span,
+) {
     let assertion_hash = assertion.to_hash();
 
     if formula.iter().any(|clause| {
