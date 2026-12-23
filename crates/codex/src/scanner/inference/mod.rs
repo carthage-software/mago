@@ -553,6 +553,13 @@ where
             let lhs = infer_with_constant_sources(context, scope, lhs, enclosing_class, constants, class_constants);
             let rhs = infer_with_constant_sources(context, scope, rhs, enclosing_class, constants, class_constants);
 
+            let is_array = |side: &Option<TUnion>| {
+                side.as_ref().is_some_and(|side| side.types.iter().all(|atomic| matches!(atomic, TAtomic::Array(_))))
+            };
+            if matches!(operator, BinaryOperator::Addition(_)) && (is_array(&lhs) || is_array(&rhs)) {
+                return Some(add_constant_arrays(lhs.as_ref(), rhs.as_ref()).unwrap_or_else(get_mixed_keyed_array));
+            }
+
             let literals = (
                 lhs.as_ref().and_then(TUnion::get_single_literal_int_value),
                 rhs.as_ref().and_then(TUnion::get_single_literal_int_value),
@@ -1201,4 +1208,44 @@ fn is_keyed_array_expression(expression: &Expression) -> bool {
         }
         _ => false,
     }
+}
+
+/// The `+` of two arrays whose items are all known: the left array's items, then the right array's new keys.
+fn add_constant_arrays(lhs: Option<&TUnion>, rhs: Option<&TUnion>) -> Option<TUnion> {
+    let known_items = |side: Option<&TUnion>| -> Option<BTreeMap<ArrayKey, (bool, TUnion)>> {
+        let side = side?;
+        if side.types.len() != 1 {
+            return None;
+        }
+
+        match &side.types[0] {
+            TAtomic::Array(TArray::Keyed(TKeyedArray { known_items, parameters: None, .. })) => {
+                Some(known_items.as_deref().cloned().unwrap_or_default())
+            }
+            TAtomic::Array(TArray::List(TList { known_elements, element_type, .. })) if element_type.is_never() => {
+                Some(
+                    known_elements
+                        .as_deref()
+                        .into_iter()
+                        .flatten()
+                        .map(|(index, item)| (ArrayKey::Integer(*index as i64), item.clone()))
+                        .collect(),
+                )
+            }
+            _ => None,
+        }
+    };
+
+    let mut items = known_items(lhs)?;
+    for (key, item) in known_items(rhs)? {
+        items.entry(key).or_insert(item);
+    }
+
+    let non_empty = items.values().any(|(optional, _)| !optional);
+    Some(wrap_atomic(TAtomic::Array(TArray::Keyed(TKeyedArray {
+        known_items: (!items.is_empty()).then(|| Arc::new(items)),
+        parameters: None,
+        non_empty,
+        known_non_list: false,
+    }))))
 }
