@@ -12,6 +12,7 @@ use mago_syntax::cst::Instantiation;
 use mago_syntax::cst::Literal;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::PartialApplication;
+use mago_syntax::cst::UnaryPrefixOperator;
 use mago_syntax::cst::Yield;
 use mago_syntax::token::Associativity;
 use mago_syntax::token::GetPrecedence;
@@ -434,6 +435,21 @@ where
                     }
                 }
             }
+        }
+
+        // Without a space, `-(-$a)` would read as the pre-decrement `--$a`.
+        if let Node::UnaryPrefix(unary) = node
+            && !self.settings.space_after_additive_unary_prefix_operator
+            && let Some(Node::UnaryPrefix(parent)) = self.nth_parent_kind(2)
+            && matches!(
+                (&parent.operator, &unary.operator),
+                (
+                    UnaryPrefixOperator::Negation(_),
+                    UnaryPrefixOperator::Negation(_) | UnaryPrefixOperator::PreDecrement(_)
+                ) | (UnaryPrefixOperator::Plus(_), UnaryPrefixOperator::Plus(_) | UnaryPrefixOperator::PreIncrement(_))
+            )
+        {
+            return true;
         }
 
         // Without spaces, `-1.'x'` would read `1.` as a float.
