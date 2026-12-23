@@ -1713,10 +1713,14 @@ impl ExternalAnalyzer<WorkerPool> {
 }
 
 impl<T> ExternalAnalyzer<T> {
-    fn record_error(&self) {
+    fn count(&self, counter: &AtomicU64) {
         if self.trace_enabled {
-            self.telemetry.errors.fetch_add(1, Ordering::Relaxed);
+            counter.fetch_add(1, Ordering::Relaxed);
         }
+    }
+
+    fn record_error(&self) {
+        self.count(&self.telemetry.errors);
     }
 
     fn record_lifecycle_error(&self) {
@@ -2053,9 +2057,7 @@ where
             let request = lifecycle::encode_before_analysis_request(session.generation(), plugins)
                 .inspect_err(|_| self.record_lifecycle_error())?;
 
-            if let Some(start) = encode_start {
-                self.telemetry.lifecycle_encode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.lifecycle_encode_ns, encode_start);
 
             let nested_telemetry = &self.telemetry;
             let trace_enabled = self.trace_enabled;
@@ -2133,9 +2135,7 @@ where
             )
             .inspect_err(|_| self.record_lifecycle_error())?;
 
-            if let Some(start) = encode_start {
-                self.telemetry.lifecycle_encode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.lifecycle_encode_ns, encode_start);
 
             let nested_telemetry = &self.telemetry;
             let trace_enabled = self.trace_enabled;
@@ -2282,9 +2282,7 @@ where
             let request =
                 lifecycle::encode_after_analysis_request(session.generation(), plugins, analysis_result, files)
                     .inspect_err(|_| self.record_lifecycle_error())?;
-            if let Some(start) = encode_start {
-                self.telemetry.lifecycle_encode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.lifecycle_encode_ns, encode_start);
 
             let nested_telemetry = &self.telemetry;
             let trace_enabled = self.trace_enabled;
@@ -2356,9 +2354,7 @@ where
                 .get(generation, cache_key)
         });
         let response = if let Some(response) = cached {
-            if self.trace_enabled {
-                self.telemetry.provider_cache_hits.fetch_add(1, Ordering::Relaxed);
-            }
+            self.count(&self.telemetry.provider_cache_hits);
             response
         } else {
             let payload = std::mem::take(&mut request.payload);
@@ -2384,9 +2380,7 @@ where
     ) -> Result<R, ExternalAnalyzerError> {
         let start = self.trace_enabled.then(Instant::now);
         let result = decode().inspect_err(|_| self.record_error());
-        if let Some(start) = start {
-            self.telemetry.decode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-        }
+        add_elapsed(&self.telemetry.decode_ns, start);
         result
     }
 
@@ -2412,9 +2406,7 @@ where
         };
 
         let ipc_start = self.trace_enabled.then(Instant::now);
-        if self.trace_enabled {
-            self.telemetry.ipc_requests.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.ipc_requests);
         let response = backend
             .transport
             .request_with_handler_affinity(request, affinity, &mut handler)
@@ -2435,9 +2427,7 @@ where
         codebase: &CodebaseMetadata,
         session: &ExternalAnalysisSession,
     ) -> Result<Option<InvocationAssertions>, ExternalAnalyzerError> {
-        if self.trace_enabled {
-            self.telemetry.assertion_requests.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.assertion_requests);
         let response = self.exchange_provider_request(backend, &mut request, affinity, codebase, session)?;
         let result = self.decode_provider_response(|| {
             protocol::decode_assertion_response(&response, |handle| {
@@ -2497,9 +2487,7 @@ where
     ) -> Result<Option<InvocationAssertions>, ExternalAnalyzerError> {
         let _lookup_trace =
             self.trace_enabled.then(|| LookupTrace { telemetry: &self.telemetry, started_at: Instant::now() });
-        if self.trace_enabled {
-            self.telemetry.assertion_lookups.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.assertion_lookups);
 
         for backend in &self.backends {
             let matching_start = self.trace_enabled.then(Instant::now);
@@ -2513,9 +2501,7 @@ where
                 self.telemetry.backend_checks.fetch_add(1, Ordering::Relaxed);
                 self.telemetry.candidate_providers.fetch_add(candidates as u64, Ordering::Relaxed);
             }
-            if let Some(start) = matching_start {
-                self.telemetry.matching_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.matching_ns, matching_start);
 
             let Some(indices) = indices else {
                 continue;
@@ -2548,9 +2534,7 @@ where
                 memoize,
                 self.trace_enabled,
             )?;
-            if let Some(start) = encode_start {
-                self.telemetry.encode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.encode_ns, encode_start);
 
             let assertions = self.dispatch_assertion_request(backend, request, target.affinity(), codebase, session)?;
             if let Some(start) = provider_start
@@ -2580,9 +2564,7 @@ where
         codebase: &CodebaseMetadata,
         session: &ExternalAnalysisSession,
     ) -> Result<Option<EffectiveCallableSignature>, ExternalAnalyzerError> {
-        if self.trace_enabled {
-            self.telemetry.signature_requests.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.signature_requests);
         let response = self.exchange_provider_request(backend, &mut request, affinity, codebase, session)?;
         let result = self.decode_provider_response(|| {
             protocol::decode_callable_signature_response(&response, |handle| {
@@ -2651,9 +2633,7 @@ where
     ) -> Result<Option<EffectiveCallableSignature>, ExternalAnalyzerError> {
         let _lookup_trace =
             self.trace_enabled.then(|| LookupTrace { telemetry: &self.telemetry, started_at: Instant::now() });
-        if self.trace_enabled {
-            self.telemetry.signature_lookups.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.signature_lookups);
 
         for backend in &self.backends {
             let matching_start = self.trace_enabled.then(Instant::now);
@@ -2673,9 +2653,7 @@ where
                 self.telemetry.candidate_providers.fetch_add(candidates as u64, Ordering::Relaxed);
             }
 
-            if let Some(start) = matching_start {
-                self.telemetry.matching_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.matching_ns, matching_start);
 
             let Some(indices) = indices else {
                 continue;
@@ -2711,9 +2689,7 @@ where
             )
             .inspect_err(|_| self.record_error())?;
 
-            if let Some(start) = encode_start {
-                self.telemetry.encode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.encode_ns, encode_start);
 
             let signature =
                 self.dispatch_callable_signature_request(backend, request, target.affinity(), codebase, session)?;
@@ -2941,9 +2917,7 @@ where
                 self.telemetry.candidate_providers.fetch_add(candidates as u64, Ordering::Relaxed);
             }
 
-            if let Some(start) = matching_start {
-                self.telemetry.matching_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.matching_ns, matching_start);
 
             let Some(indices) = indices else {
                 continue;
@@ -2979,9 +2953,7 @@ where
             )
             .inspect_err(|_| self.record_error())?;
 
-            if let Some(start) = encode_start {
-                self.telemetry.encode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.encode_ns, encode_start);
             let response =
                 self.exchange_provider_request(backend, &mut request, target.affinity(), codebase, session)?;
             let result = self.decode_provider_response(|| {
@@ -3007,15 +2979,11 @@ where
             }
 
             if let Some(result) = result {
-                if self.trace_enabled {
-                    self.telemetry.provided_types.fetch_add(1, Ordering::Relaxed);
-                }
+                self.count(&self.telemetry.provided_types);
                 return Ok(Some(result));
             }
 
-            if self.trace_enabled {
-                self.telemetry.declined_requests.fetch_add(1, Ordering::Relaxed);
-            }
+            self.count(&self.telemetry.declined_requests);
         }
 
         if self.trace_enabled && !dispatched {
@@ -3037,9 +3005,7 @@ where
     ) -> Result<Option<EffectivePropertyType>, ExternalAnalyzerError> {
         let _lookup_trace =
             self.trace_enabled.then(|| LookupTrace { telemetry: &self.telemetry, started_at: Instant::now() });
-        if self.trace_enabled {
-            self.telemetry.property_lookups.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.property_lookups);
 
         let mut dispatched = false;
         for backend in &self.backends {
@@ -3049,9 +3015,7 @@ where
                 self.telemetry.backend_checks.fetch_add(1, Ordering::Relaxed);
                 self.telemetry.candidate_providers.fetch_add(candidates as u64, Ordering::Relaxed);
             }
-            if let Some(start) = matching_start {
-                self.telemetry.matching_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.matching_ns, matching_start);
 
             let Some(indices) = indices else {
                 continue;
@@ -3096,9 +3060,7 @@ where
                 protocol::resolve_type_handle(&request.types, handle)
             })
             .inspect_err(|_| self.record_error())?;
-            if let Some(start) = decode_start {
-                self.telemetry.decode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.decode_ns, decode_start);
 
             if let Some(start) = provider_start
                 && start.elapsed() >= SLOW_PROVIDER_THRESHOLD
@@ -3117,14 +3079,10 @@ where
             }
 
             if let Some(result) = result {
-                if self.trace_enabled {
-                    self.telemetry.provided_types.fetch_add(1, Ordering::Relaxed);
-                }
+                self.count(&self.telemetry.provided_types);
                 return Ok(Some(result));
             }
-            if self.trace_enabled {
-                self.telemetry.declined_requests.fetch_add(1, Ordering::Relaxed);
-            }
+            self.count(&self.telemetry.declined_requests);
         }
 
         if self.trace_enabled && !dispatched {
@@ -3144,9 +3102,7 @@ where
         let property_name = property.name.0.as_bytes().trim_prefix(b"$");
         let _lookup_trace =
             self.trace_enabled.then(|| LookupTrace { telemetry: &self.telemetry, started_at: Instant::now() });
-        if self.trace_enabled {
-            self.telemetry.property_initialization_lookups.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.property_initialization_lookups);
 
         let mut dispatched = false;
         for backend in &self.backends {
@@ -3157,9 +3113,7 @@ where
                 self.telemetry.backend_checks.fetch_add(1, Ordering::Relaxed);
                 self.telemetry.candidate_providers.fetch_add(candidates as u64, Ordering::Relaxed);
             }
-            if let Some(start) = matching_start {
-                self.telemetry.matching_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.matching_ns, matching_start);
 
             let Some(indices) = indices else {
                 continue;
@@ -3196,9 +3150,7 @@ where
             let initialized =
                 protocol::decode_property_initialization_response(&response).inspect_err(|_| self.record_error())?;
 
-            if let Some(start) = decode_start {
-                self.telemetry.decode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.decode_ns, decode_start);
 
             if let Some(start) = provider_start
                 && start.elapsed() >= SLOW_PROVIDER_THRESHOLD
@@ -3215,16 +3167,12 @@ where
             }
 
             if initialized {
-                if self.trace_enabled {
-                    self.telemetry.initialized_properties.fetch_add(1, Ordering::Relaxed);
-                }
+                self.count(&self.telemetry.initialized_properties);
 
                 return Ok(true);
             }
 
-            if self.trace_enabled {
-                self.telemetry.declined_requests.fetch_add(1, Ordering::Relaxed);
-            }
+            self.count(&self.telemetry.declined_requests);
         }
 
         if self.trace_enabled && !dispatched {
@@ -3242,9 +3190,7 @@ where
     ) -> Result<WordSet, ExternalAnalyzerError> {
         let _lookup_trace =
             self.trace_enabled.then(|| LookupTrace { telemetry: &self.telemetry, started_at: Instant::now() });
-        if self.trace_enabled {
-            self.telemetry.class_initializer_lookups.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.class_initializer_lookups);
 
         let mut initializers = WordSet::default();
         let mut dispatched = false;
@@ -3257,9 +3203,7 @@ where
                 self.telemetry.backend_checks.fetch_add(1, Ordering::Relaxed);
                 self.telemetry.candidate_providers.fetch_add(candidates as u64, Ordering::Relaxed);
             }
-            if let Some(start) = matching_start {
-                self.telemetry.matching_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.matching_ns, matching_start);
 
             let Some(indices) = indices else {
                 continue;
@@ -3286,9 +3230,7 @@ where
             let decode_start = self.trace_enabled.then(Instant::now);
             let provided =
                 protocol::decode_class_initializer_response(&response).inspect_err(|_| self.record_error())?;
-            if let Some(start) = decode_start {
-                self.telemetry.decode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.decode_ns, decode_start);
             if self.trace_enabled {
                 self.telemetry.provided_class_initializers.fetch_add(provided.len() as u64, Ordering::Relaxed);
                 if provided.is_empty() {
@@ -3794,6 +3736,12 @@ fn append_path_component(target: &mut Vec<u8>, component: &[u8]) {
 
 fn duration_nanos(duration: Duration) -> u64 {
     u64::try_from(duration.as_nanos()).unwrap_or(u64::MAX)
+}
+
+fn add_elapsed(counter: &AtomicU64, started: Option<Instant>) {
+    if let Some(start) = started {
+        counter.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
+    }
 }
 
 #[allow(clippy::cast_precision_loss, clippy::float_arithmetic)]
