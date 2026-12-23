@@ -1231,6 +1231,16 @@ where
             assign_value_type.clone()
         } else if array_target.get_index().is_none() {
             get_empty_keyed_array()
+        } else if array_expr_type.possibly_undefined() && may_lack_known_item(&array_expression_type, &new_index_type) {
+            let mut defined_type = array_expr_type;
+            defined_type.set_possibly_undefined(false, Some(false));
+
+            combine_union_types(
+                &defined_type,
+                &get_empty_keyed_array(),
+                context.codebase,
+                context.settings.combiner_options(),
+            )
         } else {
             array_expr_type
         });
@@ -1344,6 +1354,27 @@ where
     }
 
     Ok(last_array_expression_index)
+}
+
+/// Whether a shape in `array_type` lists the literal `index_type` as optional, or is sealed and does not list it.
+fn may_lack_known_item(array_type: &TUnion, index_type: &TUnion) -> bool {
+    let Some(key) = index_type.get_single_array_key() else {
+        return false;
+    };
+
+    array_type.types.iter().any(|atomic| match atomic {
+        TAtomic::Array(TArray::Keyed(TKeyedArray { known_items: Some(items), parameters, .. })) => {
+            items.get(&key).map_or(parameters.is_none(), |(optional, _)| *optional)
+        }
+        TAtomic::Array(TArray::List(TList { known_elements: Some(elements), element_type, .. })) => match key {
+            ArrayKey::Integer(index) => usize::try_from(index)
+                .ok()
+                .and_then(|index| elements.get(&index))
+                .map_or(element_type.is_never(), |(optional, _)| *optional),
+            _ => false,
+        },
+        _ => false,
+    })
 }
 
 /// Whether an access id has an offset that depends on a variable, such as `[$i]`, `[$i + 1]` or `[(int) $b]`.
