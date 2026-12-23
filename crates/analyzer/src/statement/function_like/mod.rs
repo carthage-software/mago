@@ -629,7 +629,13 @@ where
                 .and_then(|inferred_type| with_inferred_type_parameters(&declared_parameter_type, inferred_type))
                 .unwrap_or(declared_parameter_type)
         } else if let Some(inferred_map) = inferred_parameter_types.as_mut()
-            && let Some(inferred_type) = inferred_map.remove(&i)
+            && let Some(inferred_type) = inferred_map.remove(&i).or_else(|| {
+                inferred_map
+                    .keys()
+                    .all(|index| *index == usize::MAX || *index < i)
+                    .then(|| inferred_map.get(&usize::MAX).cloned())
+                    .flatten()
+            })
             && !is_unresolved_template_with_mixed_bound(&inferred_type)
             && (parameter_metadata.get_type_metadata().is_none()
                 || union_comparator::is_contained_by(

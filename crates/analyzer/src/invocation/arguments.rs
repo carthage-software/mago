@@ -740,14 +740,19 @@ where
                 continue;
             };
 
-            match parameter_types.entry(parameter_index) {
-                Entry::Occupied(mut occupied_entry) => {
-                    let existing_type = std::mem::replace(occupied_entry.get_mut(), get_never());
-                    *occupied_entry.get_mut() =
-                        add_union_type(existing_type, parameter_type, context.codebase, CombinerOptions::default());
-                }
-                Entry::Vacant(vacant_entry) => {
-                    vacant_entry.insert(parameter_type.clone());
+            let indexes: &[usize] =
+                if parameter.is_variadic() { &[parameter_index, usize::MAX] } else { &[parameter_index] };
+
+            for &parameter_index in indexes {
+                match parameter_types.entry(parameter_index) {
+                    Entry::Occupied(mut occupied_entry) => {
+                        let existing_type = std::mem::replace(occupied_entry.get_mut(), get_never());
+                        *occupied_entry.get_mut() =
+                            add_union_type(existing_type, parameter_type, context.codebase, CombinerOptions::default());
+                    }
+                    Entry::Vacant(vacant_entry) => {
+                        vacant_entry.insert(parameter_type.clone());
+                    }
                 }
             }
         }
