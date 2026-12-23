@@ -12,6 +12,7 @@ use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::mixed::truthiness::TMixedTruthiness;
 use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::get_int;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
@@ -108,6 +109,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                 let mut atomics = vec![];
 
                 let array_key = key_type.get_single_array_key();
+                let candidate_keys = get_literal_array_keys(key_type);
                 for atomic in Rc::unwrap_or_clone(array_variable).types.into_owned() {
                     if let TAtomic::Scalar(scalar) = &atomic {
                         let scalar_str = scalar.get_id();
@@ -304,23 +306,18 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
 
                             let Some(array_key) = &array_key else {
                                 let required_count = known_items.values().filter(|(optional, _)| !optional).count();
-                                atomics.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
-                                    known_items: Some(
-                                        // We don't know the key value, so we can't unset it.
-                                        // Mark all items as potentially undefined.
-                                        Arc::unwrap_or_clone(known_items)
-                                            .into_iter()
-                                            .map(|(key, mut item)| {
-                                                // Mark the item as potentially undefined.
-                                                item.0 = true;
+                                let mut known_items = Arc::unwrap_or_clone(known_items);
+                                for (key, item) in &mut known_items {
+                                    if candidate_keys.as_ref().is_none_or(|candidates| candidates.contains(key)) {
+                                        item.0 = true;
+                                    }
+                                }
 
-                                                (key, item)
-                                            })
-                                            .collect::<BTreeMap<_, _>>()
-                                            .into(),
-                                    ),
+                                let still_required = known_items.values().any(|(optional, _)| !optional);
+                                atomics.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
+                                    known_items: Some(known_items.into()),
                                     parameters,
-                                    non_empty: non_empty && required_count >= 2,
+                                    non_empty: non_empty && (still_required || required_count >= 2),
                                     known_non_list,
                                 })));
 
@@ -381,10 +378,10 @@ fn write_back_to_holding_arrays<A>(
     A: Arena,
 {
     while let Expression::ArrayAccess(holder_access) = array {
-        let Some(key) = artifacts.get_expression_type(holder_access.index).and_then(TUnion::get_single_array_key)
-        else {
+        let Some(keys) = artifacts.get_expression_type(holder_access.index).and_then(get_literal_array_keys) else {
             return;
         };
+        let is_single_key = keys.len() == 1;
 
         let Some(holder_id) = get_block_expression_id(holder_access.array, context, block_context) else {
             return;
@@ -399,22 +396,33 @@ fn write_back_to_holding_arrays<A>(
         let mut holder_type = (**holder_type).clone();
         let mut updated = false;
         for atomic in holder_type.types.to_mut() {
-            let item = match atomic {
-                TAtomic::Array(TArray::Keyed(keyed)) => {
-                    keyed.known_items.as_mut().and_then(|items| Arc::make_mut(items).get_mut(&key))
-                }
-                TAtomic::Array(TArray::List(list)) => match key {
-                    ArrayKey::Integer(index) => usize::try_from(index).ok().and_then(|index| {
-                        list.known_elements.as_mut().and_then(|elements| Arc::make_mut(elements).get_mut(&index))
-                    }),
+            for key in &keys {
+                let item = match atomic {
+                    TAtomic::Array(TArray::Keyed(keyed)) => {
+                        keyed.known_items.as_mut().and_then(|items| Arc::make_mut(items).get_mut(key))
+                    }
+                    TAtomic::Array(TArray::List(list)) => match key {
+                        ArrayKey::Integer(index) => usize::try_from(*index).ok().and_then(|index| {
+                            list.known_elements.as_mut().and_then(|elements| Arc::make_mut(elements).get_mut(&index))
+                        }),
+                        _ => None,
+                    },
                     _ => None,
-                },
-                _ => None,
-            };
+                };
 
-            if let Some((_, item_type)) = item {
-                *item_type = (*array_type).clone();
-                updated = true;
+                if let Some((_, item_type)) = item {
+                    *item_type = if is_single_key {
+                        (*array_type).clone()
+                    } else {
+                        combine_union_types(
+                            item_type,
+                            &array_type,
+                            context.codebase,
+                            context.settings.combiner_options(),
+                        )
+                    };
+                    updated = true;
+                }
             }
         }
 
@@ -605,4 +613,18 @@ fn check_property_unset<'ctx, 'arena, A>(
             return;
         }
     }
+}
+
+/// The keys an index names when every part of it is a literal int or string.
+fn get_literal_array_keys(index_type: &TUnion) -> Option<Vec<ArrayKey>> {
+    index_type
+        .types
+        .iter()
+        .map(|atomic| {
+            atomic
+                .get_literal_string_value()
+                .map(|value| ArrayKey::from_string(word(value)))
+                .or_else(|| atomic.get_literal_int_value().map(ArrayKey::Integer))
+        })
+        .collect()
 }

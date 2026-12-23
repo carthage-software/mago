@@ -650,6 +650,22 @@ where
                     TArray::Keyed(keyed_array) => {
                         *has_matching_item = true;
 
+                        let rest_value = keyed_array
+                            .parameters
+                            .as_ref()
+                            .filter(|(rest_key, _)| {
+                                union_comparator::is_contained_by(
+                                    context.codebase,
+                                    &array_key.to_union(),
+                                    rest_key,
+                                    false,
+                                    false,
+                                    false,
+                                    &mut ComparisonResult::new(),
+                                )
+                            })
+                            .map(|(_, rest_value)| Arc::clone(rest_value));
+
                         if let Some(known_items) = keyed_array.known_items.as_mut().map(Arc::make_mut) {
                             if let Some((pu, entry)) = known_items.get_mut(&array_key) {
                                 if definite {
@@ -660,6 +676,10 @@ where
                                 }
                             } else if definite {
                                 known_items.insert(array_key, (false, current_type.clone()));
+                            } else if let Some(rest_value) = rest_value {
+                                let mut entry = widen(&rest_value);
+                                entry.set_possibly_undefined(true, None);
+                                known_items.insert(array_key, (true, entry));
                             } else {
                                 known_items.insert(array_key, (true, possible_type()));
                             }
@@ -667,8 +687,12 @@ where
                             keyed_array.known_items =
                                 Some(BTreeMap::from([(array_key, (false, current_type.clone()))]).into());
                         } else {
-                            keyed_array.known_items =
-                                Some(BTreeMap::from([(array_key, (true, possible_type()))]).into());
+                            let entry = rest_value.map_or_else(possible_type, |rest_value| {
+                                let mut entry = widen(&rest_value);
+                                entry.set_possibly_undefined(true, None);
+                                entry
+                            });
+                            keyed_array.known_items = Some(BTreeMap::from([(array_key, (true, entry))]).into());
                         }
 
                         keyed_array.non_empty = true;
