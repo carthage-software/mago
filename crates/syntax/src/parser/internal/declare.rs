@@ -3,7 +3,6 @@ use crate::cst::cst::Declare;
 use crate::cst::cst::DeclareBody;
 use crate::cst::cst::DeclareColonDelimitedBody;
 use crate::cst::cst::DeclareItem;
-use crate::cst::sequence::Sequence;
 use crate::cst::sequence::TokenSeparatedSequence;
 use crate::error::ParseError;
 use crate::parser::Parser;
@@ -63,26 +62,7 @@ where
     ) -> Result<DeclareColonDelimitedBody<'arena>, ParseError> {
         Ok(DeclareColonDelimitedBody {
             colon: self.stream.eat_span(T![":"])?,
-            statements: {
-                let mut statements = self.new_vec();
-                loop {
-                    if let Some(T!["enddeclare"]) = self.stream.peek_kind(0)? {
-                        break;
-                    }
-
-                    let position_before = self.stream.current_position();
-                    statements.push(self.parse_statement()?);
-                    if self.stream.current_position() == position_before {
-                        if let Ok(Some(token)) = self.stream.lookahead(0) {
-                            self.errors.push(self.stream.unexpected(Some(token), &[]));
-                            let _ = self.stream.consume();
-                        } else {
-                            break;
-                        }
-                    }
-                }
-                Sequence::new(statements)
-            },
+            statements: self.parse_statements_until(|kind| matches!(kind, Some(T!["enddeclare"])))?,
             end_declare: self.expect_keyword(T!["enddeclare"])?,
             terminator: self.parse_terminator()?,
         })

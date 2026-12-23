@@ -2,7 +2,6 @@ use crate::T;
 use crate::cst::cst::For;
 use crate::cst::cst::ForBody;
 use crate::cst::cst::ForColonDelimitedBody;
-use crate::cst::sequence::Sequence;
 use crate::cst::sequence::TokenSeparatedSequence;
 use crate::error::ParseError;
 use crate::parser::Parser;
@@ -99,27 +98,7 @@ where
     fn parse_for_colon_delimited_body(&mut self) -> Result<ForColonDelimitedBody<'arena>, ParseError> {
         Ok(ForColonDelimitedBody {
             colon: self.stream.eat_span(T![":"])?,
-            statements: {
-                let mut statements = self.new_vec();
-                loop {
-                    if matches!(self.stream.peek_kind(0)?, Some(T!["endfor"])) {
-                        break;
-                    }
-
-                    let position_before = self.stream.current_position();
-                    statements.push(self.parse_statement()?);
-                    if self.stream.current_position() == position_before {
-                        if let Ok(Some(token)) = self.stream.lookahead(0) {
-                            self.errors.push(self.stream.unexpected(Some(token), &[]));
-                            let _ = self.stream.consume();
-                        } else {
-                            break;
-                        }
-                    }
-                }
-
-                Sequence::new(statements)
-            },
+            statements: self.parse_statements_until(|kind| matches!(kind, Some(T!["endfor"])))?,
             end_for: self.expect_keyword(T!["endfor"])?,
             terminator: self.parse_terminator()?,
         })
