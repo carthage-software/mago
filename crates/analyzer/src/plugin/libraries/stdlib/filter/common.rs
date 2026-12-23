@@ -2,6 +2,7 @@ use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
+use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::bool::TBool;
@@ -9,6 +10,7 @@ use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::combiner::CombinerOptions;
+use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_mixed_keyed_array;
 use mago_codex::ttype::union::TUnion;
 use mago_word::word;
@@ -91,6 +93,10 @@ pub(super) fn resolve_filter(
     filter_value: i64,
     options: Option<&TUnion>,
 ) -> Option<TUnion> {
+    if !options_are_known(options) {
+        return Some(get_mixed());
+    }
+
     let default = get_default(options);
     let default = default.as_ref();
     let integer = get_validated_integer(options);
@@ -237,6 +243,35 @@ fn may_be_array(atomic: &TAtomic) -> bool {
         TAtomic::Array(_) | TAtomic::Mixed(_) | TAtomic::Iterable(_) => true,
         TAtomic::GenericParameter(parameter) => parameter.constraint.types.iter().any(may_be_array),
         _ => false,
+    }
+}
+
+/// Whether an options array shows every entry that can change the result: a sealed array whose `options`
+/// entry, if any, is a sealed array too. Flags given as an int cannot set a default or a bound.
+fn options_are_known(options: Option<&TUnion>) -> bool {
+    let Some(options) = options else {
+        return true;
+    };
+
+    fn sealed(union: &TUnion) -> Option<&TKeyedArray> {
+        match union.types.as_ref() {
+            [TAtomic::Array(TArray::Keyed(keyed))] => keyed.parameters.is_none().then_some(keyed),
+            _ => None,
+        }
+    }
+
+    if options.types.iter().all(|atomic| matches!(atomic, TAtomic::Scalar(scalar) if scalar.is_int())) {
+        return true;
+    }
+
+    let Some(options) = sealed(options) else {
+        return false;
+    };
+
+    match options.get_known_items().and_then(|items| items.get(&ArrayKey::String(word("options")))) {
+        Some((false, inner)) => sealed(inner).is_some(),
+        Some((true, _)) => false,
+        None => true,
     }
 }
 
