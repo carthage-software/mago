@@ -11,6 +11,7 @@ use mago_allocator::Arena;
 use mago_bytes::BytesDisplay;
 use mago_codex::assertion::Assertion;
 use mago_codex::metadata::CodebaseMetadata;
+use mago_codex::misc::GenericParent;
 use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
@@ -1684,10 +1685,23 @@ where
                         }
                     } else if existing_key_type_part.is_never() || existing_key_type_part.is_mixed_isset_from_loop() {
                         return Some(get_mixed_maybe_from_loop(inside_loop));
-                    } else if let TAtomic::Object(TObject::Named(_)) = existing_key_type_part {
+                    } else if let TAtomic::Object(TObject::Named(named)) = existing_key_type_part {
+                        // A template of the object's own class (or an ancestor) is an argument it was not given.
+                        let names_own_template = |value: &TUnion| {
+                            value.get_template_types().iter().any(|template| {
+                                matches!(
+                                    template,
+                                    TAtomic::GenericParameter(TGenericParameter {
+                                        defining_entity: GenericParent::ClassLike(class),
+                                        ..
+                                    }) if context.codebase.is_instance_of(named.name.as_bytes(), class.as_bytes())
+                                )
+                            })
+                        };
+
                         if let Some(value) = get_primary_array_access_parameters(context, existing_key_type_part, false)
                             .map(|(_, value)| value)
-                            .filter(|value| !value.is_mixed() && !value.has_template_types())
+                            .filter(|value| !value.is_mixed() && !names_own_template(value))
                         {
                             new_base_type_candidate = value;
                         } else if has_isset || has_inverted_isset || has_inverted_key_exists {

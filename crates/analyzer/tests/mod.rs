@@ -4656,6 +4656,7 @@ test_case!(not_array_iterable_keeps_its_intersections);
 test_case!(isset_property_rules_out_false_holder);
 test_case!(object_shape_assertion_on_final_class_and_enum);
 test_case!(nullsafe_call_writing_offset_key_does_not_narrow);
+test_case!(isset_offset_of_template_array_access_union);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
