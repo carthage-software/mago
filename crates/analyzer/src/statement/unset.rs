@@ -510,7 +510,12 @@ fn check_property_unset<'ctx, 'arena, A>(
         },
     };
 
-    for atomic in object_type.types.as_ref() {
+    let objects = object_type.types.iter().flat_map(|atomic| match atomic {
+        TAtomic::GenericParameter(parameter) => parameter.constraint.types.iter(),
+        atomic => std::slice::from_ref(atomic).iter(),
+    });
+
+    for atomic in objects {
         let TAtomic::Object(object) = atomic else {
             continue;
         };

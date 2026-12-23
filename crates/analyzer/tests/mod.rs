@@ -4701,6 +4701,7 @@ test_case!(trait_self_is_the_class_that_uses_the_trait);
 test_case!(loop_variable_written_by_catch_or_global);
 test_case!(inherited_static_return_survives_self_override);
 test_case!(this_narrowed_to_subclass_stays_static);
+test_case!(unset_readonly_property_through_template);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
