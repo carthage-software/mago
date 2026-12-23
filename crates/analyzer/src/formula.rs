@@ -580,6 +580,20 @@ where
         );
     }
 
+    if let Expression::Conditional(conditional_expr) = expression
+        && conditional_expr.then.is_none()
+    {
+        return handle_binary_or_operation(
+            conditional_object_id,
+            conditional_expr.condition,
+            conditional_expr.r#else,
+            assertion_context,
+            artifacts,
+            algebra_thresholds,
+            formula_size_threshold,
+        );
+    }
+
     // `$a ? $b : $c` is `($a && $b) || (!$a && $c)`, unless it assigns a variable the other operands test.
     if let Expression::Conditional(conditional_expr) = expression
         && let Some(then) = conditional_expr.then
