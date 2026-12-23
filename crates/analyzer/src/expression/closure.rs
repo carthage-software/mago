@@ -342,6 +342,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Closure<'arena> {
             &inner_block_context.scope,
             inner_block_context.flags.has_returned(),
             inner_artifacts,
+            self.use_clause
+                .as_ref()
+                .is_some_and(|use_clause| use_clause.variables.iter().any(|variable| variable.ampersand.is_some())),
         );
 
         artifacts.set_expression_type(self, resulting_closure);

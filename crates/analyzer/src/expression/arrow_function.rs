@@ -205,6 +205,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
             &inner_block_context.scope,
             inner_block_context.flags.has_returned(),
             inner_artifacts,
+            false,
         );
 
         artifacts.set_expression_type(self, resulting_closure);

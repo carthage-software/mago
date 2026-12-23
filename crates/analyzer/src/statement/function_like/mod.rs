@@ -111,6 +111,7 @@ pub fn resolve_closure_like_type<A>(
     scope: &ScopeContext<'_>,
     inner_has_returned: bool,
     inner_artifacts: AnalysisArtifacts,
+    captures_by_reference: bool,
 ) -> TUnion
 where
     A: Arena,
@@ -188,20 +189,21 @@ where
                 }
 
                 let fits_declared = function_metadata.return_type_metadata.is_none()
-                    || signature.return_type.as_deref().is_none_or(|declared| {
-                        !(declared.has_float()
-                            && !declared.types.iter().any(TAtomic::is_int)
-                            && inferred_return_type.types.iter().any(TAtomic::is_int))
-                            && union_comparator::is_contained_by(
-                                context.codebase,
-                                &inferred_return_type,
-                                declared,
-                                false,
-                                false,
-                                false,
-                                &mut ComparisonResult::new(),
-                            )
-                    });
+                    || !captures_by_reference
+                        && signature.return_type.as_deref().is_none_or(|declared| {
+                            !(declared.has_float()
+                                && !declared.types.iter().any(TAtomic::is_int)
+                                && inferred_return_type.types.iter().any(TAtomic::is_int))
+                                && union_comparator::is_contained_by(
+                                    context.codebase,
+                                    &inferred_return_type,
+                                    declared,
+                                    false,
+                                    false,
+                                    false,
+                                    &mut ComparisonResult::new(),
+                                )
+                        });
 
                 if fits_declared {
                     signature.return_type = Some(Arc::new(inferred_return_type));
