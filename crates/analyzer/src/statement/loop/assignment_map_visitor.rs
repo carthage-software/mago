@@ -12,6 +12,7 @@ use mago_syntax::cst::For;
 use mago_syntax::cst::Foreach;
 use mago_syntax::cst::ForeachTarget;
 use mago_syntax::cst::FunctionCall;
+use mago_syntax::cst::Global;
 use mago_syntax::cst::MethodCall;
 use mago_syntax::cst::MethodPartialApplication;
 use mago_syntax::cst::NullSafeMethodCall;
@@ -19,9 +20,11 @@ use mago_syntax::cst::Pipe;
 use mago_syntax::cst::Statement;
 use mago_syntax::cst::StaticItem;
 use mago_syntax::cst::StaticMethodCall;
+use mago_syntax::cst::TryCatchClause;
 use mago_syntax::cst::UnaryPostfix;
 use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::Unset;
+use mago_syntax::cst::Variable;
 use mago_syntax::cst::While;
 use mago_syntax::walker::MutWalker;
 use mago_word::Word;
@@ -122,6 +125,24 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for AssignmentMapWalker {
             ForeachTarget::KeyValue(target) => {
                 self.record_targets(target.key, Word::from("isset"));
                 self.record_targets(target.value, Word::from("isset"));
+            }
+        }
+    }
+
+    fn walk_in_try_catch_clause(&mut self, try_catch_clause: &'ast TryCatchClause<'arena>, _context: &mut ()) {
+        if let Some(variable) = &try_catch_clause.variable {
+            let variable_id = word(variable.name);
+
+            self.assignment_map.entry(variable_id).or_default().insert(variable_id);
+        }
+    }
+
+    fn walk_in_global(&mut self, global: &'ast Global<'arena>, _context: &mut ()) {
+        for variable in &global.variables {
+            if let Variable::Direct(variable) = variable {
+                let variable_id = word(variable.name);
+
+                self.assignment_map.entry(variable_id).or_default().insert(variable_id);
             }
         }
     }
