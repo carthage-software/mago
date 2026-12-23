@@ -1230,18 +1230,15 @@ fn handle_variadic_array_element<'arena, A>(
                 let accepted_keys: Vec<TAtomic> = key_type
                     .types
                     .iter()
-                    .filter(|atomic| {
-                        matches!(
-                            atomic,
-                            TAtomic::Scalar(
-                                TScalar::ArrayKey
-                                    | TScalar::Integer(_)
-                                    | TScalar::String(_)
-                                    | TScalar::ClassLikeString(_)
-                            )
-                        )
+                    .filter_map(|atomic| match atomic {
+                        TAtomic::Scalar(
+                            TScalar::ArrayKey | TScalar::Integer(_) | TScalar::String(_) | TScalar::ClassLikeString(_),
+                        ) => Some(atomic.clone()),
+                        TAtomic::Mixed(_) | TAtomic::Scalar(TScalar::Generic) => {
+                            Some(TAtomic::Scalar(TScalar::ArrayKey))
+                        }
+                        _ => None,
                     })
-                    .cloned()
                     .collect();
 
                 if accepted_keys.is_empty() {
