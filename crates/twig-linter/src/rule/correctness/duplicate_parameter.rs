@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use foldhash::HashMap;
 
@@ -11,7 +10,6 @@ use mago_twig_syntax::cst::NodeKind;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule::utils::duplicate_name_issue;
 use crate::rule_meta::RuleMeta;
@@ -23,24 +21,7 @@ pub struct DuplicateParameterRule {
     pub(crate) cfg: DuplicateParameterConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct DuplicateParameterConfig {
-    pub level: Level,
-}
-
-impl Default for DuplicateParameterConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for DuplicateParameterConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(DuplicateParameterConfig, Level::Error);
 
 impl LintRule for DuplicateParameterRule {
     type Config = DuplicateParameterConfig;

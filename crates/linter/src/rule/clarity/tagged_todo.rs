@@ -1,5 +1,4 @@
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 use std::sync::LazyLock;
 
 use indoc::indoc;
@@ -29,24 +28,7 @@ pub struct TaggedTodoRule {
     cfg: TaggedTodoConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct TaggedTodoConfig {
-    pub level: Level,
-}
-
-impl Default for TaggedTodoConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for TaggedTodoConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(TaggedTodoConfig, Level::Warning);
 
 impl LintRule for TaggedTodoRule {
     type Config = TaggedTodoConfig;

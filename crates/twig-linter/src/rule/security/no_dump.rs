@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -11,7 +10,6 @@ use mago_twig_syntax::cst::NodeKind;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule::utils::builtin_function;
 use crate::rule_meta::RuleMeta;
@@ -23,24 +21,7 @@ pub struct NoDumpRule {
     pub(crate) cfg: NoDumpConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoDumpConfig {
-    pub level: Level,
-}
-
-impl Default for NoDumpConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for NoDumpConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoDumpConfig, Level::Warning);
 
 impl LintRule for NoDumpRule {
     type Config = NoDumpConfig;

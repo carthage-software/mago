@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -23,7 +22,6 @@ use mago_syntax::cst::WhileBody;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule_meta::RuleMeta;
 use crate::settings::RuleSettings;
@@ -34,24 +32,7 @@ pub struct LoopDoesNotIterateRule {
     cfg: LoopDoesNotIterateConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct LoopDoesNotIterateConfig {
-    pub level: Level,
-}
-
-impl Default for LoopDoesNotIterateConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for LoopDoesNotIterateConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(LoopDoesNotIterateConfig, Level::Warning);
 
 impl LintRule for LoopDoesNotIterateRule {
     type Config = LoopDoesNotIterateConfig;

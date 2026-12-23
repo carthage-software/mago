@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_casing::is_class_case;
 use mago_casing::to_class_case;
@@ -28,24 +27,7 @@ pub struct EnumNameRule {
     cfg: EnumNameConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct EnumNameConfig {
-    pub level: Level,
-}
-
-impl Default for EnumNameConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for EnumNameConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(EnumNameConfig, Level::Help);
 
 impl LintRule for EnumNameRule {
     type Config = EnumNameConfig;

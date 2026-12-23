@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -24,24 +23,7 @@ pub struct NoErrorControlOperatorRule {
     cfg: NoErrorControlOperatorConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoErrorControlOperatorConfig {
-    pub level: Level,
-}
-
-impl Default for NoErrorControlOperatorConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for NoErrorControlOperatorConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoErrorControlOperatorConfig, Level::Error);
 
 impl LintRule for NoErrorControlOperatorRule {
     type Config = NoErrorControlOperatorConfig;

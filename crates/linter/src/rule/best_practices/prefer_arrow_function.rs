@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_php_version::PHPVersion;
 use mago_php_version::PHPVersionRange;
@@ -32,24 +31,7 @@ pub struct PreferArrowFunctionRule {
     cfg: PreferArrowFunctionConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct PreferArrowFunctionConfig {
-    pub level: Level,
-}
-
-impl Default for PreferArrowFunctionConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for PreferArrowFunctionConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(PreferArrowFunctionConfig, Level::Help);
 
 impl LintRule for PreferArrowFunctionRule {
     type Config = PreferArrowFunctionConfig;

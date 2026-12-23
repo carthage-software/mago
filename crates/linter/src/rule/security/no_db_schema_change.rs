@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -32,24 +31,7 @@ pub struct NoDbSchemaChangeRule {
     cfg: NoDbSchemaChangeConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoDbSchemaChangeConfig {
-    pub level: Level,
-}
-
-impl Default for NoDbSchemaChangeConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for NoDbSchemaChangeConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoDbSchemaChangeConfig, Level::Error);
 
 impl LintRule for NoDbSchemaChangeRule {
     type Config = NoDbSchemaChangeConfig;

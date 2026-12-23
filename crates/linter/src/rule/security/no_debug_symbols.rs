@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -12,7 +11,6 @@ use mago_syntax::cst::NodeKind;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule::utils::call::function_call_matches;
 use crate::rule::utils::call::function_call_matches_any;
@@ -26,24 +24,7 @@ pub struct NoDebugSymbolsRule {
     cfg: NoDebugSymbolsConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoDebugSymbolsConfig {
-    pub level: Level,
-}
-
-impl Default for NoDebugSymbolsConfig {
-    fn default() -> Self {
-        Self { level: Level::Note }
-    }
-}
-
-impl Config for NoDebugSymbolsConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoDebugSymbolsConfig, Level::Note);
 
 impl LintRule for NoDebugSymbolsRule {
     type Config = NoDebugSymbolsConfig;

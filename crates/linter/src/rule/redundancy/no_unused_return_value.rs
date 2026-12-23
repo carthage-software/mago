@@ -1,7 +1,6 @@
 use indoc::indoc;
 use mago_allocator::Arena;
 use mago_span::Span;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -40,24 +39,7 @@ pub struct NoUnusedReturnValueRule {
     cfg: NoUnusedReturnValueConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoUnusedReturnValueConfig {
-    pub level: Level,
-}
-
-impl Default for NoUnusedReturnValueConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for NoUnusedReturnValueConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoUnusedReturnValueConfig, Level::Help);
 
 impl LintRule for NoUnusedReturnValueRule {
     type Config = NoUnusedReturnValueConfig;

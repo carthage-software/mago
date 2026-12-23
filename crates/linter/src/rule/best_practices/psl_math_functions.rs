@@ -1,5 +1,4 @@
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 use std::sync::LazyLock;
 
 use foldhash::HashMap;
@@ -30,24 +29,7 @@ pub struct PslMathFunctionsRule {
     cfg: PslMathFunctionsConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct PslMathFunctionsConfig {
-    pub level: Level,
-}
-
-impl Default for PslMathFunctionsConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for PslMathFunctionsConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(PslMathFunctionsConfig, Level::Warning);
 
 impl LintRule for PslMathFunctionsRule {
     type Config = PslMathFunctionsConfig;

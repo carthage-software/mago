@@ -2,7 +2,6 @@ use std::borrow::Cow;
 
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use foldhash::HashMap;
 
@@ -15,7 +14,6 @@ use mago_twig_syntax::cst::NodeKind;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule::utils::duplicate_name_issue;
 use crate::rule::utils::normalize_argument_name;
@@ -28,24 +26,7 @@ pub struct DuplicateArgumentRule {
     pub(crate) cfg: DuplicateArgumentConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct DuplicateArgumentConfig {
-    pub level: Level,
-}
-
-impl Default for DuplicateArgumentConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for DuplicateArgumentConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(DuplicateArgumentConfig, Level::Warning);
 
 impl LintRule for DuplicateArgumentRule {
     type Config = DuplicateArgumentConfig;

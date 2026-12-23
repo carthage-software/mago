@@ -1,5 +1,4 @@
 use indoc::indoc;
-use schemars::JsonSchema;
 
 use mago_allocator::Arena;
 use mago_reporting::Annotation;
@@ -25,24 +24,7 @@ pub struct NoNoopRule {
     cfg: NoNoopConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoNoopConfig {
-    pub level: Level,
-}
-
-impl Default for NoNoopConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for NoNoopConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoNoopConfig, Level::Help);
 
 impl LintRule for NoNoopRule {
     type Config = NoNoopConfig;

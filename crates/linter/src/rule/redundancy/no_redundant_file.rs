@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -27,24 +26,7 @@ pub struct NoRedundantFileRule {
     cfg: NoRedundantFileConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoRedundantFileConfig {
-    pub level: Level,
-}
-
-impl Default for NoRedundantFileConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for NoRedundantFileConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoRedundantFileConfig, Level::Help);
 
 impl LintRule for NoRedundantFileRule {
     type Config = NoRedundantFileConfig;

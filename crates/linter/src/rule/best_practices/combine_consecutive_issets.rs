@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -17,7 +16,6 @@ use mago_text_edit::TextEdit;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule::utils::isset::build_access_path;
 use crate::rule::utils::isset::is_redundant;
@@ -30,24 +28,7 @@ pub struct CombineConsecutiveIssetsRule {
     cfg: CombineConsecutiveIssetsConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct CombineConsecutiveIssetsConfig {
-    pub level: Level,
-}
-
-impl Default for CombineConsecutiveIssetsConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for CombineConsecutiveIssetsConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(CombineConsecutiveIssetsConfig, Level::Warning);
 
 impl LintRule for CombineConsecutiveIssetsRule {
     type Config = CombineConsecutiveIssetsConfig;

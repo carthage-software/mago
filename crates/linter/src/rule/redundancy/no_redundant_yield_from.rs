@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -26,24 +25,7 @@ pub struct NoRedundantYieldFromRule {
     cfg: NoRedundantYieldFromConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoRedundantYieldFromConfig {
-    pub level: Level,
-}
-
-impl Default for NoRedundantYieldFromConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for NoRedundantYieldFromConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoRedundantYieldFromConfig, Level::Help);
 
 impl LintRule for NoRedundantYieldFromRule {
     type Config = NoRedundantYieldFromConfig;

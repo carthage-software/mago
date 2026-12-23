@@ -1,7 +1,6 @@
 use indoc::indoc;
 use mago_allocator::Arena;
 use mago_text_edit::TextEdit;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -27,24 +26,7 @@ pub struct NoRedundantFinalRule {
     cfg: NoRedundantFinalConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoRedundantFinalConfig {
-    pub level: Level,
-}
-
-impl Default for NoRedundantFinalConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for NoRedundantFinalConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoRedundantFinalConfig, Level::Help);
 
 impl LintRule for NoRedundantFinalRule {
     type Config = NoRedundantFinalConfig;

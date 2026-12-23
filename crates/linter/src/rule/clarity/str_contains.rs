@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_php_version::PHPVersion;
 use mago_php_version::PHPVersionRange;
@@ -21,7 +20,6 @@ use mago_text_edit::TextEdit;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule::utils::call::function_call_matches;
 use crate::rule_meta::RuleMeta;
@@ -36,24 +34,7 @@ pub struct StrContainsRule {
     cfg: StrContainsConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct StrContainsConfig {
-    pub level: Level,
-}
-
-impl Default for StrContainsConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for StrContainsConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(StrContainsConfig, Level::Warning);
 
 impl LintRule for StrContainsRule {
     type Config = StrContainsConfig;

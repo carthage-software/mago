@@ -1,7 +1,6 @@
 use indoc::indoc;
 use mago_allocator::Arena;
 use mago_text_edit::Safety;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -43,24 +42,7 @@ pub struct UseSpecificAssertionsRule {
     cfg: UseSpecificAssertionsConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct UseSpecificAssertionsConfig {
-    pub level: Level,
-}
-
-impl Default for UseSpecificAssertionsConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for UseSpecificAssertionsConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(UseSpecificAssertionsConfig, Level::Warning);
 
 impl LintRule for UseSpecificAssertionsRule {
     type Config = UseSpecificAssertionsConfig;

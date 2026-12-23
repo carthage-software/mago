@@ -1,5 +1,4 @@
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 use std::sync::LazyLock;
 
 use foldhash::HashMap;
@@ -30,24 +29,7 @@ pub struct PslDatetimeRule {
     cfg: PslDatetimeConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct PslDatetimeConfig {
-    pub level: Level,
-}
-
-impl Default for PslDatetimeConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for PslDatetimeConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(PslDatetimeConfig, Level::Warning);
 
 impl LintRule for PslDatetimeRule {
     type Config = PslDatetimeConfig;

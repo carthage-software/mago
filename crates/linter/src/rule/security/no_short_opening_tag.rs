@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -13,7 +12,6 @@ use mago_text_edit::TextEdit;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule_meta::RuleMeta;
 use crate::settings::RuleSettings;
@@ -24,24 +22,7 @@ pub struct NoShortOpeningTagRule {
     cfg: NoShortOpeningTagConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoShortOpeningTagConfig {
-    pub level: Level,
-}
-
-impl Default for NoShortOpeningTagConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for NoShortOpeningTagConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoShortOpeningTagConfig, Level::Warning);
 
 impl LintRule for NoShortOpeningTagRule {
     type Config = NoShortOpeningTagConfig;

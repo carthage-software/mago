@@ -2,7 +2,6 @@ use foldhash::HashSet;
 use foldhash::HashSetExt;
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -32,24 +31,7 @@ pub struct SingleClassPerFileRule {
     cfg: SingleClassPerFileConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct SingleClassPerFileConfig {
-    pub level: Level,
-}
-
-impl Default for SingleClassPerFileConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for SingleClassPerFileConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(SingleClassPerFileConfig, Level::Warning);
 
 impl LintRule for SingleClassPerFileRule {
     type Config = SingleClassPerFileConfig;

@@ -1,5 +1,4 @@
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 use std::sync::LazyLock;
 
 use indoc::indoc;
@@ -29,24 +28,7 @@ pub struct TaggedFixmeRule {
     cfg: TaggedFixmeConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct TaggedFixmeConfig {
-    pub level: Level,
-}
-
-impl Default for TaggedFixmeConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for TaggedFixmeConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(TaggedFixmeConfig, Level::Warning);
 
 impl LintRule for TaggedFixmeRule {
     type Config = TaggedFixmeConfig;

@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -34,24 +33,7 @@ pub struct IneffectiveFormatIgnoreRegionRule {
     cfg: IneffectiveFormatIgnoreRegionConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct IneffectiveFormatIgnoreRegionConfig {
-    pub level: Level,
-}
-
-impl Default for IneffectiveFormatIgnoreRegionConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for IneffectiveFormatIgnoreRegionConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(IneffectiveFormatIgnoreRegionConfig, Level::Warning);
 
 impl LintRule for IneffectiveFormatIgnoreRegionRule {
     type Config = IneffectiveFormatIgnoreRegionConfig;

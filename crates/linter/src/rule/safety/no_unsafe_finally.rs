@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -25,24 +24,7 @@ pub struct NoUnsafeFinallyRule {
     cfg: NoUnsafeFinallyConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoUnsafeFinallyConfig {
-    pub level: Level,
-}
-
-impl Default for NoUnsafeFinallyConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for NoUnsafeFinallyConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoUnsafeFinallyConfig, Level::Error);
 
 impl LintRule for NoUnsafeFinallyRule {
     type Config = NoUnsafeFinallyConfig;

@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -33,24 +32,7 @@ pub struct StrictAssertionsRule {
     cfg: StrictAssertionsConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct StrictAssertionsConfig {
-    pub level: Level,
-}
-
-impl Default for StrictAssertionsConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for StrictAssertionsConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(StrictAssertionsConfig, Level::Warning);
 
 impl LintRule for StrictAssertionsRule {
     type Config = StrictAssertionsConfig;

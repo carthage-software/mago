@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -27,24 +26,7 @@ pub struct NoImplicitModelQueryRule {
     cfg: NoImplicitModelQueryConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoImplicitModelQueryConfig {
-    pub level: Level,
-}
-
-impl Default for NoImplicitModelQueryConfig {
-    fn default() -> Self {
-        Self { level: Level::Note }
-    }
-}
-
-impl Config for NoImplicitModelQueryConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoImplicitModelQueryConfig, Level::Note);
 
 impl LintRule for NoImplicitModelQueryRule {
     type Config = NoImplicitModelQueryConfig;

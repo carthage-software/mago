@@ -1,7 +1,6 @@
 use indoc::indoc;
 use mago_allocator::Arena;
 use mago_text_edit::TextEdit;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -25,24 +24,7 @@ pub struct LowercaseKeywordRule {
     cfg: LowercaseKeywordConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct LowercaseKeywordConfig {
-    pub level: Level,
-}
-
-impl Default for LowercaseKeywordConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for LowercaseKeywordConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(LowercaseKeywordConfig, Level::Help);
 
 impl LintRule for LowercaseKeywordRule {
     type Config = LowercaseKeywordConfig;

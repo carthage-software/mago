@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -33,24 +32,7 @@ pub struct NoRedundantMethodOverrideRule {
     cfg: NoRedundantMethodOverrideConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoRedundantMethodOverrideConfig {
-    pub level: Level,
-}
-
-impl Default for NoRedundantMethodOverrideConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for NoRedundantMethodOverrideConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoRedundantMethodOverrideConfig, Level::Help);
 
 impl LintRule for NoRedundantMethodOverrideRule {
     type Config = NoRedundantMethodOverrideConfig;

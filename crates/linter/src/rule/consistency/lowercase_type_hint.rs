@@ -1,7 +1,6 @@
 use indoc::indoc;
 use mago_allocator::Arena;
 use mago_text_edit::TextEdit;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -25,24 +24,7 @@ pub struct LowercaseTypeHintRule {
     cfg: LowercaseTypeHintConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct LowercaseTypeHintConfig {
-    pub level: Level,
-}
-
-impl Default for LowercaseTypeHintConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for LowercaseTypeHintConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(LowercaseTypeHintConfig, Level::Help);
 
 impl LintRule for LowercaseTypeHintRule {
     type Config = LowercaseTypeHintConfig;

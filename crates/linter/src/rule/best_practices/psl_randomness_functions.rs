@@ -1,5 +1,4 @@
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 use std::sync::LazyLock;
 
 use foldhash::HashMap;
@@ -29,24 +28,7 @@ pub struct PslRandomnessFunctionsRule {
     cfg: PslRandomnessFunctionsConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct PslRandomnessFunctionsConfig {
-    pub level: Level,
-}
-
-impl Default for PslRandomnessFunctionsConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for PslRandomnessFunctionsConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(PslRandomnessFunctionsConfig, Level::Warning);
 
 impl LintRule for PslRandomnessFunctionsRule {
     type Config = PslRandomnessFunctionsConfig;

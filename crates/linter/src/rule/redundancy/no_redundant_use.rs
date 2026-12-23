@@ -2,7 +2,6 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 
 use indoc::indoc;
-use schemars::JsonSchema;
 
 use mago_allocator::Arena;
 use mago_bytes::BytesDisplay;
@@ -39,24 +38,7 @@ pub struct NoRedundantUseRule {
     cfg: NoRedundantUseConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoRedundantUseConfig {
-    pub level: Level,
-}
-
-impl Default for NoRedundantUseConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for NoRedundantUseConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoRedundantUseConfig, Level::Warning);
 
 impl LintRule for NoRedundantUseRule {
     type Config = NoRedundantUseConfig;
