@@ -414,6 +414,30 @@ fn infer_templates_from_input_and_container_types<A>(
         input_type
     };
 
+    let container_has_true =
+        concrete_container_parts.iter().any(|atomic| matches!(atomic, TAtomic::Scalar(scalar) if scalar.is_true()));
+    let container_has_false =
+        concrete_container_parts.iter().any(|atomic| matches!(atomic, TAtomic::Scalar(scalar) if scalar.is_false()));
+    let input_type = if has_bare_generic_parameter
+        && container_has_true != container_has_false
+        && input_type.types.iter().any(|atomic| matches!(atomic, TAtomic::Scalar(scalar) if scalar.is_general_bool()))
+    {
+        Cow::Owned(TUnion::from_vec(
+            input_type
+                .types
+                .iter()
+                .flat_map(|atomic| match atomic {
+                    TAtomic::Scalar(scalar) if scalar.is_general_bool() => {
+                        vec![TAtomic::Scalar(TScalar::r#true()), TAtomic::Scalar(TScalar::r#false())]
+                    }
+                    atomic => vec![atomic.clone()],
+                })
+                .collect(),
+        ))
+    } else {
+        input_type
+    };
+
     let residual_input_types = input_type
         .types
         .iter()
