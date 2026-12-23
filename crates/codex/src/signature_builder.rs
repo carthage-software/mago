@@ -17,6 +17,7 @@ use mago_syntax::cst::PropertyItem;
 use mago_syntax::cst::Trait;
 use mago_syntax::cst::Trivia;
 use mago_syntax::walker::MutWalker;
+use mago_word::ascii_lowercase_constant_name_word;
 use mago_word::ascii_lowercase_word;
 use mago_word::word;
 
@@ -159,8 +160,8 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for SignatureBuilder<'arena> {
         let signature_hash = hash;
 
         for item in &constant.items {
-            let name = item.name.value;
-            let node = self.create_node(name, false, true, false, hash, signature_hash);
+            let name = ascii_lowercase_constant_name_word(self.resolved_names.get(&item.name));
+            let node = self.create_node(name.as_bytes(), false, true, false, hash, signature_hash);
             self.ast_nodes.push(node);
         }
     }

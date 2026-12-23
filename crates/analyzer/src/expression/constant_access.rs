@@ -80,6 +80,8 @@ impl<'arena> Analyzable<'_, 'arena> for ConstantAccess<'arena> {
             return Ok(());
         };
 
+        artifacts.symbol_references.add_reference_to_symbol(&block_context.scope, constant_metadata.name, false);
+
         let name = BytesDisplay(name_bytes);
 
         if constant_metadata.flags.is_deprecated() && !block_context.is_enclosing_scope_deprecated() {
