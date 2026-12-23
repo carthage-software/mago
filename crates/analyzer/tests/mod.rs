@@ -435,6 +435,16 @@ test_case!(
     expected_issue_counts = [("too-wide-throw-type", 3)]
 );
 test_case!(
+    throw_covariance_method_template,
+    {
+        let mut settings = crate::framework::default_test_settings();
+        settings.find_overly_wide_throw_types = false;
+        settings.check_throw_type_covariance = true;
+        settings
+    },
+    expected_issue_counts = [("incompatible-throw-type", 1)]
+);
+test_case!(
     throw_covariance_disabled,
     {
         let mut settings = crate::framework::default_test_settings();

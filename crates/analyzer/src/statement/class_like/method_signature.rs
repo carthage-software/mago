@@ -62,8 +62,11 @@ pub fn validate_method_throw_type_covariance(
 
     let (child_throw_type, child_throw_type_id, child_is_implicit) =
         get_method_throw_contract(codebase, child_self_class_name, child_static_class_name, child_method);
-    let (parent_throw_type, parent_throw_type_id, _) =
+    let (mut parent_throw_type, parent_throw_type_id, _) =
         get_method_throw_contract(codebase, parent_class_name, parent_class_name, parent_method);
+    if let Some(templates) = parent_method_templates_in_child(parent_method, child_method) {
+        parent_throw_type = inferred_type_replacer::replace(&parent_throw_type, &templates, codebase);
+    }
 
     if union_comparator::is_contained(codebase, &child_throw_type, &parent_throw_type) {
         return None;
@@ -74,6 +77,34 @@ pub fn validate_method_throw_type_covariance(
         parent_type: parent_throw_type_id,
         child_is_implicit,
     })
+}
+
+/// Binds each template of the parent method to the template in the same position on the child method,
+/// or gives `None` when both methods already share their templates.
+fn parent_method_templates_in_child(
+    parent_method: &FunctionLikeMetadata,
+    child_method: &FunctionLikeMetadata,
+) -> Option<TemplateResult> {
+    let mut templates = TemplateResult::default();
+    let mut renames = false;
+    for ((parent_name, parent_template), (child_name, child_template)) in
+        parent_method.template_types.iter().zip(child_method.template_types.iter())
+    {
+        if parent_template.defining_entity != child_template.defining_entity {
+            renames = true;
+            templates.add_lower_bound(
+                *parent_name,
+                parent_template.defining_entity,
+                TUnion::from_atomic(TAtomic::GenericParameter(TGenericParameter::new(
+                    *child_name,
+                    Arc::new(child_template.constraint.clone()),
+                    child_template.defining_entity,
+                ))),
+            );
+        }
+    }
+
+    renames.then_some(templates)
 }
 
 fn get_method_throw_contract(
@@ -307,24 +338,7 @@ pub fn validate_method_signature_compatibility(
     let parent_expansion_options =
         TypeExpansionOptions { self_class: Some(parent_class_name), ..child_expansion_options.clone() };
 
-    let mut parent_method_templates = TemplateResult::default();
-    let mut renames_parent_method_templates = false;
-    for ((parent_name, parent_template), (child_name, child_template)) in
-        parent_method.template_types.iter().zip(child_method.template_types.iter())
-    {
-        if parent_template.defining_entity != child_template.defining_entity {
-            renames_parent_method_templates = true;
-            parent_method_templates.add_lower_bound(
-                *parent_name,
-                parent_template.defining_entity,
-                TUnion::from_atomic(TAtomic::GenericParameter(TGenericParameter::new(
-                    *child_name,
-                    Arc::new(child_template.constraint.clone()),
-                    child_template.defining_entity,
-                ))),
-            );
-        }
-    }
+    let parent_method_templates = parent_method_templates_in_child(parent_method, child_method);
 
     for (index, parent_param) in (0..compared_count).filter_map(|index| Some((index, parent_param_for(index)?))) {
         let Some(child_param) = child_param_for(index) else {
@@ -365,10 +379,9 @@ pub fn validate_method_signature_compatibility(
             None => continue,
         };
 
-        let mut expanded_parent_param_type = if renames_parent_method_templates {
-            inferred_type_replacer::replace(parent_param_type, &parent_method_templates, codebase)
-        } else {
-            parent_param_type.clone()
+        let mut expanded_parent_param_type = match &parent_method_templates {
+            Some(templates) => inferred_type_replacer::replace(parent_param_type, templates, codebase),
+            None => parent_param_type.clone(),
         };
         let mut expanded_child_param_type = child_param_type.clone();
 
