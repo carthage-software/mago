@@ -710,7 +710,46 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                 artifacts,
             )?;
 
-            inherit_thrown_exceptions(context, block_context, &finally_block_context);
+            if ControlAction::from_statements(
+                finally_clause.block.statements.iter().collect(),
+                vec![],
+                Some(artifacts),
+                true,
+            )
+            .contains(ControlAction::None)
+            {
+                inherit_thrown_exceptions(context, block_context, &finally_block_context);
+            } else {
+                let finally_span = finally_clause.span();
+                let thrown_in_finally = |exceptions: &WordMap<HashSet<Span>>| -> WordMap<HashSet<Span>> {
+                    exceptions
+                        .iter()
+                        .filter_map(|(exception, spans)| {
+                            let spans: HashSet<Span> =
+                                spans.iter().filter(|span| finally_span.contains(&span.start)).copied().collect();
+
+                            (!spans.is_empty()).then_some((*exception, spans))
+                        })
+                        .collect()
+                };
+
+                block_context.possibly_thrown_exceptions =
+                    thrown_in_finally(&finally_block_context.possibly_thrown_exceptions);
+                block_context.possibly_thrown_exceptions_for_too_wide =
+                    thrown_in_finally(&finally_block_context.possibly_thrown_exceptions_for_too_wide);
+                block_context.possibly_thrown_generic_exceptions = finally_block_context
+                    .possibly_thrown_generic_exceptions
+                    .iter()
+                    .filter(|exception| finally_span.contains(&exception.span.start))
+                    .cloned()
+                    .collect();
+                block_context.possibly_thrown_generic_exceptions_for_too_wide = finally_block_context
+                    .possibly_thrown_generic_exceptions_for_too_wide
+                    .iter()
+                    .filter(|exception| finally_span.contains(&exception.span.start))
+                    .cloned()
+                    .collect();
+            }
 
             finally_has_returned = finally_block_context.flags.has_returned();
 

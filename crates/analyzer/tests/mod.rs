@@ -4715,6 +4715,7 @@ test_case!(unpacked_by_reference_arguments_keep_other_values);
 test_case!(named_variadic_arguments_bind_templates);
 test_case!(closure_parameters_past_variadic_callable_parameter);
 test_case!(try_condition_holds_when_every_catch_never_returns);
+test_case!(finally_that_always_leaves_discards_try_exceptions);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
