@@ -929,28 +929,31 @@ fn apply_this_out_type<'ctx, 'arena, A>(
     block_context.locals.insert(this_variable, Rc::new(narrowed_type));
 }
 
-/// Unpacking an array into by-reference parameters binds each of its values, so the out type replaces the values.
-fn with_unpacked_values(array_type: &TUnion, value_type: TUnion, codebase: &CodebaseMetadata) -> TUnion {
-    let value_type = Arc::new(value_type);
-
+/// Unpacking an array into by-reference parameters binds some of its values, so each value may now hold the out type.
+fn with_unpacked_values(array_type: &TUnion, value_type: &TUnion, codebase: &CodebaseMetadata) -> TUnion {
     TUnion::from_vec(
         array_type
             .types
             .iter()
             .map(|atomic| match atomic {
-                TAtomic::Array(TArray::List(list)) => TAtomic::Array(TArray::List(if list.non_empty {
-                    TList::new_non_empty(Arc::clone(&value_type))
-                } else {
-                    TList::new(Arc::clone(&value_type))
-                })),
-                TAtomic::Array(array @ TArray::Keyed(keyed)) => {
-                    let mut values = TKeyedArray::new_with_parameters(
-                        Arc::new(get_array_parameters(array, codebase).0),
-                        Arc::clone(&value_type),
-                    );
-                    values.non_empty = keyed.non_empty;
+                TAtomic::Array(array) => {
+                    let (key_type, existing_value_type) = get_array_parameters(array, codebase);
+                    let value_type =
+                        Arc::new(add_union_type(existing_value_type, value_type, codebase, CombinerOptions::default()));
 
-                    TAtomic::Array(TArray::Keyed(values))
+                    match array {
+                        TArray::List(list) => TAtomic::Array(TArray::List(if list.non_empty {
+                            TList::new_non_empty(value_type)
+                        } else {
+                            TList::new(value_type)
+                        })),
+                        TArray::Keyed(keyed) => {
+                            let mut values = TKeyedArray::new_with_parameters(Arc::new(key_type), value_type);
+                            values.non_empty = keyed.non_empty;
+
+                            TAtomic::Array(TArray::Keyed(values))
+                        }
+                    }
                 }
                 atomic => atomic.clone(),
             })
@@ -1014,13 +1017,30 @@ where
             continue;
         }
 
-        let (argument, argument_id) = get_argument_for_parameter(
+        let (mut argument, mut argument_id) = get_argument_for_parameter(
             context,
             block_context,
             invocation,
             Some(parameter_offset),
             parameter_ref.get_name().map(|name| name.0),
         );
+
+        let unpacked_before = invocation
+            .arguments_source
+            .iter_arguments()
+            .take(parameter_offset + 1)
+            .enumerate()
+            .filter(|(_, argument)| argument.is_unpacked())
+            .last();
+        let is_unpacked = match (argument, unpacked_before) {
+            (None, Some((_, unpacked))) => {
+                argument = unpacked.value();
+                argument_id = argument.and_then(|value| get_block_expression_id(value, context, block_context));
+                true
+            }
+            (Some(_), Some((index, _))) => index == parameter_offset,
+            _ => false,
+        };
 
         if argument_id.is_some_and(|id| id.as_bytes() == b"$this") {
             continue;
@@ -1079,9 +1099,12 @@ where
                 new_type.widen_literals();
             }
 
-            if invocation.arguments_source.get_argument(parameter_offset).is_some_and(|argument| argument.is_unpacked())
-            {
-                new_type = with_unpacked_values(&argument_type, new_type, context.codebase);
+            if is_unpacked {
+                let current_type = argument_id
+                    .and_then(|argument_id| block_context.locals.get(&argument_id))
+                    .map_or(&argument_type, |current_type| current_type.as_ref());
+
+                new_type = with_unpacked_values(current_type, &new_type, context.codebase);
             }
 
             if parameter_offset == 0 && appends_only_possibly_empty_values(invocation, artifacts, &argument_type) {

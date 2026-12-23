@@ -4711,6 +4711,7 @@ test_case!(static_call_keeps_this_passed_through_template);
 test_case!(instance_method_called_statically_from_static_scope);
 test_case!(this_is_static_in_conditional_return);
 test_case!(method_of_class_intersected_with_open_template);
+test_case!(unpacked_by_reference_arguments_keep_other_values);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
