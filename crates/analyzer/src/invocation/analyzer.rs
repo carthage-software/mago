@@ -113,7 +113,14 @@ where
 {
     // Handle both named arguments and named placeholders
     if let Some(parameter_name) = argument.get_parameter_name() {
-        argument_offset = find_named_parameter_offset(target, parameter_name)?;
+        argument_offset = find_named_parameter_offset(target, parameter_name).or_else(|| {
+            let variadic_offset = target.parameter_count().checked_sub(1)?;
+
+            target
+                .get_parameter(variadic_offset)
+                .is_some_and(|parameter| parameter.is_variadic())
+                .then_some(variadic_offset)
+        })?;
     }
 
     argument_offset = adjust_offset_for_variadic(target, argument_offset);
@@ -758,6 +765,7 @@ where
     }
 
     let mut assigned_parameters_by_name = HashMap::default();
+    let mut assigned_variadic_names: HashMap<&[u8], Span> = HashMap::default();
     let mut assigned_parameters_by_position = HashMap::default();
     let mut filled_parameter_offsets: HashSet<usize> = HashSet::default();
 
@@ -830,7 +838,11 @@ where
                         ))
                         .with_help("Pass these values positionally, or unpack a list with `...`."),
                     );
-                } else if let Some(previous_span) = assigned_parameters_by_name.get(&parameter_offset) {
+                } else if let Some(previous_span) = if parameter_ref.is_variadic() {
+                    assigned_variadic_names.insert(named_argument.name.value, named_argument.name.span())
+                } else {
+                    assigned_parameters_by_name.get(&parameter_offset).copied()
+                } {
                     has_named_argument_anomaly = true;
                     let target_name_str = invocation.target.guess_name(context);
                     context.collector.report_with_code(
@@ -843,7 +855,7 @@ where
                             Annotation::primary(named_argument.name.span()).with_message("Duplicate argument name"),
                         )
                         .with_annotation(
-                            Annotation::secondary(*previous_span)
+                            Annotation::secondary(previous_span)
                                 .with_message("Argument previously provided by name here"),
                         )
                         .with_help("Remove one of the duplicate named arguments."),
