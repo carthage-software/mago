@@ -225,7 +225,23 @@ where
         while let Some((object_atomic, generic_receiver)) = object_atomics.pop() {
             if let TAtomic::GenericParameter(parameter) = object_atomic {
                 let receiver = generic_receiver.or(Some(parameter));
-                object_atomics.extend(parameter.get_bound_types().map(|atomic| (atomic, receiver)));
+                let intersected_objects = parameter
+                    .intersection_types
+                    .iter()
+                    .flatten()
+                    .filter(|atomic| matches!(atomic, TAtomic::Object(TObject::Named(_) | TObject::Enum(_))));
+
+                if intersected_objects.clone().next().is_some()
+                    && parameter.constraint.types.iter().all(|atomic| {
+                        atomic.is_mixed()
+                            || matches!(atomic, TAtomic::Object(TObject::Any) | TAtomic::GenericParameter(_))
+                    })
+                {
+                    object_atomics.extend(intersected_objects.map(|atomic| (atomic, receiver)));
+                } else {
+                    object_atomics.extend(parameter.get_bound_types().map(|atomic| (atomic, receiver)));
+                }
+
                 continue;
             }
 
