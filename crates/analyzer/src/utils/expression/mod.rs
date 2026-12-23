@@ -22,6 +22,7 @@ use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::Construct;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::FunctionCall;
+use mago_syntax::cst::IndirectVariable;
 use mago_syntax::cst::Literal;
 use mago_syntax::cst::LiteralString;
 use mago_syntax::cst::MethodCall;
@@ -491,7 +492,17 @@ pub fn get_static_property_access_expression_id<'ast, 'arena>(
     resolved_names: &'ast ResolvedNames<'arena>,
     codebase: Option<&CodebaseMetadata>,
 ) -> Option<Word> {
-    let property = get_variable_id(property)?;
+    let literal_name;
+    let property = match property {
+        Variable::Indirect(IndirectVariable {
+            expression: Expression::Literal(Literal::String(LiteralString { value: Some(name), .. })),
+            ..
+        }) => {
+            literal_name = concat_word!(b"$", name);
+            literal_name.as_bytes()
+        }
+        _ => get_variable_id(property)?,
+    };
     let class = match (class_expr, this_class_name, codebase) {
         (Expression::Parent(_), Some(this_class_name), Some(codebase))
             if codebase
