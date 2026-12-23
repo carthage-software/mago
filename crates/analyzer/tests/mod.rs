@@ -4631,6 +4631,7 @@ test_case!(count_skips_optional_never_items);
 test_case!(raw_generic_descendant_uses_its_bound_in_parent);
 test_case!(template_bound_checked_against_union_with_templates);
 test_case!(method_callable_binds_generic_parent_templates);
+test_case!(object_shape_reads_class_properties_like_access);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

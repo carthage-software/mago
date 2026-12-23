@@ -3,6 +3,7 @@ use std::cell::RefCell;
 use std::str::from_utf8;
 use std::sync::Arc;
 
+use mago_word::Word;
 use mago_word::concat_word;
 use mago_word::word;
 
@@ -39,6 +40,9 @@ use crate::ttype::comparator::object_comparator;
 use crate::ttype::comparator::resource_comparator;
 use crate::ttype::comparator::scalar_comparator;
 use crate::ttype::comparator::union_comparator;
+use crate::ttype::expander;
+use crate::ttype::expander::StaticClassType;
+use crate::ttype::expander::TypeExpansionOptions;
 use crate::ttype::get_specialized_template_type;
 use crate::ttype::template::TemplateResult;
 use crate::ttype::template::inferred_type_replacer;
@@ -442,10 +446,9 @@ pub fn is_contained_by(
                 {
                     let property_name = concat_word!(b"$", container_property_name);
 
-                    let real_property = class_like_metadata
-                        .declaring_property_ids
-                        .get(&property_name)
-                        .and_then(|declaring_class| codebase.get_class_like_by_name(*declaring_class))
+                    let declaring_class = class_like_metadata.declaring_property_ids.get(&property_name).copied();
+                    let real_property = declaring_class
+                        .and_then(|declaring_class| codebase.get_class_like_by_name(declaring_class))
                         .and_then(|declaring_metadata| declaring_metadata.properties.get(&property_name));
 
                     // Structural containment is an external view: a publicly readable real
@@ -474,14 +477,32 @@ pub fn is_contained_by(
 
                     match declared_property.type_metadata.as_ref() {
                         Some(property_type_metadata) => {
+                            let mut property_type = specialize_property_type(
+                                codebase,
+                                &property_type_metadata.type_union,
+                                class_like_metadata,
+                                type_parameters,
+                            );
+
+                            if property_type.is_expandable() {
+                                expander::expand_union(
+                                    codebase,
+                                    property_type.to_mut(),
+                                    &TypeExpansionOptions {
+                                        self_class: Some(property_self_class(
+                                            codebase,
+                                            class_like_metadata,
+                                            declaring_class,
+                                        )),
+                                        static_class_type: StaticClassType::Object(input_object.clone()),
+                                        ..Default::default()
+                                    },
+                                );
+                            }
+
                             if !union_comparator::is_contained_by(
                                 codebase,
-                                &specialize_property_type(
-                                    codebase,
-                                    &property_type_metadata.type_union,
-                                    class_like_metadata,
-                                    type_parameters,
-                                ),
+                                &property_type,
                                 container_property_type,
                                 false,
                                 false,
@@ -714,6 +735,31 @@ fn type_parameters_can_overlap(
             false,
         )
     })
+}
+
+/// The class `self` names in a property's type: the class declaring it, or for a trait the nearest class of
+/// the object that uses the trait.
+fn property_self_class(
+    codebase: &CodebaseMetadata,
+    class_like_metadata: &ClassLikeMetadata,
+    declaring_class: Option<Word>,
+) -> Word {
+    let Some(declaring_metadata) = declaring_class.and_then(|class| codebase.get_class_like_by_name(class)) else {
+        return class_like_metadata.original_name;
+    };
+
+    if !declaring_metadata.kind.is_trait() {
+        return declaring_metadata.original_name;
+    }
+
+    let mut user = class_like_metadata;
+    while let Some(parent) = user.direct_parent_class.and_then(|parent| codebase.get_class_like_by_name(parent))
+        && codebase.class_uses_trait(parent.name.as_bytes(), declaring_metadata.name.as_bytes())
+    {
+        user = parent;
+    }
+
+    user.original_name
 }
 
 fn specialize_property_type<'property>(
