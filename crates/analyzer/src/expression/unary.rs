@@ -1318,6 +1318,14 @@ where
                 // If it's already an array, it remains as is.
                 resulting_array_atomics.push(TAtomic::Array(arr.clone()));
             }
+            TAtomic::GenericParameter(parameter) => {
+                if parameter.constraint.types.iter().all(|constraint| matches!(constraint, TAtomic::Array(_))) {
+                    resulting_array_atomics.push(atomic_type.clone());
+                } else {
+                    resulting_array_atomics
+                        .extend(cast_type_to_array(&parameter.constraint, context, cast_expression).types.into_owned());
+                }
+            }
             TAtomic::Null | TAtomic::Void => {
                 // null or void cast to an empty array.
                 context.collector.report_with_code(
