@@ -4431,6 +4431,7 @@ test_case!(generic_object_in_union_binds_template_through_its_argument);
 test_case!(array_key_needs_whole_int_and_string);
 test_case!(settype_gives_the_cast_type);
 test_case!(curl_getinfo_types_its_option);
+test_case!(curl_init_possibly_false_handle);
 test_case!(builtin_time_and_status_return_types);
 test_case!(class_exists_drops_literals_that_are_not_classes);
 test_case!(isset_of_undeclared_property_on_nullable_object);

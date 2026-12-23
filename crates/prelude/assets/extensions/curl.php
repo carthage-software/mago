@@ -31,9 +31,6 @@ class CURLFile
     public function setPostFilename(string $posted_filename): void {}
 }
 
-/**
- * @psalm-ignore-falsable-return
- */
 function curl_init(?string $url = null): CurlHandle|false {}
 
 /**
