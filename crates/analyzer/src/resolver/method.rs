@@ -569,7 +569,19 @@ where
                 };
                 (StaticClassType::Object(receiver), declaring_object)
             }
-            None => (StaticClassType::Object(object), None),
+            None => match object {
+                TObject::Named(named)
+                    if named.type_parameters.is_some()
+                        && context
+                            .codebase
+                            .get_method_by_id(&declaring_method_id)
+                            .and_then(|method| method.method_metadata.as_ref())
+                            .is_some_and(|method| method.is_static) =>
+                {
+                    (StaticClassType::Object(TObject::Named(named.with_type_parameters(None))), None)
+                }
+                object => (StaticClassType::Object(object), None),
+            },
         };
 
         resolved_methods.push(ResolvedMethod {

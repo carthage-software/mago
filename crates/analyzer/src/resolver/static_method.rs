@@ -469,6 +469,7 @@ where
                                 classname,
                                 fq_class_id,
                                 class_metadata,
+                                false,
                             ),
                         });
                         result.encountered_mixed |= has_incomplete_hierarchy;
@@ -644,7 +645,14 @@ where
         {
             StaticClassType::Object(get_metadata_object(context, current, current))
         }
-        _ => get_static_class_type(context, current_class_metadata, classname, fq_class_id, defining_class_metadata),
+        _ => get_static_class_type(
+            context,
+            current_class_metadata,
+            classname,
+            fq_class_id,
+            defining_class_metadata,
+            function_like.method_metadata.as_ref().is_some_and(|method| method.is_static),
+        ),
     };
 
     Some(ResolvedMethod {
@@ -682,6 +690,7 @@ fn get_static_class_type<A>(
     classname: &ResolvedClassname,
     fq_class_id: Word,
     defining_class_metadata: &ClassLikeMetadata,
+    is_static_method: bool,
 ) -> StaticClassType
 where
     A: Arena,
@@ -695,6 +704,9 @@ where
     } else if let ResolutionOrigin::SpecificClassLikeString(class_string) = &classname.origin {
         match class_string.get_object_type(context.codebase) {
             TAtomic::GenericParameter(parameter) => StaticClassType::Generic(parameter),
+            TAtomic::Object(TObject::Named(named)) if is_static_method => {
+                StaticClassType::Object(TObject::Named(named.with_type_parameters(None)))
+            }
             TAtomic::Object(object) => StaticClassType::Object(object),
             _ => StaticClassType::Name(fq_class_id),
         }
