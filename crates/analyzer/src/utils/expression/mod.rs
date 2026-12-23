@@ -149,7 +149,6 @@ pub(crate) fn get_access_base_expressions<'ast, 'arena>(
     artifacts: &AnalysisArtifacts,
 ) -> Vec<&'ast Expression<'arena>> {
     // A call argument that reassigns the chain's variable runs after the bases were read, so they say nothing after.
-    let root = get_access_chain_variable(expression);
     let mut bases = vec![];
     let mut current = Some(unwrap_expression(expression));
     let mut can_narrow_ordinary_bases = true;
@@ -171,9 +170,10 @@ pub(crate) fn get_access_base_expressions<'ast, 'arena>(
             }
             Expression::Call(Call::NullSafeMethod(NullSafeMethodCall { object, method, argument_list, .. }))
             | Expression::Call(Call::Method(MethodCall { object, method, argument_list, .. })) => {
-                if let Some(root) = root
-                    && argument_list.arguments.iter().any(|argument| may_reassign_variable(argument.value(), root))
-                {
+                if may_reassign_access_chain(
+                    expression,
+                    argument_list.arguments.iter().map(|argument| argument.value()),
+                ) {
                     return vec![];
                 }
 
@@ -202,6 +202,39 @@ pub(crate) fn get_access_base_expressions<'ast, 'arena>(
     }
 
     bases
+}
+
+/// Whether one of `values` may write a variable the access chain `expression` reads: its root or an offset key.
+pub(crate) fn may_reassign_access_chain<'arena>(
+    expression: &Expression<'arena>,
+    mut values: impl Iterator<Item = &'arena Expression<'arena>>,
+) -> bool {
+    let root = get_access_chain_variable(expression);
+    let keys = get_access_chain_key_variables(expression);
+
+    values.any(|value| root.into_iter().chain(keys.iter().copied()).any(|name| may_reassign_variable(value, name)))
+}
+
+/// The variables an access chain uses as offset keys, such as `$i` in `$boxes[$i]->ok()`.
+fn get_access_chain_key_variables<'arena>(expression: &Expression<'arena>) -> Vec<&'arena [u8]> {
+    let mut keys = vec![];
+    let mut current = unwrap_expression(expression);
+    loop {
+        current = match current {
+            Expression::Access(Access::Property(PropertyAccess { object, .. }))
+            | Expression::Access(Access::NullSafeProperty(NullSafePropertyAccess { object, .. }))
+            | Expression::Call(Call::Method(MethodCall { object, .. }))
+            | Expression::Call(Call::NullSafeMethod(NullSafeMethodCall { object, .. })) => unwrap_expression(object),
+            Expression::ArrayAccess(access) => {
+                if let Expression::Variable(Variable::Direct(variable)) = unwrap_expression(access.index) {
+                    keys.push(variable.name);
+                }
+
+                unwrap_expression(access.array)
+            }
+            _ => return keys,
+        };
+    }
 }
 
 /// The name of the variable an access chain of properties, method calls and offsets starts from.
