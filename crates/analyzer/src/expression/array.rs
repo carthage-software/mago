@@ -17,6 +17,7 @@ use mago_codex::ttype::atomic::mixed::TMixed;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
+use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner::CombinerOptions;
@@ -924,6 +925,7 @@ fn handle_variadic_array_element<'arena, A>(
             continue;
         }
 
+        let mut rest_int_start = 0;
         let (key_type, value_type) = match atomic_type {
             TAtomic::Array(array_type) => match array_type {
                 TArray::Keyed(keyed_data) => {
@@ -1050,6 +1052,10 @@ fn handle_variadic_array_element<'arena, A>(
 
                     if let Some((parameter_key, parameter_value)) = &keyed_data.parameters {
                         array_creation_info.can_create_objectlike = false;
+                        if array_creation_info.known_int_offset {
+                            rest_int_start = array_creation_info.int_offset.saturating_add(1);
+                        }
+
                         if parameter_key.has_int() || parameter_key.has_array_key() || parameter_key.is_mixed() {
                             array_creation_info.known_int_offset = false;
                         }
@@ -1174,6 +1180,10 @@ fn handle_variadic_array_element<'arena, A>(
                 }
 
                 array_creation_info.can_create_objectlike = false;
+                if array_creation_info.known_int_offset {
+                    rest_int_start = array_creation_info.int_offset.saturating_add(1);
+                }
+
                 array_creation_info.known_int_offset = false;
 
                 (Some(Cow::Owned(iterable_key)), Cow::Owned(iterable_value))
@@ -1257,6 +1267,10 @@ fn handle_variadic_array_element<'arena, A>(
             }
 
             for (k, v) in &mut array_creation_info.property_types {
+                if k.is_integer() {
+                    continue;
+                }
+
                 let prop_key = k.to_union();
 
                 if is_contained_by(
@@ -1275,7 +1289,19 @@ fn handle_variadic_array_element<'arena, A>(
                 }
             }
 
-            array_creation_info.item_key_atomic_types.extend(key_type.into_owned().types.into_owned());
+            let renumbered_int = TAtomic::Scalar(TScalar::Integer(TInteger::From(rest_int_start)));
+            for atomic in key_type.types.iter() {
+                match atomic {
+                    TAtomic::Scalar(TScalar::Integer(_)) => {
+                        array_creation_info.item_key_atomic_types.push(renumbered_int.clone());
+                    }
+                    TAtomic::Scalar(TScalar::ArrayKey) => {
+                        array_creation_info.item_key_atomic_types.push(TAtomic::Scalar(TScalar::string()));
+                        array_creation_info.item_key_atomic_types.push(renumbered_int.clone());
+                    }
+                    _ => array_creation_info.item_key_atomic_types.push(atomic.clone()),
+                }
+            }
         }
 
         array_creation_info.item_value_atomic_types.extend(value_type.into_owned().types.into_owned());
