@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use mago_word::Word;
+use mago_word::ascii_lowercase_constant_name_word;
 use mago_word::concat_word;
 use mago_word::word;
 
@@ -850,7 +851,10 @@ pub(crate) fn append_intersection_ids(mut base: Word, intersection_types: &[TAto
 }
 
 fn add_symbol_reference(reference_source: &ReferenceSource, symbol_references: &mut SymbolReferences, name: Word) {
-    let name = name.to_ascii_lowercase();
+    add_reference_to_key(reference_source, symbol_references, name.to_ascii_lowercase());
+}
+
+fn add_reference_to_key(reference_source: &ReferenceSource, symbol_references: &mut SymbolReferences, name: Word) {
     match reference_source {
         ReferenceSource::Symbol(in_signature, a) => {
             symbol_references.add_symbol_reference_to_symbol(*a, name, *in_signature);
@@ -1031,11 +1035,23 @@ pub fn populate_atomic_type(
                 if let Some(reference_source) = reference_source {
                     match selector {
                         TGlobalReferenceSelector::Identifier(name) => {
-                            add_symbol_reference(reference_source, symbol_references, *name);
+                            add_reference_to_key(
+                                reference_source,
+                                symbol_references,
+                                ascii_lowercase_constant_name_word(name.as_bytes()),
+                            );
                         }
                         TGlobalReferenceSelector::Fallback { name, fallback } => {
-                            add_symbol_reference(reference_source, symbol_references, *name);
-                            add_symbol_reference(reference_source, symbol_references, *fallback);
+                            add_reference_to_key(
+                                reference_source,
+                                symbol_references,
+                                ascii_lowercase_constant_name_word(name.as_bytes()),
+                            );
+                            add_reference_to_key(
+                                reference_source,
+                                symbol_references,
+                                ascii_lowercase_constant_name_word(fallback.as_bytes()),
+                            );
                         }
                         _ => {}
                     }

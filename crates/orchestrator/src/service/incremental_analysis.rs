@@ -5780,6 +5780,26 @@ mod tests {
         assert_matches_full(&service, &db, "constant type changed");
     }
 
+    /// A global constant built from another file's global constant changes.
+    #[test]
+    fn test_watch_global_constant_of_constant_change() {
+        let base_v1 = "<?php\nconst DERIVED_SOURCE = 1;\n";
+        let derived = "<?php\nconst DERIVED_FROM_SOURCE = DERIVED_SOURCE;\n";
+        let user = "<?php\n/** @return 1 */\nfunction returns_derived_source(): int { return DERIVED_FROM_SOURCE; }\n";
+
+        let mut db =
+            make_database(vec![("src/base.php", base_v1), ("src/derived.php", derived), ("src/user.php", user)]);
+        let mut service = make_watch_service(&db);
+        service.analyze().expect("Initial analysis failed.");
+        assert_matches_full(&service, &db, "initial");
+
+        let base_v2 = "<?php\nconst DERIVED_SOURCE = 2;\n";
+        db.update(FileId::new(b"src/base.php"), Cow::Owned(base_v2.as_bytes().to_vec()));
+        service.update_database(db.read_only());
+        service.analyze_incremental(None).expect("Incremental failed.");
+        assert_matches_full(&service, &db, "global constant changed");
+    }
+
     /// A global constant read by a function in another file changes.
     #[test]
     fn test_watch_global_constant_read_change() {
