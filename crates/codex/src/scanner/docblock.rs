@@ -171,6 +171,15 @@ pub fn apply_class_like_metadata_flag(
     true
 }
 
+/// The tags of a docblock ordered from the least trusted vendor to the most trusted, so the most trusted is applied last.
+pub fn tags_by_ascending_trust<'document, 'arena>(
+    document: &'document Document<'arena>,
+) -> impl Iterator<Item = &'arena Tag<'arena>> + 'document {
+    VENDORS_BY_ASCENDING_TRUST
+        .into_iter()
+        .flat_map(move |vendor| document.tags().filter(move |tag| tag.vendor == vendor))
+}
+
 pub fn for_each_tag_by_ascending_trust<'arena>(
     document: &Document<'arena>,
     mut apply: impl FnMut(&'arena Tag<'arena>),

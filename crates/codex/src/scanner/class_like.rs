@@ -58,6 +58,7 @@ use crate::scanner::class_like_constant::scan_class_like_constants;
 use crate::scanner::docblock::apply_class_like_metadata_flag;
 use crate::scanner::docblock::parse_docblock;
 use crate::scanner::docblock::parse_docblock_trivia;
+use crate::scanner::docblock::tags_by_ascending_trust;
 use crate::scanner::enum_case::scan_enum_case;
 use crate::scanner::property::scan_properties;
 use crate::scanner::ttype::get_type_metadata_from_type;
@@ -620,7 +621,7 @@ where
             }
         }
 
-        for tag in document.tags() {
+        for tag in tags_by_ascending_trust(&document) {
             let TagValue::Extends(extended_type) = &tag.value else {
                 continue;
             };
@@ -707,7 +708,7 @@ where
             }
         }
 
-        for tag in document.tags() {
+        for tag in tags_by_ascending_trust(&document) {
             let TagValue::Implements(implemented_type) = &tag.value else {
                 continue;
             };
@@ -1439,7 +1440,7 @@ where
                     );
                 }
 
-                for tag in document.tags() {
+                for tag in tags_by_ascending_trust(&document) {
                     let TagValue::Use(template_use) = &tag.value else {
                         continue;
                     };
