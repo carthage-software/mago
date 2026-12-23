@@ -32,7 +32,6 @@ serde = [
 ]
 
 [dev-dependencies]
-indoc = { workspace = true }
 pretty_assertions = { workspace = true }
 serde_json = { workspace = true }
 mago-bytes = { workspace = true }

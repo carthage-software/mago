@@ -1437,7 +1437,6 @@ dependencies = [
  "indexmap",
  "indoc",
  "itertools 0.15.0",
- "itoa",
  "mago-algebra",
  "mago-allocator",
  "mago-bytes",
@@ -1457,7 +1456,6 @@ dependencies = [
  "mago-word",
  "memchr",
  "regex",
- "ryu",
  "tracing",
 ]
 
@@ -1587,7 +1585,6 @@ dependencies = [
  "mago-span",
  "mago-syntax",
  "memchr",
- "pretty_assertions",
 ]
 
 [[package]]
@@ -1602,7 +1599,6 @@ name = "mago-formatter"
 version = "1.68.0"
 dependencies = [
  "foldhash",
- "indoc",
  "mago-allocator",
  "mago-bytes",
  "mago-database",
@@ -1869,7 +1865,6 @@ dependencies = [
 name = "mago-text-edit"
 version = "1.68.0"
 dependencies = [
- "pretty_assertions",
  "serde",
 ]
 
