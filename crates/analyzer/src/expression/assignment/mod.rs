@@ -239,6 +239,17 @@ where
         Rc::new(get_mixed())
     };
 
+    // A `@var` without a name on a destructuring statement types the destructured value, not each target.
+    let source_type = if source_expression.is_some()
+        && assignment_operator.is_none()
+        && matches!(target_expression, Expression::Array(_) | Expression::List(_))
+        && let Some((docblock_type, _)) = get_type_from_var_docblock(context, block_context, artifacts, None, true)
+    {
+        Rc::new(docblock_type)
+    } else {
+        source_type
+    };
+
     if let (Some(target_variable_id), None) = (&target_variable_id, assignment_operator)
         && block_context.flags.inside_loop()
         && !block_context.flags.inside_assignment_operation()
@@ -325,7 +336,7 @@ where
         target_variable_id,
         source_expression,
         Rc::clone(&source_type),
-        false,
+        source_expression.is_none(),
         property_write_kind,
     );
     block_context.flags.set_target_operands_analyzed(was_target_analyzed);
