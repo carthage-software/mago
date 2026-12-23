@@ -242,7 +242,33 @@ impl TPropertiesOf {
                     }
                 }
                 TAtomic::GenericParameter(parameter) if parameter.get_constraint().is_objecty() => {
-                    needs_unsealed = true;
+                    let Some(TAtomic::Array(TArray::Keyed(bound))) = Self::get_properties_of_targets(
+                        parameter.get_constraint().types.as_ref(),
+                        codebase,
+                        visibility_filter,
+                        false,
+                    ) else {
+                        needs_unsealed = true;
+                        continue;
+                    };
+
+                    resolved_any = true;
+                    needs_unsealed |= bound.parameters.is_some();
+                    for (key, (optional, property_type)) in bound.known_items.iter().flat_map(|items| items.iter()) {
+                        if let Some((_, existing_union)) = known_items.get_mut(key) {
+                            let mut types = existing_union.types.to_vec();
+                            types.extend(
+                                property_type
+                                    .types
+                                    .iter()
+                                    .filter(|atomic| !existing_union.types.contains(atomic))
+                                    .cloned(),
+                            );
+                            *existing_union = TUnion::from_vec(types);
+                        } else {
+                            known_items.insert(*key, (*optional, property_type.clone()));
+                        }
+                    }
                 }
                 _ => {}
             }
