@@ -276,6 +276,20 @@ where
     input_objects
 }
 
+fn resolve_template_constraint<'constraint>(
+    constraint: &'constraint TUnion,
+    template_result: &TemplateResult,
+    codebase: &CodebaseMetadata,
+) -> Cow<'constraint, TUnion> {
+    if !constraint.types.iter().any(TAtomic::is_generic_parameter) {
+        return Cow::Borrowed(constraint);
+    }
+
+    let replaced = inferred_type_replacer::replace(constraint, template_result, codebase);
+
+    Cow::Owned(TUnion::from_vec(expand_generic_parameters_to_constraints(&replaced)))
+}
+
 fn expand_generic_parameters_to_constraints(union: &TUnion) -> Vec<TAtomic> {
     let mut atomics = Vec::with_capacity(union.types.len());
     for atomic in union.types.iter() {
@@ -1389,7 +1403,7 @@ fn infer_templates_from_input_and_container_types<A>(
                     && !union_comparator::is_contained_by(
                         context.codebase,
                         &lower_bound_type,
-                        &constraint_union,
+                        &resolve_template_constraint(&constraint_union, template_result, context.codebase),
                         false,
                         false,
                         false,
@@ -1406,7 +1420,7 @@ fn infer_templates_from_input_and_container_types<A>(
                         if !union_comparator::is_contained_by(
                             context.codebase,
                             &lower_bound_type,
-                            &template.constraint,
+                            &resolve_template_constraint(&template.constraint, template_result, context.codebase),
                             false,
                             false,
                             false,
