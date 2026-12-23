@@ -100,6 +100,16 @@ where
     let mut matched_all_properties = true;
     let mut widened_assigned_type: Option<TUnion> = None;
     let mut native_float_types = Vec::new();
+    let in_place_union_type =
+        (matches!(write_kind, PropertyWriteKind::Mutation | PropertyWriteKind::ArrayAccessMutation)
+            && resolution_result.properties.len() > 1)
+            .then(|| {
+                resolution_result.properties.iter().fold(None, |union: Option<TUnion>, property| {
+                    Some(add_optional_union_type(property.property_type.clone(), union.as_ref(), context.codebase))
+                })
+            })
+            .flatten();
+    let mut in_place_mismatch_reported = false;
     for resolved_property in resolution_result.properties {
         has_read_clamp |= resolved_property.read_type.is_some();
         if let Some(native_type) = resolved_property.declaring_class_id.and_then(|class| {
@@ -154,7 +164,7 @@ where
             || union_comparator::is_contained_by(
                 context.codebase,
                 assigned_value_type,
-                &resolved_property.property_type,
+                in_place_union_type.as_ref().unwrap_or(&resolved_property.property_type),
                 assigned_value_type.ignore_nullable_issues(),
                 assigned_value_type.ignore_falsable_issues(),
                 false,
@@ -168,9 +178,10 @@ where
             });
         }
 
-        if !type_match_found {
+        if !type_match_found && !in_place_mismatch_reported {
+            in_place_mismatch_reported = in_place_union_type.is_some();
             let property_name = resolved_property.property_name;
-            let property_type_str = resolved_property.property_type.get_id();
+            let property_type_str = in_place_union_type.as_ref().unwrap_or(&resolved_property.property_type).get_id();
             let assigned_type_str = assigned_value_type.get_id();
 
             let mut issue;

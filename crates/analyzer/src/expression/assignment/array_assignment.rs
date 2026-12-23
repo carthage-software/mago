@@ -197,6 +197,7 @@ where
                 property_access,
                 &root_array_type,
                 root_var_id,
+                true,
             )
         });
 

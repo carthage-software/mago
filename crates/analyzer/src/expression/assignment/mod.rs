@@ -513,6 +513,7 @@ where
             property_access,
             &source_type,
             target_expression_id,
+            property_write_kind != PropertyWriteKind::Direct,
         )?,
         Expression::ArrayAccess(array_access) => {
             array_assignment::analyze(context, block_context, artifacts, array_access.into(), &source_type)?;

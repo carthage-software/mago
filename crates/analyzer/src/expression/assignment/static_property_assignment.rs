@@ -32,6 +32,7 @@ pub(crate) fn analyze<'ctx, 'arena, A>(
     property_access: &StaticPropertyAccess<'arena>,
     assigned_value_type: &TUnion,
     property_access_id: Option<Word>,
+    in_place: bool,
 ) -> Result<(), AnalysisError>
 where
     A: Arena,
@@ -49,6 +50,14 @@ where
     let mut matched_all_properties = true;
     let mut widened_assigned_type: Option<TUnion> = None;
     let mut native_float_types = Vec::new();
+    let in_place_union_type = (in_place && property_resolution.properties.len() > 1)
+        .then(|| {
+            property_resolution.properties.iter().fold(None, |union: Option<TUnion>, property| {
+                Some(add_optional_union_type(property.property_type.clone(), union.as_ref(), context.codebase))
+            })
+        })
+        .flatten();
+    let mut in_place_mismatch_reported = false;
     for resolved_property in property_resolution.properties {
         if let Some(native_type) = resolved_property.declaring_class_id.and_then(|class| {
             context
@@ -77,17 +86,19 @@ where
 
         let mut union_comparison_result = ComparisonResult::new();
 
+        let expected_type = in_place_union_type.as_ref().unwrap_or(&resolved_property.property_type);
         let type_match_found = union_comparator::is_contained_by(
             context.codebase,
             assigned_value_type,
-            &resolved_property.property_type,
+            expected_type,
             assigned_value_type.ignore_nullable_issues(),
             assigned_value_type.ignore_falsable_issues(),
             false,
             &mut union_comparison_result,
         );
 
-        if !type_match_found && union_comparison_result.type_coerced.is_none() {
+        if !type_match_found && union_comparison_result.type_coerced.is_none() && !in_place_mismatch_reported {
+            in_place_mismatch_reported = in_place_union_type.is_some();
             let declaring_class_display: String = match resolved_property.declaring_class_id {
                 Some(w) => w.to_string(),
                 None => "<object>".to_string(),
@@ -97,12 +108,12 @@ where
                     "{}::{} with declared type {}, cannot be assigned type {}",
                     declaring_class_display,
                     resolved_property.property_name,
-                    resolved_property.property_type.get_id(),
+                    expected_type.get_id(),
                     assigned_value_type.get_id(),
                 )),
             );
 
-            if let Some(type_diff) = get_type_diff(context, &resolved_property.property_type, assigned_value_type) {
+            if let Some(type_diff) = get_type_diff(context, expected_type, assigned_value_type) {
                 issue = issue.with_note(type_diff);
             }
 
