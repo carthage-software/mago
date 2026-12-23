@@ -93,15 +93,21 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
             value_type = get_mixed();
         }
 
-        let mut loop_block_context = block_context.clone();
-        loop_block_context.flags.set_inside_loop(true);
-        loop_block_context.break_types.push(BreakContext::Loop(self.span()));
         let value_expression = match self.target.value() {
             Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Reference(_), operand }) => operand,
             value => value,
         };
 
         let value_expression_id = get_block_expression_id(value_expression, context, block_context);
+        if let (Expression::Variable(Variable::Direct(_)), Some(value_expression_id)) =
+            (value_expression, value_expression_id)
+        {
+            block_context.remove_access_paths_of(value_expression_id);
+        }
+
+        let mut loop_block_context = block_context.clone();
+        loop_block_context.flags.set_inside_loop(true);
+        loop_block_context.break_types.push(BreakContext::Loop(self.span()));
 
         value_type.set_by_reference(is_by_reference);
 

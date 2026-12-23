@@ -56,7 +56,6 @@ pub(crate) fn is_contained_by(
             continue;
         };
 
-
         let Some(mut specialized_template_type) = get_specialized_template_type(
             codebase,
             *template_name,
@@ -83,7 +82,15 @@ pub(crate) fn is_contained_by(
 
         let bound = &template.constraint;
         let fits_bound = |input: &TUnion, container: &TUnion| {
-            union_comparator::is_contained_by(codebase, input, container, false, false, false, &mut ComparisonResult::new())
+            union_comparator::is_contained_by(
+                codebase,
+                input,
+                container,
+                false,
+                false,
+                false,
+                &mut ComparisonResult::new(),
+            )
         };
         let container_type_parameter = if !bound.is_mixed()
             && !bound.has_template_types()
