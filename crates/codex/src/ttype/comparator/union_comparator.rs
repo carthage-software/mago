@@ -379,7 +379,16 @@ fn is_contained_by_atomic(
             return true;
         }
         TAtomic::GenericParameter(TGenericParameter { intersection_types: None, constraint, .. })
-            if !container_has_template =>
+            if !container_has_template
+                || !container_type.types.iter().any(|container_type_part| {
+                    atomic_comparator::is_contained_by(
+                        codebase,
+                        input_type_part,
+                        container_type_part,
+                        inside_assertion,
+                        &mut ComparisonResult::new(),
+                    )
+                }) =>
         {
             let mut all_matched = true;
             for constraint_type_part in constraint.types.as_ref() {
@@ -393,7 +402,17 @@ fn is_contained_by_atomic(
                     ignore_false,
                     inside_assertion,
                     union_comparison_result,
-                );
+                ) || (container_has_template
+                    && matches!(constraint_type_part, TAtomic::Object(TObject::Enum(_)))
+                    && is_contained_by(
+                        codebase,
+                        &TUnion::from_atomic(constraint_type_part.clone()),
+                        container_type,
+                        ignore_null,
+                        ignore_false,
+                        inside_assertion,
+                        union_comparison_result,
+                    ));
             }
 
             return all_matched;
