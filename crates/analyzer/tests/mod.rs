@@ -4673,6 +4673,7 @@ test_case!(coalesce_after_either_is_set_is_not_null);
 test_case!(instanceof_of_never_value_is_never);
 test_case!(class_name_offset_is_a_known_key);
 test_case!(class_member_offset_is_remembered);
+test_case!(array_merge_keeps_keys_a_generic_array_cannot_hold);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

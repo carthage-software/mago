@@ -10,6 +10,7 @@ use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner::CombinerOptions;
@@ -250,7 +251,17 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
 
                             if key_type.has_string() || key_type.is_array_key() {
                                 for (key, (_, existing)) in merged_items.iter_mut() {
-                                    if !matches!(key, ArrayKey::Integer(_)) {
+                                    if let ArrayKey::String(string_key) = key
+                                        && can_expression_types_be_identical(
+                                            codebase,
+                                            &TUnion::from_atomic(TAtomic::Scalar(TScalar::String(
+                                                TString::known_literal(*string_key),
+                                            ))),
+                                            key_type,
+                                            false,
+                                            false,
+                                        )
+                                    {
                                         *existing = combine_union_types(
                                             existing,
                                             value_type,
@@ -261,12 +272,32 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
                                 }
                             }
 
+                            let renumbered_key_type = TUnion::from_vec(
+                                key_type
+                                    .types
+                                    .iter()
+                                    .flat_map(|atomic| match atomic {
+                                        TAtomic::Scalar(TScalar::Integer(_)) => {
+                                            vec![TAtomic::Scalar(TScalar::Integer(TInteger::From(0)))]
+                                        }
+                                        TAtomic::Scalar(TScalar::ArrayKey) => vec![
+                                            TAtomic::Scalar(TScalar::string()),
+                                            TAtomic::Scalar(TScalar::Integer(TInteger::From(0))),
+                                        ],
+                                        _ => vec![atomic.clone()],
+                                    })
+                                    .collect(),
+                            );
+
                             has_parameters = true;
                             merged_key_type = Some(match merged_key_type {
-                                Some(existing) => {
-                                    combine_union_types(&existing, key_type, codebase, CombinerOptions::default())
-                                }
-                                None => (**key_type).clone(),
+                                Some(existing) => combine_union_types(
+                                    &existing,
+                                    &renumbered_key_type,
+                                    codebase,
+                                    CombinerOptions::default(),
+                                ),
+                                None => renumbered_key_type,
                             });
                             merged_value_type = Some(match merged_value_type {
                                 Some(existing) => {
