@@ -4623,6 +4623,7 @@ test_case!(defined_guards_class_constant);
 test_case!(intersection_member_order_keeps_type_arguments);
 test_case!(unresolved_call_forgets_method_results);
 test_case!(different_templates_are_not_interchangeable);
+test_case!(overlapping_array_and_class_string_intersections);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

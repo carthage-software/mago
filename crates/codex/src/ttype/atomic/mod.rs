@@ -128,6 +128,15 @@ impl TAtomic {
             (TAtomic::Scalar(TScalar::ClassLikeString(left)), TAtomic::Scalar(TScalar::ClassLikeString(right))) => {
                 left.intersect(right).map(|string| TAtomic::Scalar(TScalar::ClassLikeString(string)))
             }
+            (TAtomic::Scalar(TScalar::ClassLikeString(class_string)), TAtomic::Scalar(TScalar::String(string)))
+            | (TAtomic::Scalar(TScalar::String(string)), TAtomic::Scalar(TScalar::ClassLikeString(class_string)))
+                if string.literal.is_none_or(|literal| literal.is_unspecified())
+                    && !string.is_numeric
+                    && !string.is_callable
+                    && string.casing.is_unspecified() =>
+            {
+                Some(TAtomic::Scalar(TScalar::ClassLikeString(class_string.clone())))
+            }
             _ => None,
         }
     }

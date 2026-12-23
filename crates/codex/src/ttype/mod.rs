@@ -1397,12 +1397,7 @@ fn intersect_atomic_types(
     }
 
     if let (TAtomic::Array(left_array), TAtomic::Array(right_array)) = (type_1, type_2) {
-        let array_has_known_shape = |array: &TArray| match array {
-            TArray::List(list) => list.known_elements.is_some(),
-            TArray::Keyed(keyed) => keyed.known_items.is_some(),
-        };
-
-        if array_has_known_shape(left_array) || array_has_known_shape(right_array) {
+        if left_array.has_known_shape() || right_array.has_known_shape() {
             return None;
         }
 

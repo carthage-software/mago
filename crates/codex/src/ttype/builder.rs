@@ -677,6 +677,16 @@ fn intersect_unions(left: TUnion, right: TUnion, ttype: &Type<'_>) -> Result<TUn
                 continue;
             }
 
+            if let (TAtomic::Array(left_array), TAtomic::Array(right_array)) = (&left_type, right_type)
+                && !left_array.has_known_shape()
+                && !right_array.has_known_shape()
+            {
+                let mut intersection = TDerivedIntersection::new(TUnion::from_atomic(left_type.clone()));
+                intersection.add_intersection_type(right_type.clone());
+                intersection_types.push(TAtomic::Derived(TDerived::Intersection(intersection)));
+                continue;
+            }
+
             let named_on_right = matches!(left_type, TAtomic::Object(TObject::HasMethod(_) | TObject::HasProperty(_)))
                 && matches!(
                     right_type,

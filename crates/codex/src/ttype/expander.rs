@@ -516,6 +516,21 @@ fn expand_derived_intersection(
                     continue;
                 }
 
+                if let (TAtomic::Array(base_array), TAtomic::Array(additional_array)) = (&base, additional)
+                    && !base_array.has_known_shape()
+                    && !additional_array.has_known_shape()
+                {
+                    match crate::ttype::intersect_union_types(
+                        &TUnion::from_atomic(base.clone()),
+                        &TUnion::from_atomic(additional.clone()),
+                        codebase,
+                    ) {
+                        Some(intersection) => next_results.extend(intersection.types.into_owned()),
+                        None => next_results.push(TAtomic::Never),
+                    }
+                    continue;
+                }
+
                 let mut result = base.clone();
                 if !result.add_intersection_type(additional.clone()) {
                     return vec![TAtomic::Derived(TDerived::Intersection(intersection.clone()))];
