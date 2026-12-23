@@ -4648,6 +4648,7 @@ test_case!(spread_of_union_treats_members_as_alternatives);
 test_case!(object_key_written_into_null_is_invalid);
 test_case!(unnamed_var_types_destructured_value);
 test_case!(template_intersection_reaches_every_union_member);
+test_case!(loop_nesting_recursive_alias_keeps_alias);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

@@ -36,6 +36,8 @@ use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combine_union_types_preserving_array_shapes;
 use mago_codex::ttype::combine_union_types_rc;
 use mago_codex::ttype::combiner::CombinerOptions;
+use mago_codex::ttype::comparator::ComparisonResult;
+use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_arraykey;
 use mago_codex::ttype::get_iterable_parameters;
@@ -1029,7 +1031,7 @@ where
                     if let Some(current_type) = continue_context.locals.get(&variable_id).cloned() {
                         let current_type = match previous_pass_types.get(&variable_id) {
                             Some(previous_type) if !Rc::ptr_eq(previous_type, &current_type) => {
-                                match widen_growing_integers(&current_type, previous_type) {
+                                match widen_growing_integers(context.codebase, &current_type, previous_type) {
                                     Some(widened) => {
                                         let widened = Rc::new(widened);
                                         continue_context.locals.insert(variable_id, Rc::clone(&widened));
@@ -1068,7 +1070,9 @@ where
                                 ));
                             }
 
-                            if let Some(widened) = widen_growing_integers(&current_type, previous_type) {
+                            if let Some(widened) =
+                                widen_growing_integers(context.codebase, &current_type, previous_type)
+                            {
                                 current_type = Rc::new(widened);
                             }
 
@@ -2899,9 +2903,22 @@ where
 /// Opens an integer bound that grew between two loop passes, and generalises string literals that
 /// keep growing, so a counter or a built string does not end up as a finite set of literals.
 /// Array values are widened the same way.
-fn widen_growing_integers(current: &TUnion, previous: &TUnion) -> Option<TUnion> {
+fn widen_growing_integers(codebase: &CodebaseMetadata, current: &TUnion, previous: &TUnion) -> Option<TUnion> {
     let depth = array_depth(current);
     if depth > GROWING_ARRAY_DEPTH_LIMIT && depth > array_depth(previous) {
+        // A type that already holds the deeper one, such as a recursive alias, needs no widening.
+        if union_comparator::is_contained_by(
+            codebase,
+            current,
+            previous,
+            false,
+            false,
+            false,
+            &mut ComparisonResult::new(),
+        ) {
+            return Some(previous.clone());
+        }
+
         return Some(
             current.clone_with_types(
                 current
@@ -3020,13 +3037,13 @@ fn widen_growing_integers(current: &TUnion, previous: &TUnion) -> Option<TUnion>
         let widened = previous_value.and_then(|previous_value| match atomic {
             TAtomic::Array(TArray::Keyed(keyed)) => {
                 let (key, value) = keyed.parameters.as_ref()?;
-                let widened_value = widen_growing_integers(value, previous_value)?;
+                let widened_value = widen_growing_integers(codebase, value, previous_value)?;
                 let mut keyed = keyed.clone();
                 keyed.parameters = Some((Arc::clone(key), Arc::new(widened_value)));
                 Some(TAtomic::Array(TArray::Keyed(keyed)))
             }
             TAtomic::Array(TArray::List(list)) => {
-                let widened_value = widen_growing_integers(&list.element_type, previous_value)?;
+                let widened_value = widen_growing_integers(codebase, &list.element_type, previous_value)?;
                 let mut list = list.clone();
                 list.element_type = Arc::new(widened_value);
                 Some(TAtomic::Array(TArray::List(list)))
