@@ -803,6 +803,26 @@ fn expand_object(object: &mut TObject, codebase: &CodebaseMetadata, options: &Ty
         return;
     };
 
+    if named.type_parameters.is_some()
+        && !named.is_this
+        && !named.is_static
+        && let Some(index) = named.intersection_types.as_deref().and_then(|intersections| {
+            intersections.iter().position(|intersection| {
+                matches!(intersection, TAtomic::Object(TObject::Named(member))
+                    if member.type_parameters.is_none()
+                        && codebase.is_instance_of(member.name.as_bytes(), named.name.as_bytes())
+                        && !member.name.as_bytes().eq_ignore_ascii_case(named.name.as_bytes())
+                        && codebase.get_class_like_by_name(member.name).is_some_and(|metadata| !metadata.template_types.is_empty()))
+            })
+        })
+        && let Some(mut intersections) = named.intersection_types.take()
+        && let TAtomic::Object(TObject::Named(mut descendant)) = intersections.remove(index)
+    {
+        intersections.insert(0, TAtomic::Object(TObject::Named(std::mem::replace(named, TNamedObject::new(descendant.name)))));
+        descendant.intersection_types = Some(intersections);
+        *named = descendant;
+    }
+
     let mut class_metadata = codebase.get_class_like_by_name(named.name);
 
     // A trait is not a type: `self` in a trait method names the class using the trait.
