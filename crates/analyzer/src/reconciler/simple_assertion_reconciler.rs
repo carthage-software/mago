@@ -1227,7 +1227,9 @@ where
             TAtomic::Scalar(TScalar::String(existing_string)) => {
                 did_remove_type = true; // we remove the `non-numeric` string part
 
-                acceptable_types.push(TAtomic::Scalar(TScalar::String(existing_string.as_numeric(false))));
+                if !existing_string.is_callable {
+                    acceptable_types.push(TAtomic::Scalar(TScalar::String(existing_string.as_numeric(false))));
+                }
             }
             TAtomic::GenericParameter(generic_parameter) => {
                 did_remove_type = true;
@@ -1293,7 +1295,7 @@ where
                     continue;
                 }
 
-                if is_callable && existing_string.is_numeric {
+                if (is_callable && existing_string.is_numeric) || (is_numeric && existing_string.is_callable) {
                     did_remove_type = true;
                     continue;
                 }
