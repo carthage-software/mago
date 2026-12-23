@@ -691,6 +691,13 @@ fn get_combined_keyed_array_union_container(
     })))
 }
 
+/// Whether two types can hold an identical value, outside of an assertion and without type coercion.
+#[inline]
+#[must_use]
+pub fn can_be_identical(codebase: &CodebaseMetadata, type1: &TUnion, type2: &TUnion) -> bool {
+    can_expression_types_be_identical(codebase, type1, type2, false, false)
+}
+
 #[must_use]
 pub fn can_expression_types_be_identical(
     codebase: &CodebaseMetadata,

@@ -110,26 +110,14 @@ impl TIndexAccess {
                             && let Some(known_items) = keyed_array.known_items.as_deref()
                         {
                             for (known_key, (_, known_item_type)) in known_items {
-                                if union_comparator::can_expression_types_be_identical(
-                                    codebase,
-                                    &index_union,
-                                    &known_key.to_union(),
-                                    false,
-                                    false,
-                                ) {
+                                if union_comparator::can_be_identical(codebase, &index_union, &known_key.to_union()) {
                                     indexed_values.extend(known_item_type.types.iter().cloned());
                                 }
                             }
                         }
 
                         if let Some((key_type, value_type)) = keyed_array.get_generic_parameters()
-                            && union_comparator::can_expression_types_be_identical(
-                                codebase,
-                                &index_union,
-                                key_type,
-                                false,
-                                false,
-                            )
+                            && union_comparator::can_be_identical(codebase, &index_union, key_type)
                         {
                             indexed_values.extend(value_type.types.iter().cloned());
                         }

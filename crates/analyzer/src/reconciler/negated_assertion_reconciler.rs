@@ -349,12 +349,10 @@ fn subtract_complex_type<A>(
             }
             (TAtomic::Callable(callable), TAtomic::Array(_))
                 if !callable.is_closure()
-                    && atomic_comparator::is_contained_by(
+                    && atomic_comparator::is_contained(
                         context.codebase,
                         &get_callable_array_shape(),
                         assertion_type,
-                        false,
-                        &mut ComparisonResult::new(),
                     ) =>
             {
                 *can_be_disjunct = true;

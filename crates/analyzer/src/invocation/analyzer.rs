@@ -2213,12 +2213,10 @@ fn validate_unpacked_argument_elements<'ctx, 'arena, A>(
                             );
 
                             if list.known_count.is_some()
-                                || !union_comparator::can_expression_types_be_identical(
+                                || !union_comparator::can_be_identical(
                                     context.codebase,
                                     element_type,
                                     &final_parameter_type,
-                                    false,
-                                    false,
                                 )
                             {
                                 verify_argument_type(

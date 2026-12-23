@@ -499,13 +499,7 @@ where
                         }
 
                         let key_may_be = |property_key_type: TUnion| {
-                            union_comparator::can_expression_types_be_identical(
-                                context.codebase,
-                                &property_key_type,
-                                &key_type,
-                                false,
-                                false,
-                            )
+                            union_comparator::can_be_identical(context.codebase, &property_key_type, &key_type)
                         };
                         let string_key = |value| {
                             TUnion::from_atomic(TAtomic::Scalar(TScalar::String(TString::known_literal(value))))
@@ -1024,13 +1018,7 @@ fn handle_variadic_array_element<'arena, A>(
                                         )));
 
                                         for (key_bound, earlier_value) in &array_creation_info.unknown_key_values {
-                                            if union_comparator::can_expression_types_be_identical(
-                                                context.codebase,
-                                                &key,
-                                                key_bound,
-                                                false,
-                                                false,
-                                            ) {
+                                            if union_comparator::can_be_identical(context.codebase, &key, key_bound) {
                                                 value_type = combine_union_types(
                                                     &value_type,
                                                     earlier_value,

@@ -1831,24 +1831,16 @@ where
                             continue;
                         }
                     } else if let Some((key_parameter, _)) = parameters
-                        && union_comparator::can_expression_types_be_identical(
+                        && union_comparator::can_be_identical(
                             context.codebase,
                             &key_name.to_general_union(),
                             key_parameter,
-                            false,
-                            false,
                         )
                     {
                         did_remove_type = true;
                     }
                 } else if let Some((key_parameter, _)) = parameters
-                    && union_comparator::can_expression_types_be_identical(
-                        context.codebase,
-                        &key_name.to_general_union(),
-                        key_parameter,
-                        false,
-                        false,
-                    )
+                    && union_comparator::can_be_identical(context.codebase, &key_name.to_general_union(), key_parameter)
                 {
                     did_remove_type = true;
                 }

@@ -544,19 +544,8 @@ where
                         .iter()
                         .filter(|native_atomic| {
                             !effective_type.types.iter().any(|docblock_atomic| {
-                                atomic_comparator::is_contained_by(
-                                    context.codebase,
-                                    native_atomic,
-                                    docblock_atomic,
-                                    false,
-                                    &mut ComparisonResult::default(),
-                                ) || atomic_comparator::is_contained_by(
-                                    context.codebase,
-                                    docblock_atomic,
-                                    native_atomic,
-                                    false,
-                                    &mut ComparisonResult::default(),
-                                )
+                                atomic_comparator::is_contained(context.codebase, native_atomic, docblock_atomic)
+                                    || atomic_comparator::is_contained(context.codebase, docblock_atomic, native_atomic)
                             })
                         })
                         .collect();
@@ -1253,19 +1242,8 @@ fn check_return_type_metadata_width<'ctx, A>(
     let any_inferred_matches = |declared_atomic: &TAtomic| -> bool {
         artifacts.inferred_return_types.iter().any(|ret| {
             ret.types.iter().any(|inferred_atomic| {
-                atomic_comparator::is_contained_by(
-                    context.codebase,
-                    inferred_atomic,
-                    declared_atomic,
-                    false,
-                    &mut ComparisonResult::default(),
-                ) || atomic_comparator::is_contained_by(
-                    context.codebase,
-                    declared_atomic,
-                    inferred_atomic,
-                    false,
-                    &mut ComparisonResult::default(),
-                )
+                atomic_comparator::is_contained(context.codebase, inferred_atomic, declared_atomic)
+                    || atomic_comparator::is_contained(context.codebase, declared_atomic, inferred_atomic)
             })
         })
     };
@@ -1273,13 +1251,7 @@ fn check_return_type_metadata_width<'ctx, A>(
     let inferred_fully_in_declared = artifacts.inferred_return_types.iter().all(|ret| {
         ret.types.iter().all(|inferred_atomic| {
             expanded_declared.types.iter().any(|declared_atomic| {
-                atomic_comparator::is_contained_by(
-                    context.codebase,
-                    inferred_atomic,
-                    declared_atomic,
-                    false,
-                    &mut ComparisonResult::default(),
-                )
+                atomic_comparator::is_contained(context.codebase, inferred_atomic, declared_atomic)
             })
         })
     });

@@ -1280,13 +1280,7 @@ where
             }
             TAtomic::Scalar(TScalar::String(existing_string)) => {
                 if existing_string.is_known_literal() {
-                    if atomic_comparator::is_contained_by(
-                        context.codebase,
-                        atomic,
-                        asserted_type.get_single(),
-                        false,
-                        &mut ComparisonResult::new(),
-                    ) {
+                    if atomic_comparator::is_contained(context.codebase, atomic, asserted_type.get_single()) {
                         acceptable_types.push(atomic.clone());
                     } else {
                         did_remove_type = true;
@@ -1416,13 +1410,7 @@ where
             }
             _ => {
                 if (matches!(assertion, Assertion::IsEqual(_)) && atomic.is_numeric())
-                    || atomic_comparator::is_contained_by(
-                        context.codebase,
-                        atomic,
-                        asserted_type.get_single(),
-                        false,
-                        &mut ComparisonResult::new(),
-                    )
+                    || atomic_comparator::is_contained(context.codebase, atomic, asserted_type.get_single())
                 {
                     acceptable_types.push(atomic.clone());
                 } else {
@@ -1492,13 +1480,7 @@ where
                 did_remove_type = true;
             }
             _ => {
-                if atomic_comparator::is_contained_by(
-                    context.codebase,
-                    atomic,
-                    &TAtomic::Scalar(TScalar::Bool(boolean)),
-                    false,
-                    &mut ComparisonResult::new(),
-                ) {
+                if atomic_comparator::is_contained(context.codebase, atomic, &TAtomic::Scalar(TScalar::Bool(boolean))) {
                     acceptable_types.push(atomic.clone());
                 } else {
                     did_remove_type = true;
@@ -1643,12 +1625,10 @@ where
                 did_remove_type = true;
             }
             _ => {
-                if atomic_comparator::is_contained_by(
+                if atomic_comparator::is_contained(
                     context.codebase,
                     atomic,
                     &TAtomic::Scalar(TScalar::Integer(*integer)),
-                    false,
-                    &mut ComparisonResult::new(),
                 ) {
                     acceptable_types.push(atomic.clone());
                 } else {
@@ -2448,12 +2428,10 @@ where
                         continue;
                     }
                 } else if let Some((key_param, value_param)) = parameters {
-                    if union_comparator::can_expression_types_be_identical(
+                    if union_comparator::can_be_identical(
                         context.codebase,
                         &key_name.to_general_union(),
                         key_param.as_ref(),
-                        false,
-                        false,
                     ) {
                         *non_empty = true;
                         *known_items = Some(BTreeMap::from([(key_name, (false, (**value_param).clone()))]).into());
@@ -2599,13 +2577,7 @@ where
                         continue;
                     }
                 } else if let Some((key_param, value_param)) = parameters {
-                    if union_comparator::can_expression_types_be_identical(
-                        context.codebase,
-                        &key_name.to_general_union(),
-                        key_param,
-                        false,
-                        false,
-                    ) {
+                    if union_comparator::can_be_identical(context.codebase, &key_name.to_general_union(), key_param) {
                         let nonnull = subtract_null(context, assertion, value_param, None, negated, None);
                         *known_items = Some(BTreeMap::from([(key_name, (false, nonnull))]).into());
                     } else {
@@ -2686,13 +2658,7 @@ where
             TAtomic::Iterable(iterable) => {
                 let key_param = iterable.get_key_type().clone();
                 let value_param = iterable.get_value_type().clone();
-                if union_comparator::can_expression_types_be_identical(
-                    context.codebase,
-                    &key_name.to_general_union(),
-                    &key_param,
-                    false,
-                    false,
-                ) {
+                if union_comparator::can_be_identical(context.codebase, &key_name.to_general_union(), &key_param) {
                     let nonnull = subtract_null(context, assertion, &value_param, None, negated, None);
                     acceptable_types.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
                         known_items: Some(BTreeMap::from([(key_name, (false, nonnull))]).into()),

@@ -81,6 +81,13 @@ impl Drop for AliasComparisonGuard {
     }
 }
 
+/// Whether `input_type_part` is contained by `container_type_part`, outside of an assertion.
+#[inline]
+#[must_use]
+pub fn is_contained(codebase: &CodebaseMetadata, input_type_part: &TAtomic, container_type_part: &TAtomic) -> bool {
+    is_contained_by(codebase, input_type_part, container_type_part, false, &mut ComparisonResult::new())
+}
+
 pub fn is_contained_by(
     codebase: &CodebaseMetadata,
     input_type_part: &TAtomic,

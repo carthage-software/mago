@@ -404,13 +404,9 @@ fn forget_aliased_properties<'ctx, A>(
             *key != property_access_id
                 && base.starts_with(b"$")
                 && match (object_type, block_context.locals.get(&word(base))) {
-                    (Some(object_type), Some(base_type)) => union_comparator::can_expression_types_be_identical(
-                        context.codebase,
-                        object_type,
-                        base_type,
-                        false,
-                        false,
-                    ),
+                    (Some(object_type), Some(base_type)) => {
+                        union_comparator::can_be_identical(context.codebase, object_type, base_type)
+                    }
                     _ => true,
                 }
         })

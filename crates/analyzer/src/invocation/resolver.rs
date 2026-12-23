@@ -726,19 +726,14 @@ where
             matches!(
                 (subject_part.effective_int_or_float(), target_int_or_float),
                 (Some(true), Some(false)) | (Some(false), Some(true))
-            ) || !union_comparator::can_expression_types_be_identical(
-                context.codebase,
-                &subject_part,
-                &target,
-                false,
-                false,
-            ) || !union_comparator::can_expression_types_be_identical(
-                context.codebase,
-                &subject_part,
-                &target,
-                true,
-                false,
-            )
+            ) || !union_comparator::can_be_identical(context.codebase, &subject_part, &target)
+                || !union_comparator::can_expression_types_be_identical(
+                    context.codebase,
+                    &subject_part,
+                    &target,
+                    true,
+                    false,
+                )
         });
 
         let are_disjoint = are_parts_disjoint
@@ -857,13 +852,7 @@ fn drop_rejected_arguments<A>(
         .types
         .iter()
         .filter(|atomic| {
-            union_comparator::can_expression_types_be_identical(
-                context.codebase,
-                &TUnion::from_atomic((*atomic).clone()),
-                native,
-                false,
-                false,
-            )
+            union_comparator::can_be_identical(context.codebase, &TUnion::from_atomic((*atomic).clone()), native)
         })
         .cloned()
         .collect();
@@ -894,13 +883,7 @@ where
                 !subject_optional
                     && target_items.get(key).is_some_and(|(target_optional, target_value)| {
                         !target_optional
-                            && !union_comparator::can_expression_types_be_identical(
-                                context.codebase,
-                                subject_value,
-                                target_value,
-                                false,
-                                false,
-                            )
+                            && !union_comparator::can_be_identical(context.codebase, subject_value, target_value)
                     })
             })
         })

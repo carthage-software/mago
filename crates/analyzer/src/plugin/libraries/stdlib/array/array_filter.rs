@@ -20,7 +20,6 @@ use mago_codex::ttype::atomic::mixed::truthiness::TMixedTruthiness;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::combiner::combine;
-use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::atomic_comparator;
 use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_keyed_array;
@@ -150,8 +149,8 @@ where
 /// Whether no value of `value_type` can satisfy `assertions`.
 fn is_rejected(value_type: &TUnion, assertions: &[Assertion], codebase: &CodebaseMetadata) -> bool {
     let overlaps = |variant: &TAtomic, asserted: &TAtomic| {
-        atomic_comparator::is_contained_by(codebase, variant, asserted, false, &mut ComparisonResult::default())
-            || atomic_comparator::is_contained_by(codebase, asserted, variant, false, &mut ComparisonResult::default())
+        atomic_comparator::is_contained(codebase, variant, asserted)
+            || atomic_comparator::is_contained(codebase, asserted, variant)
             || intersect_union_types(
                 &TUnion::from_atomic(variant.clone()),
                 &TUnion::from_atomic(asserted.clone()),
@@ -177,7 +176,7 @@ fn is_rejected(value_type: &TUnion, assertions: &[Assertion], codebase: &Codebas
 
     assertions.iter().any(|assertion| {
         matches!(assertion, Assertion::IsNotType(atomic) if value_type.types.iter().all(|variant| {
-            atomic_comparator::is_contained_by(codebase, variant, atomic, false, &mut ComparisonResult::default())
+            atomic_comparator::is_contained(codebase, variant, atomic)
         }))
     })
 }
@@ -379,26 +378,14 @@ pub(super) fn apply_assertion_to_narrow_type(
                     continue;
                 }
 
-                let variant_is_subtype = atomic_comparator::is_contained_by(
-                    codebase,
-                    variant,
-                    atomic,
-                    false,
-                    &mut ComparisonResult::default(),
-                );
+                let variant_is_subtype = atomic_comparator::is_contained(codebase, variant, atomic);
 
                 if variant_is_subtype {
                     retained.push(variant.clone());
                     continue;
                 }
 
-                let asserted_is_subtype = atomic_comparator::is_contained_by(
-                    codebase,
-                    atomic,
-                    variant,
-                    false,
-                    &mut ComparisonResult::default(),
-                );
+                let asserted_is_subtype = atomic_comparator::is_contained(codebase, atomic, variant);
 
                 if asserted_is_subtype {
                     retained.push(atomic.clone());
@@ -415,9 +402,7 @@ pub(super) fn apply_assertion_to_narrow_type(
         }
         Assertion::IsNotType(atomic) => {
             let mut result = original_type.clone();
-            result.types.to_mut().retain(|t| {
-                !atomic_comparator::is_contained_by(codebase, t, atomic, false, &mut ComparisonResult::default())
-            });
+            result.types.to_mut().retain(|t| !atomic_comparator::is_contained(codebase, t, atomic));
 
             if result.types.is_empty() { original_type } else { result }
         }

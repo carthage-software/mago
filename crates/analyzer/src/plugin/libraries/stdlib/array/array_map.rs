@@ -314,8 +314,7 @@ fn resolve_atomic_with_argument(
         &mut comparison_result,
     );
 
-    let are_disjoint =
-        !union_comparator::can_expression_types_be_identical(codebase, &subject, &conditional.target, false, false);
+    let are_disjoint = !union_comparator::can_be_identical(codebase, &subject, &conditional.target);
 
     if are_disjoint {
         return if conditional.negated { then.types.into_owned() } else { otherwise.types.into_owned() };

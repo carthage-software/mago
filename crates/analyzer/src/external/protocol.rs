@@ -2620,9 +2620,7 @@ fn compare_types(
     match operation {
         TYPE_COMPARISON_EQUAL => Ok(left == right),
         TYPE_COMPARISON_CONTAINED_BY => Ok(union_comparator::is_contained(codebase, left, right)),
-        TYPE_COMPARISON_CAN_BE_IDENTICAL => {
-            Ok(union_comparator::can_expression_types_be_identical(codebase, left, right, false, false))
-        }
+        TYPE_COMPARISON_CAN_BE_IDENTICAL => Ok(union_comparator::can_be_identical(codebase, left, right)),
         unknown => Err(protocol(format!("unknown type comparison operation {unknown}"))),
     }
 }

@@ -451,7 +451,7 @@ fn evaluate_conditional(
     if union_comparator::is_contained_by(codebase, &subject, &target, false, false, true, &mut ComparisonResult::new())
     {
         (!conditional.negated, conditional.negated)
-    } else if union_comparator::can_expression_types_be_identical(codebase, &subject, &target, false, false) {
+    } else if union_comparator::can_be_identical(codebase, &subject, &target) {
         (true, true)
     } else {
         (conditional.negated, !conditional.negated)

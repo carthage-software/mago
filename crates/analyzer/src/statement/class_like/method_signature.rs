@@ -524,12 +524,10 @@ pub fn validate_method_signature_compatibility(
 
             if !is_compatible
                 && (child_return.from_docblock
-                    || !union_comparator::can_expression_types_be_identical(
+                    || !union_comparator::can_be_identical(
                         codebase,
                         &expanded_child_return_type,
                         &expanded_parent_return_type,
-                        false,
-                        false,
                     ))
             {
                 issues.push(SignatureCompatibilityIssue::IncompatibleReturnType {

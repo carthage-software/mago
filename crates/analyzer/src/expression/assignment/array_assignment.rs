@@ -844,13 +844,7 @@ where
 
                                 let index_type =
                                     TUnion::from_atomic(TAtomic::Scalar(TScalar::literal_int(*index as i64)));
-                                if union_comparator::can_expression_types_be_identical(
-                                    context.codebase,
-                                    &index_type,
-                                    &key_type,
-                                    false,
-                                    false,
-                                ) {
+                                if union_comparator::can_be_identical(context.codebase, &index_type, &key_type) {
                                     *entry = combine_union_types(
                                         entry,
                                         value_type,
@@ -889,13 +883,7 @@ where
                                 }
 
                                 let item_key_type = TUnion::from_atomic(item_key.to_atomic());
-                                if union_comparator::can_expression_types_be_identical(
-                                    context.codebase,
-                                    &item_key_type,
-                                    &key_type,
-                                    false,
-                                    false,
-                                ) {
+                                if union_comparator::can_be_identical(context.codebase, &item_key_type, &key_type) {
                                     *entry = combine_union_types(
                                         entry,
                                         value_type,

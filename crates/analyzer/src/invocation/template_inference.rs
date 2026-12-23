@@ -468,13 +468,7 @@ fn infer_templates_from_input_and_container_types<A>(
                         return false;
                     }
 
-                    atomic_comparator::is_contained_by(
-                        context.codebase,
-                        argument_atomic,
-                        container_atomic,
-                        false,
-                        &mut ComparisonResult::default(),
-                    )
+                    atomic_comparator::is_contained(context.codebase, argument_atomic, container_atomic)
                 })
         })
         .cloned()
@@ -1473,12 +1467,10 @@ fn infer_templates_from_input_and_container_types<A>(
                             && (sibling.any_child_node(holds_this_template)
                                 || (!mentions_other_template(TypeRef::Atomic(sibling))
                                     && !sibling.any_child_node(mentions_other_template)))
-                            && atomic_comparator::is_contained_by(
+                            && atomic_comparator::is_contained(
                                 context.codebase,
                                 input_atomic,
                                 &resolve_atomic_unbound_templates(sibling),
-                                false,
-                                &mut ComparisonResult::default(),
                             )
                     })
                 })

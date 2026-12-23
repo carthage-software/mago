@@ -692,13 +692,7 @@ where
         &mut atomic_comparison_results,
     ) {
         if matches!(first_type, TAtomic::Object(TObject::Named(named)) if named.get_type_parameters().is_some_and(|parameters| parameters.iter().any(TUnion::has_template_types)))
-            && atomic_comparator::is_contained_by(
-                context.codebase,
-                first_type,
-                second_type,
-                false,
-                &mut ComparisonResult::new(),
-            )
+            && atomic_comparator::is_contained(context.codebase, first_type, second_type)
         {
             return Some(first_type.clone());
         }
@@ -755,13 +749,7 @@ where
 
         let mut narrowed_type = intersect_atomic_with_atomic(context, &bare_type, second_type)?;
         for intersection in intersections {
-            if atomic_comparator::is_contained_by(
-                context.codebase,
-                &narrowed_type,
-                intersection,
-                false,
-                &mut ComparisonResult::new(),
-            ) {
+            if atomic_comparator::is_contained(context.codebase, &narrowed_type, intersection) {
                 continue;
             }
 
