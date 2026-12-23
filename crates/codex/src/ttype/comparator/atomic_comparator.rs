@@ -600,13 +600,20 @@ pub fn is_contained_by(
         }
 
         if matches!(container_type_part, TAtomic::Object(TObject::Named(obj)) if obj.has_type_parameters())
-            && !generic_comparator::is_contained_by(
-                codebase,
-                input_type_part,
-                container_type_part,
-                inside_assertion,
-                atomic_comparison_result,
-            )
+            && !match input_type_part {
+                TAtomic::GenericParameter(TGenericParameter { constraint, .. }) => {
+                    constraint.types.iter().any(|part| {
+                        is_contained_by(codebase, part, container_type_part, inside_assertion, atomic_comparison_result)
+                    })
+                }
+                _ => generic_comparator::is_contained_by(
+                    codebase,
+                    input_type_part,
+                    container_type_part,
+                    inside_assertion,
+                    atomic_comparison_result,
+                ),
+            }
         {
             return false;
         }
