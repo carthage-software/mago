@@ -269,6 +269,51 @@ mod tests {
     }
 
     test_lint_success! {
+        name = compact_marks_names_from_arrays_and_expressions_as_used,
+        rule = NoRedundantVariableRule,
+        code = indoc! {r#"
+            <?php
+
+            function in_an_array() {
+                $a = 1;
+                $b = 2;
+                return compact(['a', ['b']]);
+            }
+
+            function any_name(string $name) {
+                $a = 1;
+                return compact($name);
+            }
+
+            function one_of_two(bool $first) {
+                $a = 1;
+                $b = 2;
+                return compact('a', $first ? 'a' : 'b');
+            }
+
+            function unpacked(array $names) {
+                $a = 1;
+                return compact(...$names);
+            }
+        "#}
+    }
+
+    test_lint_failure! {
+        name = compact_array_marks_only_its_names_as_used,
+        rule = NoRedundantVariableRule,
+        count = 1,
+        code = indoc! {r#"
+            <?php
+
+            function f() {
+                $a = 1;
+                $b = 2;
+                return compact(['a']);
+            }
+        "#}
+    }
+
+    test_lint_success! {
         name = extract_bails_function,
         rule = NoRedundantVariableRule,
         code = indoc! {r#"

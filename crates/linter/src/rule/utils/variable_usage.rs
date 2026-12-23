@@ -432,6 +432,45 @@ impl<'arena, R: Recorder<'arena>> UsageWalker<'arena, R> {
         self.ctx = saved;
     }
 
+    fn walk_compact_names<'ast>(&mut self, value: &'ast Expression<'arena>, ctx: &mut ())
+    where
+        R: Sync + Send,
+    {
+        let elements = match value {
+            Expression::Literal(Literal::String(lit)) => {
+                for key in self.rec.tracked_names() {
+                    if key.strip_prefix(b"$").is_some_and(|name| lit.value == Some(name)) {
+                        self.rec.record_read(key);
+                    }
+                }
+
+                return;
+            }
+            Expression::Array(array) => &array.elements,
+            Expression::LegacyArray(array) => &array.elements,
+            _ => {
+                self.walk_expression(value, ctx);
+                for key in self.rec.tracked_names() {
+                    self.rec.record_read(key);
+                }
+
+                return;
+            }
+        };
+
+        for element in elements.iter() {
+            match element {
+                ArrayElement::KeyValue(element) => {
+                    self.walk_expression(element.key, ctx);
+                    self.walk_compact_names(element.value, ctx);
+                }
+                ArrayElement::Value(element) => self.walk_compact_names(element.value, ctx),
+                ArrayElement::Variadic(element) => self.walk_compact_names(element.value, ctx),
+                ArrayElement::Missing(_) => {}
+            }
+        }
+    }
+
     fn walk_call_argument_value<'ast>(&mut self, value: &'ast Expression<'arena>, ctx: &mut ())
     where
         R: Sync + Send,
@@ -920,23 +959,7 @@ impl<'ast, 'arena, R: Recorder<'arena> + Sync + Send> MutWalker<'ast, 'arena, ()
                         Argument::Named(n) => n.value,
                     };
 
-                    if let Expression::Literal(Literal::String(lit)) = value {
-                        let raw = lit.raw;
-                        if raw.len() < 2 {
-                            continue;
-                        }
-
-                        let inner = &raw[1..raw.len() - 1];
-                        if inner.is_empty() {
-                            continue;
-                        }
-
-                        for key in self.rec.tracked_names() {
-                            if key.strip_prefix(b"$").map(|s| s == inner).unwrap_or(false) {
-                                self.rec.record_read(key);
-                            }
-                        }
-                    }
+                    self.walk_compact_names(value, ctx);
                 }
 
                 return;
