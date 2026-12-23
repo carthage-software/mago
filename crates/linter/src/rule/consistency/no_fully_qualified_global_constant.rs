@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -14,7 +13,6 @@ use mago_text_edit::TextEdit;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule_meta::RuleMeta;
 use crate::settings::RuleSettings;
@@ -25,28 +23,7 @@ pub struct NoFullyQualifiedGlobalConstantRule {
     cfg: NoFullyQualifiedGlobalConstantConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoFullyQualifiedGlobalConstantConfig {
-    pub level: Level,
-}
-
-impl Default for NoFullyQualifiedGlobalConstantConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for NoFullyQualifiedGlobalConstantConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoFullyQualifiedGlobalConstantConfig, Level::Help, disabled);
 
 impl LintRule for NoFullyQualifiedGlobalConstantRule {
     type Config = NoFullyQualifiedGlobalConstantConfig;

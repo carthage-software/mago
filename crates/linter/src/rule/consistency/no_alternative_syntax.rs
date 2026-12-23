@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -29,28 +28,7 @@ pub struct NoAlternativeSyntaxRule {
     cfg: NoAlternativeSyntaxConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoAlternativeSyntaxConfig {
-    pub level: Level,
-}
-
-impl Default for NoAlternativeSyntaxConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for NoAlternativeSyntaxConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoAlternativeSyntaxConfig, Level::Warning, disabled);
 
 impl LintRule for NoAlternativeSyntaxRule {
     type Config = NoAlternativeSyntaxConfig;

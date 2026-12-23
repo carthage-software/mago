@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_php_version::PHPVersion;
 use mago_php_version::PHPVersionRange;
@@ -29,28 +28,7 @@ pub struct PreferTimestampFactoryRule {
     cfg: PreferTimestampFactoryConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct PreferTimestampFactoryConfig {
-    pub level: Level,
-}
-
-impl Default for PreferTimestampFactoryConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for PreferTimestampFactoryConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(PreferTimestampFactoryConfig, Level::Help, disabled);
 
 impl LintRule for PreferTimestampFactoryRule {
     type Config = PreferTimestampFactoryConfig;

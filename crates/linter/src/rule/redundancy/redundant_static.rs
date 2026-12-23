@@ -1,5 +1,4 @@
 use indoc::indoc;
-use schemars::JsonSchema;
 
 use mago_allocator::Arena;
 use mago_reporting::Annotation;
@@ -28,28 +27,7 @@ pub struct RedundantStaticRule {
     cfg: RedundantStaticConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct RedundantStaticConfig {
-    pub level: Level,
-}
-
-impl Default for RedundantStaticConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for RedundantStaticConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(RedundantStaticConfig, Level::Help, disabled);
 
 impl LintRule for RedundantStaticRule {
     type Config = RedundantStaticConfig;

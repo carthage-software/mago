@@ -16,6 +16,12 @@ use crate::settings::Settings;
 /// Defines a rule configuration that holds only the rule's level.
 macro_rules! level_config {
     ($name:ident, $level:expr) => {
+        level_config!($name, $level, true);
+    };
+    ($name:ident, $level:expr, disabled) => {
+        level_config!($name, $level, false);
+    };
+    ($name:ident, $level:expr, $enabled:literal) => {
         #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, schemars::JsonSchema)]
         #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
         #[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
@@ -30,6 +36,10 @@ macro_rules! level_config {
         }
 
         impl $crate::rule::Config for $name {
+            fn default_enabled() -> bool {
+                $enabled
+            }
+
             fn level(&self) -> mago_reporting::Level {
                 self.level
             }
