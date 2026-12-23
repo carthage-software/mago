@@ -4729,6 +4729,7 @@ test_case!(get_headers_status_line_is_a_string);
 test_case!(static_access_on_nullable_class_throws);
 test_case!(array_pop_keeps_every_union_member);
 test_case!(callable_string_is_never_numeric);
+test_case!(list_shape_identical_to_generic_array);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

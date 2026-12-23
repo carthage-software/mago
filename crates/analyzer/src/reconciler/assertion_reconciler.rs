@@ -977,20 +977,54 @@ where
         (TAtomic::Array(TArray::Keyed(keyed)), TAtomic::Array(TArray::List(list)))
         | (TAtomic::Array(TArray::List(list)), TAtomic::Array(TArray::Keyed(keyed)))
             if keyed.known_items.is_none()
-                && list.known_elements.is_none()
                 && keyed
                     .parameters
                     .as_ref()
                     .is_some_and(|(key, _)| key.has_int() || key.has_array_key() || key.has_mixed()) =>
         {
             let (_, value) = keyed.parameters.as_ref()?;
-            let element_type = intersect_union_with_union(context, value, &list.element_type)?;
+            let Some(elements) = list.known_elements.as_ref() else {
+                let element_type = intersect_union_with_union(context, value, &list.element_type)?;
+
+                return Some(TAtomic::Array(TArray::List(TList {
+                    element_type: Arc::new(element_type),
+                    known_elements: None,
+                    known_count: list.known_count,
+                    non_empty: keyed.non_empty || list.non_empty,
+                })));
+            };
+
+            let mut known_elements = BTreeMap::new();
+            let mut truncated = false;
+            for (index, (optional, element)) in elements.iter() {
+                match intersect_union_with_union(context, value, element) {
+                    Some(element) if !element.is_never() => {
+                        known_elements.insert(*index, (*optional, element));
+                    }
+                    _ if *optional => {
+                        truncated = true;
+                        break;
+                    }
+                    _ => return None,
+                }
+            }
+
+            let element_type = if truncated || list.element_type.is_never() {
+                get_never()
+            } else {
+                intersect_union_with_union(context, value, &list.element_type).unwrap_or_else(get_never)
+            };
+
+            if known_elements.is_empty() && element_type.is_never() {
+                return (!keyed.non_empty && !list.non_empty)
+                    .then(|| TAtomic::Array(TArray::Keyed(TKeyedArray::new())));
+            }
 
             return Some(TAtomic::Array(TArray::List(TList {
                 element_type: Arc::new(element_type),
-                known_elements: None,
-                known_count: list.known_count,
                 non_empty: keyed.non_empty || list.non_empty,
+                known_elements: (!known_elements.is_empty()).then(|| Arc::new(known_elements)),
+                known_count: None,
             })));
         }
         // Two templates can hold the same value where their bounds overlap.
