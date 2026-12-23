@@ -266,11 +266,12 @@ where
             };
 
             if !method.is_static
-                && !is_relative
-                && !current_class_metadata.is_some_and(|current_class_metadata| {
-                    current_class_metadata.name == defining_class_metadata.name
-                        || current_class_metadata.has_parent(defining_class_metadata.name)
-                })
+                && (block_context.scope.is_static()
+                    || (!is_relative
+                        && !current_class_metadata.is_some_and(|current_class_metadata| {
+                            current_class_metadata.name == defining_class_metadata.name
+                                || current_class_metadata.has_parent(defining_class_metadata.name)
+                        })))
             {
                 report_non_static_access(context, &method.method_identifier, method_span);
                 return (true, None);

@@ -4708,6 +4708,7 @@ test_case!(readonly_property_initialized_by_literal_name);
 test_case!(property_write_on_possible_alias_keeps_type);
 test_case!(static_first_class_callable_binds_calling_class_templates);
 test_case!(static_call_keeps_this_passed_through_template);
+test_case!(instance_method_called_statically_from_static_scope);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
