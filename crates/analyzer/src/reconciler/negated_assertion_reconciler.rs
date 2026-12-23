@@ -329,12 +329,13 @@ fn subtract_complex_type<A>(
                 ) {
                     *can_be_disjunct = true;
 
-                    acceptable_types.push(TAtomic::Object(TObject::Named(
-                        TNamedObject::new(word("Traversable")).with_type_parameters(Some(vec![
-                            (*iterable.key_type).clone(),
-                            (*iterable.value_type).clone(),
-                        ])),
-                    )));
+                    let mut traversable = TNamedObject::new(word("Traversable"))
+                        .with_type_parameters(Some(vec![(*iterable.key_type).clone(), (*iterable.value_type).clone()]));
+                    for intersection in iterable.get_intersection_types().into_iter().flatten() {
+                        traversable.add_intersection_type(intersection.clone());
+                    }
+
+                    acceptable_types.push(TAtomic::Object(TObject::Named(traversable)));
                 } else {
                     acceptable_types.push(existing_atomic);
                 }
