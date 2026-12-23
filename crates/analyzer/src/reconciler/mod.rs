@@ -1728,6 +1728,13 @@ where
                     {
                         // An offset of null reads null.
                         new_base_type_candidate = get_null();
+                    } else if has_inverted_isset
+                        && matches!(
+                            existing_key_type_part,
+                            TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_) | TScalar::Bool(_))
+                        )
+                    {
+                        new_base_type_candidate = get_null();
                     } else {
                         continue;
                     }
