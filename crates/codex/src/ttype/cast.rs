@@ -64,11 +64,7 @@ pub fn cast_atomic_to_callable<'atomic>(
         // Check if this is a static method callable in the format "ClassName::methodName"
         if let Some(idx) = memchr::memmem::find(literal_string, b"::") {
             let (class_part, rest) = literal_string.split_at(idx);
-            let method_part = &rest[2..];
-            return Some(Cow::Owned(TCallable::Alias(FunctionLikeIdentifier::Method(
-                word(class_part),
-                word(method_part),
-            ))));
+            return Some(Cow::Owned(get_named_method_callable(codebase, word(class_part), word(&rest[2..]))));
         }
 
         return Some(Cow::Owned(TCallable::Alias(FunctionLikeIdentifier::Function(word(literal_string)))));
@@ -308,15 +304,16 @@ fn handle_array_callable(
 
     // Check if the first element is a literal string (e.g., 'ClassName')
     if let Some(class_name) = class_or_object.get_literal_string_value() {
-        return Some(Cow::Owned(TCallable::Alias(FunctionLikeIdentifier::Method(
+        return Some(Cow::Owned(get_named_method_callable(
+            codebase,
             word(strip_root_separator(class_name)),
             method_name,
-        ))));
+        )));
     }
 
     // Check if the first element is a class-string literal (e.g., ClassName::class)
     if let Some(class_name) = class_or_object.get_class_string_value() {
-        return Some(Cow::Owned(TCallable::Alias(FunctionLikeIdentifier::Method(class_name, method_name))));
+        return Some(Cow::Owned(get_named_method_callable(codebase, class_name, method_name)));
     }
 
     let class_object;
@@ -376,6 +373,12 @@ fn try_object_method(
     if codebase
         .method_exists(method_identifier.get_class_name().as_bytes(), method_identifier.get_method_name().as_bytes())
     {
+        if let TAtomic::Object(TObject::Named(named_object)) = atomic
+            && let Some(signature) = get_generic_invokable_signature(codebase, named_object, method_identifier)
+        {
+            return Some(Cow::Owned(TCallable::Signature(signature)));
+        }
+
         populate_template_result(template_result, codebase, object_name, type_parameters);
 
         if let Some(type_parameters) = type_parameters
@@ -417,6 +420,15 @@ fn try_object_method(
     }
 
     None
+}
+
+/// The callable a class name and a method name give, with the templates of a generic ancestor that declares
+/// the method bound to what the class passes them.
+fn get_named_method_callable(codebase: &CodebaseMetadata, class_name: Word, method_name: Word) -> TCallable {
+    let method_identifier = codebase.get_declaring_method_identifier(&MethodIdentifier::new(class_name, method_name));
+
+    get_generic_invokable_signature(codebase, &TNamedObject::new(class_name), method_identifier)
+        .map_or(TCallable::Alias(FunctionLikeIdentifier::Method(class_name, method_name)), TCallable::Signature)
 }
 
 /// The signature of `__invoke` on a generic class, with the class templates bound to what the object
