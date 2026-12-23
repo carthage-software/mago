@@ -914,6 +914,8 @@ fn handle_variadic_array_element<'arena, A>(
         collect_spread_atomics(atomic, context.codebase, &mut spread_atomics);
     }
 
+    // The members of a union are alternatives: an item one member has may be missing from what another gives.
+    let is_alternative = spread_atomics.len() > 1;
     for atomic_type in spread_atomics {
         if atomic_type.is_null()
             && variadic_array_element_type.ignore_nullable_issues()
@@ -953,6 +955,7 @@ fn handle_variadic_array_element<'arena, A>(
                         });
 
                         for (key, (possibly_undefined, value_type)) in known_items.iter() {
+                            let possibly_undefined = &(*possibly_undefined || is_alternative);
                             let value_type = match &unordered_int_value {
                                 Some(int_value) if key.is_integer() => int_value,
                                 _ => value_type,
@@ -1103,6 +1106,7 @@ fn handle_variadic_array_element<'arena, A>(
                 TArray::List(list_data) => {
                     if let Some(known_elements) = &list_data.known_elements {
                         for (possibly_undefined, value_type) in known_elements.values() {
+                            let possibly_undefined = &(*possibly_undefined || is_alternative);
                             if *possibly_undefined || !array_creation_info.known_int_offset {
                                 array_creation_info.push_unkeyed_int(value_type, *possibly_undefined);
 
