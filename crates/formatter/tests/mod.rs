@@ -610,6 +610,8 @@ test_case!(idempotency_preserved_chain_first_method);
 test_case!(idempotency_sort_class_methods);
 test_case!(issue_2806);
 test_case!(issue_3169);
+test_case!(issue_3206);
+test_case!(issue_3206_concatenation);
 
 #[test]
 fn trailing_closing_tag_as_braceless_body() {

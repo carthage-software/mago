@@ -61,8 +61,7 @@ final class NumericComparator extends ScalarComparator
 
         if (
             ($this->isInfinite($actual) xor $this->isInfinite($expected))
-            || $this->isNan($actual)
-            || $this->isNan($expected)
+            || ($this->isNan($actual) || $this->isNan($expected))
             || abs($actual - $expected) > $delta
         ) {
             $exporter = new Exporter();

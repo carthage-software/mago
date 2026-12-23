@@ -398,6 +398,8 @@ where
                 // Emit placed leading comments for the intermediate Binary node
                 // that won't go through wrap! due to flatten.
                 let placed = f.take_placed_leading(left.span());
+                f.enter_node(Node::Expression(left));
+                f.enter_node(Node::Binary(binary));
                 let mut result = print_binaryish_expression_parts(
                     f,
                     binary.lhs,
@@ -406,6 +408,8 @@ where
                     is_inside_parenthesis,
                     true,
                 );
+                f.leave_node();
+                f.leave_node();
                 if let Some(doc) = placed {
                     result.insert(0, doc);
                 }

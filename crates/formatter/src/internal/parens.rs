@@ -439,9 +439,7 @@ where
         // Without spaces, `-1.'x'` would read `1.` as a float.
         if let Node::UnaryPrefix(unary) = node
             && !self.settings.space_around_concatenation_binary_operator
-            && let Some(Node::Binary(parent)) = self.nth_parent_kind(2)
-            && matches!(parent.operator, BinaryOperator::StringConcat(_))
-            && node.end_position() < parent.operator.start_position()
+            && self.is_followed_by_concatenation(node)
         {
             let mut operand = unary.operand;
             while let Expression::UnaryPrefix(inner) = operand {
@@ -498,6 +496,31 @@ where
         } else {
             false
         }
+    }
+
+    /// Whether the printed `node` is directly followed by a `.` operator, including inside a flattened chain.
+    fn is_followed_by_concatenation(&self, node: Node<'arena, 'arena>) -> bool {
+        let mut is_right_of_concatenation = false;
+        for parent in self.stack.iter().rev().skip(2) {
+            match parent {
+                Node::Binary(binary) => {
+                    let is_concatenation = matches!(binary.operator, BinaryOperator::StringConcat(_));
+                    if binary.operator.start_offset() > node.end_offset() {
+                        return is_concatenation;
+                    }
+
+                    if !is_concatenation || is_right_of_concatenation {
+                        return false;
+                    }
+
+                    is_right_of_concatenation = true;
+                }
+                Node::Expression(_) => {}
+                _ => return false,
+            }
+        }
+
+        false
     }
 
     fn called_or_accessed_node_needs_parens(&self, node: Node<'arena, 'arena>) -> bool {
