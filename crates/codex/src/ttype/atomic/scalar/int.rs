@@ -368,87 +368,45 @@ impl TInteger {
         // Filter out UnspecifiedLiteral from containers before range reduction
         int_containers.retain(|c| !c.is_unspecified_literal());
 
-        // 3. Set up the range reduction algorithm.
-        // Represent the input range with optional bounds, where None means infinity.
-        let mut min_bound = self.get_minimum_value();
-        let mut max_bound = self.get_maximum_value();
+        let mut min_bound = i128::from(self.get_minimum_value().unwrap_or(i64::MIN));
+        let mut max_bound = i128::from(self.get_maximum_value().unwrap_or(i64::MAX));
 
-        // 4. Loop until a full pass over the containers makes no progress.
         loop {
-            // Check if the range has been successfully reduced to an empty set.
-            if let (Some(min_b), Some(max_b)) = (min_bound, max_bound)
-                && min_b > max_b
-            {
+            if min_bound > max_bound {
                 return true;
             }
 
             let mut progress_made = false;
 
-            // We use `retain` to iterate through and remove containers that help reduce the range.
             int_containers.retain(|container| {
-                let mut keep_container = true;
-                match *container {
-                    TInteger::Literal(c_val) => {
-                        if Some(c_val) == min_bound {
-                            min_bound = Some(c_val.saturating_add(1));
-                            progress_made = true;
-                            keep_container = false; // Consume the literal.
-                        } else if Some(c_val) == max_bound {
-                            max_bound = Some(c_val.saturating_sub(1));
-                            progress_made = true;
-                            keep_container = false;
-                        }
-                    }
-                    TInteger::Range(c_from, c_to) => {
-                        if let Some(min_b) = min_bound
-                            && min_b >= c_from
-                            && min_b <= c_to
-                        {
-                            min_bound = Some(c_to.saturating_add(1));
-                            progress_made = true;
-                            keep_container = false;
-                        }
-                        if let Some(max_b) = max_bound
-                            && max_b >= c_from
-                            && max_b <= c_to
-                        {
-                            max_bound = Some(c_from.saturating_sub(1));
-                            progress_made = true;
-                            keep_container = false;
-                        }
-                    }
-                    TInteger::From(c_from) => {
-                        if let Some(min_b) = min_bound
-                            && min_b >= c_from
-                        {
-                            // This container covers the rest of the range.
-                            max_bound = Some(c_from.saturating_sub(1));
-                            progress_made = true;
-                            keep_container = false;
-                        }
-                    }
-                    TInteger::To(c_to) => {
-                        if let Some(max_b) = max_bound
-                            && max_b <= c_to
-                        {
-                            // This container covers the start of the range.
-                            min_bound = Some(c_to.saturating_add(1));
-                            progress_made = true;
-                            keep_container = false;
-                        }
-                    }
+                let (from, to) = match *container {
+                    TInteger::Literal(value) => (i128::from(value), i128::from(value)),
+                    TInteger::Range(from, to) => (i128::from(from), i128::from(to)),
+                    TInteger::From(from) => (i128::from(from), i128::from(i64::MAX)),
+                    TInteger::To(to) => (i128::from(i64::MIN), i128::from(to)),
                     #[allow(clippy::unreachable)]
                     TInteger::Unspecified | TInteger::UnspecifiedLiteral => {
                         unreachable!(
                             "Unspecified/UnspecifiedLiteral integers should have been filtered out before this point"
                         );
                     }
+                };
+
+                let mut consumed = false;
+                if from <= min_bound && min_bound <= to {
+                    min_bound = to + 1;
+                    consumed = true;
                 }
 
-                keep_container
+                if from <= max_bound && max_bound <= to {
+                    max_bound = from - 1;
+                    consumed = true;
+                }
+
+                progress_made |= consumed;
+                !consumed
             });
 
-            // If a full pass made no change, we are stuck and cannot fully reduce the range.
             if !progress_made {
                 break;
             }
