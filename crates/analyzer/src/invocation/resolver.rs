@@ -639,6 +639,16 @@ where
     let negated = conditional.negated;
 
     if target_is_late_static {
+        let subject_is_receiver = invocation.target.get_method_context().is_some_and(|method_context| {
+            matches!(&method_context.class_type, StaticClassType::Object(TObject::Named(receiver)) if receiver.is_this
+                && subject.types.iter().all(|atomic| matches!(atomic, TAtomic::Object(TObject::Named(object))
+                    if object.is_this && object.name.as_bytes().eq_ignore_ascii_case(receiver.name.as_bytes()))))
+        });
+
+        if subject_is_receiver {
+            return if negated { otherwise_type.types.into_owned() } else { then_type.types.into_owned() };
+        }
+
         return then_type.types.iter().chain(otherwise_type.types.iter()).cloned().collect();
     }
 
