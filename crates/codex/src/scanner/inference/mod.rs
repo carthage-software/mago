@@ -696,10 +696,18 @@ where
                 Some(lhs) if lhs.is_null() => vec![],
                 Some(lhs)
                     if lhs.types.iter().all(|atomic| {
-                        matches!(atomic, TAtomic::Null | TAtomic::Scalar(_) | TAtomic::Array(_) | TAtomic::Object(_))
+                        matches!(
+                            atomic,
+                            TAtomic::Null
+                                | TAtomic::Scalar(_)
+                                | TAtomic::Array(_)
+                                | TAtomic::Object(_)
+                                | TAtomic::Reference(TReference::Member { .. })
+                        )
                     }) =>
                 {
-                    if !lhs.types.contains(&TAtomic::Null) {
+                    let has_reference = lhs.types.iter().any(|atomic| matches!(atomic, TAtomic::Reference(_)));
+                    if !has_reference && !lhs.types.contains(&TAtomic::Null) {
                         return Some(lhs);
                     }
 
