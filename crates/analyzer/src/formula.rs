@@ -761,6 +761,57 @@ fn add_access_condition_clauses<A>(
                 }
             }
         }
+        Expression::Binary(binary)
+            if matches!(
+                binary.operator,
+                BinaryOperator::GreaterThan(_)
+                    | BinaryOperator::GreaterThanOrEqual(_)
+                    | BinaryOperator::LessThan(_)
+                    | BinaryOperator::LessThanOrEqual(_)
+            ) =>
+        {
+            let number_is_truthy = |expression: &Expression| {
+                artifacts.get_expression_type(expression).and_then(|number| {
+                    number
+                        .get_single_literal_int_value()
+                        .map(|value| value != 0)
+                        .or_else(|| number.get_single_literal_float_value().map(|value| value != 0.0))
+                })
+            };
+
+            let (operand, null_holds) = if let Some(truthy) = number_is_truthy(binary.rhs) {
+                let null_holds = match binary.operator {
+                    BinaryOperator::GreaterThan(_) => false,
+                    BinaryOperator::GreaterThanOrEqual(_) => !truthy,
+                    BinaryOperator::LessThan(_) => truthy,
+                    _ => true,
+                };
+
+                (binary.lhs, null_holds)
+            } else if let Some(truthy) = number_is_truthy(binary.lhs) {
+                let null_holds = match binary.operator {
+                    BinaryOperator::LessThan(_) => false,
+                    BinaryOperator::LessThanOrEqual(_) => !truthy,
+                    BinaryOperator::GreaterThan(_) => truthy,
+                    _ => true,
+                };
+
+                (binary.rhs, null_holds)
+            } else {
+                return;
+            };
+
+            if !null_holds && !get_access_base_expressions(operand, artifacts).is_empty() {
+                add_access_base_clauses(
+                    operand,
+                    formula,
+                    conditional_object_id,
+                    creating_object_id,
+                    assertion_context,
+                    artifacts,
+                );
+            }
+        }
         Expression::Construct(Construct::Isset(isset)) => {
             for value in isset.values.iter() {
                 add_access_base_clauses(
