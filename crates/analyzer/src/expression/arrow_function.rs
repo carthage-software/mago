@@ -94,6 +94,23 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
             block_context.closure_captured_variables.insert(word(b"$this"));
         }
 
+        let captured = variables
+            .iter()
+            .map(|(variable, _)| *variable)
+            .filter(|variable| *variable != b"$this" && !params.contains(variable))
+            .collect::<HashSet<_>>();
+
+        for (variable_id, variable_type) in &block_context.locals {
+            let bytes = variable_id.as_bytes();
+            if let Some(bracket) = memchr::memchr(b'[', bytes)
+                && captured.contains(&bytes[..bracket])
+                && memchr::memmem::find(bytes, b"->").is_none()
+                && offset_keys_are_captured(&bytes[bracket..], &captured)
+            {
+                inner_block_context.locals.insert(*variable_id, Rc::clone(variable_type));
+            }
+        }
+
         for (variable, _) in variables {
             if variable == b"$this" || params.contains(&variable) {
                 continue;
@@ -203,6 +220,19 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
 
         Ok(())
     }
+}
+
+/// Whether every variable an offset path reads as a key, as in `[$k]`, is captured too.
+fn offset_keys_are_captured(path: &[u8], captured: &HashSet<&[u8]>) -> bool {
+    memchr::memmem::find_iter(path, b"[$").all(|start| {
+        let name = &path[start + 1..];
+        let end = name[1..]
+            .iter()
+            .position(|byte| !(byte.is_ascii_alphanumeric() || *byte == b'_'))
+            .map_or(name.len(), |length| length + 1);
+
+        captured.contains(&name[..end])
+    })
 }
 
 #[cfg(test)]
