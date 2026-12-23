@@ -503,7 +503,14 @@ where
                     }
                 }
 
-                has_valid_expected_index = true;
+                // Writing into `null` makes an array of it, and an array takes no object or array key.
+                if !in_assignment
+                    || index_type.types.iter().any(|atomic| !matches!(atomic, TAtomic::Object(_) | TAtomic::Array(_)))
+                {
+                    has_valid_expected_index = true;
+                } else {
+                    expected_index_types.push(get_arraykey());
+                }
             }
             TAtomic::Scalar(TScalar::Bool(bool_scalar)) if bool_scalar.is_false() => {
                 if !array_like_type.ignore_falsable_issues() && !in_assignment {

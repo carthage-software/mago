@@ -4645,6 +4645,7 @@ test_case!(arithmetic_folds_literal_numeric_strings);
 test_case!(properties_of_reads_type_arguments_and_static);
 test_case!(spread_of_iterator_with_mixed_keys_keeps_values);
 test_case!(spread_of_union_treats_members_as_alternatives);
+test_case!(object_key_written_into_null_is_invalid);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
