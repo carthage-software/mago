@@ -573,6 +573,9 @@ mod parser {
     );
     test_expression!(complex_bitwise_not_and_instanceof, "~$a instanceof C", "((~ $a) instanceof C)");
     test_expression!(complex_unary_minus_and_instanceof, "-$a instanceof C", "((- $a) instanceof C)");
+    test_expression!(instanceof_before_pow, "$a instanceof B ** $c", "(($a instanceof B) ** $c)");
+    test_expression!(instanceof_chain, "$a instanceof B instanceof $c", "(($a instanceof B) instanceof $c)");
+    test_expression!(instanceof_dynamic_class_before_pow, "$a instanceof $b->c ** 2", "(($a instanceof ($b->c)) ** 2)");
     test_expression!(complex_clone_and_arrow, "$a = clone $b * $c", "($a = ((clone $b) * $c))");
     test_expression!(complex_clone_and_assignment, "clone $b = 1", "(clone ($b = 1))");
     test_expression!(complex_error_control_on_ternary, "$a = @$b ? $c : $d - $e", "($a = ( (@ $b) ? $c : ($d - $e) ))");

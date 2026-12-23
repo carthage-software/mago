@@ -196,6 +196,11 @@ where
 
                 left = self.parse_postfix_expression(left, precedence)?;
             } else if next.kind.is_infix() {
+                // The right side of `instanceof` is a class name reference, which no binary operator extends.
+                if precedence == Precedence::Instanceof {
+                    break;
+                }
+
                 let infix_precedence = Precedence::infix(&next.kind);
 
                 if infix_precedence < precedence {
