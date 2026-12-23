@@ -58,16 +58,17 @@ impl FunctionReturnTypeProvider for CompactProvider {
             };
 
             let argument_type = context.get_expression_type(argument_expr)?;
-            let Some(variable_name) = argument_type.get_single_literal_string_value() else {
-                continue;
-            };
+            let mut names = Vec::new();
+            has_unknown |= !collect_variable_names(argument_type, &mut names);
 
-            let variable_id_word = mago_word::concat_word!(b"$", variable_name);
-            if let Some(variable_type) = context.get_variable_type(variable_id_word.as_bytes()) {
-                let key = ArrayKey::String(mago_word::word(variable_name));
-                known_items.insert(key, (false, (**variable_type).clone()));
-            } else {
-                has_unknown = true;
+            for variable_name in names {
+                let variable_id_word = mago_word::concat_word!(b"$", variable_name);
+                if let Some(variable_type) = context.get_variable_type(variable_id_word.as_bytes()) {
+                    let key = ArrayKey::String(mago_word::word(variable_name));
+                    known_items.insert(key, (false, (**variable_type).clone()));
+                } else {
+                    has_unknown = true;
+                }
             }
         }
 
@@ -84,4 +85,31 @@ impl FunctionReturnTypeProvider for CompactProvider {
 
         Some(TUnion::from_atomic(TAtomic::Array(TArray::Keyed(keyed_array))))
     }
+}
+
+/// Collects the variable names a `compact()` argument holds, at any depth of nested arrays; `false` when some
+/// name is not known.
+fn collect_variable_names<'union>(union: &'union TUnion, names: &mut Vec<&'union [u8]>) -> bool {
+    if let Some(name) = union.get_single_literal_string_value() {
+        names.push(name);
+
+        return true;
+    }
+
+    let [TAtomic::Array(array)] = union.types.as_ref() else {
+        return false;
+    };
+
+    let known = match array {
+        TArray::List(list) if list.element_type.is_never() => list.known_elements.as_deref().map(|elements| {
+            elements.values().all(|(optional, value)| !optional && collect_variable_names(value, names))
+        }),
+        TArray::Keyed(keyed) if keyed.parameters.is_none() => keyed
+            .known_items
+            .as_deref()
+            .map(|items| items.values().all(|(optional, value)| !optional && collect_variable_names(value, names))),
+        _ => None,
+    };
+
+    known.unwrap_or(false)
 }

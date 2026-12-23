@@ -4940,8 +4940,8 @@ function array_walk_recursive(object|array &$array, callable $callback, mixed $a
 function extract(array $array, int $flags = EXTR_OVERWRITE, string $prefix = ''): int {}
 
 /**
- * @param string|array<string> $var_name
- * @param string|array<string> ...$var_names
+ * @param string|array<array-key, mixed> $var_name
+ * @param string|array<array-key, mixed> ...$var_names
  *
  * @return array<string, mixed>
  *
