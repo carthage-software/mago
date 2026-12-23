@@ -3378,6 +3378,8 @@ function stream_is_local($stream): bool {}
 
 /**
  * @param null|resource $context
+ *
+ * @return ($associative is false ? non-empty-list<string>|false : array{0: string, ...<array-key, list<string>|string>}|false)
  */
 function get_headers(string $url, bool $associative = false, $context = null): array|false {}
 
