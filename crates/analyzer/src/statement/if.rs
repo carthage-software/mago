@@ -59,6 +59,7 @@ use crate::reconciler::reconcile_keyed_types;
 use crate::statement::analyze_statements;
 use crate::utils::conditional;
 use crate::utils::expression::is_derived_access_path;
+use crate::utils::expression::uses_variable_as_offset;
 use crate::utils::misc::check_for_paradox;
 use crate::utils::misc::check_for_paradoxical_or_operands;
 use crate::utils::symbol_existence::extract_function_constant_existence;
@@ -818,6 +819,13 @@ where
             &assigned_in_conditional_variable_ids.keys().copied().collect::<WordSet>(),
         )
         .0;
+        else_if_block_context.clauses.retain(|clause| {
+            !clause.possibilities.keys().any(|key| {
+                assigned_in_conditional_variable_ids
+                    .keys()
+                    .any(|assigned| uses_variable_as_offset(key.as_bytes(), assigned.as_bytes()))
+            })
+        });
     }
 
     let post_condition_context = if_conditional_scope.post_if_context;
@@ -911,6 +919,7 @@ where
                 for conditional_assigned_variable_id in assigned_in_conditional_variable_ids.keys() {
                     if key != conditional_assigned_variable_id
                         && !is_derived_access_path(*key, *conditional_assigned_variable_id)
+                        && !uses_variable_as_offset(key.as_bytes(), conditional_assigned_variable_id.as_bytes())
                     {
                         continue;
                     }
