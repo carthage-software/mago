@@ -102,10 +102,23 @@ pub fn is_contained_by(
                     }
             });
         }
-        (TAtomic::Scalar(TScalar::String(c)), TAtomic::Scalar(TScalar::ClassLikeString(_)))
+        (TAtomic::Scalar(TScalar::String(c)), TAtomic::Scalar(TScalar::ClassLikeString(i)))
+            if c.get_known_literal_value().is_some() =>
+        {
+            return i.literal_value().is_some_and(|value| Some(value.as_bytes()) == c.get_known_literal_value());
+        }
+        (TAtomic::Scalar(TScalar::String(c)), TAtomic::Scalar(TScalar::ClassLikeString(i)))
             if !c.is_literal_origin() && !c.is_numeric =>
         {
-            return true;
+            return match c.casing {
+                TStringCasing::Lowercase => i
+                    .literal_value()
+                    .is_some_and(|value| value.as_bytes().iter().all(|byte| !byte.is_ascii_uppercase())),
+                TStringCasing::Uppercase => i
+                    .literal_value()
+                    .is_some_and(|value| value.as_bytes().iter().all(|byte| !byte.is_ascii_lowercase())),
+                TStringCasing::Unspecified => true,
+            };
         }
         (TAtomic::Scalar(TScalar::ClassLikeString(container_class_string)), TAtomic::Scalar(input_scalar)) => {
             return class_string_comparator::is_contained_by(

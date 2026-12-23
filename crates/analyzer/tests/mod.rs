@@ -4684,6 +4684,7 @@ test_case!(inherited_static_property_is_its_declaring_slot);
 test_case!(property_item_write_forgets_possibly_same_object);
 test_case!(argument_wider_than_bound_is_read_as_bound);
 test_case!(foreach_rebinding_forgets_value_properties);
+test_case!(class_string_against_literal_and_cased_strings);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
