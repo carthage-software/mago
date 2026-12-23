@@ -87,16 +87,6 @@ pub fn is_contained_with(
     union_comparator::is_contained_by(codebase, input, container, ignore_null, ignore_false, inside_assertion, &mut r)
 }
 
-pub fn is_contained_capturing(
-    input: &TUnion,
-    container: &TUnion,
-    codebase: &CodebaseMetadata,
-) -> (bool, ComparisonResult) {
-    let mut r = ComparisonResult::new();
-    let v = union_comparator::is_contained_by(codebase, input, container, false, false, false, &mut r);
-    (v, r)
-}
-
 pub fn atomic_is_contained(input: &TAtomic, container: &TAtomic, codebase: &CodebaseMetadata) -> bool {
     let mut r = ComparisonResult::new();
     atomic_comparator::is_contained_by(codebase, input, container, false, &mut r)

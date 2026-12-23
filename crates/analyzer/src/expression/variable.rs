@@ -256,6 +256,8 @@ where
                 Rc::new(get_mixed_maybe_from_loop(
                     block_context.flags.inside_loop() && block_context.flags.inside_isset(),
                 ))
+            } else if context.collector.report_ignored(IssueCode::UndefinedVariable.as_str(), variable_span) {
+                Rc::new(get_mixed())
             } else {
                 let mut issue = Issue::error(format!("Undefined variable: `{variable_name}`.")).with_annotation(
                     Annotation::primary(variable_span)
@@ -302,18 +304,20 @@ where
         && !block_context.flags.inside_unset()
         && !block_context.flags.has_extracted_variables()
     {
-        context.collector.report_with_code(
-            IssueCode::PossiblyUndefinedVariable,
-            Issue::warning(format!(
-                "Variable `{variable_name}` might not have been defined on all execution paths leading to this point.",
-            ))
-            .with_annotation(
-                Annotation::primary(variable_span).with_message(format!("`{variable_name}` might be undefined here")),
-            )
-            .with_note("This can happen if the variable is assigned within a conditional block and there's an execution path to this usage where that block is skipped.")
-            .with_note("Accessing an undefined variable will result in an `E_WARNING` (PHP 8+) or `E_NOTICE` (PHP 7) and it will be treated as `null`.")
-            .with_help(format!("Initialize `{variable_name}` before conditional paths, or use `isset()` to check its existence.")),
-        );
+        if !context.collector.report_ignored(IssueCode::PossiblyUndefinedVariable.as_str(), variable_span) {
+            context.collector.report_with_code(
+                IssueCode::PossiblyUndefinedVariable,
+                Issue::warning(format!(
+                    "Variable `{variable_name}` might not have been defined on all execution paths leading to this point.",
+                ))
+                .with_annotation(
+                    Annotation::primary(variable_span).with_message(format!("`{variable_name}` might be undefined here")),
+                )
+                .with_note("This can happen if the variable is assigned within a conditional block and there's an execution path to this usage where that block is skipped.")
+                .with_note("Accessing an undefined variable will result in an `E_WARNING` (PHP 8+) or `E_NOTICE` (PHP 7) and it will be treated as `null`.")
+                .with_help(format!("Initialize `{variable_name}` before conditional paths, or use `isset()` to check its existence.")),
+            );
+        }
 
         if block_context.flags.inside_conditional() {
             variable_type = Rc::new(Rc::unwrap_or_clone(variable_type).as_nullable());

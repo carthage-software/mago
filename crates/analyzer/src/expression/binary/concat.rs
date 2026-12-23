@@ -189,6 +189,7 @@ fn analyze_string_concat_operand<'arena, A>(
     let mut overall_type_match = true;
     let mut has_at_least_one_valid_operand_type = false;
     let mut reported_invalid_issue = false;
+    let mut pending_invalid: Option<Issue> = None;
 
     for operand_atomic_type in operand_type.types.as_ref() {
         if operand_atomic_type.is_any_string()
@@ -260,20 +261,15 @@ fn analyze_string_concat_operand<'arena, A>(
 
                     overall_type_match = false;
                 } else {
-                    if !reported_invalid_issue {
-                        context.collector.report_with_code(
-                            IssueCode::InvalidOperand,
-                            Issue::error(format!(
+                    if pending_invalid.is_none() {
+                        pending_invalid = Some(Issue::error(format!(
                                 "Invalid {} operand: template parameter `{}` constraint `{}` is not compatible with string concatenation.",
                                 side,
                                 parameter.parameter_name,
                                 parameter.constraint.get_id()
                             ))
                             .with_annotation(Annotation::primary(operand.span()).with_message("Template type not guaranteed to be string/numeric"))
-                            .with_help("Ensure the template parameter constraint allows string conversion or cast the value explicitly."),
-                        );
-
-                        reported_invalid_issue = true;
+                            .with_help("Ensure the template parameter constraint allows string conversion or cast the value explicitly."));
                     }
 
                     overall_type_match = false;
@@ -281,9 +277,8 @@ fn analyze_string_concat_operand<'arena, A>(
             }
             TAtomic::Object(object) => {
                 let Some(class_like_name) = object.get_name() else {
-                    if !reported_invalid_issue {
-                        context.collector.report_with_code(
-                            IssueCode::InvalidOperand,
+                    if pending_invalid.is_none() {
+                        pending_invalid = Some(
                             Issue::error(format!(
                                 "Invalid {side} operand: cannot determine if generic `object` is stringable."
                             ))
@@ -294,8 +289,6 @@ fn analyze_string_concat_operand<'arena, A>(
                             .with_note("Only objects with a `__toString` method can be used in string concatenation.")
                             .with_help("Use a more specific object type or ensure the object implements `Stringable`."),
                         );
-
-                        reported_invalid_issue = true;
                     }
 
                     overall_type_match = false;
@@ -317,10 +310,8 @@ fn analyze_string_concat_operand<'arena, A>(
                         .with_help("For clarity, consider explicit casting `(string) $object` or calling the `__toString` method directly."),
                     );
                 } else {
-                    if !reported_invalid_issue {
-                        context.collector.report_with_code(
-                            IssueCode::InvalidOperand,
-                            Issue::error(format!(
+                    if pending_invalid.is_none() {
+                        pending_invalid = Some(Issue::error(format!(
                                 "Invalid {} operand: object of type `{}` cannot be converted to `string`.",
                                 side,
                                 operand_atomic_type.get_id()
@@ -329,10 +320,7 @@ fn analyze_string_concat_operand<'arena, A>(
                                 .with_message(format!("Type `{}` does not have a `__toString` method", operand_atomic_type.get_id()))
                             )
                             .with_note("Only objects implementing the `Stringable` interface (or having a `__toString` method) can be used in string concatenation.")
-                            .with_help("Implement `__toString` on the class or avoid using this object in string context."),
-                        );
-
-                        reported_invalid_issue = true;
+                            .with_help("Implement `__toString` on the class or avoid using this object in string context."));
                     }
 
                     overall_type_match = false;
@@ -395,7 +383,9 @@ fn analyze_string_concat_operand<'arena, A>(
                 current_atomic_is_valid = true;
             }
             TAtomic::Mixed(_) => {
-                if !reported_invalid_issue {
+                if !reported_invalid_issue
+                    && !context.collector.report_ignored(IssueCode::MixedOperand.as_str(), operand.span())
+                {
                     context.collector.report_with_code(
                         IssueCode::MixedOperand,
                         Issue::error(format!(
@@ -407,26 +397,21 @@ fn analyze_string_concat_operand<'arena, A>(
                         .with_note("Using `mixed` in string concatenation is unsafe as the actual runtime type and its string representation are unknown.")
                         .with_help("Ensure the operand has a known type (`string`, `int`, `null`, `false`, or stringable object) using type hints, assertions, or checks."),
                     );
-
-                    reported_invalid_issue = true;
                 }
+
+                reported_invalid_issue = true;
 
                 overall_type_match = false;
             }
             _ => {
-                if !reported_invalid_issue {
-                    context.collector.report_with_code(
-                        IssueCode::InvalidOperand,
-                        Issue::error(format!(
+                if pending_invalid.is_none() {
+                    pending_invalid = Some(Issue::error(format!(
                             "Invalid type `{}` for {} operand in string concatenation.",
                              operand_atomic_type.get_id(),
                              side
                         ))
                         .with_annotation(Annotation::primary(operand.span()).with_message("Invalid type for concatenation"))
-                        .with_help("Ensure the operand is a string, number, null, false, resource, or an object with `__toString`."),
-                    );
-
-                    reported_invalid_issue = true;
+                        .with_help("Ensure the operand is a string, number, null, false, resource, or an object with `__toString`."));
                 }
 
                 overall_type_match = false;
@@ -436,7 +421,12 @@ fn analyze_string_concat_operand<'arena, A>(
         has_at_least_one_valid_operand_type = has_at_least_one_valid_operand_type || current_atomic_is_valid;
     }
 
-    if !overall_type_match && !has_at_least_one_valid_operand_type && !reported_invalid_issue {
+    let has_pending_invalid = pending_invalid.is_some();
+    if let Some(issue) = pending_invalid
+        && !has_at_least_one_valid_operand_type
+    {
+        context.collector.report_with_code(IssueCode::InvalidOperand, issue);
+    } else if !overall_type_match && !has_at_least_one_valid_operand_type && !reported_invalid_issue {
         context.collector.report_with_code(
             IssueCode::InvalidOperand,
             Issue::error(format!(
@@ -447,7 +437,10 @@ fn analyze_string_concat_operand<'arena, A>(
             .with_note("Operands in string concatenation must be strings, numbers, null, false, resources, or objects implementing `__toString`.")
             .with_help("Ensure the operand has a compatible type or cast it explicitly to `string`."),
         );
-    } else if !overall_type_match && has_at_least_one_valid_operand_type && !reported_invalid_issue {
+    } else if !overall_type_match
+        && has_at_least_one_valid_operand_type
+        && (!reported_invalid_issue || has_pending_invalid)
+    {
         context.collector.report_with_code(
             IssueCode::PossiblyInvalidOperand,
             Issue::warning(format!(

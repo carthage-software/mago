@@ -31,19 +31,15 @@ impl FunctionReturnTypeProvider for ArrayReduceProvider {
         FunctionTarget::Exact(b"array_reduce")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let array_type = context.get_expression_type(invocation.get_argument(0, &[b"array"])?)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let array_type = ctx.get_expression_type(call.get_argument(0, &[b"array"])?)?;
         if array_type.types.is_empty()
             || !array_type.types.iter().all(|atomic| matches!(atomic, TAtomic::Array(array) if array.is_non_empty()))
         {
             return None;
         }
 
-        let callback_type = context.get_expression_type(invocation.get_argument(1, &[b"callback"])?)?;
+        let callback_type = ctx.get_expression_type(call.get_argument(1, &[b"callback"])?)?;
         let [TAtomic::Callable(TCallable::Signature(signature))] = callback_type.types.as_ref() else {
             return None;
         };

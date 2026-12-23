@@ -41,20 +41,16 @@ impl FunctionReturnTypeProvider for PregMatchPatternProvider {
         FunctionTarget::ExactMultiple(&[b"preg_match", b"preg_match_all"])
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
         // Provider dispatch identifies the resolved function, including imported names,
         // without mistaking a namespaced function for a builtin.
-        let metadata = invocation.inner().target.get_function_like_metadata()?;
+        let metadata = call.inner().target.get_function_like_metadata()?;
         if !metadata.flags.is_built_in() {
             return None;
         }
 
-        let pattern = invocation.get_argument(0, &[b"pattern"])?;
-        let pattern_type = context.get_expression_type(pattern)?;
+        let pattern = call.get_argument(0, &[b"pattern"])?;
+        let pattern_type = ctx.get_expression_type(pattern)?;
         let pattern_value = pattern_type.get_single_literal_string_value()?;
         let error = find_delimiter_error(pattern_value)?;
 
@@ -68,7 +64,7 @@ impl FunctionReturnTypeProvider for PregMatchPatternProvider {
             }
         };
 
-        context.report(
+        ctx.report(
             IssueCode::InvalidArgument,
             Issue::error("Invalid regular expression delimiter.")
                 .with_annotation(Annotation::primary(pattern.span()).with_message(message))

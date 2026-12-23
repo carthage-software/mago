@@ -10,8 +10,10 @@ use mago_reporting::IssueCollection;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::AnonymousClass;
+use mago_syntax::cst::ArrowFunction;
 use mago_syntax::cst::Break;
 use mago_syntax::cst::Class;
+use mago_syntax::cst::Closure;
 use mago_syntax::cst::Construct;
 use mago_syntax::cst::Continue;
 use mago_syntax::cst::DirectVariable;
@@ -20,6 +22,7 @@ use mago_syntax::cst::Enum;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::For;
 use mago_syntax::cst::Foreach;
+use mago_syntax::cst::Function;
 use mago_syntax::cst::FunctionCall;
 use mago_syntax::cst::Goto;
 use mago_syntax::cst::IndirectVariable;
@@ -48,7 +51,7 @@ const DYNAMIC_SCOPE_FUNCTIONS: [&[u8]; 6] =
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct LoopMemo {
-    footprint: Option<Option<Rc<WordSet>>>,
+    footprint: Option<Option<(Rc<WordSet>, bool)>>,
     entries: Vec<Rc<MemoEntry>>,
 }
 
@@ -87,9 +90,12 @@ where
     let key = (span.start.offset, span.end.offset);
     let retains_expression_types = artifacts.should_retain_completed_expression_types();
     let memo = artifacts.loop_memos.entry(key).or_default();
-    let Some(footprint) = memo.footprint.get_or_insert_with(|| get_footprint(statement)).clone() else {
+    let Some((footprint, has_function)) =
+        memo.footprint.get_or_insert_with(|| get_footprint(statement, context)).clone()
+    else {
         return analyze(context, block_context, artifacts);
     };
+    let retains_expression_types = retains_expression_types && has_function;
 
     let scope = ScopeContext::new(block_context.scope.get_reference_origin());
     let projected = project(block_context, &footprint).with_scope(scope);
@@ -196,7 +202,7 @@ where
 }
 
 pub(super) fn get_loop_footprint(artifacts: &AnalysisArtifacts, span: Span) -> Option<Rc<WordSet>> {
-    artifacts.loop_memos.get(&(span.start.offset, span.end.offset))?.footprint.clone()?
+    Some(artifacts.loop_memos.get(&(span.start.offset, span.end.offset))?.footprint.clone()??.0)
 }
 
 pub(super) fn is_untouched(id: Word, footprint: &WordSet, block_context: &BlockContext<'_>) -> bool {
@@ -422,16 +428,39 @@ impl Unkept {
     }
 }
 
-fn get_footprint(statement: &Statement<'_>) -> Option<Rc<WordSet>> {
-    let mut footprint = Footprint { variables: WordSet::default(), memoizable: true, depth: 0 };
+fn get_footprint<A>(statement: &Statement<'_>, context: &Context<'_, '_, A>) -> Option<(Rc<WordSet>, bool)>
+where
+    A: Arena,
+{
+    let mut footprint = Footprint { variables: WordSet::default(), memoizable: true, has_function: false, depth: 0 };
     footprint.walk_statement(statement, &mut ());
 
-    footprint.memoizable.then(|| Rc::new(footprint.variables))
+    let span = statement.span();
+    let first = context.comments.partition_point(|comment| comment.span.start.offset < span.start.offset);
+    for comment in context.comments[first..].iter().take_while(|comment| comment.span.end.offset <= span.end.offset) {
+        if comment.kind.is_docblock() {
+            footprint.variables.extend(get_names(comment.value));
+        }
+    }
+
+    footprint.memoizable.then(|| (Rc::new(footprint.variables), footprint.has_function))
+}
+
+fn get_names(text: &[u8]) -> impl Iterator<Item = Word> {
+    text.iter().enumerate().filter(|(_, byte)| **byte == b'$').map(|(start, _)| {
+        let length = text[start + 1..]
+            .iter()
+            .position(|byte| !(byte.is_ascii_alphanumeric() || *byte == b'_' || *byte >= 0x80))
+            .unwrap_or(text.len() - start - 1);
+
+        word(&text[start..=start + length])
+    })
 }
 
 struct Footprint {
     variables: WordSet,
     memoizable: bool,
+    has_function: bool,
     depth: usize,
 }
 
@@ -483,6 +512,18 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Footprint {
         ) {
             self.memoizable = false;
         }
+    }
+
+    fn walk_in_function(&mut self, _function: &'ast Function<'arena>, _context: &mut ()) {
+        self.has_function = true;
+    }
+
+    fn walk_in_closure(&mut self, _closure: &'ast Closure<'arena>, _context: &mut ()) {
+        self.has_function = true;
+    }
+
+    fn walk_in_arrow_function(&mut self, _function: &'ast ArrowFunction<'arena>, _context: &mut ()) {
+        self.has_function = true;
     }
 
     fn walk_in_goto(&mut self, _goto: &'ast Goto<'arena>, _context: &mut ()) {

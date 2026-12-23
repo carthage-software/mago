@@ -529,9 +529,19 @@ function socket_addrinfo_bind(AddressInfo $address): Socket|false {}
 function socket_addrinfo_explain(AddressInfo $address): array {}
 
 /**
- * @param-out array<array-key, resource> $read
- * @param-out array<array-key, resource> $write
- * @param-out array<array-key, resource> $except
+ * @template R of null|array<array-key, Socket>
+ * @template W of null|array<array-key, Socket>
+ * @template E of null|array<array-key, Socket>
+ *
+ * @param R $read
+ * @param W $write
+ * @param E $except
+ *
+ * @param-out (R is null ? null : array<key-of<R>, value-of<R>>) $read
+ * @param-out (W is null ? null : array<key-of<W>, value-of<W>>) $write
+ * @param-out (E is null ? null : array<key-of<E>, value-of<E>>) $except
+ *
+ * @return false|int<0, max>
  */
 function socket_select(
     ?array &$read,

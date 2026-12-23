@@ -15,7 +15,6 @@ use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
-use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::StaticClassType;
@@ -184,15 +183,7 @@ where
         let mut argument = argument.clone();
         expander::expand_union(context.codebase, &mut argument, &options);
 
-        if !union_comparator::is_contained_by(
-            context.codebase,
-            &argument,
-            &constraint,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::default(),
-        ) {
+        if !union_comparator::is_contained(context.codebase, &argument, &constraint) {
             context.collector.report_with_code(
                 IssueCode::InvalidTemplateParameter,
                 Issue::error(format!("Template argument for `{name}` does not satisfy its constraint."))

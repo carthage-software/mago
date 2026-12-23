@@ -35,11 +35,7 @@ impl HasSpan for IntOrKeyword<'_> {
     }
 }
 
-impl HasSpan for IntRangeType<'_> {
-    fn span(&self) -> Span {
-        self.keyword.span().join(self.greater_than.span())
-    }
-}
+mago_span::span_of_fields!(IntRangeType<'_>, keyword, greater_than);
 
 impl std::fmt::Display for IntRangeType<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

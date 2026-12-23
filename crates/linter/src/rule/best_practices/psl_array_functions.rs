@@ -1,5 +1,4 @@
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 use std::sync::LazyLock;
 
 use foldhash::HashMap;
@@ -29,30 +28,13 @@ pub struct PslArrayFunctionsRule {
     cfg: PslArrayFunctionsConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct PslArrayFunctionsConfig {
-    pub level: Level,
-}
-
-impl Default for PslArrayFunctionsConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for PslArrayFunctionsConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(PslArrayFunctionsConfig, Level::Warning);
 
 impl LintRule for PslArrayFunctionsRule {
     type Config = PslArrayFunctionsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Psl Array Functions",
             code: "psl-array-functions",
             description: indoc! {"
@@ -72,15 +54,11 @@ impl LintRule for PslArrayFunctionsRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::Integration(Integration::Psl),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

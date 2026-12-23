@@ -3,7 +3,6 @@ use ordered_float::OrderedFloat;
 use serde::Serialize;
 
 use mago_allocator::Arena;
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use mago_allocator::copy::CopyInto;
@@ -140,26 +139,10 @@ impl CopyInto for LiteralFloat<'_> {
     }
 }
 
-impl HasSpan for Literal<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Literal<'_>, span);
 
-impl HasSpan for LiteralString<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(LiteralString<'_>, span);
 
-impl HasSpan for LiteralInteger<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(LiteralInteger<'_>, span);
 
-impl HasSpan for LiteralFloat<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(LiteralFloat<'_>, span);

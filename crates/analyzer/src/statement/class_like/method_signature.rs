@@ -1,8 +1,11 @@
+use std::sync::Arc;
+
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::function_like::FunctionLikeMetadata;
 use mago_codex::metadata::parameter::FunctionLikeParameterMetadata;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::combine_union_types;
@@ -14,6 +17,8 @@ use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::expander::expand_union;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_never;
+use mago_codex::ttype::template::TemplateResult;
+use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::visibility::Visibility;
 use mago_word::Word;
@@ -25,6 +30,7 @@ pub enum SignatureCompatibilityIssue {
     StaticModifierMismatch { child_is_static: bool, parent_is_static: bool },
     VisibilityNarrowed { child_visibility: Visibility, parent_visibility: Visibility },
     ParameterCountMismatch { child_required_count: usize, parent_required_count: usize },
+    VariadicParameterDropped,
     IncompatibleParameterType { parameter_index: usize, child_type: Word, parent_type: Word },
     ParameterByReferenceMismatch { parameter_index: usize, child_is_by_reference: bool },
     ReturnByReferenceMismatch,
@@ -56,18 +62,13 @@ pub fn validate_method_throw_type_covariance(
 
     let (child_throw_type, child_throw_type_id, child_is_implicit) =
         get_method_throw_contract(codebase, child_self_class_name, child_static_class_name, child_method);
-    let (parent_throw_type, parent_throw_type_id, _) =
+    let (mut parent_throw_type, parent_throw_type_id, _) =
         get_method_throw_contract(codebase, parent_class_name, parent_class_name, parent_method);
+    if let Some(templates) = parent_method_templates_in_child(parent_method, child_method) {
+        parent_throw_type = inferred_type_replacer::replace(&parent_throw_type, &templates, codebase);
+    }
 
-    if union_comparator::is_contained_by(
-        codebase,
-        &child_throw_type,
-        &parent_throw_type,
-        false,
-        false,
-        false,
-        &mut ComparisonResult::new(),
-    ) {
+    if union_comparator::is_contained(codebase, &child_throw_type, &parent_throw_type) {
         return None;
     }
 
@@ -76,6 +77,34 @@ pub fn validate_method_throw_type_covariance(
         parent_type: parent_throw_type_id,
         child_is_implicit,
     })
+}
+
+/// Binds each template of the parent method to the template in the same position on the child method,
+/// or gives `None` when both methods already share their templates.
+fn parent_method_templates_in_child(
+    parent_method: &FunctionLikeMetadata,
+    child_method: &FunctionLikeMetadata,
+) -> Option<TemplateResult> {
+    let mut templates = TemplateResult::default();
+    let mut renames = false;
+    for ((parent_name, parent_template), (child_name, child_template)) in
+        parent_method.template_types.iter().zip(child_method.template_types.iter())
+    {
+        if parent_template.defining_entity != child_template.defining_entity {
+            renames = true;
+            templates.add_lower_bound(
+                *parent_name,
+                parent_template.defining_entity,
+                TUnion::from_atomic(TAtomic::GenericParameter(TGenericParameter::new(
+                    *child_name,
+                    Arc::new(child_template.constraint.clone()),
+                    child_template.defining_entity,
+                ))),
+            );
+        }
+    }
+
+    renames.then_some(templates)
 }
 
 fn get_method_throw_contract(
@@ -142,9 +171,24 @@ fn replace_used_trait_with_class(codebase: &CodebaseMetadata, type_union: &mut T
         if names_used_trait(atomic)
             && let TAtomic::Object(TObject::Named(named_object)) = atomic
         {
-            named_object.name = class_name;
+            named_object.name = trait_user(codebase, class_name, named_object.name);
         }
     }
+}
+
+/// The class through which `class_name` gets the trait: itself, or the nearest parent that uses it.
+fn trait_user(codebase: &CodebaseMetadata, class_name: Word, trait_name: Word) -> Word {
+    let trait_name = codebase.get_class_like(trait_name.as_bytes()).map_or(trait_name, |metadata| metadata.name);
+    let mut user = class_name;
+    while let Some(metadata) = codebase.get_class_like(user.as_bytes())
+        && !metadata.direct_trait_names().any(|name| name == trait_name)
+        && let Some(parent) = metadata.direct_parent_class
+        && codebase.class_uses_trait(parent.as_bytes(), trait_name.as_bytes())
+    {
+        user = parent;
+    }
+
+    codebase.get_class_like(user.as_bytes()).map_or(user, |metadata| metadata.original_name)
 }
 
 /// Validates that a child method signature is compatible with a parent method signature.
@@ -227,6 +271,13 @@ pub fn validate_method_signature_compatibility(
     };
     let child_variadic = child_method.parameters.last().filter(|parameter| parameter.flags.is_variadic());
     let child_param_for = |index: usize| child_method.parameters.get(index).or(child_variadic);
+    let parent_variadic = parent_method.parameters.last().filter(|parameter| parameter.flags.is_variadic());
+    let parent_param_for = |index: usize| parent_method.parameters.get(index).or(parent_variadic);
+    let compared_count = if parent_variadic.is_some() {
+        parent_method.parameters.len().max(child_method.parameters.len())
+    } else {
+        parent_method.parameters.len()
+    };
 
     let count_mismatch = || SignatureCompatibilityIssue::ParameterCountMismatch {
         child_required_count: required_count(&child_method.parameters),
@@ -253,7 +304,13 @@ pub fn validate_method_signature_compatibility(
         return issues;
     }
 
-    for (index, parent_param) in parent_method.parameters.iter().enumerate() {
+    if parent_variadic.is_some() && child_variadic.is_none() {
+        issues.push(SignatureCompatibilityIssue::VariadicParameterDropped);
+
+        return issues;
+    }
+
+    for (index, parent_param) in (0..compared_count).filter_map(|index| Some((index, parent_param_for(index)?))) {
         if let Some(child_param) = child_param_for(index)
             && child_param.flags.is_by_reference() != parent_param.flags.is_by_reference()
         {
@@ -281,7 +338,9 @@ pub fn validate_method_signature_compatibility(
     let parent_expansion_options =
         TypeExpansionOptions { self_class: Some(parent_class_name), ..child_expansion_options.clone() };
 
-    for (index, parent_param) in parent_method.parameters.iter().enumerate() {
+    let parent_method_templates = parent_method_templates_in_child(parent_method, child_method);
+
+    for (index, parent_param) in (0..compared_count).filter_map(|index| Some((index, parent_param_for(index)?))) {
         let Some(child_param) = child_param_for(index) else {
             continue;
         };
@@ -307,15 +366,7 @@ pub fn validate_method_signature_compatibility(
                     && !docblock.type_union.has_template_types()
                     && !docblock.type_union.is_expandable()
                     && !native.type_union.has_template_types()
-                    && !union_comparator::is_contained_by(
-                        codebase,
-                        &docblock.type_union,
-                        &native.type_union,
-                        false,
-                        false,
-                        false,
-                        &mut ComparisonResult::new(),
-                    ) =>
+                    && !union_comparator::is_contained(codebase, &docblock.type_union, &native.type_union) =>
             {
                 &native.type_union
             }
@@ -328,7 +379,10 @@ pub fn validate_method_signature_compatibility(
             None => continue,
         };
 
-        let mut expanded_parent_param_type = parent_param_type.clone();
+        let mut expanded_parent_param_type = match &parent_method_templates {
+            Some(templates) => inferred_type_replacer::replace(parent_param_type, templates, codebase),
+            None => parent_param_type.clone(),
+        };
         let mut expanded_child_param_type = child_param_type.clone();
 
         if expanded_parent_param_type.is_expandable() {
@@ -339,18 +393,12 @@ pub fn validate_method_signature_compatibility(
             expand_union(codebase, &mut expanded_child_param_type, &child_expansion_options);
         }
 
-        let is_compatible = union_comparator::is_contained_by(
-            codebase,
-            &expanded_parent_param_type,
-            &expanded_child_param_type,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        ) && !native_int_only_fits_as_float(
-            parent_param.type_declaration_metadata.as_ref().map(|metadata| &metadata.type_union),
-            child_param.type_declaration_metadata.as_ref().map(|metadata| &metadata.type_union),
-        );
+        let is_compatible =
+            union_comparator::is_contained(codebase, &expanded_parent_param_type, &expanded_child_param_type)
+                && !native_int_only_fits_as_float(
+                    parent_param.type_declaration_metadata.as_ref().map(|metadata| &metadata.type_union),
+                    child_param.type_declaration_metadata.as_ref().map(|metadata| &metadata.type_union),
+                );
 
         if !is_compatible {
             issues.push(SignatureCompatibilityIssue::IncompatibleParameterType {
@@ -373,15 +421,8 @@ pub fn validate_method_signature_compatibility(
             replace_used_trait_with_class(codebase, &mut child_native_type, child_class_name);
             expand_union(codebase, &mut child_native_type, &child_expansion_options);
 
-            if !union_comparator::is_contained_by(
-                codebase,
-                &parent_native_type,
-                &child_native_type,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            ) || native_int_only_fits_as_float(Some(&parent_native.type_union), Some(&child_native.type_union))
+            if !union_comparator::is_contained(codebase, &parent_native_type, &child_native_type)
+                || native_int_only_fits_as_float(Some(&parent_native.type_union), Some(&child_native.type_union))
             {
                 issues.push(SignatureCompatibilityIssue::IncompatibleParameterType {
                     parameter_index: index,
@@ -496,12 +537,10 @@ pub fn validate_method_signature_compatibility(
 
             if !is_compatible
                 && (child_return.from_docblock
-                    || !union_comparator::can_expression_types_be_identical(
+                    || !union_comparator::can_be_identical(
                         codebase,
                         &expanded_child_return_type,
                         &expanded_parent_return_type,
-                        false,
-                        false,
                     ))
             {
                 issues.push(SignatureCompatibilityIssue::IncompatibleReturnType {

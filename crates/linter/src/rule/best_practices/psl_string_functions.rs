@@ -1,5 +1,4 @@
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 use std::sync::LazyLock;
 
 use foldhash::HashMap;
@@ -29,30 +28,13 @@ pub struct PslStringFunctionsRule {
     cfg: PslStringFunctionsConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct PslStringFunctionsConfig {
-    pub level: Level,
-}
-
-impl Default for PslStringFunctionsConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for PslStringFunctionsConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(PslStringFunctionsConfig, Level::Warning);
 
 impl LintRule for PslStringFunctionsRule {
     type Config = PslStringFunctionsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Psl String Functions",
             code: "psl-string-functions",
             description: indoc! {"                This rule enforces the usage of Psl string functions over their PHP counterparts.
@@ -72,15 +54,11 @@ impl LintRule for PslStringFunctionsRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::Integration(Integration::Psl),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

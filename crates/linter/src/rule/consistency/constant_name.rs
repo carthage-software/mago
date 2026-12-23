@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_casing::is_constant_case;
 use mago_casing::to_constant_case;
@@ -26,30 +25,13 @@ pub struct ConstantNameRule {
     cfg: ConstantNameConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct ConstantNameConfig {
-    pub level: Level,
-}
-
-impl Default for ConstantNameConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for ConstantNameConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(ConstantNameConfig, Level::Help);
 
 impl LintRule for ConstantNameRule {
     type Config = ConstantNameConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Constant Name",
             code: "constant-name",
             description: indoc! {"
@@ -82,15 +64,11 @@ impl LintRule for ConstantNameRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Constant, NodeKind::ClassLikeConstant];
-
-        TARGETS
+        &[NodeKind::Constant, NodeKind::ClassLikeConstant]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

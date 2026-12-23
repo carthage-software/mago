@@ -51,7 +51,7 @@ impl LintRule for RequireNamespaceRule {
     type Config = RequireNamespaceConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Require Namespace",
             code: "require-namespace",
             description: indoc! {"
@@ -72,15 +72,11 @@ impl LintRule for RequireNamespaceRule {
             "#},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

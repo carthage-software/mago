@@ -115,8 +115,4 @@ impl<I, S, E> HasSpan for Enum<'_, I, S, E> {
     }
 }
 
-impl HasSpan for EnumBackingType<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(EnumBackingType<'_>, span);

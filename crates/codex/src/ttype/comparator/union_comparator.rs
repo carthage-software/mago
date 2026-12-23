@@ -24,6 +24,14 @@ use crate::ttype::wrap_atomic;
 
 use super::integer_comparator;
 
+/// Whether `input_type` is contained by `container_type`, without ignoring `null` or `false`
+/// and outside of an assertion.
+#[inline]
+#[must_use]
+pub fn is_contained(codebase: &CodebaseMetadata, input_type: &TUnion, container_type: &TUnion) -> bool {
+    is_contained_by(codebase, input_type, container_type, false, false, false, &mut ComparisonResult::new())
+}
+
 #[inline]
 #[allow(clippy::too_many_arguments)]
 pub fn is_contained_by(
@@ -379,7 +387,16 @@ fn is_contained_by_atomic(
             return true;
         }
         TAtomic::GenericParameter(TGenericParameter { intersection_types: None, constraint, .. })
-            if !container_has_template =>
+            if !container_has_template
+                || !container_type.types.iter().any(|container_type_part| {
+                    atomic_comparator::is_contained_by(
+                        codebase,
+                        input_type_part,
+                        container_type_part,
+                        inside_assertion,
+                        &mut ComparisonResult::new(),
+                    )
+                }) =>
         {
             let mut all_matched = true;
             for constraint_type_part in constraint.types.as_ref() {
@@ -393,7 +410,17 @@ fn is_contained_by_atomic(
                     ignore_false,
                     inside_assertion,
                     union_comparison_result,
-                );
+                ) || (container_has_template
+                    && matches!(constraint_type_part, TAtomic::Object(TObject::Enum(_)))
+                    && is_contained_by(
+                        codebase,
+                        &TUnion::from_atomic(constraint_type_part.clone()),
+                        container_type,
+                        ignore_null,
+                        ignore_false,
+                        inside_assertion,
+                        union_comparison_result,
+                    ));
             }
 
             return all_matched;
@@ -662,6 +689,13 @@ fn get_combined_keyed_array_union_container(
         non_empty,
         known_non_list,
     })))
+}
+
+/// Whether two types can hold an identical value, outside of an assertion and without type coercion.
+#[inline]
+#[must_use]
+pub fn can_be_identical(codebase: &CodebaseMetadata, type1: &TUnion, type2: &TUnion) -> bool {
+    can_expression_types_be_identical(codebase, type1, type2, false, false)
 }
 
 #[must_use]

@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_bytes::BytesDisplay;
 use mago_reporting::Annotation;
@@ -13,7 +12,6 @@ use mago_twig_syntax::cst::NodeKind;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule::utils::source_text;
 use crate::rule_meta::RuleMeta;
@@ -25,34 +23,13 @@ pub struct PreferIncludeFunctionRule {
     pub(crate) cfg: PreferIncludeFunctionConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct PreferIncludeFunctionConfig {
-    pub level: Level,
-}
-
-impl Default for PreferIncludeFunctionConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for PreferIncludeFunctionConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(PreferIncludeFunctionConfig, Level::Warning, disabled);
 
 impl LintRule for PreferIncludeFunctionRule {
     type Config = PreferIncludeFunctionConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Include Function",
             code: "twig-prefer-include-function",
             description: indoc! {r"
@@ -68,15 +45,11 @@ impl LintRule for PreferIncludeFunctionRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Include];
-
-        TARGETS
+        &[NodeKind::Include]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

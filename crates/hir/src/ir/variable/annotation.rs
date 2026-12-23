@@ -2,7 +2,6 @@
 use serde::Serialize;
 
 use mago_allocator::Arena;
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::ir::error::annotation::AnnotationError;
@@ -36,8 +35,4 @@ impl CopyInto for VariableAnnotation<'_> {
     }
 }
 
-impl HasSpan for VariableAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(VariableAnnotation<'_>, span);

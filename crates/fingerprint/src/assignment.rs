@@ -5,33 +5,15 @@ use mago_syntax::cst::AssignmentOperator;
 use crate::FingerprintOptions;
 use crate::Fingerprintable;
 use std::hash::Hash;
+use std::hash::Hasher;
 
-impl Fingerprintable for Assignment<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "assignment".hash(hasher);
-        self.lhs.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.operator.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.rhs.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(Assignment<'_>, "assignment", lhs, operator, rhs);
 
 impl Fingerprintable for AssignmentOperator {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        _resolved_names: &ResolvedNames,
-        _options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, _names: &ResolvedNames, _opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         self.as_str().hash(hasher);
     }

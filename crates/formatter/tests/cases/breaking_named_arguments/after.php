@@ -6,7 +6,7 @@ $a = $this->viewCache->getCachedViewPath(
 );
 
 $p = new Point(
-    x: $actual + self::MARGIN_X + 1 + self::PADDING_X + 2,
+    x: $actual + (self::MARGIN_X + 1 + self::PADDING_X) + 2,
     y: self::MARGIN_TOP + $this->offsetY,
 );
 

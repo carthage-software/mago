@@ -1,3 +1,4 @@
+use crate::cst::Keyword;
 use crate::cst::Statement;
 use crate::cst::StringLiteral;
 use crate::cst::TokenSeparatedSequence;
@@ -5,7 +6,6 @@ use crate::cst::TypeDeclaration;
 use crate::cst::Types;
 use crate::error::ParseError;
 use crate::parser::Parser;
-use crate::token::TwigToken;
 use crate::token::TwigTokenKind;
 use mago_allocator::prelude::*;
 use mago_span::Position;
@@ -17,11 +17,9 @@ where
 {
     pub(crate) fn parse_types(
         &mut self,
-        open_tag_tok: TwigToken<'arena>,
-        keyword_tok: TwigToken<'arena>,
+        open_tag: Span,
+        keyword: Keyword<'arena>,
     ) -> Result<Statement<'arena>, ParseError<'arena>> {
-        let open_tag = self.stream.span_of(&open_tag_tok);
-        let keyword = self.keyword_from(&keyword_tok);
         let left_brace = self.stream.try_consume(TwigTokenKind::LeftBrace)?.map(|token| self.stream.span_of(&token));
         let mut declarations = self.new_vec();
         let mut commas = self.new_vec();

@@ -60,7 +60,7 @@ impl LintRule for PropertyNameRule {
     type Config = PropertyNameConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Property Name",
             code: "property-name",
             description: indoc! {"
@@ -92,15 +92,11 @@ impl LintRule for PropertyNameRule {
             "},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::PropertyItem, NodeKind::FunctionLikeParameter];
-
-        TARGETS
+        &[NodeKind::PropertyItem, NodeKind::FunctionLikeParameter]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

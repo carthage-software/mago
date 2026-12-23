@@ -1,5 +1,4 @@
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 use std::sync::LazyLock;
 
 use foldhash::HashMap;
@@ -29,30 +28,13 @@ pub struct PslSleepFunctionsRule {
     cfg: PslSleepFunctionsConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct PslSleepFunctionsConfig {
-    pub level: Level,
-}
-
-impl Default for PslSleepFunctionsConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for PslSleepFunctionsConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(PslSleepFunctionsConfig, Level::Warning);
 
 impl LintRule for PslSleepFunctionsRule {
     type Config = PslSleepFunctionsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Psl Sleep Functions",
             code: "psl-sleep-functions",
             description: indoc! {"
@@ -77,15 +59,11 @@ impl LintRule for PslSleepFunctionsRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::Integration(Integration::Psl),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

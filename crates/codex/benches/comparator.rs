@@ -495,21 +495,13 @@ fn bench_can_be_identical(c: &mut Criterion) {
     c.bench_function("can_be_identical_same_type", |b| {
         let type1 = get_int();
         let type2 = get_int();
-        b.iter(|| {
-            std::hint::black_box(union_comparator::can_expression_types_be_identical(
-                &codebase, &type1, &type2, false, false,
-            ))
-        });
+        b.iter(|| std::hint::black_box(union_comparator::can_be_identical(&codebase, &type1, &type2)));
     });
 
     c.bench_function("can_be_identical_different_types", |b| {
         let type1 = get_int();
         let type2 = get_string();
-        b.iter(|| {
-            std::hint::black_box(union_comparator::can_expression_types_be_identical(
-                &codebase, &type1, &type2, false, false,
-            ))
-        });
+        b.iter(|| std::hint::black_box(union_comparator::can_be_identical(&codebase, &type1, &type2)));
     });
 
     c.bench_function("can_be_identical_5_type_unions", |b| {
@@ -527,11 +519,7 @@ fn bench_can_be_identical(c: &mut Criterion) {
             TAtomic::Array(TArray::List(TList::new(Arc::new(get_int())))),
             TAtomic::Null,
         ]);
-        b.iter(|| {
-            std::hint::black_box(union_comparator::can_expression_types_be_identical(
-                &codebase, &type1, &type2, false, false,
-            ))
-        });
+        b.iter(|| std::hint::black_box(union_comparator::can_be_identical(&codebase, &type1, &type2)));
     });
 }
 

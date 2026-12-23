@@ -77,15 +77,43 @@ where
     pub(crate) fn parse_single_generic_parameter_or_none(
         &mut self,
     ) -> Result<Option<SingleGenericParameter<'arena>>, ParseError> {
-        if self.stream.is_at(TokenKind::LeftAngleBracket) && !self.stream.starts_line(0) {
+        if self.stream.is_at(TokenKind::LeftAngleBracket) && !self.stream.starts_line(0) && !self.is_at_html_tag() {
             Ok(Some(self.parse_single_generic_parameter()?))
         } else {
             Ok(None)
         }
     }
 
+    /// A `<p>` or `<b>` after a space starts an HTML description, as in `@return int <p>`, not type arguments.
+    pub(crate) fn is_at_html_tag(&mut self) -> bool {
+        const HTML_TAGS: [&[u8]; 16] = [
+            b"p",
+            b"b",
+            b"i",
+            b"u",
+            b"br",
+            b"em",
+            b"strong",
+            b"code",
+            b"pre",
+            b"tt",
+            b"ul",
+            b"ol",
+            b"li",
+            b"span",
+            b"div",
+            b"blockquote",
+        ];
+
+        self.stream.is_preceded_by_whitespace(0)
+            && self.stream.peek_kind(2) == Some(TokenKind::RightAngleBracket)
+            && self.stream.lookahead(1).is_some_and(|token| {
+                token.kind == TokenKind::Identifier && HTML_TAGS.iter().any(|tag| token.value.eq_ignore_ascii_case(tag))
+            })
+    }
+
     pub(crate) fn parse_generic_parameters_or_none(&mut self) -> Result<Option<GenericParameters<'arena>>, ParseError> {
-        if self.stream.is_at(TokenKind::LeftAngleBracket) && !self.stream.starts_line(0) {
+        if self.stream.is_at(TokenKind::LeftAngleBracket) && !self.stream.starts_line(0) && !self.is_at_html_tag() {
             Ok(Some(self.parse_generic_parameters()?))
         } else {
             Ok(None)

@@ -273,10 +273,7 @@ fn replace_template_parameter(
                     // Distribute a union part over its members, so `T&(A|B)` becomes `(T&A)|(T&B)`.
                     let mut distributed_types = Vec::with_capacity(template_type_inner.types.len());
                     for atomic_template_type in template_type_inner.types.iter() {
-                        if !matches!(
-                            atomic_template_type,
-                            TAtomic::Object(TObject::Named(_)) | TAtomic::Iterable(_) | TAtomic::GenericParameter(_)
-                        ) {
+                        if !atomic_template_type.can_be_intersected() {
                             distributed_types.push(atomic_template_type.clone());
                             continue;
                         }

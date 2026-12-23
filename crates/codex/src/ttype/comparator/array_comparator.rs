@@ -248,13 +248,7 @@ pub(crate) fn is_array_contained_by_array(
             } else if !input_has_key
                 && !input_value_type.is_never()
                 && input_key_type.as_ref().is_none_or(|key_type| {
-                    union_comparator::can_expression_types_be_identical(
-                        codebase,
-                        &container_key.to_union(),
-                        key_type,
-                        false,
-                        false,
-                    )
+                    union_comparator::can_be_identical(codebase, &container_key.to_union(), key_type)
                 })
                 && !entry_is_contained_by(
                     codebase,

@@ -11,6 +11,12 @@ use indexmap::IndexMap;
 
 use mago_codex::assertion::Assertion;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::atomic::object::r#enum::TEnum;
+use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::int::TInteger;
+use mago_codex::ttype::atomic::scalar::string::TString;
+use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
 use mago_span::Span;
 use mago_word::Word;
 use mago_word::WordSet;
@@ -339,13 +345,19 @@ fn saturate_clause_handles<'clause>(
         // match expressions where every arm condition contributes a unit
         // clause that has no negation in the set.
         let mut literal_index: HashSet<(Word, u64)> = HashSet::with_capacity(unique_clauses_len * 2);
+        let mut single_value_variables = WordSet::default();
         for clause in &unique_clauses {
             if !clause.reconcilable || clause.wedge {
                 continue;
             }
+            let is_disjunction = clause.possibilities.len() > 1
+                || clause.possibilities.values().any(|possibilities| possibilities.len() > 1);
             for (var_id, possibilities) in &clause.possibilities {
-                for hash in possibilities.keys() {
+                for (hash, assertion) in possibilities {
                     literal_index.insert((*var_id, *hash));
+                    if is_disjunction && single_value(assertion).is_some() {
+                        single_value_variables.insert(*var_id);
+                    }
                 }
             }
         }
@@ -373,7 +385,12 @@ fn saturate_clause_handles<'clause>(
                 let negated_hash = cached_negated_hash(only_hash, only_type);
                 // A type that cannot be null also rules out `is null` on the same variable.
                 let null_hash = excludes_null(only_type).then(is_null_hash);
+                let only_value = single_value(only_type).filter(|_| single_value_variables.contains(&clause_var));
                 let contradicts = |hash: u64| hash == negated_hash || null_hash == Some(hash);
+                let rules_out = |assertion: &Assertion| {
+                    only_value
+                        .is_some_and(|only_value| single_value(assertion).is_some_and(|value| value != only_value))
+                };
 
                 // Fast path: if no clause anywhere in the set contains the
                 // negation of this literal, the inner scan can't possibly do
@@ -381,6 +398,7 @@ fn saturate_clause_handles<'clause>(
                 // when most simple clauses have no contradicting partner.
                 if !literal_index.contains(&(clause_var, negated_hash))
                     && !null_hash.is_some_and(|hash| literal_index.contains(&(clause_var, hash)))
+                    && only_value.is_none()
                 {
                     continue;
                 }
@@ -400,8 +418,15 @@ fn saturate_clause_handles<'clause>(
                         continue;
                     };
 
-                    let contradicted = matching_clause_possibilities.keys().filter(|&&hash| contradicts(hash)).count();
-                    if contradicted == 0 {
+                    let contradicted = matching_clause_possibilities
+                        .iter()
+                        .filter(|&(&hash, assertion)| contradicts(hash) || rules_out(assertion))
+                        .count();
+                    if contradicted == 0
+                        || (contradicted == matching_clause_possibilities.len()
+                            && clause_b.possibilities.len() == 1
+                            && !matching_clause_possibilities.keys().any(|&hash| contradicts(hash)))
+                    {
                         continue;
                     }
 
@@ -415,7 +440,7 @@ fn saturate_clause_handles<'clause>(
                     } else {
                         let clause_var_possibilities = matching_clause_possibilities
                             .iter()
-                            .filter(|(hash, _)| !contradicts(**hash))
+                            .filter(|&(&hash, assertion)| !contradicts(hash) && !rules_out(assertion))
                             .map(|(&hash, assertion)| (hash, assertion.clone()))
                             .collect();
                         let updated_clause = clause_b.add_possibility(clause_var, clause_var_possibilities);
@@ -1120,6 +1145,20 @@ where
 {
     map1.len() == map2.len()
         && (map1.keys().eq(map2.keys()) || (map1.len() > 1 && map1.keys().all(|k| map2.contains_key(k))))
+}
+
+fn single_value(assertion: &Assertion) -> Option<&TAtomic> {
+    match assertion {
+        Assertion::IsIdentical(
+            atomic @ (TAtomic::Scalar(
+                TScalar::Integer(TInteger::Literal(_))
+                | TScalar::String(TString { literal: Some(TStringLiteral::Value(_)), .. }),
+            )
+            | TAtomic::Object(TObject::Enum(TEnum { case: Some(_), .. }))),
+        )
+        | Assertion::IsType(atomic @ TAtomic::Object(TObject::Enum(TEnum { case: Some(_), .. }))) => Some(atomic),
+        _ => None,
+    }
 }
 
 const fn excludes_null(assertion: &Assertion) -> bool {

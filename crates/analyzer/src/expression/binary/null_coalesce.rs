@@ -3,6 +3,7 @@ use std::borrow::Cow;
 use std::rc::Rc;
 
 use mago_algebra::AssertionMap;
+use mago_algebra::clause::Clause;
 use mago_codex::assertion::Assertion;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
@@ -181,32 +182,33 @@ where
             combine_union_types(&non_null_lhs_type, &rhs_type, context.codebase, context.settings.combiner_options());
     }
 
-    // Check if clauses guarantee non-null result from OR assertion
     // If we have assert($x !== null || $y !== null), then $x ?? $y cannot be null
-    if result_type.is_nullable()
-        && let (Some(lhs_var), Some(rhs_var)) = (get_variable_name(binary.lhs), get_variable_name(binary.rhs))
-    {
-        for clause in &block_context.clauses {
-            if clause.possibilities.len() == 2
-                && clause.possibilities.contains_key(&lhs_var)
-                && clause.possibilities.contains_key(&rhs_var)
-            {
-                let lhs_not_null = clause.possibilities.get(&lhs_var).is_some_and(|assertions| {
-                    assertions.values().any(|a| {
-                        matches!(a, Assertion::IsNotIdentical(TAtomic::Null) | Assertion::IsNotType(TAtomic::Null))
-                    })
-                });
+    if result_type.is_nullable() {
+        let assertion_context = context.get_assertion_context_from_block(block_context);
+        if let (Some(lhs_var), Some(rhs_var)) =
+            (assertion_context.get_expression_id(binary.lhs), assertion_context.get_expression_id(binary.rhs))
+        {
+            let rules_out_null = |clause: &Clause, variable: &Word| {
+                clause.possibilities.get(variable).is_some_and(|assertions| {
+                    !assertions.is_empty()
+                        && assertions.values().all(|assertion| match assertion {
+                            Assertion::IsNotIdentical(TAtomic::Null)
+                            | Assertion::IsNotType(TAtomic::Null)
+                            | Assertion::Truthy
+                            | Assertion::NonEmpty
+                            | Assertion::IsIsset => true,
+                            Assertion::IsType(atomic) => {
+                                !atomic.is_null() && !atomic.is_mixed() && !atomic.is_generic_parameter()
+                            }
+                            _ => false,
+                        })
+                })
+            };
 
-                let rhs_not_null = clause.possibilities.get(&rhs_var).is_some_and(|assertions| {
-                    assertions.values().any(|a| {
-                        matches!(a, Assertion::IsNotIdentical(TAtomic::Null) | Assertion::IsNotType(TAtomic::Null))
-                    })
-                });
-
-                if lhs_not_null && rhs_not_null {
-                    result_type = result_type.to_non_nullable();
-                    break;
-                }
+            if block_context.clauses.iter().any(|clause| {
+                clause.possibilities.len() == 2 && rules_out_null(clause, &lhs_var) && rules_out_null(clause, &rhs_var)
+            }) {
+                result_type = result_type.to_non_nullable();
             }
         }
     }
@@ -236,13 +238,6 @@ where
     }
 
     Ok(())
-}
-
-fn get_variable_name(expr: &Expression<'_>) -> Option<Word> {
-    match unwrap_expression(expr) {
-        Expression::Variable(Variable::Direct(var)) => Some(word(var.name)),
-        _ => None,
-    }
 }
 
 fn is_rooted_in_static_local(expr: &Expression<'_>, static_locals: &WordSet) -> bool {

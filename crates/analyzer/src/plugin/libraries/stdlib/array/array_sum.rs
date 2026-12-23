@@ -50,18 +50,12 @@ impl FunctionReturnTypeProvider for ArraySumProvider {
         FunctionTarget::Exact(b"array_sum")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        if let Some(sum) =
-            context.get_expression_type(invocation.get_argument(0, &[b"array"])?).and_then(constant_int_sum)
-        {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        if let Some(sum) = ctx.get_expression_type(call.get_argument(0, &[b"array"])?).and_then(constant_int_sum) {
             return Some(TUnion::from_atomic(TAtomic::Scalar(TScalar::literal_int(sum))));
         }
 
-        let (lowest, highest) = int_element_bounds(context, invocation)?;
+        let (lowest, highest) = int_element_bounds(ctx, call)?;
         let size = i128::from(MAXIMUM_ARRAY_SIZE);
         let fits = |sum: i128| i64::try_from(sum).is_ok();
 
@@ -78,12 +72,8 @@ impl FunctionReturnTypeProvider for ArrayProductProvider {
         FunctionTarget::Exact(b"array_product")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let (lowest, highest) = int_element_bounds(context, invocation)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let (lowest, highest) = int_element_bounds(ctx, call)?;
 
         // Factors of size one at most never grow; any larger factor can repeat until `INF`.
         (lowest < -1 || highest > 1)

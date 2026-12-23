@@ -1,10 +1,11 @@
 use crate::cst::Autoescape;
+use crate::cst::Keyword;
 use crate::cst::Statement;
 use crate::error::ParseError;
 use crate::parser::Parser;
 use crate::parser::internal::BlockTerminator;
-use crate::token::TwigToken;
 use mago_allocator::prelude::*;
+use mago_span::Span;
 
 impl<'arena, A> Parser<'_, 'arena, A>
 where
@@ -12,11 +13,9 @@ where
 {
     pub(crate) fn parse_autoescape(
         &mut self,
-        open_tag_tok: TwigToken<'arena>,
-        keyword_tok: TwigToken<'arena>,
+        open_tag: Span,
+        keyword: Keyword<'arena>,
     ) -> Result<Statement<'arena>, ParseError<'arena>> {
-        let open_tag = self.stream.span_of(&open_tag_tok);
-        let keyword = self.keyword_from(&keyword_tok);
         let strategy = if self.stream.is_block_end()? { None } else { Some(self.parse_expression()?) };
         let close_tag = self.stream.expect_block_end()?;
         let body = self.parse_statements(&BlockTerminator { names: &[b"endautoescape"] })?;

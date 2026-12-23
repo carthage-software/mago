@@ -42,8 +42,4 @@ pub struct Include<'arena> {
     pub close_tag: Span,
 }
 
-impl HasSpan for Include<'_> {
-    fn span(&self) -> Span {
-        self.open_tag.join(self.close_tag)
-    }
-}
+mago_span::span_of_fields!(Include<'_>, open_tag, close_tag);

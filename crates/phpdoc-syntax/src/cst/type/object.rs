@@ -40,11 +40,7 @@ impl std::fmt::Display for ObjectType<'_> {
     }
 }
 
-impl HasSpan for ObjectProperties<'_> {
-    fn span(&self) -> Span {
-        self.left_brace.join(self.right_brace)
-    }
-}
+mago_span::span_of_fields!(ObjectProperties<'_>, left_brace, right_brace);
 
 impl std::fmt::Display for ObjectProperties<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

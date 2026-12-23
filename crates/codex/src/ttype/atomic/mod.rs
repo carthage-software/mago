@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use mago_word::Word;
+use mago_word::ascii_lowercase_constant_name_word;
 use mago_word::concat_word;
 use mago_word::word;
 
@@ -37,6 +38,36 @@ use crate::ttype::get_arraykey;
 use crate::ttype::get_mixed;
 use crate::ttype::union::TUnion;
 use crate::ttype::union::populate_union_type;
+
+macro_rules! intersection_types_methods {
+    () => {
+        fn can_be_intersected(&self) -> bool {
+            true
+        }
+
+        fn get_intersection_types(&self) -> Option<&[TAtomic]> {
+            self.intersection_types.as_deref()
+        }
+
+        fn get_intersection_types_mut(&mut self) -> Option<&mut Vec<TAtomic>> {
+            self.intersection_types.as_mut()
+        }
+
+        fn has_intersection_types(&self) -> bool {
+            self.intersection_types.as_ref().is_some_and(|v| !v.is_empty())
+        }
+
+        fn add_intersection_type(&mut self, intersection_type: TAtomic) -> bool {
+            if let Some(intersection_types) = self.intersection_types.as_mut() {
+                intersection_types.push(intersection_type);
+            } else {
+                self.intersection_types = Some(vec![intersection_type]);
+            }
+
+            true
+        }
+    };
+}
 
 pub mod alias;
 pub mod array;
@@ -127,6 +158,15 @@ impl TAtomic {
             }
             (TAtomic::Scalar(TScalar::ClassLikeString(left)), TAtomic::Scalar(TScalar::ClassLikeString(right))) => {
                 left.intersect(right).map(|string| TAtomic::Scalar(TScalar::ClassLikeString(string)))
+            }
+            (TAtomic::Scalar(TScalar::ClassLikeString(class_string)), TAtomic::Scalar(TScalar::String(string)))
+            | (TAtomic::Scalar(TScalar::String(string)), TAtomic::Scalar(TScalar::ClassLikeString(class_string)))
+                if string.literal.is_none_or(|literal| literal.is_unspecified())
+                    && !string.is_numeric
+                    && !string.is_callable
+                    && string.casing.is_unspecified() =>
+            {
+                Some(TAtomic::Scalar(TScalar::ClassLikeString(class_string.clone())))
             }
             _ => None,
         }
@@ -841,7 +881,10 @@ pub(crate) fn append_intersection_ids(mut base: Word, intersection_types: &[TAto
 }
 
 fn add_symbol_reference(reference_source: &ReferenceSource, symbol_references: &mut SymbolReferences, name: Word) {
-    let name = name.to_ascii_lowercase();
+    add_reference_to_key(reference_source, symbol_references, name.to_ascii_lowercase());
+}
+
+fn add_reference_to_key(reference_source: &ReferenceSource, symbol_references: &mut SymbolReferences, name: Word) {
     match reference_source {
         ReferenceSource::Symbol(in_signature, a) => {
             symbol_references.add_symbol_reference_to_symbol(*a, name, *in_signature);
@@ -1022,11 +1065,23 @@ pub fn populate_atomic_type(
                 if let Some(reference_source) = reference_source {
                     match selector {
                         TGlobalReferenceSelector::Identifier(name) => {
-                            add_symbol_reference(reference_source, symbol_references, *name);
+                            add_reference_to_key(
+                                reference_source,
+                                symbol_references,
+                                ascii_lowercase_constant_name_word(name.as_bytes()),
+                            );
                         }
                         TGlobalReferenceSelector::Fallback { name, fallback } => {
-                            add_symbol_reference(reference_source, symbol_references, *name);
-                            add_symbol_reference(reference_source, symbol_references, *fallback);
+                            add_reference_to_key(
+                                reference_source,
+                                symbol_references,
+                                ascii_lowercase_constant_name_word(name.as_bytes()),
+                            );
+                            add_reference_to_key(
+                                reference_source,
+                                symbol_references,
+                                ascii_lowercase_constant_name_word(fallback.as_bytes()),
+                            );
                         }
                         _ => {}
                     }

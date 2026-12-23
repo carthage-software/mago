@@ -1,98 +1,15 @@
-use std::hash::Hash;
-
-use mago_names::ResolvedNames;
 use mago_syntax::cst::Call;
 use mago_syntax::cst::FunctionCall;
 use mago_syntax::cst::MethodCall;
 use mago_syntax::cst::NullSafeMethodCall;
 use mago_syntax::cst::StaticMethodCall;
 
-use crate::FingerprintOptions;
-use crate::Fingerprintable;
+fingerprint_variants!(Call<'_>, Function, Method, NullSafeMethod, StaticMethod);
 
-impl Fingerprintable for Call<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        match self {
-            Call::Function(call) => call.fingerprint_with_hasher(hasher, resolved_names, options),
-            Call::Method(call) => call.fingerprint_with_hasher(hasher, resolved_names, options),
-            Call::NullSafeMethod(call) => call.fingerprint_with_hasher(hasher, resolved_names, options),
-            Call::StaticMethod(call) => call.fingerprint_with_hasher(hasher, resolved_names, options),
-        }
-    }
-}
+fingerprint_fields!(FunctionCall<'_>, "fn_call", function, argument_list);
 
-impl Fingerprintable for FunctionCall<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "fn_call".hash(hasher);
-        self.function.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.argument_list.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(MethodCall<'_>, "method_call", object, method, argument_list);
 
-impl Fingerprintable for MethodCall<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "method_call".hash(hasher);
-        self.object.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.method.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.argument_list.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(NullSafeMethodCall<'_>, "null_safe_method_call", object, method, argument_list);
 
-impl Fingerprintable for NullSafeMethodCall<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "null_safe_method_call".hash(hasher);
-
-        self.object.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.method.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.argument_list.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
-
-impl Fingerprintable for StaticMethodCall<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "static_method_call".hash(hasher);
-        self.class.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.method.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.argument_list.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(StaticMethodCall<'_>, "static_method_call", class, method, argument_list);

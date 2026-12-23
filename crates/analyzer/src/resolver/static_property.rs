@@ -5,6 +5,8 @@ use mago_word::word;
 
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
+use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
@@ -32,6 +34,7 @@ use crate::resolver::class_name::report_non_existent_class_like;
 use crate::resolver::class_name::resolve_classnames_from_expression;
 use crate::resolver::property::PropertyResolutionResult;
 use crate::resolver::property::ResolvedProperty;
+use crate::resolver::property::get_trait_user;
 use crate::resolver::property::report_deprecated_property;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_variable_id;
@@ -373,6 +376,16 @@ where
         declaring_class_metadata,
         property_metadata.type_metadata.as_ref().map_or_else(get_mixed, |metadata| metadata.type_union.clone()),
     );
+
+    if let Some(trait_user) = get_trait_user(context.codebase, class_id, declaring_class_metadata) {
+        for atomic in property_type.types.to_mut() {
+            if let TAtomic::Object(TObject::Named(named)) = atomic
+                && named.name.as_bytes().eq_ignore_ascii_case(declaring_class_metadata.name.as_bytes())
+            {
+                named.name = trait_user;
+            }
+        }
+    }
 
     expander::expand_union(
         context.codebase,

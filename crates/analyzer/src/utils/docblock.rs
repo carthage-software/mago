@@ -271,7 +271,7 @@ where
 
                     Some((variable_name, variable_type, var_tag.r#type.span()))
                 }
-                Err(type_error) => {
+                Err(type_error) if allow_tracing => {
                     context.collector.report_with_code(
                         IssueCode::InvalidDocblock,
                         Issue::error(match variable_name {
@@ -285,6 +285,7 @@ where
 
                     None
                 }
+                Err(_) => None,
             }
         })
         .collect::<Vec<_>>()

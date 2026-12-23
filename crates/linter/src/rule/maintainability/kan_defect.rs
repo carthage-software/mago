@@ -53,7 +53,7 @@ impl LintRule for KanDefectRule {
     type Config = KanDefectConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Kan Defect",
             code: "kan-defect",
             description: indoc::indoc! {r#"
@@ -168,13 +168,11 @@ impl LintRule for KanDefectRule {
             "},
             category: Category::Maintainability,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[
+        &[
             NodeKind::Class,
             NodeKind::Trait,
             NodeKind::AnonymousClass,
@@ -182,8 +180,7 @@ impl LintRule for KanDefectRule {
             NodeKind::Interface,
             NodeKind::Function,
             NodeKind::Closure,
-        ];
-        TARGETS
+        ]
     }
 
     fn build(settings: &RuleSettings<KanDefectConfig>) -> Self {

@@ -1,6 +1,5 @@
 use strum::Display;
 
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::Identifier;
@@ -18,11 +17,7 @@ pub struct SetInline<'arena> {
     pub close_tag: Span,
 }
 
-impl HasSpan for SetInline<'_> {
-    fn span(&self) -> Span {
-        self.equal.join(self.close_tag)
-    }
-}
+mago_span::span_of_fields!(SetInline<'_>, equal, close_tag);
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -34,11 +29,7 @@ pub struct SetCapture<'arena> {
     pub end_close_tag: Span,
 }
 
-impl HasSpan for SetCapture<'_> {
-    fn span(&self) -> Span {
-        self.close_tag.join(self.end_close_tag)
-    }
-}
+mago_span::span_of_fields!(SetCapture<'_>, close_tag, end_close_tag);
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, PartialOrd, Ord, Display)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -48,14 +39,7 @@ pub enum SetBody<'arena> {
     Capture(SetCapture<'arena>),
 }
 
-impl HasSpan for SetBody<'_> {
-    fn span(&self) -> Span {
-        match self {
-            SetBody::Inline(i) => i.span(),
-            SetBody::Capture(c) => c.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(SetBody<'_>, Inline, Capture);
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -66,8 +50,4 @@ pub struct Set<'arena> {
     pub body: SetBody<'arena>,
 }
 
-impl HasSpan for Set<'_> {
-    fn span(&self) -> Span {
-        self.open_tag.join(self.body.span())
-    }
-}
+mago_span::span_of_fields!(Set<'_>, open_tag, body);

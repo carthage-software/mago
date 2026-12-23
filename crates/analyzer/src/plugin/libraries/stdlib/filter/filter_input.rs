@@ -34,13 +34,9 @@ impl FunctionReturnTypeProvider for FilterInputProvider {
         FunctionTarget::Exact(b"filter_input")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
         // filter_input($type, $var_name, $filter, $options)
         //              0      1          2        3
-        common::resolve_filter_return_type(context, invocation, None, 2, 3)
+        common::resolve_filter_return_type(ctx, call, None, 2, 3)
     }
 }

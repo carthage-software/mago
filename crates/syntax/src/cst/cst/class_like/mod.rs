@@ -199,11 +199,7 @@ impl HasSpan for Class<'_> {
     }
 }
 
-impl HasSpan for AnonymousClass<'_> {
-    fn span(&self) -> Span {
-        self.new.span().join(self.right_brace)
-    }
-}
+mago_span::span_of_fields!(AnonymousClass<'_>, new, right_brace);
 
 impl HasSpan for Trait<'_> {
     fn span(&self) -> Span {
@@ -225,8 +221,4 @@ impl HasSpan for Enum<'_> {
     }
 }
 
-impl HasSpan for EnumBackingTypeHint<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.colon, self.hint.span())
-    }
-}
+mago_span::span_of_fields!(EnumBackingTypeHint<'_>, colon, hint);

@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -12,7 +11,6 @@ use mago_twig_syntax::cst::NodeKind;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule::utils::builtin_function;
 use crate::rule::utils::include_arguments;
@@ -25,34 +23,13 @@ pub struct ExplicitIncludeContextRule {
     pub(crate) cfg: ExplicitIncludeContextConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct ExplicitIncludeContextConfig {
-    pub level: Level,
-}
-
-impl Default for ExplicitIncludeContextConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for ExplicitIncludeContextConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(ExplicitIncludeContextConfig, Level::Warning, disabled);
 
 impl LintRule for ExplicitIncludeContextRule {
     type Config = ExplicitIncludeContextConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Explicit Include Context",
             code: "twig-explicit-include-context",
             description: indoc! {r"
@@ -70,15 +47,11 @@ impl LintRule for ExplicitIncludeContextRule {
             "},
             category: Category::Maintainability,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Include, NodeKind::Embed, NodeKind::Call];
-
-        TARGETS
+        &[NodeKind::Include, NodeKind::Embed, NodeKind::Call]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

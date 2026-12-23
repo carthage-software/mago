@@ -1,5 +1,4 @@
 use indoc::indoc;
-use schemars::JsonSchema;
 
 use mago_allocator::Arena;
 use mago_reporting::Annotation;
@@ -27,34 +26,13 @@ pub struct PreferSelfRule {
     cfg: PreferSelfConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct PreferSelfConfig {
-    pub level: Level,
-}
-
-impl Default for PreferSelfConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for PreferSelfConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(PreferSelfConfig, Level::Help, disabled);
 
 impl LintRule for PreferSelfRule {
     type Config = PreferSelfConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Self",
             code: "prefer-self",
             description: indoc! {"
@@ -107,21 +85,17 @@ impl LintRule for PreferSelfRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[
+        &[
             NodeKind::Instantiation,
             NodeKind::StaticMethodCall,
             NodeKind::StaticMethodPartialApplication,
             NodeKind::StaticPropertyAccess,
             NodeKind::ClassConstantAccess,
-        ];
-
-        TARGETS
+        ]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

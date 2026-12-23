@@ -41,6 +41,7 @@ use crate::invocation::InvocationTarget;
 use crate::invocation::MethodInvocationKind;
 use crate::invocation::MethodTargetContext;
 use crate::invocation::analyzer::analyze_invocation;
+use crate::invocation::post_process::forget_method_call_results;
 use crate::invocation::post_process::post_invocation_process;
 use crate::invocation::return_type_fetcher::fetch_invocation_return_type;
 use crate::reconciler::assertion_reconciler;
@@ -186,7 +187,8 @@ where
 
     let mut resulting_type = None;
     let mut returns_by_reference = false;
-    let mut all_targets_non_nullable_return = !invocation_targets.is_empty();
+    let has_targets = !invocation_targets.is_empty();
+    let mut all_targets_non_nullable_return = has_targets;
     let pre_invocation_locals = (invocation_targets.len() > 1).then(|| block_context.locals.clone());
     let pre_invocation_constraints =
         pre_invocation_locals.is_some().then(|| block_context.by_reference_constraints.clone());
@@ -446,6 +448,9 @@ where
         }
     } else {
         analyze_invocation_arguments_source(context, block_context, artifacts, &invocation_arguments)?;
+        if !has_targets {
+            forget_method_call_results(block_context);
+        }
 
         if encountered_mixed_targets {
             get_mixed()

@@ -90,6 +90,10 @@ pub fn extract_function_constant_existence(
                     if let Some(name) = get_first_literal_string_arg(argument_list, artifacts, true) {
                         block_context.known_constants.insert(name);
                     }
+
+                    if let Some(constant) = get_defined_class_constant_name(argument_list, artifacts) {
+                        block_context.known_constants.insert(concat_word!(b"::", constant));
+                    }
                 }
                 b"property_exists" => {
                     let argument_type = |index: usize| {
@@ -137,6 +141,26 @@ pub fn extract_function_constant_existence(
         }
         _ => {}
     }
+}
+
+/// The constant `defined()` checks when its argument names a class constant: `'Foo::NAME'` or `$class . '::NAME'`.
+fn get_defined_class_constant_name<'artifacts>(
+    argument_list: &ArgumentList,
+    artifacts: &'artifacts AnalysisArtifacts,
+) -> Option<&'artifacts [u8]> {
+    let argument = argument_list.arguments.first()?.value();
+    let literal = match argument {
+        Expression::Binary(Binary { operator: BinaryOperator::StringConcat(_), rhs, .. }) => {
+            artifacts.get_expression_type(rhs)?.get_single_literal_string_value()?.strip_prefix(b"::")?
+        }
+        _ => {
+            let value = artifacts.get_expression_type(argument)?.get_single_literal_string_value()?;
+            let position = value.windows(2).position(|window| window == b"::")?;
+            &value[position + 2..]
+        }
+    };
+
+    (!literal.is_empty()).then_some(literal)
 }
 
 fn get_first_literal_string_arg(

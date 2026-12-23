@@ -56,7 +56,7 @@ impl LintRule for FileNameRule {
     type Config = FileNameConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "File Name",
             code: "file-name",
             description: indoc! {"
@@ -88,15 +88,11 @@ impl LintRule for FileNameRule {
             "#},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -22,31 +22,7 @@ macro_rules! has_member_ttype_impl {
                 }
             }
 
-            fn can_be_intersected(&self) -> bool {
-                true
-            }
-
-            fn get_intersection_types(&self) -> Option<&[TAtomic]> {
-                self.intersection_types.as_deref()
-            }
-
-            fn get_intersection_types_mut(&mut self) -> Option<&mut Vec<TAtomic>> {
-                self.intersection_types.as_mut()
-            }
-
-            fn has_intersection_types(&self) -> bool {
-                self.intersection_types.as_ref().is_some_and(|v| !v.is_empty())
-            }
-
-            fn add_intersection_type(&mut self, intersection_type: TAtomic) -> bool {
-                if let Some(intersection_types) = self.intersection_types.as_mut() {
-                    intersection_types.push(intersection_type);
-                } else {
-                    self.intersection_types = Some(vec![intersection_type]);
-                }
-
-                true
-            }
+            intersection_types_methods!();
 
             fn get_id(&self) -> Word {
                 let mut result = concat_word!($id_prefix, self.$member_field, b"'>");

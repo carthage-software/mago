@@ -5,8 +5,10 @@ use mago_allocator::prelude::*;
 use mago_database::file::File;
 use mago_database::file::FileId;
 use mago_reporting::Annotation;
+use mago_reporting::CompiledIgnoreSet;
 use mago_reporting::Issue;
 use mago_reporting::IssueCollection;
+use mago_reporting::Level;
 use mago_span::HasSpan;
 use mago_span::Span;
 #[cfg(feature = "php")]
@@ -82,6 +84,7 @@ where
     /// Used during incremental/diff analysis where some symbols are skipped.
     skip_unfulfilled_expect: bool,
     preserve_pragma_comments: bool,
+    ignore_set: Option<&'ctx CompiledIgnoreSet>,
 }
 
 /// Owned pragma state retained while diagnostics may still arrive after a file's
@@ -152,6 +155,7 @@ where
             link_template: None,
             skip_unfulfilled_expect: false,
             preserve_pragma_comments: false,
+            ignore_set: None,
         };
 
         attach_pragma_scopes(&mut collector, program);
@@ -174,7 +178,14 @@ where
             link_template: None,
             skip_unfulfilled_expect: false,
             preserve_pragma_comments: true,
+            ignore_set: None,
         }
+    }
+
+    /// Sets the ignore list whose plain codes [`Collector::report_ignored`] may report without building the issue.
+    #[inline]
+    pub fn set_ignore_set(&mut self, ignore_set: &'ctx CompiledIgnoreSet) {
+        self.ignore_set = Some(ignore_set);
     }
 
     /// Sets the issue code aliases.
@@ -307,6 +318,20 @@ where
         }
 
         self.force_report(issue);
+        true
+    }
+
+    /// Reports an empty issue with `code` at `primary_span` when the ignore list drops `code` in every file.
+    ///
+    /// Returns `false` without reporting anything otherwise, so that the caller builds and reports the full issue.
+    #[inline]
+    pub fn report_ignored(&mut self, code: &'static str, primary_span: Span) -> bool {
+        if !self.ignore_set.is_some_and(|ignore_set| ignore_set.ignores_code(code)) {
+            return false;
+        }
+
+        self.report(Issue::new(Level::Note, "").with_code(code).with_annotation(Annotation::primary(primary_span)));
+
         true
     }
 
@@ -843,6 +868,7 @@ impl DeferredPragmas {
             link_template: self.link_template,
             skip_unfulfilled_expect: self.skip_unfulfilled_expect,
             preserve_pragma_comments: self.preserve_pragma_comments,
+            ignore_set: None,
         }
     }
 }

@@ -3378,6 +3378,8 @@ function stream_is_local($stream): bool {}
 
 /**
  * @param null|resource $context
+ *
+ * @return ($associative is false ? non-empty-list<string>|false : array{0: string, ...<array-key, list<string>|string>}|false)
  */
 function get_headers(string $url, bool $associative = false, $context = null): array|false {}
 
@@ -4940,8 +4942,8 @@ function array_walk_recursive(object|array &$array, callable $callback, mixed $a
 function extract(array $array, int $flags = EXTR_OVERWRITE, string $prefix = ''): int {}
 
 /**
- * @param string|array<string> $var_name
- * @param string|array<string> ...$var_names
+ * @param string|array<array-key, mixed> $var_name
+ * @param string|array<array-key, mixed> ...$var_names
  *
  * @return array<string, mixed>
  *
@@ -4957,12 +4959,12 @@ function compact($var_name, ...$var_names): array {}
  *   ? (
  *     $end is string
  *     ? ($step is int ? list<string> : list{float})
- *     : ($end is float ? list<float> : ($step is float ? list<float> : list<int>))
+ *     : ($end is float ? list<float> : ($step is float ? list<float|int> : list<int>))
  *   )
  *   : (
  *     $start is float
  *     ? list<float>
- *     : ($end is float ? list<float> : ($step is float ? list<float> : list<int>))
+ *     : ($end is float ? list<float> : ($step is float ? list<float|int> : list<int>))
  *   )
  * )
  *

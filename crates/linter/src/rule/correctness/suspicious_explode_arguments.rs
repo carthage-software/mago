@@ -56,7 +56,7 @@ impl LintRule for SuspiciousExplodeArgumentsRule {
     type Config = SuspiciousExplodeArgumentsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Suspicious Explode Arguments",
             code: "suspicious-explode-arguments",
             description: indoc! {r"
@@ -80,15 +80,11 @@ impl LintRule for SuspiciousExplodeArgumentsRule {
             category: Category::Correctness,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

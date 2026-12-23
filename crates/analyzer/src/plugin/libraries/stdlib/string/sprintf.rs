@@ -42,12 +42,8 @@ impl FunctionReturnTypeProvider for SprintfProvider {
         FunctionTarget::Exact(b"sprintf")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        resolve_sprintf(context, invocation)
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        resolve_sprintf(ctx, call)
     }
 }
 

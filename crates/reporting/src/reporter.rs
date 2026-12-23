@@ -131,51 +131,12 @@ impl Reporter {
 
     fn report_with_cleanup(
         &self,
-        mut issues: IssueCollection,
+        issues: IssueCollection,
         baseline: Option<Baseline>,
         parallel_cleanup: bool,
     ) -> Result<ReportStatus, ReportingError> {
         let mut writer = self.config.target.resolve();
-
-        // Apply baseline filtering
-        let mut baseline_dead_issues = 0;
-        let mut baseline_filtered_issues = 0;
-        if let Some(baseline) = baseline {
-            let original_count = issues.len();
-            let comparison = baseline.compare_with_issues(&issues, &self.database);
-            let filtered_issues = baseline.filter_issues(issues, &self.database);
-
-            baseline_filtered_issues = original_count - filtered_issues.len();
-            baseline_dead_issues = comparison.removed_issues.len();
-            issues = filtered_issues;
-        }
-
-        // Track reported issue stats before formatting
-        let total_reported_issues = issues.len();
-        let (highest_reported_level, lowest_reported_level) = issue_levels(&issues);
-
-        // Early return if no issues to report
-        if total_reported_issues == 0 && !self.config.format.requires_output_when_empty() {
-            return Ok(ReportStatus {
-                baseline_dead_issues,
-                baseline_filtered_issues,
-                highest_reported_level: None,
-                lowest_reported_level: None,
-                total_reported_issues: 0,
-            });
-        }
-
-        // Build formatter config
-        let formatter_config = FormatterConfig {
-            color_choice: self.config.color_choice,
-            sort: self.config.sort,
-            minimum_level: self.config.minimum_report_level,
-            filter_fixable: self.config.filter_fixable,
-            editor_url: self.config.editor_url.clone(),
-        };
-
-        // Dispatch to the appropriate formatter
-        dispatch_format(self.config.format, &mut *writer, &issues, &self.database, &formatter_config)?;
+        let (status, issues) = self.write_report(issues, baseline, &mut *writer)?;
         // When writing to pipes, some formatters do not flush the last line of json
         writer.flush()?;
         drop(writer);
@@ -183,13 +144,7 @@ impl Reporter {
             drop_issues(issues);
         }
 
-        Ok(ReportStatus {
-            baseline_dead_issues,
-            baseline_filtered_issues,
-            highest_reported_level,
-            lowest_reported_level,
-            total_reported_issues,
-        })
+        Ok(status)
     }
 
     /// Report issues to a custom writer.
@@ -216,13 +171,22 @@ impl Reporter {
     /// ```
     pub fn report_to<W>(
         &self,
-        mut issues: IssueCollection,
+        issues: IssueCollection,
         baseline: Option<Baseline>,
         writer: &mut W,
     ) -> Result<ReportStatus, ReportingError>
     where
         W: Write,
     {
+        self.write_report(issues, baseline, writer).map(|(status, _)| status)
+    }
+
+    fn write_report(
+        &self,
+        mut issues: IssueCollection,
+        baseline: Option<Baseline>,
+        writer: &mut dyn Write,
+    ) -> Result<(ReportStatus, IssueCollection), ReportingError> {
         // Apply baseline filtering
         let mut baseline_dead_issues = 0;
         let mut baseline_filtered_issues = 0;
@@ -242,13 +206,16 @@ impl Reporter {
 
         // Early return if no issues to report
         if total_reported_issues == 0 && !self.config.format.requires_output_when_empty() {
-            return Ok(ReportStatus {
-                baseline_dead_issues,
-                baseline_filtered_issues,
-                highest_reported_level: None,
-                lowest_reported_level: None,
-                total_reported_issues: 0,
-            });
+            return Ok((
+                ReportStatus {
+                    baseline_dead_issues,
+                    baseline_filtered_issues,
+                    highest_reported_level: None,
+                    lowest_reported_level: None,
+                    total_reported_issues: 0,
+                },
+                issues,
+            ));
         }
 
         // Build formatter config
@@ -263,13 +230,16 @@ impl Reporter {
         // Dispatch to the appropriate formatter
         dispatch_format(self.config.format, writer, &issues, &self.database, &formatter_config)?;
 
-        Ok(ReportStatus {
-            baseline_dead_issues,
-            baseline_filtered_issues,
-            highest_reported_level,
-            lowest_reported_level,
-            total_reported_issues,
-        })
+        Ok((
+            ReportStatus {
+                baseline_dead_issues,
+                baseline_filtered_issues,
+                highest_reported_level,
+                lowest_reported_level,
+                total_reported_issues,
+            },
+            issues,
+        ))
     }
 }
 

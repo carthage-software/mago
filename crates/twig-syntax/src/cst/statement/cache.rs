@@ -47,8 +47,4 @@ impl<'arena> Cache<'arena> {
     }
 }
 
-impl HasSpan for Cache<'_> {
-    fn span(&self) -> Span {
-        self.open_tag.join(self.end_close_tag)
-    }
-}
+mago_span::span_of_fields!(Cache<'_>, open_tag, end_close_tag);

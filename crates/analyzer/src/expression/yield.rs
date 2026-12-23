@@ -6,7 +6,6 @@ use mago_codex::ttype::TType;
 use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
-use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::TypeExpansionOptions;
@@ -120,15 +119,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldValue<'arena> {
             return Ok(());
         };
 
-        if !union_comparator::is_contained_by(
-            context.codebase,
-            &value_type,
-            &v,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        ) {
+        if !union_comparator::is_contained(context.codebase, &value_type, &v) {
             let mut issue = Issue::error(format!(
                 "Invalid value type yielded; expected `{}`, but found `{}`.",
                 v.get_id(),
@@ -148,15 +139,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldValue<'arena> {
             context.collector.report_with_code(IssueCode::InvalidYieldValueType, issue);
         }
 
-        if !union_comparator::is_contained_by(
-            context.codebase,
-            &key_type,
-            &k,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        ) {
+        if !union_comparator::is_contained(context.codebase, &key_type, &k) {
             let mut issue = Issue::error(format!(
                 "Invalid key type yielded implicitly; expected `{}`, but implicit key is `{}`.",
                 k.get_id(),
@@ -223,15 +206,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldPair<'arena> {
             return Ok(());
         };
 
-        if !union_comparator::is_contained_by(
-            context.codebase,
-            &value_type,
-            &v,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        ) {
+        if !union_comparator::is_contained(context.codebase, &value_type, &v) {
             let mut issue = Issue::error(format!(
                 "Invalid value type yielded; expected `{}`, but found `{}`.",
                 v.get_id(),
@@ -251,15 +226,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldPair<'arena> {
             context.collector.report_with_code(IssueCode::InvalidYieldValueType, issue);
         }
 
-        if !union_comparator::is_contained_by(
-            context.codebase,
-            &key_type,
-            &k,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        ) {
+        if !union_comparator::is_contained(context.codebase, &key_type, &k) {
             let mut issue = Issue::error(format!(
                 "Invalid key type yielded; expected `{}`, but found `{}`.",
                 k.get_id(),
@@ -340,17 +307,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldFrom<'arena> {
                 // the iterator is a generator! not only does it have to match key and value,
                 // but also `send` type must be compatible with the current generator's `send` type
                 let sent = if s.is_mixed() { get_null() } else { s.clone() };
-                if !generator.2.is_void()
-                    && !union_comparator::is_contained_by(
-                        context.codebase,
-                        &sent,
-                        &generator.2,
-                        false,
-                        false,
-                        false,
-                        &mut ComparisonResult::new(),
-                    )
-                {
+                if !generator.2.is_void() && !union_comparator::is_contained(context.codebase, &sent, &generator.2) {
                     context.collector.report_with_code(
                         IssueCode::YieldFromInvalidSendType,
                         Issue::error(format!(
@@ -392,15 +349,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldFrom<'arena> {
                 continue;
             };
 
-            if !union_comparator::is_contained_by(
-                context.codebase,
-                &value,
-                &v,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            ) {
+            if !union_comparator::is_contained(context.codebase, &value, &v) {
                 let mut issue = Issue::error(format!(
                     "Invalid value type from `yield from`: current generator expects to yield `{}`, but the inner iterable yields `{}`.",
                     v.get_id(),
@@ -420,15 +369,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldFrom<'arena> {
                 context.collector.report_with_code(IssueCode::YieldFromInvalidValueType, issue);
             }
 
-            if !union_comparator::is_contained_by(
-                context.codebase,
-                &key,
-                &k,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            ) {
+            if !union_comparator::is_contained(context.codebase, &key, &k) {
                 let mut issue = Issue::error(format!(
                     "Invalid key type from `yield from`: current generator expects to yield keys of type `{}`, but the inner iterable yields keys of type `{}`.",
                     k.get_id(),
@@ -543,7 +484,10 @@ where
                     value = Some(add_optional_union_type(v, value.as_ref(), context.codebase));
                     sent = Some(get_mixed());
                     r#return = Some(get_mixed());
-                } else {
+                } else if !iterable_type.types.iter().any(|other| {
+                    other.get_generator_parameters().is_some()
+                        || get_iterable_parameters(other, context.codebase).is_some()
+                }) {
                     context.collector.report_with_code(
                     IssueCode::InvalidGeneratorReturnType,
                     Issue::error(format!(

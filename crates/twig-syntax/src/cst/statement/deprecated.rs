@@ -29,8 +29,4 @@ pub struct Deprecated<'arena> {
     pub close_tag: Span,
 }
 
-impl HasSpan for Deprecated<'_> {
-    fn span(&self) -> Span {
-        self.open_tag.join(self.close_tag)
-    }
-}
+mago_span::span_of_fields!(Deprecated<'_>, open_tag, close_tag);

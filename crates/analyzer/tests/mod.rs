@@ -435,6 +435,16 @@ test_case!(
     expected_issue_counts = [("too-wide-throw-type", 3)]
 );
 test_case!(
+    throw_covariance_method_template,
+    {
+        let mut settings = crate::framework::default_test_settings();
+        settings.find_overly_wide_throw_types = false;
+        settings.check_throw_type_covariance = true;
+        settings
+    },
+    expected_issue_counts = [("incompatible-throw-type", 1)]
+);
+test_case!(
     throw_covariance_disabled,
     {
         let mut settings = crate::framework::default_test_settings();
@@ -4618,6 +4628,130 @@ test_case!(union_keeps_call_site_variance);
 test_case!(imported_recursive_alias_matches_declared);
 test_case!(preg_filter_keeps_subject_keys);
 test_case!(union_receiver_merges_reference_constraints);
+test_case!(in_place_property_write_on_union_receiver);
+test_case!(defined_guards_class_constant);
+test_case!(intersection_member_order_keeps_type_arguments);
+test_case!(unresolved_call_forgets_method_results);
+test_case!(different_templates_are_not_interchangeable);
+test_case!(overlapping_array_and_class_string_intersections);
+test_case!(int_range_at_platform_limits_is_contained);
+test_case!(nested_write_under_optional_item);
+test_case!(write_or_unset_under_one_of_several_keys);
+test_case!(count_skips_optional_never_items);
+test_case!(raw_generic_descendant_uses_its_bound_in_parent);
+test_case!(template_bound_checked_against_union_with_templates);
+test_case!(method_callable_binds_generic_parent_templates);
+test_case!(object_shape_reads_class_properties_like_access);
+test_case!(array_cast_reads_template_bound);
+test_case!(class_string_template_beside_scalar_binds);
+test_case!(
+    use_import_of_namespace_with_functions_or_constants,
+    mago_analyzer::settings::Settings { check_use_statements: true, ..crate::framework::default_test_settings() }
+);
+test_case!(array_slice_renumbers_int_keys_beside_string_keys);
+test_case!(range_float_step_keeps_possible_ints);
+test_case!(filter_var_with_unknown_options_may_give_anything);
+test_case!(arithmetic_folds_literal_numeric_strings);
+test_case!(properties_of_reads_type_arguments_and_static);
+test_case!(spread_of_iterator_with_mixed_keys_keeps_values);
+test_case!(spread_of_union_treats_members_as_alternatives);
+test_case!(object_key_written_into_null_is_invalid);
+test_case!(unnamed_var_types_destructured_value);
+test_case!(template_intersection_reaches_every_union_member);
+test_case!(loop_nesting_recursive_alias_keeps_alias);
+test_case!(conditional_return_narrows_parameter_template);
+test_case!(compact_reads_nested_name_arrays);
+test_case!(unpacked_argument_check_says_nothing_of_the_array);
+test_case!(not_array_iterable_keeps_its_intersections);
+test_case!(isset_property_rules_out_false_holder);
+test_case!(object_shape_assertion_on_final_class_and_enum);
+test_case!(nullsafe_call_writing_offset_key_does_not_narrow);
+test_case!(isset_offset_of_template_array_access_union);
+test_case!(null_offset_of_generic_array_may_be_missing);
+test_case!(unset_offset_of_nullable_generic_array_can_hold_null);
+test_case!(concrete_class_string_is_not_template_class_string);
+test_case!(countable_and_iterator_checks_keep_iterable_template);
+test_case!(class_exists_keeps_template_class_string);
+test_case!(instanceof_narrowed_template_fits_its_intersection);
+test_case!(variable_named_like_static_property_keeps_its_narrowing);
+test_case!(nested_isset_keeps_scalar_alternative_of_parent);
+test_case!(short_ternary_narrows_like_or);
+test_case!(or_with_literal_false_narrows_like_its_other_operand);
+test_case!(nullsafe_number_comparison_narrows_receiver);
+test_case!(other_value_rules_out_disjunct);
+test_case!(coalesce_after_either_is_set_is_not_null);
+test_case!(instanceof_of_never_value_is_never);
+test_case!(class_name_offset_is_a_known_key);
+test_case!(class_member_offset_is_remembered);
+test_case!(array_merge_keeps_keys_a_generic_array_cannot_hold);
+test_case!(spread_renumbers_int_keys);
+test_case!(concat_union_reports_each_invalid_member);
+test_case!(count_of_countable_runs_its_count_method);
+test_case!(loop_changed_by_unnamed_write_is_analyzed_again);
+test_case!(literal_static_property_name_shares_narrowing);
+test_case!(write_forgets_clauses_about_its_item);
+test_case!(inherited_static_property_is_its_declaring_slot);
+test_case!(property_item_write_forgets_possibly_same_object);
+test_case!(argument_wider_than_bound_is_read_as_bound);
+test_case!(foreach_rebinding_forgets_value_properties);
+test_case!(class_string_against_literal_and_cased_strings);
+test_case!(bitwise_not_in_constant_keeps_its_type);
+test_case!(constant_array_plus_is_an_array);
+test_case!(constant_array_casts_its_keys);
+test_case!(constant_coalesce_of_other_class_constant);
+test_case!(check_of_coalesce_with_passing_default);
+test_case!(elseif_reassigning_key_forgets_item);
+test_case!(else_reassigning_type_before_if_keeps_it);
+test_case!(static_call_on_class_string_template_union);
+test_case!(static_of_static_method_through_object_drops_type_arguments);
+test_case!(static_with_type_arguments_maps_to_called_class_templates);
+test_case!(short_class_constant_is_narrowed);
+test_case!(override_of_variadic_method);
+test_case!(trait_self_is_the_class_that_uses_the_trait);
+test_case!(loop_variable_written_by_catch_or_global);
+test_case!(inherited_static_return_survives_self_override);
+test_case!(this_narrowed_to_subclass_stays_static);
+test_case!(unset_readonly_property_through_template);
+test_case!(nullable_iterable_generator_return);
+test_case!(trait_self_property_read_in_child);
+test_case!(readonly_property_initialized_by_literal_name);
+test_case!(property_write_on_possible_alias_keeps_type);
+test_case!(static_first_class_callable_binds_calling_class_templates);
+test_case!(static_call_keeps_this_passed_through_template);
+test_case!(instance_method_called_statically_from_static_scope);
+test_case!(this_is_static_in_conditional_return);
+test_case!(method_of_class_intersected_with_open_template);
+test_case!(unpacked_by_reference_arguments_keep_other_values);
+test_case!(named_variadic_arguments_bind_templates);
+test_case!(closure_parameters_past_variadic_callable_parameter);
+test_case!(try_condition_holds_when_every_catch_never_returns);
+test_case!(finally_that_always_leaves_discards_try_exceptions);
+test_case!(returning_branch_drops_reference_constraint);
+test_case!(foreach_over_intersection_with_traversable_template);
+test_case!(closure_keeps_narrowed_this);
+test_case!(arrow_function_sees_extracted_variables);
+test_case!(arrow_function_keeps_variable_key_offset_narrowing);
+test_case!(list_missing_key_drops_later_keys);
+test_case!(psalm_inheritance_tags_win_over_phpstan);
+test_case!(array_map_void_callback_holds_null);
+test_case!(socket_select_keeps_its_arrays);
+test_case!(get_headers_status_line_is_a_string);
+test_case!(static_access_on_nullable_class_throws);
+test_case!(array_pop_keeps_every_union_member);
+test_case!(callable_string_is_never_numeric);
+test_case!(list_shape_identical_to_generic_array);
+test_case!(properties_of_template_uses_its_bound);
+test_case!(bool_given_to_template_or_false_binds_true);
+test_case!(class_string_of_template_bounded_by_template);
+test_case!(reference_in_array_item_written_by_call);
+test_case!(closure_capturing_by_reference_returns_declared_type);
+test_case!(array_key_loosely_equal_to_float);
+test_case!(array_spread_keeps_docblock_origin);
+test_case!(callback_method_forgets_its_object_properties);
+test_case!(parent_in_inherited_method_signature);
+test_case!(reference_return_through_nullsafe_chain);
+test_case!(index_access_of_nullable_template_keeps_null);
+test_case!(html_description_after_docblock_type);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
@@ -4760,6 +4894,7 @@ test_case!(empty_array_kept_apart_from_shapes);
 test_case!(general_arrays_kept_apart_by_key_kind);
 test_case!(method_call_on_a_union_keeps_template_arguments_apart);
 test_case!(do_while_condition_keeps_the_outer_loop_state);
+test_case!(callable_argument_binds_templates_through_the_matching_callable);
 
 #[test]
 #[cfg_attr(miri, ignore)]

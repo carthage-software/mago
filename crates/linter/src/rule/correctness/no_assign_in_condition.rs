@@ -50,7 +50,7 @@ impl LintRule for NoAssignInConditionRule {
     type Config = NoAssignInConditionConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Assign In Condition",
             code: "no-assign-in-condition",
             description: indoc! {"
@@ -75,21 +75,17 @@ impl LintRule for NoAssignInConditionRule {
             category: Category::Correctness,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[
+        &[
             NodeKind::If,
             NodeKind::While,
             NodeKind::DoWhile,
             NodeKind::IfStatementBodyElseIfClause,
             NodeKind::IfColonDelimitedBodyElseIfClause,
-        ];
-
-        TARGETS
+        ]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

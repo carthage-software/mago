@@ -1,6 +1,3 @@
-use mago_span::HasSpan;
-use mago_span::Span;
-
 use crate::cst::keyword::Keyword;
 use crate::cst::r#type::generics::SingleGenericParameter;
 
@@ -11,11 +8,7 @@ pub struct KeyOfType<'arena> {
     pub parameter: SingleGenericParameter<'arena>,
 }
 
-impl HasSpan for KeyOfType<'_> {
-    fn span(&self) -> Span {
-        self.keyword.span().join(self.parameter.span())
-    }
-}
+mago_span::span_of_fields!(KeyOfType<'_>, keyword, parameter);
 
 impl std::fmt::Display for KeyOfType<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

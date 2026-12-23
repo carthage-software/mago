@@ -427,6 +427,12 @@ pub fn verify_argument_type<'arena, A>(
         return;
     }
 
+    if input_type.is_mixed()
+        && context.collector.report_ignored(IssueCode::MixedArgument.as_str(), input_expression.span())
+    {
+        return;
+    }
+
     let argument_label = effective_parameter_name.map_or_else(
         || format!("argument #{}", argument_offset + 1),
         |name| format!("`{}`", BytesDisplay(name.as_bytes())),
@@ -740,14 +746,19 @@ where
                 continue;
             };
 
-            match parameter_types.entry(parameter_index) {
-                Entry::Occupied(mut occupied_entry) => {
-                    let existing_type = std::mem::replace(occupied_entry.get_mut(), get_never());
-                    *occupied_entry.get_mut() =
-                        add_union_type(existing_type, parameter_type, context.codebase, CombinerOptions::default());
-                }
-                Entry::Vacant(vacant_entry) => {
-                    vacant_entry.insert(parameter_type.clone());
+            let indexes: &[usize] =
+                if parameter.is_variadic() { &[parameter_index, usize::MAX] } else { &[parameter_index] };
+
+            for &parameter_index in indexes {
+                match parameter_types.entry(parameter_index) {
+                    Entry::Occupied(mut occupied_entry) => {
+                        let existing_type = std::mem::replace(occupied_entry.get_mut(), get_never());
+                        *occupied_entry.get_mut() =
+                            add_union_type(existing_type, parameter_type, context.codebase, CombinerOptions::default());
+                    }
+                    Entry::Vacant(vacant_entry) => {
+                        vacant_entry.insert(parameter_type.clone());
+                    }
                 }
             }
         }

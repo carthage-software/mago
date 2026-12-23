@@ -84,6 +84,15 @@ impl TArray {
 
     #[inline]
     #[must_use]
+    pub fn has_known_shape(&self) -> bool {
+        match &self {
+            Self::Keyed(keyed_array) => keyed_array.known_items.is_some(),
+            Self::List(list) => list.known_elements.is_some(),
+        }
+    }
+
+    #[inline]
+    #[must_use]
     pub fn has_known_items(&self) -> bool {
         match &self {
             Self::Keyed(keyed_array) => keyed_array.known_items.as_deref().is_some_and(|items| !items.is_empty()),

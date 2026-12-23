@@ -112,7 +112,7 @@ where
         let ty = match keyword {
             TypeKeyword::Int | TypeKeyword::Integer => {
                 let keyword = self.parse_keyword()?;
-                if self.stream.is_at(TokenKind::LeftAngleBracket) {
+                if self.stream.is_at(TokenKind::LeftAngleBracket) && !self.is_at_html_tag() {
                     self.parse_int_range_type(keyword)?
                 } else {
                     Type::Int(keyword)

@@ -45,14 +45,10 @@ impl FunctionReturnTypeProvider for ArrayKeysProvider {
         FunctionTarget::Exact(b"array_keys")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let array_type = context.get_expression_type(invocation.get_argument(0, &[b"array"])?)?;
-        if invocation.get_argument(1, &[b"filter_value"]).is_none() {
-            return get_known_keys(array_type, context.codebase);
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let array_type = ctx.get_expression_type(call.get_argument(0, &[b"array"])?)?;
+        if call.get_argument(1, &[b"filter_value"]).is_none() {
+            return get_known_keys(array_type, ctx.codebase);
         }
 
         let mut key_types = Vec::new();
@@ -61,11 +57,11 @@ impl FunctionReturnTypeProvider for ArrayKeysProvider {
                 return None;
             };
 
-            key_types.extend(get_array_parameters(array, context.codebase).0.types.iter().cloned());
+            key_types.extend(get_array_parameters(array, ctx.codebase).0.types.iter().cloned());
         }
 
         let key_type =
-            TUnion::from_vec(combiner::combine(key_types, context.codebase, combiner::CombinerOptions::default()));
+            TUnion::from_vec(combiner::combine(key_types, ctx.codebase, combiner::CombinerOptions::default()));
 
         Some(wrap_atomic(TAtomic::Array(TArray::List(TList::new(Arc::new(key_type))))))
     }

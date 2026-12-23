@@ -43,7 +43,9 @@ use mago_codex::ttype::expander::expand_union;
 use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_empty_keyed_array;
 use mago_codex::ttype::get_mixed;
+use mago_codex::ttype::get_mixed_keyed_array;
 use mago_codex::ttype::get_never;
+use mago_codex::ttype::shared::EMPTY_KEYED_ARRAY_ATOMIC;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::bounds::get_most_specific_type_from_bounds;
 use mago_codex::ttype::template::bounds::get_relevant_bounds;
@@ -55,9 +57,11 @@ use mago_span::Span;
 use mago_syntax::cst::Argument;
 use mago_syntax::cst::ArrayAccess;
 use mago_syntax::cst::ArrayAppend;
+use mago_syntax::cst::ArrayElement;
 use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Literal;
+use mago_syntax::cst::PartialApplication;
 use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::WordSet;
@@ -97,6 +101,8 @@ use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_non_nullsafe_expression_id;
 use crate::utils::expression::uses_property_as_offset;
 use crate::utils::expression::uses_variable_as_offset;
+use crate::utils::misc::is_count_function;
+use crate::utils::misc::may_count_with_side_effects;
 use crate::utils::misc::unwrap_expression;
 
 pub fn post_invocation_process<'ctx, 'arena, A>(
@@ -927,28 +933,31 @@ fn apply_this_out_type<'ctx, 'arena, A>(
     block_context.locals.insert(this_variable, Rc::new(narrowed_type));
 }
 
-/// Unpacking an array into by-reference parameters binds each of its values, so the out type replaces the values.
-fn with_unpacked_values(array_type: &TUnion, value_type: TUnion, codebase: &CodebaseMetadata) -> TUnion {
-    let value_type = Arc::new(value_type);
-
+/// Unpacking an array into by-reference parameters binds some of its values, so each value may now hold the out type.
+fn with_unpacked_values(array_type: &TUnion, value_type: &TUnion, codebase: &CodebaseMetadata) -> TUnion {
     TUnion::from_vec(
         array_type
             .types
             .iter()
             .map(|atomic| match atomic {
-                TAtomic::Array(TArray::List(list)) => TAtomic::Array(TArray::List(if list.non_empty {
-                    TList::new_non_empty(Arc::clone(&value_type))
-                } else {
-                    TList::new(Arc::clone(&value_type))
-                })),
-                TAtomic::Array(array @ TArray::Keyed(keyed)) => {
-                    let mut values = TKeyedArray::new_with_parameters(
-                        Arc::new(get_array_parameters(array, codebase).0),
-                        Arc::clone(&value_type),
-                    );
-                    values.non_empty = keyed.non_empty;
+                TAtomic::Array(array) => {
+                    let (key_type, existing_value_type) = get_array_parameters(array, codebase);
+                    let value_type =
+                        Arc::new(add_union_type(existing_value_type, value_type, codebase, CombinerOptions::default()));
 
-                    TAtomic::Array(TArray::Keyed(values))
+                    match array {
+                        TArray::List(list) => TAtomic::Array(TArray::List(if list.non_empty {
+                            TList::new_non_empty(value_type)
+                        } else {
+                            TList::new(value_type)
+                        })),
+                        TArray::Keyed(keyed) => {
+                            let mut values = TKeyedArray::new_with_parameters(Arc::new(key_type), value_type);
+                            values.non_empty = keyed.non_empty;
+
+                            TAtomic::Array(TArray::Keyed(values))
+                        }
+                    }
                 }
                 atomic => atomic.clone(),
             })
@@ -1012,13 +1021,30 @@ where
             continue;
         }
 
-        let (argument, argument_id) = get_argument_for_parameter(
+        let (mut argument, mut argument_id) = get_argument_for_parameter(
             context,
             block_context,
             invocation,
             Some(parameter_offset),
             parameter_ref.get_name().map(|name| name.0),
         );
+
+        let unpacked_before = invocation
+            .arguments_source
+            .iter_arguments()
+            .take(parameter_offset + 1)
+            .enumerate()
+            .filter(|(_, argument)| argument.is_unpacked())
+            .last();
+        let is_unpacked = match (argument, unpacked_before) {
+            (None, Some((_, unpacked))) => {
+                argument = unpacked.value();
+                argument_id = argument.and_then(|value| get_block_expression_id(value, context, block_context));
+                true
+            }
+            (Some(_), Some((index, _))) => index == parameter_offset,
+            _ => false,
+        };
 
         if argument_id.is_some_and(|id| id.as_bytes() == b"$this") {
             continue;
@@ -1077,9 +1103,12 @@ where
                 new_type.widen_literals();
             }
 
-            if invocation.arguments_source.get_argument(parameter_offset).is_some_and(|argument| argument.is_unpacked())
-            {
-                new_type = with_unpacked_values(&argument_type, new_type, context.codebase);
+            if is_unpacked {
+                let current_type = argument_id
+                    .and_then(|argument_id| block_context.locals.get(&argument_id))
+                    .map_or(&argument_type, |current_type| current_type.as_ref());
+
+                new_type = with_unpacked_values(current_type, &new_type, context.codebase);
             }
 
             if parameter_offset == 0 && appends_only_possibly_empty_values(invocation, artifacts, &argument_type) {
@@ -1122,10 +1151,11 @@ where
                     ),
                 );
             } else {
-                if let Some(argument_id) = &argument_id
-                    && let Some(existing_type) = block_context.locals.get(argument_id).cloned()
-                {
-                    block_context.remove_descendants(context, *argument_id, &existing_type, Some(&new_type));
+                if let Some(argument_id) = &argument_id {
+                    if let Some(existing_type) = block_context.locals.get(argument_id).cloned() {
+                        block_context.remove_descendants(context, *argument_id, &existing_type, Some(&new_type));
+                    }
+
                     block_context.remove_variable_from_conflicting_clauses(context, *argument_id, None);
                     block_context.parent_conflicting_clause_variables.insert(*argument_id);
                 }
@@ -1164,12 +1194,24 @@ fn remaining_after_shift_or_pop(target: &InvocationTarget<'_>, argument_type: &T
         return None;
     }
 
-    let TAtomic::Array(array) = argument_type.get_single() else {
-        return None;
-    };
+    let mut remaining = Vec::with_capacity(argument_type.types.len());
+    for atomic in argument_type.types.iter() {
+        let TAtomic::Array(array) = atomic else {
+            return None;
+        };
 
+        let atomic = remaining_array_after_shift_or_pop(array, shifts)?;
+        if !remaining.contains(&atomic) {
+            remaining.push(atomic);
+        }
+    }
+
+    Some(TUnion::from_vec(remaining))
+}
+
+fn remaining_array_after_shift_or_pop(array: &TArray, shifts: bool) -> Option<TAtomic> {
     if array.is_empty() {
-        return Some(get_empty_keyed_array());
+        return Some(EMPTY_KEYED_ARRAY_ATOMIC.clone());
     }
 
     let TArray::List(list) = array else {
@@ -1192,15 +1234,15 @@ fn remaining_after_shift_or_pop(target: &InvocationTarget<'_>, argument_type: &T
     };
 
     if remaining.is_empty() && list.element_type.is_never() {
-        return Some(get_empty_keyed_array());
+        return Some(EMPTY_KEYED_ARRAY_ATOMIC.clone());
     }
 
-    Some(TUnion::from_atomic(TAtomic::Array(TArray::List(TList {
+    Some(TAtomic::Array(TArray::List(TList {
         element_type: Arc::clone(&list.element_type),
         non_empty: !remaining.is_empty(),
         known_elements: (!remaining.is_empty()).then(|| Arc::new(remaining)),
         known_count: None,
-    }))))
+    })))
 }
 
 fn multisorted(argument_type: &TUnion, codebase: &CodebaseMetadata) -> TUnion {
@@ -1326,6 +1368,61 @@ fn forget_closure_captured_properties(
     }
 }
 
+/// The object a callable argument such as `[$object, 'method']` or `$object->method(...)` runs a method of.
+fn callback_object<'ast, 'arena>(expression: &'ast Expression<'arena>) -> Option<&'ast Expression<'arena>> {
+    let elements = match expression {
+        Expression::PartialApplication(PartialApplication::Method(application)) => return Some(application.object),
+        Expression::Array(array) => &array.elements,
+        Expression::LegacyArray(array) => &array.elements,
+        _ => return None,
+    };
+
+    match elements.as_slice() {
+        [ArrayElement::Value(object), ArrayElement::Value(_)] => Some(object.value),
+        _ => None,
+    }
+}
+
+/// A reference stored in an array item survives copying the array, so a callee that
+/// gets the array may write the variable bound into it.
+fn forget_variables_bound_into_arguments<'ctx, 'arena, A>(
+    context: &Context<'ctx, 'arena, A>,
+    block_context: &mut BlockContext<'ctx>,
+    invocation: &Invocation<'ctx, '_, 'arena>,
+) where
+    A: Arena,
+{
+    let mut bound_variables = Vec::new();
+    for argument in invocation.arguments_source.iter_arguments() {
+        let Some(argument_id) =
+            argument.value().and_then(|value| get_block_expression_id(value, context, block_context))
+        else {
+            continue;
+        };
+
+        let prefix = concat_word!(argument_id.as_bytes(), b"[");
+        for (reference, referenced) in &block_context.references_in_scope {
+            if reference.as_bytes().starts_with(prefix.as_bytes()) && !bound_variables.contains(referenced) {
+                bound_variables.push(*referenced);
+            }
+        }
+    }
+
+    for bound in bound_variables {
+        let Some(existing) = block_context.locals.get(&bound) else {
+            continue;
+        };
+
+        let widened = if existing.is_array() { get_mixed_keyed_array() } else { get_mixed() };
+        block_context.locals.retain(|var_id, _| !is_descendant_of_any(*var_id, &[bound]));
+        block_context.locals.insert(bound, Rc::new(widened));
+        block_context.clauses.retain(|clause| clause.wedge || !clause.possibilities.contains_key(&bound));
+        block_context
+            .reconciled_expression_clauses
+            .retain(|clause| clause.wedge || !clause.possibilities.contains_key(&bound));
+    }
+}
+
 fn clear_object_property_narrowings<'ctx, 'arena, A>(
     context: &Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,
@@ -1336,24 +1433,31 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
     A: Arena,
 {
     let metadata = invocation.target.get_function_like_metadata();
+    let counts_with_side_effects = metadata.is_some_and(|metadata| {
+        is_count_function(metadata.name.as_bytes())
+            && invocation
+                .arguments_source
+                .get_argument(0)
+                .and_then(|argument| argument.value())
+                .and_then(|value| artifacts.get_expression_type(value))
+                .is_some_and(|value_type| may_count_with_side_effects(context.codebase, value_type))
+    });
     let suspends_fiber = metadata.is_some_and(|metadata| metadata.flags.suspends_fiber());
-    let preserves_stable_method_results = metadata
-        .is_some_and(|metadata| (metadata.flags.is_pure() || metadata.flags.is_mutation_free()) && !suspends_fiber);
+    let preserves_stable_method_results = metadata.is_some_and(|metadata| {
+        (metadata.flags.is_pure() || metadata.flags.is_mutation_free()) && !suspends_fiber && !counts_with_side_effects
+    });
     let preserves_property_narrowings = metadata.is_some_and(|metadata| {
         (metadata.flags.is_pure() || metadata.flags.is_mutation_free() || metadata.flags.is_external_mutation_free())
             && !suspends_fiber
+            && !counts_with_side_effects
     });
 
     if !preserves_stable_method_results {
-        block_context.stable_method_call_assertions.clear();
-        block_context.stable_method_calls.clear();
         if preserves_property_narrowings {
-            let references_method_call =
-                |clause: &Rc<Clause>| clause.possibilities.keys().copied().any(references_method_call_key);
-            block_context.locals.retain(|key, _| !references_method_call_key(*key));
-            block_context.clauses.retain(|clause| !references_method_call(clause));
-            block_context.reconciled_expression_clauses.retain(|clause| !references_method_call(clause));
-            block_context.retain_valid_class_type_relations();
+            forget_method_call_results(block_context);
+        } else {
+            block_context.stable_method_call_assertions.clear();
+            block_context.stable_method_calls.clear();
         }
     }
 
@@ -1570,6 +1674,10 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
         }
     }
 
+    if !block_context.references_in_scope.is_empty() && !metadata.is_some_and(|metadata| metadata.flags.is_built_in()) {
+        forget_variables_bound_into_arguments(context, block_context, invocation);
+    }
+
     let mut this_escapes = matches!(receiver_variable, Some(v) if v == b"$this");
     let mut escaped_roots: Vec<Word> = Vec::new();
     let mut container_escapes = false;
@@ -1581,11 +1689,14 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
         has_object_argument = true;
     }
 
-    for argument in invocation.arguments_source.iter_arguments() {
-        let Some(expression) = argument.value() else {
-            continue;
-        };
+    let may_run_callbacks = !metadata.is_some_and(|metadata| metadata.flags.is_built_in())
+        || invocation.target.get_function_like_identifier().and_then(immediate_callback_parameter_offset).is_some();
+    let argument_expressions =
+        invocation.arguments_source.iter_arguments().filter_map(|argument| argument.value()).flat_map(|expression| {
+            std::iter::once(expression).chain(callback_object(expression).filter(|_| may_run_callbacks))
+        });
 
+    for expression in argument_expressions {
         let Some(argument_id) = get_block_expression_id(expression, context, block_context) else {
             continue;
         };
@@ -1722,6 +1833,17 @@ fn array_has_string_keys(atomic: &TAtomic) -> bool {
 
     keyed.known_items.as_ref().is_some_and(|items| items.keys().any(|key| matches!(key, ArrayKey::String(_))))
         || keyed.get_generic_parameters().is_some_and(|(key_type, _)| key_type.types.iter().all(TAtomic::is_string))
+}
+
+pub(crate) fn forget_method_call_results(block_context: &mut BlockContext<'_>) {
+    block_context.stable_method_call_assertions.clear();
+    block_context.stable_method_calls.clear();
+    let references_method_call =
+        |clause: &Rc<Clause>| clause.possibilities.keys().copied().any(references_method_call_key);
+    block_context.locals.retain(|key, _| !references_method_call_key(*key));
+    block_context.clauses.retain(|clause| !references_method_call(clause));
+    block_context.reconciled_expression_clauses.retain(|clause| !references_method_call(clause));
+    block_context.retain_valid_class_type_relations();
 }
 
 fn references_method_call_key(key: Word) -> bool {
@@ -1965,6 +2087,32 @@ where
             assertion_variable = get_block_expression_id(binary.lhs, context, block_context);
         }
 
+        let mut coalesced_default_passes = false;
+        if assertion_variable.is_none()
+            && !is_unconditional_assert
+            && let Some(Expression::Binary(binary)) = assertion_expression.map(unwrap_expression)
+            && matches!(binary.operator, BinaryOperator::NullCoalesce(_))
+            && let Some(fallback_type) = artifacts.get_expression_type(binary.rhs)
+            && !variable_assertions.is_empty()
+            && variable_assertions.iter().all(|assertion| {
+                matches!(assertion, Assertion::IsType(_))
+                    && assertion.get_type().is_some_and(|asserted| {
+                        is_contained_by(
+                            context.codebase,
+                            fallback_type,
+                            &TUnion::from_atomic(asserted.clone()),
+                            false,
+                            false,
+                            false,
+                            &mut ComparisonResult::default(),
+                        )
+                    })
+            })
+        {
+            assertion_variable = get_block_expression_id(binary.lhs, context, block_context);
+            coalesced_default_passes = assertion_variable.is_some();
+        }
+
         match assertion_variable {
             Some(assertion_variable) => {
                 let non_nullsafe_assertion_variable = get_non_nullsafe_expression_id(assertion_variable);
@@ -2162,6 +2310,7 @@ where
                 }
 
                 if has_resolved_types
+                    && !coalesced_default_passes
                     && (!any_possible || always_redundant)
                     && let Some(asserted_type) = &asserted_type
                 {
@@ -2255,6 +2404,10 @@ where
                                     )
                             )
                     });
+
+                if coalesced_default_passes && !resolved_or_clause.is_empty() {
+                    resolved_or_clause.push(Assertion::IsNotIsset);
+                }
 
                 if !resolved_or_clause.is_empty() {
                     let resolved_clause_is_conjunction = resolved_or_clause.iter().all(Assertion::is_negation);

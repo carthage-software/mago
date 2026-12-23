@@ -24,6 +24,7 @@ function issue_3098_property(object $e): void
 function issue_3098_offset(array $a): void
 {
     assert(!isset($a[0]));
+    // @mago-expect analysis:null-property-access
     assert(!isset($a[0]->value));
 }
 

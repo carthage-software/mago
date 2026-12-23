@@ -11,6 +11,8 @@ use mago_allocator::Arena;
 use mago_bytes::BytesDisplay;
 use mago_codex::assertion::Assertion;
 use mago_codex::metadata::CodebaseMetadata;
+use mago_codex::misc::GenericParent;
+use mago_codex::ttype::TType;
 use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
@@ -24,7 +26,6 @@ use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
 use mago_codex::ttype::combiner::CombinerOptions;
-use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::StaticClassType;
@@ -184,7 +185,8 @@ pub fn reconcile_keyed_types<'ctx, A>(
         if memchr::memmem::find(key_str, b"::").is_some()
             && !key_str.contains(&b'$')
             && !key_str.contains(&b'[')
-            && (key_str.len() < 7 || key_str[key_str.len() - 7..].eq_ignore_ascii_case(b"::class"))
+            && key_str.len() >= 7
+            && key_str[key_str.len() - 7..].eq_ignore_ascii_case(b"::class")
         {
             continue;
         }
@@ -641,15 +643,7 @@ fn refresh_offsets_of_narrowed_keys<A>(
             .filter(|refreshed| {
                 !refreshed.is_never()
                     && *refreshed != *recorded
-                    && union_comparator::is_contained_by(
-                        context.codebase,
-                        refreshed,
-                        &recorded,
-                        false,
-                        false,
-                        false,
-                        &mut ComparisonResult::new(),
-                    )
+                    && union_comparator::is_contained(context.codebase, refreshed, &recorded)
             });
 
             block_context.locals.insert(offset, refreshed.map_or(recorded, Rc::new));
@@ -819,10 +813,13 @@ fn adjust_array_type(
                             }
                         }
                     } else {
-                        known_items.insert(dictkey, (optional, result_type.clone()));
+                        // A missing key reads as `null`, so a value that may be `null` may stand for no key.
+                        known_items.insert(dictkey, (optional || result_type.has_null(), result_type.clone()));
                     }
                 } else {
-                    *known_items = Some(BTreeMap::from([(dictkey, (optional, result_type.clone()))]).into());
+                    *known_items = Some(
+                        BTreeMap::from([(dictkey, (optional || result_type.has_null(), result_type.clone()))]).into(),
+                    );
                 }
             }
             TAtomic::Array(TArray::List(TList { known_elements, .. })) => {
@@ -940,10 +937,14 @@ fn adjust_array_type_for_missing_key(
                         } else {
                             return false;
                         }
+                    } else if preserve_null && parameters.as_ref().is_some_and(|(_, value)| value.can_be_null()) {
+                        known_items.insert(dictkey, (true, get_null()));
                     }
+                } else if preserve_null && parameters.as_ref().is_some_and(|(_, value)| value.can_be_null()) {
+                    *known_items = Some(BTreeMap::from([(dictkey, (true, get_null()))]).into());
                 }
             }
-            TAtomic::Array(TArray::List(TList { known_elements, .. })) => {
+            TAtomic::Array(TArray::List(TList { known_elements, element_type, .. })) => {
                 if let ArrayKey::Integer(arraykey_value) = dictkey
                     && let Ok(arraykey_offset) = usize::try_from(arraykey_value)
                     && let Some(known_elements) = known_elements
@@ -953,7 +954,8 @@ fn adjust_array_type_for_missing_key(
                         if preserve_null && item_type.can_be_null() {
                             *item_type = get_null();
                         } else if *optional {
-                            known_elements.remove(&arraykey_offset);
+                            known_elements.retain(|offset, _| *offset < arraykey_offset);
+                            *element_type = Arc::new(get_never());
                         } else {
                             return false;
                         }
@@ -1684,10 +1686,23 @@ where
                         }
                     } else if existing_key_type_part.is_never() || existing_key_type_part.is_mixed_isset_from_loop() {
                         return Some(get_mixed_maybe_from_loop(inside_loop));
-                    } else if let TAtomic::Object(TObject::Named(_)) = existing_key_type_part {
+                    } else if let TAtomic::Object(TObject::Named(named)) = existing_key_type_part {
+                        // A template of the object's own class (or an ancestor) is an argument it was not given.
+                        let names_own_template = |value: &TUnion| {
+                            value.get_template_types().iter().any(|template| {
+                                matches!(
+                                    template,
+                                    TAtomic::GenericParameter(TGenericParameter {
+                                        defining_entity: GenericParent::ClassLike(class),
+                                        ..
+                                    }) if context.codebase.is_instance_of(named.name.as_bytes(), class.as_bytes())
+                                )
+                            })
+                        };
+
                         if let Some(value) = get_primary_array_access_parameters(context, existing_key_type_part, false)
                             .map(|(_, value)| value)
-                            .filter(|value| !value.is_mixed() && !value.has_template_types())
+                            .filter(|value| !value.is_mixed() && !names_own_template(value))
                         {
                             new_base_type_candidate = value;
                         } else if has_isset || has_inverted_isset || has_inverted_key_exists {
@@ -1706,6 +1721,13 @@ where
                         && !has_inverted_key_exists
                     {
                         // An offset of null reads null.
+                        new_base_type_candidate = get_null();
+                    } else if has_inverted_isset
+                        && matches!(
+                            existing_key_type_part,
+                            TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_) | TScalar::Bool(_))
+                        )
+                    {
                         new_base_type_candidate = get_null();
                     } else {
                         continue;
@@ -1851,6 +1873,24 @@ where
     }
 
     Some(property_type)
+}
+
+pub(crate) fn report_impossible<A>(
+    context: &mut Context<'_, '_, A>,
+    existing_var_type: &TUnion,
+    key: Option<&[u8]>,
+    span: Option<&Span>,
+    assertion: &Assertion,
+    redundant: bool,
+    negated: bool,
+) where
+    A: Arena,
+{
+    if let Some(key) = key
+        && let Some(span) = span
+    {
+        trigger_issue_for_impossible(context, existing_var_type.get_id(), key, assertion, redundant, negated, span);
+    }
 }
 
 pub(crate) fn trigger_issue_for_impossible<A>(
@@ -2220,17 +2260,10 @@ pub(crate) fn narrowing_keeps_property(
         return false;
     }
 
-    before.types.iter().all(|before_part| {
-        union_comparator::is_contained_by(
-            codebase,
-            after,
-            &TUnion::from_atomic(before_part.clone()),
-            false,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        )
-    })
+    before
+        .types
+        .iter()
+        .all(|before_part| union_comparator::is_contained(codebase, after, &TUnion::from_atomic(before_part.clone())))
 }
 
 #[cfg(test)]

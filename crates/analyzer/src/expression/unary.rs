@@ -946,51 +946,17 @@ where
         OverloadedOperator::IncrementDecrement,
     );
 
-    let resulting_type_union = Rc::new(if possibilities.is_empty() {
-        if operand_type.is_never() { get_never() } else { get_mixed() }
-    } else {
-        TUnion::from_vec(combine(possibilities, context.codebase, context.settings.combiner_options()))
-    });
-
-    let operand_id = get_block_expression_id(operand, context, block_context);
-    if let Some(operand_id) = operand_id {
-        block_context.assigned_variable_ids.insert(operand_id, operand.start_offset());
-        block_context.possibly_assigned_variable_ids.insert(operand_id);
-
-        if matches!(operand, Expression::ArrayAccess(_))
-            && let Some(existing_type) = block_context.locals.get(&operand_id).cloned()
-        {
-            block_context.remove_descendants(context, operand_id, &existing_type, Some(&resulting_type_union));
-        }
-    }
-
-    let was_target_analyzed = block_context.flags.target_operands_analyzed();
-    block_context.flags.set_target_operands_analyzed(true);
-    let successful = assign_to_expression(
+    let operand_is_never = operand_type.is_never();
+    assign_stepped_operand(
         context,
         block_context,
         artifacts,
         operand,
-        operand_id,
-        None,
-        Rc::clone(&resulting_type_union),
-        false,
-        PropertyWriteKind::Mutation,
-    );
-    block_context.flags.set_target_operands_analyzed(was_target_analyzed);
-    let successful = successful?;
-
-    if !successful {
-        context.collector.report_with_code(
-            IssueCode::InvalidOperand,
-            Issue::error("Failed to assign incremented value to operand.")
-                .with_annotation(Annotation::primary(operation_span).with_message("Failed to assign incremented value"))
-                .with_note("The operand's type may not support assignment after incrementing.")
-                .with_help("Ensure the operand is a variable-like entity that can be assigned a new value."),
-        );
-    }
-
-    Ok(resulting_type_union)
+        operation_span,
+        possibilities,
+        operand_is_never,
+        "increment",
+    )
 }
 
 /// Decrements the given operand and returns its type after decrementing.
@@ -1222,8 +1188,36 @@ where
         OverloadedOperator::IncrementDecrement,
     );
 
+    let operand_is_never = operand_type.is_never();
+    assign_stepped_operand(
+        context,
+        block_context,
+        artifacts,
+        operand,
+        operation_span,
+        possibilities,
+        operand_is_never,
+        "decrement",
+    )
+}
+
+/// Assigns the result of `++`/`--` back to the operand and returns it.
+#[allow(clippy::too_many_arguments)]
+fn assign_stepped_operand<'ctx, 'arena, A>(
+    context: &mut Context<'ctx, 'arena, A>,
+    block_context: &mut BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+    operand: &Expression<'arena>,
+    operation_span: Span,
+    possibilities: Vec<TAtomic>,
+    operand_is_never: bool,
+    verb: &str,
+) -> Result<Rc<TUnion>, AnalysisError>
+where
+    A: Arena,
+{
     let resulting_type_union = Rc::new(if possibilities.is_empty() {
-        if operand_type.is_never() { get_never() } else { get_mixed() }
+        if operand_is_never { get_never() } else { get_mixed() }
     } else {
         TUnion::from_vec(combine(possibilities, context.codebase, context.settings.combiner_options()))
     });
@@ -1259,9 +1253,11 @@ where
     if !successful {
         context.collector.report_with_code(
             IssueCode::InvalidOperand,
-            Issue::error("Failed to assign decremented value to operand.")
-                .with_annotation(Annotation::primary(operation_span).with_message("Failed to assign decremented value"))
-                .with_note("The operand's type may not support assignment after decrementing.")
+            Issue::error(format!("Failed to assign {verb}ed value to operand."))
+                .with_annotation(
+                    Annotation::primary(operation_span).with_message(format!("Failed to assign {verb}ed value")),
+                )
+                .with_note(format!("The operand's type may not support assignment after {verb}ing."))
                 .with_help("Ensure the operand is a variable-like entity that can be assigned a new value."),
         );
     }
@@ -1317,6 +1313,14 @@ where
             TAtomic::Array(arr) => {
                 // If it's already an array, it remains as is.
                 resulting_array_atomics.push(TAtomic::Array(arr.clone()));
+            }
+            TAtomic::GenericParameter(parameter) => {
+                if parameter.constraint.types.iter().all(|constraint| matches!(constraint, TAtomic::Array(_))) {
+                    resulting_array_atomics.push(atomic_type.clone());
+                } else {
+                    resulting_array_atomics
+                        .extend(cast_type_to_array(&parameter.constraint, context, cast_expression).types.into_owned());
+                }
             }
             TAtomic::Null | TAtomic::Void => {
                 // null or void cast to an empty array.
@@ -2344,53 +2348,9 @@ where
     A: Arena,
 {
     let mut results = Vec::with_capacity(atomics.len());
-    bitwise_not_atomics(atomics, &mut results);
+    mago_codex::ttype::bitwise_not_atomics(atomics, &mut results);
 
     TUnion::from_vec(combine(results, context.codebase, CombinerOptions::default()))
-}
-
-/// `~` flips every bit: an int range is mirrored, and a string keeps only its length and literal origin.
-fn bitwise_not_atomics(atomics: &[TAtomic], results: &mut Vec<TAtomic>) {
-    for atomic in atomics {
-        match atomic {
-            TAtomic::Scalar(TScalar::Integer(integer)) => {
-                results.push(TAtomic::Scalar(TScalar::Integer(match integer.get_literal_value() {
-                    Some(value) => TInteger::literal(!value),
-                    None if integer.is_unspecified_literal() => TInteger::unspecified_literal(),
-                    None => TInteger::from_bounds(
-                        integer.get_maximum_value().map(|maximum| !maximum),
-                        integer.get_minimum_value().map(|minimum| !minimum),
-                    ),
-                })))
-            }
-            TAtomic::Scalar(TScalar::Float(float)) => results.push(match float.get_literal_value() {
-                Some(value) if value.is_finite() && value.abs() < 9.2e18 => {
-                    TAtomic::Scalar(TScalar::literal_int(!(value as i64)))
-                }
-                _ => TAtomic::Scalar(TScalar::int()),
-            }),
-            TAtomic::Scalar(TScalar::String(string)) => {
-                results.push(TAtomic::Scalar(TScalar::String(if string.is_literal_origin() {
-                    TString::unspecified_literal(string.is_non_empty())
-                } else {
-                    TString::general_with_props(false, false, string.is_non_empty(), false, TStringCasing::Unspecified)
-                })))
-            }
-            TAtomic::Scalar(TScalar::ClassLikeString(_)) => {
-                results.push(TAtomic::Scalar(TScalar::non_empty_string()));
-            }
-            TAtomic::Scalar(TScalar::Numeric) => {
-                results.push(TAtomic::Scalar(TScalar::int()));
-                results.push(TAtomic::Scalar(TScalar::non_empty_string()));
-            }
-            TAtomic::Scalar(TScalar::ArrayKey) => {
-                results.push(TAtomic::Scalar(TScalar::int()));
-                results.push(TAtomic::Scalar(TScalar::string()));
-            }
-            TAtomic::GenericParameter(parameter) => bitwise_not_atomics(&parameter.constraint.types, results),
-            other => results.push(other.clone()),
-        }
-    }
 }
 
 /// Whether this pass of the loop assigned the variable on every path before the operation, so its value does not

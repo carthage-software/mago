@@ -32,22 +32,18 @@ impl FunctionReturnTypeProvider for RandProvider {
         FunctionTarget::ExactMultiple(&TARGETS)
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
         // With no bounds both shift a 32-bit Mersenne Twister output right by one.
-        if invocation.has_no_arguments() {
+        if call.has_no_arguments() {
             return Some(get_int_range(Some(0), Some(i64::from(i32::MAX))));
         }
 
-        let min_argument = invocation.get_argument(0, &[b"min"])?;
-        let min_argument_type = context.get_expression_type(min_argument)?;
+        let min_argument = call.get_argument(0, &[b"min"])?;
+        let min_argument_type = ctx.get_expression_type(min_argument)?;
         let min_argument_integer = min_argument_type.get_single_int()?;
 
-        let max_argument = invocation.get_argument(1, &[b"max"])?;
-        let max_argument_type = context.get_expression_type(max_argument)?;
+        let max_argument = call.get_argument(1, &[b"max"])?;
+        let max_argument_type = ctx.get_expression_type(max_argument)?;
         let max_argument_integer = max_argument_type.get_single_int()?;
 
         let minimum_value = min_argument_integer.get_minimum_value()?;
@@ -57,7 +53,7 @@ impl FunctionReturnTypeProvider for RandProvider {
             && maximum_value < minimum_value
         {
             // `rand()` swaps bounds given in the wrong order; `mt_rand()` throws.
-            if !invocation.function_name().eq_ignore_ascii_case("rand") {
+            if !call.function_name().eq_ignore_ascii_case("rand") {
                 return None;
             }
 

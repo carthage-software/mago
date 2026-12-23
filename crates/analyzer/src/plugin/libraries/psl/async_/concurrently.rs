@@ -43,17 +43,13 @@ impl FunctionReturnTypeProvider for ConcurrentlyProvider {
         FunctionTarget::Exact(b"psl\\async\\concurrently")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let tasks_arg = invocation.get_argument(0, &[b"tasks"])?;
-        let tasks_type = context.get_expression_type(tasks_arg)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let tasks_arg = call.get_argument(0, &[b"tasks"])?;
+        let tasks_type = ctx.get_expression_type(tasks_arg)?;
 
         let array = tasks_type.get_single_array()?;
 
-        unwrap_closure_return_array(array, context)
+        unwrap_closure_return_array(array, ctx)
     }
 }
 

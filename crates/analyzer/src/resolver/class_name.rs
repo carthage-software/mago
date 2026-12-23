@@ -382,7 +382,9 @@ where
             for atomic in expression_type.map(|u| u.types.iter()).unwrap_or_default() {
                 if let TAtomic::GenericParameter(parameter) = atomic
                     && parameter.constraint.types.len() > 1
-                    && parameter.constraint.types.iter().all(TAtomic::is_object_type)
+                    && parameter.constraint.types.iter().all(|bound| {
+                        bound.is_object_type() || matches!(bound, TAtomic::Scalar(TScalar::ClassLikeString(_)))
+                    })
                 {
                     for bound in parameter.constraint.types.iter() {
                         if let Some(mut resolved_classname) = get_class_name_from_atomic(context.codebase, bound) {

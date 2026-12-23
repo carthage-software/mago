@@ -56,15 +56,11 @@ impl FunctionReturnTypeProvider for ParseUrlProvider {
         FunctionTarget::Exact(b"parse_url")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let component_arg = invocation.get_argument(1, &[b"component"]);
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let component_arg = call.get_argument(1, &[b"component"]);
 
         if let Some(arg) = component_arg {
-            if let Some(component_type) = context.get_expression_type(arg) {
+            if let Some(component_type) = ctx.get_expression_type(arg) {
                 let values = collect_component_values(component_type);
 
                 if let Some(values) = values {

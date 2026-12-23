@@ -9,7 +9,6 @@ use mago_phpdoc_syntax::cst::TagVendor;
 use mago_phpdoc_syntax::cst::TypelessParamTagValue;
 use mago_phpdoc_syntax::cst::r#type::Type;
 use mago_span::HasSpan;
-use mago_span::Span;
 use mago_syntax::cst::Trivia;
 use mago_word::Word;
 use mago_word::concat_word;
@@ -38,14 +37,7 @@ impl<'arena> HookParamTag<'arena> {
     }
 }
 
-impl HasSpan for HookParamTag<'_> {
-    fn span(&self) -> Span {
-        match self {
-            HookParamTag::Typed(value) => value.span(),
-            HookParamTag::Typeless(value) => value.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(HookParamTag<'_>, Typed, Typeless);
 
 pub fn parse_docblock<'arena, A>(context: &Context<'_, 'arena, A>, node: impl HasSpan) -> Option<Document<'arena>>
 where
@@ -169,6 +161,15 @@ pub fn apply_class_like_metadata_flag(
     apply_docblock_flag(flags, explicit_docblock_flags, flag, true);
 
     true
+}
+
+/// The tags of a docblock ordered from the least trusted vendor to the most trusted, so the most trusted is applied last.
+pub fn tags_by_ascending_trust<'document, 'arena>(
+    document: &'document Document<'arena>,
+) -> impl Iterator<Item = &'arena Tag<'arena>> + 'document {
+    VENDORS_BY_ASCENDING_TRUST
+        .into_iter()
+        .flat_map(move |vendor| document.tags().filter(move |tag| tag.vendor == vendor))
 }
 
 pub fn for_each_tag_by_ascending_trust<'arena>(

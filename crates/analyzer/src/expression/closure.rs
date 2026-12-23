@@ -93,6 +93,13 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Closure<'arena> {
         inner_block_context.known_functions.clone_from(&block_context.known_functions);
         inner_block_context.known_constants.clone_from(&block_context.known_constants);
 
+        if !inner_block_context.scope.is_static()
+            && artifacts.closure_bind_scope.as_ref().is_none_or(|bind_scope| bind_scope.class_name.is_none())
+            && let Some(this_type) = block_context.locals.get(&word(b"$this"))
+        {
+            inner_block_context.locals.insert(word(b"$this"), Rc::clone(this_type));
+        }
+
         if !inner_block_context.scope.is_static() {
             for (variable_id, variable_type) in &block_context.locals {
                 if variable_id.as_bytes().starts_with(b"$this->")
@@ -335,6 +342,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Closure<'arena> {
             &inner_block_context.scope,
             inner_block_context.flags.has_returned(),
             inner_artifacts,
+            self.use_clause
+                .as_ref()
+                .is_some_and(|use_clause| use_clause.variables.iter().any(|variable| variable.ampersand.is_some())),
         );
 
         artifacts.set_expression_type(self, resulting_closure);

@@ -22,6 +22,7 @@ use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::Construct;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::FunctionCall;
+use mago_syntax::cst::IndirectVariable;
 use mago_syntax::cst::Literal;
 use mago_syntax::cst::LiteralString;
 use mago_syntax::cst::MethodCall;
@@ -149,7 +150,6 @@ pub(crate) fn get_access_base_expressions<'ast, 'arena>(
     artifacts: &AnalysisArtifacts,
 ) -> Vec<&'ast Expression<'arena>> {
     // A call argument that reassigns the chain's variable runs after the bases were read, so they say nothing after.
-    let root = get_access_chain_variable(expression);
     let mut bases = vec![];
     let mut current = Some(unwrap_expression(expression));
     let mut can_narrow_ordinary_bases = true;
@@ -171,9 +171,10 @@ pub(crate) fn get_access_base_expressions<'ast, 'arena>(
             }
             Expression::Call(Call::NullSafeMethod(NullSafeMethodCall { object, method, argument_list, .. }))
             | Expression::Call(Call::Method(MethodCall { object, method, argument_list, .. })) => {
-                if let Some(root) = root
-                    && argument_list.arguments.iter().any(|argument| may_reassign_variable(argument.value(), root))
-                {
+                if may_reassign_access_chain(
+                    expression,
+                    argument_list.arguments.iter().map(|argument| argument.value()),
+                ) {
                     return vec![];
                 }
 
@@ -202,6 +203,39 @@ pub(crate) fn get_access_base_expressions<'ast, 'arena>(
     }
 
     bases
+}
+
+/// Whether one of `values` may write a variable the access chain `expression` reads: its root or an offset key.
+pub(crate) fn may_reassign_access_chain<'arena>(
+    expression: &Expression<'arena>,
+    mut values: impl Iterator<Item = &'arena Expression<'arena>>,
+) -> bool {
+    let root = get_access_chain_variable(expression);
+    let keys = get_access_chain_key_variables(expression);
+
+    values.any(|value| root.into_iter().chain(keys.iter().copied()).any(|name| may_reassign_variable(value, name)))
+}
+
+/// The variables an access chain uses as offset keys, such as `$i` in `$boxes[$i]->ok()`.
+fn get_access_chain_key_variables<'arena>(expression: &Expression<'arena>) -> Vec<&'arena [u8]> {
+    let mut keys = vec![];
+    let mut current = unwrap_expression(expression);
+    loop {
+        current = match current {
+            Expression::Access(Access::Property(PropertyAccess { object, .. }))
+            | Expression::Access(Access::NullSafeProperty(NullSafePropertyAccess { object, .. }))
+            | Expression::Call(Call::Method(MethodCall { object, .. }))
+            | Expression::Call(Call::NullSafeMethod(NullSafeMethodCall { object, .. })) => unwrap_expression(object),
+            Expression::ArrayAccess(access) => {
+                if let Expression::Variable(Variable::Direct(variable)) = unwrap_expression(access.index) {
+                    keys.push(variable.name);
+                }
+
+                unwrap_expression(access.array)
+            }
+            _ => return keys,
+        };
+    }
 }
 
 /// The name of the variable an access chain of properties, method calls and offsets starts from.
@@ -458,20 +492,40 @@ pub fn get_static_property_access_expression_id<'ast, 'arena>(
     resolved_names: &'ast ResolvedNames<'arena>,
     codebase: Option<&CodebaseMetadata>,
 ) -> Option<Word> {
-    let property = get_variable_id(property)?;
-    let class = match (class_expr, this_class_name, codebase) {
-        (Expression::Parent(_), Some(this_class_name), Some(codebase))
-            if codebase
-                .get_class_like(this_class_name.as_bytes())
-                .and_then(|metadata| metadata.declaring_property_ids.get(&word(property)))
-                .is_some_and(|declaring_class| {
-                    !declaring_class.as_bytes().eq_ignore_ascii_case(this_class_name.as_bytes())
-                }) =>
-        {
-            this_class_name
+    let literal_name;
+    let property = match property {
+        Variable::Indirect(IndirectVariable {
+            expression: Expression::Literal(Literal::String(LiteralString { value: Some(name), .. })),
+            ..
+        }) => {
+            literal_name = concat_word!(b"$", name);
+            literal_name.as_bytes()
         }
-        _ => get_extended_expression_id(class_expr, this_class_name, resolved_names, codebase, true)?,
+        _ => get_variable_id(property)?,
     };
+    let parent_class = match (class_expr, this_class_name, codebase) {
+        (Expression::Parent(_), Some(this_class_name), Some(codebase)) => codebase
+            .get_class_like(this_class_name.as_bytes())
+            .and_then(|metadata| metadata.direct_parent_class)
+            .and_then(|parent| codebase.get_class_like(parent.as_bytes()))
+            .map(|parent| parent.original_name),
+        _ => None,
+    };
+    let written_class = match parent_class {
+        Some(parent_class) => parent_class,
+        None => get_extended_expression_id(class_expr, this_class_name, resolved_names, codebase, true)?,
+    };
+    let class = codebase
+        .and_then(|codebase| {
+            let declaring_class =
+                codebase.get_class_like(written_class.as_bytes())?.declaring_property_ids.get(&word(property))?;
+            if declaring_class.as_bytes().eq_ignore_ascii_case(written_class.as_bytes()) {
+                return None;
+            }
+
+            Some(codebase.get_class_like(declaring_class.as_bytes())?.original_name)
+        })
+        .unwrap_or(written_class);
 
     Some(concat_word!(class.as_bytes(), b"::", property))
 }
@@ -604,7 +658,10 @@ pub fn get_index_id<'ast, 'arena>(
             return get_index_id(unary_postfix.operand, this_class_name, resolved_names, codebase);
         }
         Expression::Access(Access::ClassConstant(access)) => {
-            match get_class_constant_key(access, this_class_name, resolved_names, codebase) {
+            match get_class_constant_type(access, this_class_name, resolved_names, codebase)
+                .as_ref()
+                .and_then(get_array_key_from_type)
+            {
                 Some(key) => get_array_key_id(key),
                 None => return get_expression_id(expression, this_class_name, resolved_names, codebase),
             }
@@ -674,12 +731,12 @@ fn is_arithmetic_offset(expression: &Expression<'_>) -> bool {
     }
 }
 
-fn get_class_constant_key(
+fn get_class_constant_type(
     access: &ClassConstantAccess<'_>,
     this_class_name: Option<Word>,
     resolved_names: &ResolvedNames<'_>,
     codebase: Option<&CodebaseMetadata>,
-) -> Option<ArrayKey> {
+) -> Option<TUnion> {
     let ClassLikeConstantSelector::Identifier(constant) = &access.constant else {
         return None;
     };
@@ -690,7 +747,7 @@ fn get_class_constant_key(
         _ => return None,
     };
 
-    get_array_key_from_type(codebase?.get_class_constant_type(class.as_bytes(), constant.value).as_deref()?)
+    codebase?.get_class_constant_type(class.as_bytes(), constant.value).map(std::borrow::Cow::into_owned)
 }
 
 pub fn get_function_like_id_from_call<'ast, 'arena>(

@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -29,30 +28,13 @@ pub struct BracedStringInterpolationRule {
     cfg: BracedStringInterpolationConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct BracedStringInterpolationConfig {
-    pub level: Level,
-}
-
-impl Default for BracedStringInterpolationConfig {
-    fn default() -> Self {
-        Self { level: Level::Note }
-    }
-}
-
-impl Config for BracedStringInterpolationConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(BracedStringInterpolationConfig, Level::Note);
 
 impl LintRule for BracedStringInterpolationRule {
     type Config = BracedStringInterpolationConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Braced String Interpolation",
             code: "braced-string-interpolation",
             description: indoc! {"
@@ -80,15 +62,11 @@ impl LintRule for BracedStringInterpolationRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::CompositeString];
-
-        TARGETS
+        &[NodeKind::CompositeString]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

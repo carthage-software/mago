@@ -1,7 +1,6 @@
 use indoc::indoc;
 use mago_allocator::Arena;
 use mago_span::Span;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -30,30 +29,13 @@ pub struct NoLiteralPasswordRule {
     cfg: NoLiteralPasswordConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoLiteralPasswordConfig {
-    pub level: Level,
-}
-
-impl Default for NoLiteralPasswordConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for NoLiteralPasswordConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoLiteralPasswordConfig, Level::Error);
 
 impl LintRule for NoLiteralPasswordRule {
     type Config = NoLiteralPasswordConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Literal Password",
             code: "no-literal-password",
             description: indoc! {r"
@@ -74,13 +56,11 @@ impl LintRule for NoLiteralPasswordRule {
             category: Category::Security,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[
+        &[
             NodeKind::Assignment,
             NodeKind::ArrayElement,
             NodeKind::ConstantItem,
@@ -88,9 +68,7 @@ impl LintRule for NoLiteralPasswordRule {
             NodeKind::PropertyConcreteItem,
             NodeKind::FunctionLikeParameter,
             NodeKind::NamedArgument,
-        ];
-
-        TARGETS
+        ]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

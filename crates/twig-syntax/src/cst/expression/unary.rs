@@ -31,8 +31,4 @@ pub struct Unary<'arena> {
     pub operand: &'arena Expression<'arena>,
 }
 
-impl HasSpan for Unary<'_> {
-    fn span(&self) -> Span {
-        self.operator.span().join(self.operand.span())
-    }
-}
+mago_span::span_of_fields!(Unary<'_>, operator, operand);

@@ -2,7 +2,6 @@ use indoc::indoc;
 use mago_allocator::Arena;
 use mago_syntax::cst::SwitchCaseSeparator;
 use mago_text_edit::TextEdit;
-use schemars::JsonSchema;
 
 use mago_php_version::PHPVersion;
 use mago_php_version::PHPVersionRange;
@@ -27,24 +26,7 @@ pub struct DeprecatedSwitchSemicolonRule {
     cfg: DeprecatedSwitchSemicolonConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct DeprecatedSwitchSemicolonConfig {
-    pub level: Level,
-}
-
-impl Default for DeprecatedSwitchSemicolonConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for DeprecatedSwitchSemicolonConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(DeprecatedSwitchSemicolonConfig, Level::Error);
 
 impl LintRule for DeprecatedSwitchSemicolonRule {
     type Config = DeprecatedSwitchSemicolonConfig;
@@ -98,9 +80,7 @@ impl LintRule for DeprecatedSwitchSemicolonRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::SwitchCaseSeparator];
-
-        TARGETS
+        &[NodeKind::SwitchCaseSeparator]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::expression::Expression;
@@ -68,59 +67,20 @@ pub struct Null {
     pub span: Span,
 }
 
-impl HasSpan for Number<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Number<'_>, span);
 
-impl HasSpan for StringLiteral<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(StringLiteral<'_>, span);
 
-impl HasSpan for InterpolatedLiteral<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(InterpolatedLiteral<'_>, span);
 
-impl HasSpan for Interpolation<'_> {
-    fn span(&self) -> Span {
-        self.open_brace.join(self.close_brace)
-    }
-}
+mago_span::span_of_fields!(Interpolation<'_>, open_brace, close_brace);
 
-impl HasSpan for StringPart<'_> {
-    fn span(&self) -> Span {
-        match self {
-            StringPart::Literal(l) => l.span(),
-            StringPart::Interpolation(i) => i.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(StringPart<'_>, Literal, Interpolation);
 
-impl HasSpan for InterpolatedString<'_> {
-    fn span(&self) -> Span {
-        self.open_quote.join(self.close_quote)
-    }
-}
+mago_span::span_of_fields!(InterpolatedString<'_>, open_quote, close_quote);
 
-impl HasSpan for StringConcatenation<'_> {
-    fn span(&self) -> Span {
-        self.lhs.span().join(self.rhs.span())
-    }
-}
+mago_span::span_of_fields!(StringConcatenation<'_>, lhs, rhs);
 
-impl HasSpan for Bool {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Bool, span);
 
-impl HasSpan for Null {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Null, span);

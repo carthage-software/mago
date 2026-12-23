@@ -29,13 +29,9 @@ impl FunctionReturnTypeProvider for ClampProvider {
         FunctionTarget::Exact(b"clamp")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
         let bounds = |index: usize, name: &[u8]| {
-            get_integer_from_type(context.get_expression_type(invocation.get_argument(index, &[name])?)?)
+            get_integer_from_type(ctx.get_expression_type(call.get_argument(index, &[name])?)?)
                 .map(|integer| integer.get_bounds())
         };
 

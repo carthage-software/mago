@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -27,30 +26,13 @@ pub struct NoInsecureComparisonRule {
     cfg: NoInsecureComparisonConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoInsecureComparisonConfig {
-    pub level: Level,
-}
-
-impl Default for NoInsecureComparisonConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for NoInsecureComparisonConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoInsecureComparisonConfig, Level::Error);
 
 impl LintRule for NoInsecureComparisonRule {
     type Config = NoInsecureComparisonConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Insecure Comparison",
             code: "no-insecure-comparison",
             description: indoc! {r"
@@ -79,15 +61,11 @@ impl LintRule for NoInsecureComparisonRule {
             category: Category::Security,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Binary];
-
-        TARGETS
+        &[NodeKind::Binary]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

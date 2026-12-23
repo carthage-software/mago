@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -15,7 +14,6 @@ use crate::category::Category;
 use crate::context::LintContext;
 use crate::integration::Integration;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule_meta::RuleMeta;
 use crate::settings::RuleSettings;
@@ -26,30 +24,13 @@ pub struct FinalControllerRule {
     cfg: FinalControllerConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct FinalControllerConfig {
-    pub level: Level,
-}
-
-impl Default for FinalControllerConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for FinalControllerConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(FinalControllerConfig, Level::Error);
 
 impl LintRule for FinalControllerRule {
     type Config = FinalControllerConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Final Controller",
             code: "final-controller",
             description: indoc! {r"
@@ -90,15 +71,11 @@ impl LintRule for FinalControllerRule {
                 RuleRequirements::Integration(Integration::CakePHP),
                 RuleRequirements::Integration(Integration::Yii),
             ]),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Class];
-
-        TARGETS
+        &[NodeKind::Class]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

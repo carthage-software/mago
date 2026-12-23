@@ -1,6 +1,5 @@
 use strum::Display;
 
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::cst::class_like::member::ClassLikeConstantSelector;
@@ -57,43 +56,14 @@ pub struct ClassConstantAccess<'arena> {
     pub constant: ClassLikeConstantSelector<'arena>,
 }
 
-impl HasSpan for ConstantAccess<'_> {
-    fn span(&self) -> Span {
-        self.name.span()
-    }
-}
+mago_span::span_of_fields!(ConstantAccess<'_>, name);
 
-impl HasSpan for Access<'_> {
-    fn span(&self) -> Span {
-        match self {
-            Access::Property(p) => p.span(),
-            Access::NullSafeProperty(n) => n.span(),
-            Access::StaticProperty(s) => s.span(),
-            Access::ClassConstant(c) => c.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(Access<'_>, Property, NullSafeProperty, StaticProperty, ClassConstant);
 
-impl HasSpan for PropertyAccess<'_> {
-    fn span(&self) -> Span {
-        self.object.span().join(self.property.span())
-    }
-}
+mago_span::span_of_fields!(PropertyAccess<'_>, object, property);
 
-impl HasSpan for NullSafePropertyAccess<'_> {
-    fn span(&self) -> Span {
-        self.object.span().join(self.property.span())
-    }
-}
+mago_span::span_of_fields!(NullSafePropertyAccess<'_>, object, property);
 
-impl HasSpan for StaticPropertyAccess<'_> {
-    fn span(&self) -> Span {
-        self.class.span().join(self.property.span())
-    }
-}
+mago_span::span_of_fields!(StaticPropertyAccess<'_>, class, property);
 
-impl HasSpan for ClassConstantAccess<'_> {
-    fn span(&self) -> Span {
-        self.class.span().join(self.constant.span())
-    }
-}
+mago_span::span_of_fields!(ClassConstantAccess<'_>, class, constant);

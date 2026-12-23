@@ -124,70 +124,35 @@ impl Construct<'_> {
     }
 }
 
-impl HasSpan for Construct<'_> {
-    fn span(&self) -> Span {
-        match self {
-            Construct::Isset(c) => c.span(),
-            Construct::Empty(c) => c.span(),
-            Construct::Eval(c) => c.span(),
-            Construct::Include(c) => c.span(),
-            Construct::IncludeOnce(c) => c.span(),
-            Construct::Require(c) => c.span(),
-            Construct::RequireOnce(c) => c.span(),
-            Construct::Print(c) => c.span(),
-            Construct::Exit(c) => c.span(),
-            Construct::Die(c) => c.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(
+    Construct<'_>,
+    Isset,
+    Empty,
+    Eval,
+    Include,
+    IncludeOnce,
+    Require,
+    RequireOnce,
+    Print,
+    Exit,
+    Die
+);
 
-impl HasSpan for IssetConstruct<'_> {
-    fn span(&self) -> Span {
-        self.isset.span().join(self.right_parenthesis.span())
-    }
-}
+mago_span::span_of_fields!(IssetConstruct<'_>, isset, right_parenthesis);
 
-impl HasSpan for EmptyConstruct<'_> {
-    fn span(&self) -> Span {
-        self.empty.span().join(self.right_parenthesis)
-    }
-}
+mago_span::span_of_fields!(EmptyConstruct<'_>, empty, right_parenthesis);
 
-impl HasSpan for EvalConstruct<'_> {
-    fn span(&self) -> Span {
-        self.eval.span().join(self.right_parenthesis)
-    }
-}
+mago_span::span_of_fields!(EvalConstruct<'_>, eval, right_parenthesis);
 
-impl HasSpan for IncludeConstruct<'_> {
-    fn span(&self) -> Span {
-        self.include.span().join(self.value.span())
-    }
-}
+mago_span::span_of_fields!(IncludeConstruct<'_>, include, value);
 
-impl HasSpan for IncludeOnceConstruct<'_> {
-    fn span(&self) -> Span {
-        self.include_once.span().join(self.value.span())
-    }
-}
+mago_span::span_of_fields!(IncludeOnceConstruct<'_>, include_once, value);
 
-impl HasSpan for RequireConstruct<'_> {
-    fn span(&self) -> Span {
-        self.require.span().join(self.value.span())
-    }
-}
+mago_span::span_of_fields!(RequireConstruct<'_>, require, value);
 
-impl HasSpan for RequireOnceConstruct<'_> {
-    fn span(&self) -> Span {
-        self.require_once.span().join(self.value.span())
-    }
-}
+mago_span::span_of_fields!(RequireOnceConstruct<'_>, require_once, value);
 
-impl HasSpan for PrintConstruct<'_> {
-    fn span(&self) -> Span {
-        self.print.span().join(self.value.span())
-    }
-}
+mago_span::span_of_fields!(PrintConstruct<'_>, print, value);
 
 impl HasSpan for ExitConstruct<'_> {
     fn span(&self) -> Span {

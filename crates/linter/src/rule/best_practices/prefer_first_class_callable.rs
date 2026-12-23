@@ -91,13 +91,12 @@ impl LintRule for PreferFirstClassCallableRule {
             category: Category::BestPractices,
             requirements: RuleRequirements::PHPVersion(PHPVersionRange::from(PHPVersion::PHP81)),
         };
+
         &META
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::ArrowFunction, NodeKind::Closure];
-
-        TARGETS
+        &[NodeKind::ArrowFunction, NodeKind::Closure]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

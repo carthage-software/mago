@@ -451,7 +451,7 @@ fn evaluate_conditional(
     if union_comparator::is_contained_by(codebase, &subject, &target, false, false, true, &mut ComparisonResult::new())
     {
         (!conditional.negated, conditional.negated)
-    } else if union_comparator::can_expression_types_be_identical(codebase, &subject, &target, false, false) {
+    } else if union_comparator::can_be_identical(codebase, &subject, &target) {
         (true, true)
     } else {
         (conditional.negated, !conditional.negated)
@@ -513,6 +513,21 @@ fn expand_derived_intersection(
 
                 if let Some(open_shape) = open_shape_from_intersection(&base, additional) {
                     next_results.push(open_shape);
+                    continue;
+                }
+
+                if let (TAtomic::Array(base_array), TAtomic::Array(additional_array)) = (&base, additional)
+                    && !base_array.has_known_shape()
+                    && !additional_array.has_known_shape()
+                {
+                    match crate::ttype::intersect_union_types(
+                        &TUnion::from_atomic(base.clone()),
+                        &TUnion::from_atomic(additional.clone()),
+                        codebase,
+                    ) {
+                        Some(intersection) => next_results.extend(intersection.types.into_owned()),
+                        None => next_results.push(TAtomic::Never),
+                    }
                     continue;
                 }
 
@@ -803,6 +818,26 @@ fn expand_object(object: &mut TObject, codebase: &CodebaseMetadata, options: &Ty
         return;
     };
 
+    if named.type_parameters.is_some()
+        && !named.is_this
+        && !named.is_static
+        && let Some(index) = named.intersection_types.as_deref().and_then(|intersections| {
+            intersections.iter().position(|intersection| {
+                matches!(intersection, TAtomic::Object(TObject::Named(member))
+                    if member.type_parameters.is_none()
+                        && codebase.is_instance_of(member.name.as_bytes(), named.name.as_bytes())
+                        && !member.name.as_bytes().eq_ignore_ascii_case(named.name.as_bytes())
+                        && codebase.get_class_like_by_name(member.name).is_some_and(|metadata| !metadata.template_types.is_empty()))
+            })
+        })
+        && let Some(mut intersections) = named.intersection_types.take()
+        && let TAtomic::Object(TObject::Named(mut descendant)) = intersections.remove(index)
+    {
+        intersections.insert(0, TAtomic::Object(TObject::Named(std::mem::replace(named, TNamedObject::new(descendant.name)))));
+        descendant.intersection_types = Some(intersections);
+        *named = descendant;
+    }
+
     let mut class_metadata = codebase.get_class_like_by_name(named.name);
 
     // A trait is not a type: `self` in a trait method names the class using the trait.
@@ -1028,7 +1063,8 @@ fn resolve_static_type(
 ) {
     match &options.static_class_type {
         StaticClassType::Exact(static_class)
-            if !check_compatibility || codebase.is_instance_of(static_class.as_bytes(), named.name.as_bytes()) =>
+            if !check_compatibility
+                || (!is_this_type && codebase.is_instance_of(static_class.as_bytes(), named.name.as_bytes())) =>
         {
             use_own_template_bounds(named, *static_class, codebase);
             named.name =
@@ -1067,7 +1103,7 @@ fn resolve_static_type(
                 || (static_obj.type_parameters.is_some() && should_use_static_type_params(named, static_obj, codebase))
             {
                 named.type_parameters.clone_from(&static_obj.type_parameters);
-            } else if static_obj.type_parameters.is_none() {
+            } else {
                 use_own_template_bounds(named, static_obj.name, codebase);
             }
 
@@ -1096,9 +1132,37 @@ fn use_own_template_bounds(named: &mut TNamedObject, static_class: Word, codebas
         return;
     }
 
+    let written = codebase.get_class_like_by_name(named.name);
+    let arguments = named.type_parameters.take().unwrap_or_default();
     named.type_parameters = codebase.get_class_like_by_name(static_class).and_then(|metadata| {
-        (!metadata.template_types.is_empty())
-            .then(|| metadata.template_types.values().map(|template| template.constraint.clone()).collect())
+        let bindings = written.and_then(|written| {
+            metadata.template_extended_parameters.get(&written.name).map(|bindings| (written, bindings))
+        });
+
+        (!metadata.template_types.is_empty()).then(|| {
+            metadata
+                .template_types
+                .iter()
+                .map(|(template_name, template)| {
+                    bindings
+                        .and_then(|(written, bindings)| {
+                            let index = written.template_types.keys().position(|written_template| {
+                                bindings.get(written_template).is_some_and(|binding| {
+                                    matches!(
+                                        binding.types.as_ref(),
+                                        [TAtomic::GenericParameter(parameter)]
+                                            if parameter.parameter_name == *template_name
+                                                && parameter.defining_entity == GenericParent::ClassLike(metadata.name)
+                                    )
+                                })
+                            })?;
+
+                            arguments.get(index).filter(|argument| !argument.from_template_fallback()).cloned()
+                        })
+                        .unwrap_or_else(|| template.constraint.clone())
+                })
+                .collect()
+        })
     });
 }
 

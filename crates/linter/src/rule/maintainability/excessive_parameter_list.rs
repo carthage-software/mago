@@ -49,7 +49,7 @@ impl LintRule for ExcessiveParameterListRule {
     type Config = ExcessiveParameterListConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Excessive Parameter List",
             code: "excessive-parameter-list",
             description: indoc! {r"
@@ -73,15 +73,11 @@ impl LintRule for ExcessiveParameterListRule {
             "},
             category: Category::Maintainability,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionLikeParameterList];
-
-        TARGETS
+        &[NodeKind::FunctionLikeParameterList]
     }
 
     fn build(settings: &RuleSettings<ExcessiveParameterListConfig>) -> Self {

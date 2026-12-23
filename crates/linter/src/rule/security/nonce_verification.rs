@@ -86,7 +86,7 @@ impl LintRule for NonceVerificationRule {
     type Config = NonceVerificationConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Nonce Verification",
             code: "nonce-verification",
             description: indoc! {"
@@ -118,9 +118,7 @@ impl LintRule for NonceVerificationRule {
             "},
             category: Category::Security,
             requirements: RuleRequirements::Integration(Integration::WordPress),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {

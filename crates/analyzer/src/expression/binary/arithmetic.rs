@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::expression::access::property_access::is_isset_from_loop_mixed;
 use crate::expression::binary::concat::php_float_string;
+use crate::utils::php_emulation::str_is_numeric_bytes;
 use mago_bytes::BytesDisplay;
 use mago_codex::assertion::Assertion;
 use mago_codex::metadata::CodebaseMetadata;
@@ -82,6 +83,23 @@ where
     let right_type = generic_bound(&right_type).map_or(right_type, Rc::new);
     let left_type = split_array_key(&left_type).map_or(left_type, Rc::new);
     let right_type = split_array_key(&right_type).map_or(right_type, Rc::new);
+    let (left_type, right_type) = if matches!(
+        binary.operator,
+        BinaryOperator::Addition(_)
+            | BinaryOperator::Subtraction(_)
+            | BinaryOperator::Multiplication(_)
+            | BinaryOperator::Division(_)
+            | BinaryOperator::Exponentiation(_)
+    ) && !left_type.has_object_type()
+        && !right_type.has_object_type()
+    {
+        (
+            numeric_string_literals_as_numbers(&left_type).map_or(left_type, Rc::new),
+            numeric_string_literals_as_numbers(&right_type).map_or(right_type, Rc::new),
+        )
+    } else {
+        (left_type, right_type)
+    };
 
     if left_type.is_never() || right_type.is_never() {
         assign_arithmetic_type(artifacts, get_never(), binary);
@@ -640,6 +658,24 @@ fn is_same_template(left: &TUnion, right: &TUnion) -> bool {
 }
 
 /// An `array-key` operand is an `int` or a `string`, so only its string half is invalid.
+/// The numbers PHP reads from a union of literal numeric strings, so arithmetic on them folds.
+fn numeric_string_literals_as_numbers(union: &TUnion) -> Option<TUnion> {
+    union
+        .types
+        .iter()
+        .map(|atomic| {
+            let value = atomic.get_literal_string_value().filter(|value| str_is_numeric_bytes(value))?;
+            let value = std::str::from_utf8(value).ok()?.trim_ascii();
+
+            Some(TAtomic::Scalar(match value.parse::<i64>() {
+                Ok(value) => TScalar::literal_int(value),
+                Err(_) => TScalar::literal_float(value.parse::<f64>().ok()?),
+            }))
+        })
+        .collect::<Option<Vec<_>>>()
+        .map(TUnion::from_vec)
+}
+
 fn split_array_key(union: &TUnion) -> Option<TUnion> {
     if !union.types.iter().any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::ArrayKey))) {
         return None;

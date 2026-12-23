@@ -91,39 +91,15 @@ impl<'arena> ArrayElement<'arena> {
     }
 }
 
-impl HasSpan for Array<'_> {
-    fn span(&self) -> Span {
-        self.left_bracket.join(self.right_bracket)
-    }
-}
+mago_span::span_of_fields!(Array<'_>, left_bracket, right_bracket);
 
-impl HasSpan for ArrayElement<'_> {
-    fn span(&self) -> Span {
-        match self {
-            ArrayElement::Value(e) => e.span(),
-            ArrayElement::Variadic(e) => e.span(),
-            ArrayElement::Missing(e) => e.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(ArrayElement<'_>, Value, Variadic, Missing);
 
-impl HasSpan for MissingArrayElement {
-    fn span(&self) -> Span {
-        self.comma
-    }
-}
+mago_span::span_of_fields!(MissingArrayElement, comma);
 
-impl HasSpan for ValueArrayElement<'_> {
-    fn span(&self) -> Span {
-        self.value.span()
-    }
-}
+mago_span::span_of_fields!(ValueArrayElement<'_>, value);
 
-impl HasSpan for VariadicArrayElement<'_> {
-    fn span(&self) -> Span {
-        self.ellipsis.join(self.value.span())
-    }
-}
+mago_span::span_of_fields!(VariadicArrayElement<'_>, ellipsis, value);
 
 impl HasSpan for HashMapEntry<'_> {
     fn span(&self) -> Span {
@@ -132,8 +108,4 @@ impl HasSpan for HashMapEntry<'_> {
     }
 }
 
-impl HasSpan for HashMap<'_> {
-    fn span(&self) -> Span {
-        self.left_brace.join(self.right_brace)
-    }
-}
+mago_span::span_of_fields!(HashMap<'_>, left_brace, right_brace);

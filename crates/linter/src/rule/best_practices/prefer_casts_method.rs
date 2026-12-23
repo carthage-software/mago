@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -28,30 +27,13 @@ pub struct PreferCastsMethodRule {
     cfg: PreferCastsMethodConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct PreferCastsMethodConfig {
-    pub level: Level,
-}
-
-impl Default for PreferCastsMethodConfig {
-    fn default() -> Self {
-        Self { level: Level::Note }
-    }
-}
-
-impl Config for PreferCastsMethodConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(PreferCastsMethodConfig, Level::Note);
 
 impl LintRule for PreferCastsMethodRule {
     type Config = PreferCastsMethodConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Casts Method",
             code: "prefer-casts-method",
             description: indoc! {"
@@ -84,15 +66,11 @@ impl LintRule for PreferCastsMethodRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::Integration(Integration::Laravel),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Property];
-
-        TARGETS
+        &[NodeKind::Property]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

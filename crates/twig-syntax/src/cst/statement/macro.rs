@@ -41,8 +41,4 @@ pub struct Macro<'arena> {
     pub end_close_tag: Span,
 }
 
-impl HasSpan for Macro<'_> {
-    fn span(&self) -> Span {
-        self.open_tag.join(self.end_close_tag)
-    }
-}
+mago_span::span_of_fields!(Macro<'_>, open_tag, end_close_tag);

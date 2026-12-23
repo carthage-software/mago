@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::identifier::Identifier;
@@ -17,14 +16,6 @@ pub struct ClassLikeConstantAccessExpression<'arena> {
     pub constant: Identifier<'arena>,
 }
 
-impl HasSpan for ConstantAccessExpression<'_> {
-    fn span(&self) -> Span {
-        self.name.span()
-    }
-}
+mago_span::span_of_fields!(ConstantAccessExpression<'_>, name);
 
-impl HasSpan for ClassLikeConstantAccessExpression<'_> {
-    fn span(&self) -> Span {
-        self.class.span().join(self.constant.span())
-    }
-}
+mago_span::span_of_fields!(ClassLikeConstantAccessExpression<'_>, class, constant);

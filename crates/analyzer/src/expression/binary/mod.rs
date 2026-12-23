@@ -8,6 +8,7 @@ use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::get_bool;
 use mago_codex::ttype::get_false;
+use mago_codex::ttype::get_never;
 use mago_codex::ttype::get_true;
 use mago_codex::ttype::union::TUnion;
 use mago_span::HasSpan;
@@ -145,6 +146,10 @@ where
 
     if lhs_type.is_mixed() {
         return get_bool();
+    }
+
+    if lhs_type.is_never() {
+        return get_never();
     }
 
     let class_name = match binary.rhs {

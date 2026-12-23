@@ -18,7 +18,6 @@ use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::combiner::CombinerOptions;
-use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
@@ -287,6 +286,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             .as_ref()
             .is_some_and(|loop_scope| !loop_scope.final_actions.contains(ControlAction::None));
 
+        let try_clauses = (!all_catches_leave).then(|| block_context.clauses.clone());
         if all_catches_leave {
             for assigned_variable_id in newly_assigned_variable_ids.keys() {
                 try_block_context.remove_variable_from_conflicting_clauses(context, *assigned_variable_id, None);
@@ -641,6 +641,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             }
         }
 
+        if all_catches_leave && let Some(try_clauses) = try_clauses {
+            block_context.clauses = try_clauses;
+        }
+
         if !try_leaves_loop && let Some(loop_scope) = artifacts.loop_scope.as_mut() {
             loop_scope.final_actions.insert(ControlAction::None);
         }
@@ -705,7 +709,46 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                 artifacts,
             )?;
 
-            inherit_thrown_exceptions(context, block_context, &finally_block_context);
+            if ControlAction::from_statements(
+                finally_clause.block.statements.iter().collect(),
+                vec![],
+                Some(artifacts),
+                true,
+            )
+            .contains(ControlAction::None)
+            {
+                inherit_thrown_exceptions(context, block_context, &finally_block_context);
+            } else {
+                let finally_span = finally_clause.span();
+                let thrown_in_finally = |exceptions: &WordMap<HashSet<Span>>| -> WordMap<HashSet<Span>> {
+                    exceptions
+                        .iter()
+                        .filter_map(|(exception, spans)| {
+                            let spans: HashSet<Span> =
+                                spans.iter().filter(|span| finally_span.contains(&span.start)).copied().collect();
+
+                            (!spans.is_empty()).then_some((*exception, spans))
+                        })
+                        .collect()
+                };
+
+                block_context.possibly_thrown_exceptions =
+                    thrown_in_finally(&finally_block_context.possibly_thrown_exceptions);
+                block_context.possibly_thrown_exceptions_for_too_wide =
+                    thrown_in_finally(&finally_block_context.possibly_thrown_exceptions_for_too_wide);
+                block_context.possibly_thrown_generic_exceptions = finally_block_context
+                    .possibly_thrown_generic_exceptions
+                    .iter()
+                    .filter(|exception| finally_span.contains(&exception.span.start))
+                    .cloned()
+                    .collect();
+                block_context.possibly_thrown_generic_exceptions_for_too_wide = finally_block_context
+                    .possibly_thrown_generic_exceptions_for_too_wide
+                    .iter()
+                    .filter(|exception| finally_span.contains(&exception.span.start))
+                    .cloned()
+                    .collect();
+            }
 
             finally_has_returned = finally_block_context.flags.has_returned();
 
@@ -832,15 +875,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                 };
 
                 if current_type != finally_type
-                    && union_comparator::is_contained_by(
-                        context.codebase,
-                        finally_type,
-                        current_type,
-                        false,
-                        false,
-                        false,
-                        &mut ComparisonResult::default(),
-                    )
+                    && union_comparator::is_contained(context.codebase, finally_type, current_type)
                 {
                     let mut narrowed_type = (**finally_type).clone();
                     narrowed_type.set_possibly_undefined(
@@ -870,7 +905,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             }
         }
 
-        if let Some(pre_try_clauses) = pre_try_clauses {
+        if let Some(pre_try_clauses) = pre_try_clauses
+            && !all_catches_leave
+        {
             block_context.clauses.retain(|clause| pre_try_clauses.contains(clause));
         }
 
@@ -1207,15 +1244,7 @@ where
     A: Arena,
 {
     let thrown_type = TUnion::from_atomic(generic_throw.atomic_type.clone());
-    if union_comparator::is_contained_by(
-        context.codebase,
-        &thrown_type,
-        caught_type,
-        false,
-        false,
-        false,
-        &mut ComparisonResult::default(),
-    ) {
+    if union_comparator::is_contained(context.codebase, &thrown_type, caught_type) {
         return true;
     }
 

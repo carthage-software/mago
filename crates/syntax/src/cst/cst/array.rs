@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::cst::expression::Expression;
@@ -206,67 +205,22 @@ impl<'arena> ArrayElement<'arena> {
     }
 }
 
-impl HasSpan for ArrayAccess<'_> {
-    fn span(&self) -> Span {
-        self.array.span().join(self.right_bracket)
-    }
-}
+mago_span::span_of_fields!(ArrayAccess<'_>, array, right_bracket);
 
-impl HasSpan for ArrayAppend<'_> {
-    fn span(&self) -> Span {
-        self.array.span().join(self.right_bracket)
-    }
-}
+mago_span::span_of_fields!(ArrayAppend<'_>, array, right_bracket);
 
-impl HasSpan for List<'_> {
-    fn span(&self) -> Span {
-        self.list.span().join(self.right_parenthesis)
-    }
-}
+mago_span::span_of_fields!(List<'_>, list, right_parenthesis);
 
-impl HasSpan for Array<'_> {
-    fn span(&self) -> Span {
-        self.left_bracket.join(self.right_bracket)
-    }
-}
+mago_span::span_of_fields!(Array<'_>, left_bracket, right_bracket);
 
-impl HasSpan for LegacyArray<'_> {
-    fn span(&self) -> Span {
-        self.array.span().join(self.right_parenthesis)
-    }
-}
+mago_span::span_of_fields!(LegacyArray<'_>, array, right_parenthesis);
 
-impl HasSpan for ArrayElement<'_> {
-    fn span(&self) -> Span {
-        match self {
-            ArrayElement::KeyValue(element) => element.span(),
-            ArrayElement::Value(element) => element.span(),
-            ArrayElement::Variadic(element) => element.span(),
-            ArrayElement::Missing(element) => element.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(ArrayElement<'_>, KeyValue, Value, Variadic, Missing);
 
-impl HasSpan for KeyValueArrayElement<'_> {
-    fn span(&self) -> Span {
-        self.key.span().join(self.value.span())
-    }
-}
+mago_span::span_of_fields!(KeyValueArrayElement<'_>, key, value);
 
-impl HasSpan for ValueArrayElement<'_> {
-    fn span(&self) -> Span {
-        self.value.span()
-    }
-}
+mago_span::span_of_fields!(ValueArrayElement<'_>, value);
 
-impl HasSpan for VariadicArrayElement<'_> {
-    fn span(&self) -> Span {
-        self.ellipsis.join(self.value.span())
-    }
-}
+mago_span::span_of_fields!(VariadicArrayElement<'_>, ellipsis, value);
 
-impl HasSpan for MissingArrayElement {
-    fn span(&self) -> Span {
-        self.comma
-    }
-}
+mago_span::span_of_fields!(MissingArrayElement, comma);

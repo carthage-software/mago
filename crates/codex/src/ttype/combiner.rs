@@ -970,9 +970,7 @@ fn scrape_type_properties(
 
                                     let key_type = TUnion::from_atomic(key.to_atomic());
 
-                                    if union_comparator::can_expression_types_be_identical(
-                                        codebase, &key_type, key_param, false, false,
-                                    ) {
+                                    if union_comparator::can_be_identical(codebase, &key_type, key_param) {
                                         *entry_type =
                                             combine_union_types(entry_type, value_param, codebase, options.nested());
                                     }
@@ -1100,12 +1098,10 @@ fn scrape_type_properties(
                                     if let Some((ref mut existing_key_param, ref mut existing_value_param)) =
                                         combination.keyed_array_parameters
                                     {
-                                        let earlier_may_hold_key = union_comparator::can_expression_types_be_identical(
+                                        let earlier_may_hold_key = union_comparator::can_be_identical(
                                             codebase,
                                             &TUnion::from_atomic(candidate_item_name.to_atomic()),
                                             existing_key_param,
-                                            false,
-                                            false,
                                         );
 
                                         let item_type = if earlier_may_hold_key {
@@ -1154,12 +1150,10 @@ fn scrape_type_properties(
                                 *pu = true;
 
                                 if let Some((key_param, value_param)) = parameters.as_ref()
-                                    && union_comparator::can_expression_types_be_identical(
+                                    && union_comparator::can_be_identical(
                                         codebase,
                                         &TUnion::from_atomic(possibly_undefined_type_key.to_atomic()),
                                         key_param,
-                                        false,
-                                        false,
                                     )
                                 {
                                     *entry_type =
@@ -1618,7 +1612,7 @@ fn shapes_are_discriminated(
             continue;
         }
 
-        if !union_comparator::can_expression_types_be_identical(codebase, incoming_type, existing_type, false, false) {
+        if !union_comparator::can_be_identical(codebase, incoming_type, existing_type) {
             return true;
         }
     }

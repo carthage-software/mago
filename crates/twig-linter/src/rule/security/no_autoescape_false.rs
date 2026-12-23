@@ -1,7 +1,6 @@
 use indoc::indoc;
 use mago_allocator::Arena;
 use mago_span::HasSpan;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -13,7 +12,6 @@ use mago_twig_syntax::cst::NodeKind;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule::utils::ungroup;
 use crate::rule_meta::RuleMeta;
@@ -25,34 +23,13 @@ pub struct NoAutoescapeFalseRule {
     pub(crate) cfg: NoAutoescapeFalseConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoAutoescapeFalseConfig {
-    pub level: Level,
-}
-
-impl Default for NoAutoescapeFalseConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for NoAutoescapeFalseConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoAutoescapeFalseConfig, Level::Warning, disabled);
 
 impl LintRule for NoAutoescapeFalseRule {
     type Config = NoAutoescapeFalseConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Disabled Autoescaping",
             code: "twig-no-autoescape-false",
             description: indoc! {r"
@@ -68,15 +45,11 @@ impl LintRule for NoAutoescapeFalseRule {
             "},
             category: Category::Security,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Autoescape];
-
-        TARGETS
+        &[NodeKind::Autoescape]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

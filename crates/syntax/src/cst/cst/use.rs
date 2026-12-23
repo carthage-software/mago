@@ -115,25 +115,9 @@ impl HasSpan for Use<'_> {
     }
 }
 
-impl HasSpan for UseItems<'_> {
-    fn span(&self) -> Span {
-        match self {
-            UseItems::Sequence(items) => items.span(),
-            UseItems::TypedSequence(items) => items.span(),
-            UseItems::TypedList(items) => items.span(),
-            UseItems::MixedList(items) => items.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(UseItems<'_>, Sequence, TypedSequence, TypedList, MixedList);
 
-impl HasSpan for UseType<'_> {
-    fn span(&self) -> Span {
-        match self {
-            UseType::Function(keyword) => keyword.span(),
-            UseType::Const(keyword) => keyword.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(UseType<'_>, Function, Const);
 
 impl HasSpan for UseItemSequence<'_> {
     fn span(&self) -> Span {
@@ -155,11 +139,7 @@ impl HasSpan for TypedUseItemList<'_> {
     }
 }
 
-impl HasSpan for MixedUseItemList<'_> {
-    fn span(&self) -> Span {
-        self.namespace.span().join(self.right_brace)
-    }
-}
+mago_span::span_of_fields!(MixedUseItemList<'_>, namespace, right_brace);
 
 impl HasSpan for MaybeTypedUseItem<'_> {
     fn span(&self) -> Span {

@@ -2,7 +2,6 @@ use indoc::indoc;
 use mago_allocator::Arena;
 use mago_text_edit::Safety;
 use mago_text_edit::TextEdit;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -27,30 +26,13 @@ pub struct NoAliasFunctionRule {
     cfg: NoAliasFunctionConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoAliasFunctionConfig {
-    pub level: Level,
-}
-
-impl Default for NoAliasFunctionConfig {
-    fn default() -> Self {
-        Self { level: Level::Note }
-    }
-}
-
-impl Config for NoAliasFunctionConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoAliasFunctionConfig, Level::Note);
 
 impl LintRule for NoAliasFunctionRule {
     type Config = NoAliasFunctionConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Alias Function",
             code: "no-alias-function",
             description: indoc! {"
@@ -73,15 +55,11 @@ impl LintRule for NoAliasFunctionRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

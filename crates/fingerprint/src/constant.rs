@@ -1,4 +1,5 @@
 use std::hash::Hash;
+use std::hash::Hasher;
 
 use mago_names::ResolvedNames;
 use mago_syntax::cst::Constant;
@@ -9,36 +10,18 @@ use crate::Fingerprintable;
 
 impl Fingerprintable for Constant<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "const_stmt".hash(hasher);
         for attr_list in &self.attribute_lists {
-            attr_list.fingerprint_with_hasher(hasher, resolved_names, options);
+            attr_list.fingerprint_with_hasher(hasher, names, opts);
         }
         for item in &self.items {
-            item.fingerprint_with_hasher(hasher, resolved_names, options);
+            item.fingerprint_with_hasher(hasher, names, opts);
         }
     }
 }
 
-impl Fingerprintable for ConstantItem<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "const_item".hash(hasher);
-        self.name.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.value.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(ConstantItem<'_>, "const_item", name, value);

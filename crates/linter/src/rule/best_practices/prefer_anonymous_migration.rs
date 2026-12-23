@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -24,30 +23,13 @@ pub struct PreferAnonymousMigrationRule {
     cfg: PreferAnonymousMigrationConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct PreferAnonymousMigrationConfig {
-    pub level: Level,
-}
-
-impl Default for PreferAnonymousMigrationConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for PreferAnonymousMigrationConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(PreferAnonymousMigrationConfig, Level::Warning);
 
 impl LintRule for PreferAnonymousMigrationRule {
     type Config = PreferAnonymousMigrationConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Anonymous Migration",
             code: "prefer-anonymous-migration",
             description: indoc! {"
@@ -103,15 +85,11 @@ impl LintRule for PreferAnonymousMigrationRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::Integration(Integration::Laravel),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Class];
-
-        TARGETS
+        &[NodeKind::Class]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -59,12 +59,8 @@ impl FunctionReturnTypeProvider for ArrayShiftProvider {
         FunctionTarget::ExactMultiple(&[b"array_shift", b"array_first", b"reset"])
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let (optional, first) = list_argument(context, invocation)?.known_elements.as_ref()?.get(&0)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let (optional, first) = list_argument(ctx, call)?.known_elements.as_ref()?.get(&0)?;
 
         (!optional).then(|| first.clone())
     }
@@ -75,12 +71,8 @@ impl FunctionReturnTypeProvider for ArrayPopProvider {
         FunctionTarget::ExactMultiple(&[b"array_pop", b"array_last", b"end"])
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let list = list_argument(context, invocation)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let list = list_argument(ctx, call)?;
         if !list.element_type.is_never() {
             return None;
         }
@@ -90,7 +82,7 @@ impl FunctionReturnTypeProvider for ArrayPopProvider {
 
         elements.range(last_required..).map(|(_, (_, item))| item).fold(None, |result, item| {
             Some(match result {
-                Some(result) => combine_union_types(&result, item, context.codebase(), CombinerOptions::default()),
+                Some(result) => combine_union_types(&result, item, ctx.codebase(), CombinerOptions::default()),
                 None => item.clone(),
             })
         })

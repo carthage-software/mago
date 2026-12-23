@@ -46,23 +46,19 @@ impl FunctionReturnTypeProvider for FilterArrayProvider {
         FunctionTarget::ExactMultiple(&[b"filter_var_array", b"filter_input_array"])
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let from_request = invocation.function_name().eq_ignore_ascii_case("filter_input_array");
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let from_request = call.function_name().eq_ignore_ascii_case("filter_input_array");
         let input = if from_request {
             None
         } else {
-            match context.get_expression_type(invocation.get_argument(0, &[b"array"])?)?.types.as_ref() {
+            match ctx.get_expression_type(call.get_argument(0, &[b"array"])?)?.types.as_ref() {
                 [TAtomic::Array(input)] => Some(input),
                 _ => return None,
             }
         };
 
         let [TAtomic::Array(TArray::Keyed(definition))] =
-            context.get_expression_type(invocation.get_argument(1, &[b"options"])?)?.types.as_ref()
+            ctx.get_expression_type(call.get_argument(1, &[b"options"])?)?.types.as_ref()
         else {
             return None;
         };
@@ -72,10 +68,10 @@ impl FunctionReturnTypeProvider for FilterArrayProvider {
         }
 
         let definition = definition.get_known_items()?;
-        let add_empty = match invocation.get_argument(2, &[b"add_empty"]) {
+        let add_empty = match call.get_argument(2, &[b"add_empty"]) {
             None => Some(true),
             Some(add_empty) => {
-                let add_empty = context.get_expression_type(add_empty)?;
+                let add_empty = ctx.get_expression_type(add_empty)?;
                 if add_empty.is_true() {
                     Some(true)
                 } else if add_empty.is_false() {
@@ -86,7 +82,7 @@ impl FunctionReturnTypeProvider for FilterArrayProvider {
             }
         };
 
-        let codebase = context.codebase();
+        let codebase = ctx.codebase();
         let mut items = BTreeMap::new();
         for (key, (entry_optional, entry)) in definition {
             let ArrayKey::String(name) = key else {
@@ -112,7 +108,7 @@ impl FunctionReturnTypeProvider for FilterArrayProvider {
             };
 
             let filtered =
-                (present != Some(false)).then(|| resolve_entry(context, value_type, entry).unwrap_or_else(get_mixed));
+                (present != Some(false)).then(|| resolve_entry(ctx, value_type, entry).unwrap_or_else(get_mixed));
 
             let item = match (filtered, present, add_empty) {
                 (Some(filtered), Some(true), _) => (*entry_optional, filtered),

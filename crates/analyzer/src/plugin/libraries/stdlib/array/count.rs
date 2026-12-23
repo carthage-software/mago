@@ -36,19 +36,15 @@ impl FunctionReturnTypeProvider for CountProvider {
         FunctionTarget::ExactMultiple(&[b"count", b"sizeof"])
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        if let Some(mode) = invocation.get_argument(1, &[b"mode"])
-            && context.get_expression_type(mode)?.get_single_literal_int_value() != Some(0)
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        if let Some(mode) = call.get_argument(1, &[b"mode"])
+            && ctx.get_expression_type(mode)?.get_single_literal_int_value() != Some(0)
         {
             return None;
         }
 
-        let value = invocation.get_argument(0, &[b"value"])?;
-        let value_type = context.get_expression_type(value)?;
+        let value = call.get_argument(0, &[b"value"])?;
+        let value_type = ctx.get_expression_type(value)?;
 
         let mut minimum = usize::MAX;
         let mut maximum = Some(0);
@@ -62,7 +58,7 @@ impl FunctionReturnTypeProvider for CountProvider {
         match maximum.map(i64::try_from) {
             Some(Ok(maximum)) if maximum == minimum => Some(get_literal_int(minimum)),
             Some(Ok(maximum)) => Some(get_int_range(Some(minimum), Some(maximum))),
-            _ => Some(get_int_range(Some(minimum), context.settings().strict_arithmetic.then_some(MAXIMUM_ARRAY_SIZE))),
+            _ => Some(get_int_range(Some(minimum), ctx.settings().strict_arithmetic.then_some(MAXIMUM_ARRAY_SIZE))),
         }
     }
 }
@@ -70,17 +66,21 @@ impl FunctionReturnTypeProvider for CountProvider {
 fn count_bounds(atomic: &TAtomic) -> Option<(usize, Option<usize>)> {
     Some(match atomic {
         TAtomic::Array(TArray::List(list)) => bounds(
-            list.known_elements.iter().flat_map(|elements| elements.values().map(|(optional, _)| *optional)),
+            list.known_elements.iter().flat_map(|elements| elements.values().filter_map(possible_item)),
             list.non_empty,
             list.element_type.is_never(),
         ),
         TAtomic::Array(TArray::Keyed(keyed)) => bounds(
-            keyed.known_items.iter().flat_map(|items| items.values().map(|(optional, _)| *optional)),
+            keyed.known_items.iter().flat_map(|items| items.values().filter_map(possible_item)),
             keyed.non_empty,
             keyed.parameters.is_none(),
         ),
         _ => return None,
     })
+}
+
+fn possible_item((optional, value): &(bool, TUnion)) -> Option<bool> {
+    (!*optional || !value.is_never()).then_some(*optional)
 }
 
 fn bounds(optional_items: impl Iterator<Item = bool>, non_empty: bool, sealed: bool) -> (usize, Option<usize>) {

@@ -41,14 +41,10 @@ impl FunctionReturnTypeProvider for ArrayMergeRecursiveProvider {
         FunctionTarget::Exact(b"array_merge_recursive")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
         let mut arrays: Vec<&TKeyedArray> = Vec::new();
-        for argument in invocation.arguments() {
-            let argument_type = context.get_expression_type(argument.value()?)?;
+        for argument in call.arguments() {
+            let argument_type = ctx.get_expression_type(argument.value()?)?;
             if argument.is_unpacked() || !argument_type.is_single() {
                 return None;
             }
@@ -60,12 +56,12 @@ impl FunctionReturnTypeProvider for ArrayMergeRecursiveProvider {
             }
         }
 
-        let merged = ArrayMergeProvider.get_return_type(context, invocation)?;
+        let merged = ArrayMergeProvider.get_return_type(ctx, call)?;
         let TAtomic::Array(TArray::Keyed(keyed)) = merged.get_single() else {
             return Some(merged);
         };
 
-        let codebase = context.codebase();
+        let codebase = ctx.codebase();
         let combine =
             |left: &TUnion, right: &TUnion| combine_union_types(left, right, codebase, CombinerOptions::default());
         let gather = |values: Vec<&TUnion>, always_shared: bool| {

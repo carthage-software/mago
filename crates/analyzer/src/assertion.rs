@@ -257,6 +257,7 @@ where
             if let Call::Function(FunctionCall { function: _, argument_list }) = call
                 && 1 == argument_list.arguments.len()
                 && let Some(first_argument) = argument_list.arguments.first()
+                && !first_argument.is_unpacked()
                 && let Some(first_argument_expression_id) = assertion_context.get_expression_id(first_argument.value())
             {
                 if is_count_or_size_of_call(expression, artifacts, assertion_context) {
@@ -780,14 +781,10 @@ where
             if argument_type.is_some_and(|argument_type| {
                 argument_type.types.iter().any(
                     |atomic| matches!(atomic, TAtomic::Scalar(TScalar::String(string)) if string.literal.is_some()),
-                ) || union_comparator::is_contained_by(
+                ) || union_comparator::is_contained(
                     assertion_context.codebase,
                     argument_type,
                     &TUnion::from_atomic(asserted.clone()),
-                    false,
-                    false,
-                    false,
-                    &mut ComparisonResult::new(),
                 )
             }) {
                 return None;
@@ -1868,7 +1865,13 @@ where
         return vec![];
     }
 
-    let Some(source) = function_call.argument_list.arguments.first().map(mago_syntax::cst::Argument::value) else {
+    let Some(source) = function_call
+        .argument_list
+        .arguments
+        .first()
+        .filter(|argument| !argument.is_unpacked())
+        .map(mago_syntax::cst::Argument::value)
+    else {
         return vec![];
     };
     let Some(target) = function_call

@@ -3,6 +3,7 @@ use std::cell::RefCell;
 use std::str::from_utf8;
 use std::sync::Arc;
 
+use mago_word::Word;
 use mago_word::concat_word;
 use mago_word::word;
 
@@ -39,7 +40,11 @@ use crate::ttype::comparator::object_comparator;
 use crate::ttype::comparator::resource_comparator;
 use crate::ttype::comparator::scalar_comparator;
 use crate::ttype::comparator::union_comparator;
+use crate::ttype::expander;
+use crate::ttype::expander::StaticClassType;
+use crate::ttype::expander::TypeExpansionOptions;
 use crate::ttype::get_specialized_template_type;
+use crate::ttype::get_string;
 use crate::ttype::template::TemplateResult;
 use crate::ttype::template::inferred_type_replacer;
 use crate::ttype::template::variance::Variance;
@@ -74,6 +79,13 @@ impl Drop for AliasComparisonGuard {
     fn drop(&mut self) {
         COMPARED_ALIASES.with(|compared| compared.borrow_mut().pop());
     }
+}
+
+/// Whether `input_type_part` is contained by `container_type_part`, outside of an assertion.
+#[inline]
+#[must_use]
+pub fn is_contained(codebase: &CodebaseMetadata, input_type_part: &TAtomic, container_type_part: &TAtomic) -> bool {
+    is_contained_by(codebase, input_type_part, container_type_part, false, &mut ComparisonResult::new())
 }
 
 pub fn is_contained_by(
@@ -442,10 +454,9 @@ pub fn is_contained_by(
                 {
                     let property_name = concat_word!(b"$", container_property_name);
 
-                    let real_property = class_like_metadata
-                        .declaring_property_ids
-                        .get(&property_name)
-                        .and_then(|declaring_class| codebase.get_class_like_by_name(*declaring_class))
+                    let declaring_class = class_like_metadata.declaring_property_ids.get(&property_name).copied();
+                    let real_property = declaring_class
+                        .and_then(|declaring_class| codebase.get_class_like_by_name(declaring_class))
                         .and_then(|declaring_metadata| declaring_metadata.properties.get(&property_name));
 
                     // Structural containment is an external view: a publicly readable real
@@ -474,14 +485,32 @@ pub fn is_contained_by(
 
                     match declared_property.type_metadata.as_ref() {
                         Some(property_type_metadata) => {
+                            let mut property_type = specialize_property_type(
+                                codebase,
+                                &property_type_metadata.type_union,
+                                class_like_metadata,
+                                type_parameters,
+                            );
+
+                            if property_type.is_expandable() {
+                                expander::expand_union(
+                                    codebase,
+                                    property_type.to_mut(),
+                                    &TypeExpansionOptions {
+                                        self_class: Some(property_self_class(
+                                            codebase,
+                                            class_like_metadata,
+                                            declaring_class,
+                                        )),
+                                        static_class_type: StaticClassType::Object(input_object.clone()),
+                                        ..Default::default()
+                                    },
+                                );
+                            }
+
                             if !union_comparator::is_contained_by(
                                 codebase,
-                                &specialize_property_type(
-                                    codebase,
-                                    &property_type_metadata.type_union,
-                                    class_like_metadata,
-                                    type_parameters,
-                                ),
+                                &property_type,
                                 container_property_type,
                                 false,
                                 false,
@@ -536,15 +565,30 @@ pub fn is_contained_by(
             return true;
         }
 
-        return union_comparator::is_contained_by(
-            codebase,
-            &input_generic.constraint,
-            &container_generic.constraint,
-            false,
-            input_generic.constraint.ignore_falsable_issues(),
-            inside_assertion,
-            atomic_comparison_result,
-        );
+        if (input_generic.parameter_name == container_generic.parameter_name
+            && input_generic.defining_entity == container_generic.defining_entity)
+            || is_forwarded_template_parameter(codebase, input_generic, container_generic)
+        {
+            return union_comparator::is_contained_by(
+                codebase,
+                &input_generic.constraint,
+                &container_generic.constraint,
+                false,
+                input_generic.constraint.ignore_falsable_issues(),
+                inside_assertion,
+                atomic_comparison_result,
+            );
+        }
+
+        return input_generic.constraint.types.iter().all(|input_constraint_part| {
+            is_contained_by(
+                codebase,
+                input_constraint_part,
+                container_type_part,
+                inside_assertion,
+                atomic_comparison_result,
+            )
+        });
     }
 
     if (matches!(input_type_part, TAtomic::Object(TObject::Named(_) | TObject::Enum(_)))
@@ -563,13 +607,20 @@ pub fn is_contained_by(
         }
 
         if matches!(container_type_part, TAtomic::Object(TObject::Named(obj)) if obj.has_type_parameters())
-            && !generic_comparator::is_contained_by(
-                codebase,
-                input_type_part,
-                container_type_part,
-                inside_assertion,
-                atomic_comparison_result,
-            )
+            && !match input_type_part {
+                TAtomic::GenericParameter(TGenericParameter { constraint, .. }) => {
+                    constraint.types.iter().any(|part| {
+                        is_contained_by(codebase, part, container_type_part, inside_assertion, atomic_comparison_result)
+                    })
+                }
+                _ => generic_comparator::is_contained_by(
+                    codebase,
+                    input_type_part,
+                    container_type_part,
+                    inside_assertion,
+                    atomic_comparison_result,
+                ),
+            }
         {
             return false;
         }
@@ -701,7 +752,32 @@ fn type_parameters_can_overlap(
     })
 }
 
-fn specialize_property_type<'property>(
+/// The class `self` names in a property's type: the class declaring it, or for a trait the nearest class of
+/// the object that uses the trait.
+pub(crate) fn property_self_class(
+    codebase: &CodebaseMetadata,
+    class_like_metadata: &ClassLikeMetadata,
+    declaring_class: Option<Word>,
+) -> Word {
+    let Some(declaring_metadata) = declaring_class.and_then(|class| codebase.get_class_like_by_name(class)) else {
+        return class_like_metadata.original_name;
+    };
+
+    if !declaring_metadata.kind.is_trait() {
+        return declaring_metadata.original_name;
+    }
+
+    let mut user = class_like_metadata;
+    while let Some(parent) = user.direct_parent_class.and_then(|parent| codebase.get_class_like_by_name(parent))
+        && codebase.class_uses_trait(parent.name.as_bytes(), declaring_metadata.name.as_bytes())
+    {
+        user = parent;
+    }
+
+    user.original_name
+}
+
+pub(crate) fn specialize_property_type<'property>(
     codebase: &CodebaseMetadata,
     property_type: &'property TUnion,
     class_like_metadata: &ClassLikeMetadata,
@@ -1151,6 +1227,68 @@ pub(crate) fn can_be_identical(
             if named.name.as_bytes().eq_ignore_ascii_case(b"stdClass") =>
         {
             return true;
+        }
+        (TAtomic::Object(TObject::Enum(enum_object)), TAtomic::Object(TObject::WithProperties(shape)))
+        | (TAtomic::Object(TObject::WithProperties(shape)), TAtomic::Object(TObject::Enum(enum_object))) => {
+            let backing_type =
+                codebase.get_class_like_by_name(enum_object.name).and_then(|enum_| enum_.enum_type.clone());
+
+            return shape.known_properties.iter().all(|(name, (optional, shape_type))| {
+                let property_type = match name.as_bytes() {
+                    b"name" => Some(get_string()),
+                    b"value" => backing_type.clone().map(TUnion::from_atomic),
+                    _ => None,
+                };
+
+                property_type.map_or(*optional, |property_type| {
+                    union_comparator::can_expression_types_be_identical(
+                        codebase,
+                        &property_type,
+                        shape_type,
+                        inside_assertion,
+                        allow_type_coercion,
+                    )
+                })
+            });
+        }
+        (TAtomic::Object(TObject::Named(named)), TAtomic::Object(TObject::WithProperties(shape)))
+        | (TAtomic::Object(TObject::WithProperties(shape)), TAtomic::Object(TObject::Named(named))) => {
+            let Some(class) = codebase.get_class_like_by_name(named.name) else {
+                return true;
+            };
+
+            let may_add_members =
+                class.flags.allows_dynamic_properties() || class.declaring_method_ids.contains_key(&word("__get"));
+
+            if shape.sealed
+                && class.declaring_property_ids.keys().any(|property_name| {
+                    !shape.known_properties.contains_key(&word(property_name.as_bytes().trim_prefix(b"$")))
+                })
+            {
+                return false;
+            }
+
+            return shape.known_properties.iter().all(|(name, (optional, shape_type))| {
+                let property_name = concat_word!(b"$", name);
+                let property = class
+                    .declaring_property_ids
+                    .get(&property_name)
+                    .and_then(|declaring_class| codebase.get_class_like_by_name(*declaring_class))
+                    .and_then(|declaring_class| declaring_class.properties.get(&property_name))
+                    .filter(|property| property.read_visibility.is_public() && !property.flags.is_static());
+
+                match property.and_then(|property| property.type_metadata.as_ref()) {
+                    Some(property_type) => union_comparator::can_expression_types_be_identical(
+                        codebase,
+                        &property_type.type_union,
+                        shape_type,
+                        inside_assertion,
+                        allow_type_coercion,
+                    ),
+                    None if property.is_some() => true,
+                    None => *optional || may_add_members,
+                }
+            });
         }
         _ => {}
     }

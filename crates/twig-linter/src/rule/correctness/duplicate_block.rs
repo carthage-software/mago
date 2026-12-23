@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use foldhash::HashMap;
 
@@ -11,7 +10,6 @@ use mago_twig_syntax::cst::NodeKind;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule::utils::declarations;
 use crate::rule::utils::duplicate_name_issue;
@@ -24,30 +22,13 @@ pub struct DuplicateBlockRule {
     pub(crate) cfg: DuplicateBlockConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct DuplicateBlockConfig {
-    pub level: Level,
-}
-
-impl Default for DuplicateBlockConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for DuplicateBlockConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(DuplicateBlockConfig, Level::Error);
 
 impl LintRule for DuplicateBlockRule {
     type Config = DuplicateBlockConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Duplicate Block",
             code: "twig-duplicate-block",
             description: indoc! {r"
@@ -64,15 +45,11 @@ impl LintRule for DuplicateBlockRule {
             "},
             category: Category::Correctness,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Template, NodeKind::Embed];
-
-        TARGETS
+        &[NodeKind::Template, NodeKind::Embed]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

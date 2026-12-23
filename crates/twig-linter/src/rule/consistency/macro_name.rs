@@ -1,7 +1,6 @@
 use indoc::indoc;
 use mago_allocator::Arena;
 use mago_bytes::BytesDisplay;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -12,7 +11,6 @@ use mago_twig_syntax::cst::NodeKind;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule::utils::is_not_snake_case;
 use crate::rule::utils::snake_case;
@@ -25,34 +23,13 @@ pub struct MacroNameRule {
     pub(crate) cfg: MacroNameConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct MacroNameConfig {
-    pub level: Level,
-}
-
-impl Default for MacroNameConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for MacroNameConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(MacroNameConfig, Level::Warning, disabled);
 
 impl LintRule for MacroNameRule {
     type Config = MacroNameConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Macro Name",
             code: "twig-macro-name",
             description: indoc! {r"
@@ -68,15 +45,11 @@ impl LintRule for MacroNameRule {
             "},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Macro];
-
-        TARGETS
+        &[NodeKind::Macro]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

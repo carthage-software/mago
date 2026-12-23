@@ -334,32 +334,13 @@ impl HasSpan for HookedProperty<'_> {
     }
 }
 
-impl HasSpan for PropertyItem<'_> {
-    fn span(&self) -> Span {
-        match self {
-            PropertyItem::Abstract(item) => item.span(),
-            PropertyItem::Concrete(item) => item.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(PropertyItem<'_>, Abstract, Concrete);
 
-impl HasSpan for PropertyAbstractItem<'_> {
-    fn span(&self) -> Span {
-        self.variable.span()
-    }
-}
+mago_span::span_of_fields!(PropertyAbstractItem<'_>, variable);
 
-impl HasSpan for PropertyConcreteItem<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.variable.span(), self.value.span())
-    }
-}
+mago_span::span_of_fields!(PropertyConcreteItem<'_>, variable, value);
 
-impl HasSpan for PropertyHookList<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.left_brace, self.right_brace)
-    }
-}
+mago_span::span_of_fields!(PropertyHookList<'_>, left_brace, right_brace);
 
 impl HasSpan for PropertyHook<'_> {
     fn span(&self) -> Span {
@@ -379,32 +360,10 @@ impl HasSpan for PropertyHook<'_> {
     }
 }
 
-impl HasSpan for PropertyHookBody<'_> {
-    fn span(&self) -> Span {
-        match self {
-            PropertyHookBody::Abstract(body) => body.span(),
-            PropertyHookBody::Concrete(body) => body.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(PropertyHookBody<'_>, Abstract, Concrete);
 
-impl HasSpan for PropertyHookAbstractBody {
-    fn span(&self) -> Span {
-        self.semicolon
-    }
-}
+mago_span::span_of_fields!(PropertyHookAbstractBody, semicolon);
 
-impl HasSpan for PropertyHookConcreteBody<'_> {
-    fn span(&self) -> Span {
-        match self {
-            PropertyHookConcreteBody::Block(body) => body.span(),
-            PropertyHookConcreteBody::Expression(body) => body.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(PropertyHookConcreteBody<'_>, Block, Expression);
 
-impl HasSpan for PropertyHookConcreteExpressionBody<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.arrow, self.semicolon)
-    }
-}
+mago_span::span_of_fields!(PropertyHookConcreteExpressionBody<'_>, arrow, semicolon);

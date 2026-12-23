@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::metadata::attribute::AttributeMetadata;
@@ -190,8 +189,4 @@ impl FunctionLikeParameterMetadata {
     }
 }
 
-impl HasSpan for FunctionLikeParameterMetadata {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(FunctionLikeParameterMetadata, span);

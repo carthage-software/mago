@@ -1,5 +1,10 @@
 use mago_allocator::Arena;
 use mago_codex::assertion::Assertion;
+use mago_codex::metadata::CodebaseMetadata;
+use mago_codex::ttype::TType;
+use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::union::TUnion;
 use std::borrow::Cow;
 use std::rc::Rc;
 
@@ -352,4 +357,27 @@ pub const fn unwrap_expression<'ast, 'arena>(expression: &'ast Expression<'arena
         }
         _ => expression,
     }
+}
+
+/// Whether `count()` or `sizeof()` given this value may run a `count()` method with side effects.
+pub(crate) fn may_count_with_side_effects(codebase: &CodebaseMetadata, value_type: &TUnion) -> bool {
+    value_type.types.iter().any(|atomic| match atomic {
+        TAtomic::Object(TObject::Named(named)) => std::iter::once(named.name)
+            .chain(named.get_intersection_types().into_iter().flatten().filter_map(|intersection| match intersection {
+                TAtomic::Object(TObject::Named(member)) => Some(member.name),
+                _ => None,
+            }))
+            .any(|class| {
+                codebase
+                    .get_declaring_method(class.as_bytes(), b"count")
+                    .is_some_and(|method| !method.flags.is_pure() && !method.flags.is_mutation_free())
+            }),
+        TAtomic::Object(TObject::Any) => true,
+        TAtomic::GenericParameter(parameter) => may_count_with_side_effects(codebase, &parameter.constraint),
+        _ => false,
+    })
+}
+
+pub(crate) fn is_count_function(name: &[u8]) -> bool {
+    name.eq_ignore_ascii_case(b"count") || name.eq_ignore_ascii_case(b"sizeof")
 }

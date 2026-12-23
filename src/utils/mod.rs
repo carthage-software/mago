@@ -14,7 +14,6 @@ use crate::config::Configuration;
 
 pub mod git;
 pub mod logger;
-pub mod progress;
 pub mod version;
 
 /// Drops `value` on a background thread, or inline when no thread can be spawned.

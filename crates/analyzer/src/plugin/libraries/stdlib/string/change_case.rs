@@ -32,17 +32,13 @@ impl FunctionReturnTypeProvider for ChangeCaseProvider {
         FunctionTarget::ExactMultiple(&[b"strtolower", b"strtoupper", b"mb_strtolower", b"mb_strtoupper"])
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        if invocation.argument_count() != 1 {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        if call.argument_count() != 1 {
             return None;
         }
 
-        let argument_type = context.get_expression_type(invocation.get_argument(0, &[b"string"])?)?;
-        let name = invocation.function_name().to_ascii_lowercase();
+        let argument_type = ctx.get_expression_type(call.get_argument(0, &[b"string"])?)?;
+        let name = call.function_name().to_ascii_lowercase();
         let multibyte = name.starts_with("mb_");
         let lower = name.ends_with("lower");
 

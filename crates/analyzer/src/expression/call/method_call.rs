@@ -62,6 +62,7 @@ use crate::resolver::method::resolve_method_targets;
 use crate::utils::availability;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::has_assignment;
+use crate::utils::expression::may_reassign_access_chain;
 use crate::utils::expression::merge_conditional_locals;
 use crate::utils::misc::unwrap_expression;
 use crate::utils::symbol_existence::method_exists_key;
@@ -446,7 +447,10 @@ where
     }
 
     let this_variable = get_block_expression_id(object, context, block_context);
-    if is_null_safe && let Some(var_id) = this_variable.as_ref() {
+    if is_null_safe
+        && let Some(var_id) = this_variable.as_ref()
+        && !may_reassign_access_chain(object, argument_list.arguments.iter().map(|argument| argument.value()))
+    {
         artifacts
             .true_branch_only_assertions
             .entry((span.start.offset, span.end.offset))

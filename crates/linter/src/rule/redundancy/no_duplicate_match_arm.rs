@@ -1,5 +1,4 @@
 use indoc::indoc;
-use schemars::JsonSchema;
 
 use mago_allocator::Arena;
 use mago_reporting::Annotation;
@@ -27,30 +26,13 @@ pub struct NoDuplicateMatchArmRule {
     cfg: NoDuplicateMatchArmConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoDuplicateMatchArmConfig {
-    pub level: Level,
-}
-
-impl Default for NoDuplicateMatchArmConfig {
-    fn default() -> Self {
-        Self { level: Level::Note }
-    }
-}
-
-impl Config for NoDuplicateMatchArmConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoDuplicateMatchArmConfig, Level::Note);
 
 impl LintRule for NoDuplicateMatchArmRule {
     type Config = NoDuplicateMatchArmConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Duplicate Match Arm",
             code: "no-duplicate-match-arm",
             description: indoc! {"
@@ -80,15 +62,11 @@ impl LintRule for NoDuplicateMatchArmRule {
             "#},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Match];
-
-        TARGETS
+        &[NodeKind::Match]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

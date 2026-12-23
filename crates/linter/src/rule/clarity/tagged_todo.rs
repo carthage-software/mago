@@ -1,5 +1,4 @@
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 use std::sync::LazyLock;
 
 use indoc::indoc;
@@ -29,30 +28,13 @@ pub struct TaggedTodoRule {
     cfg: TaggedTodoConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct TaggedTodoConfig {
-    pub level: Level,
-}
-
-impl Default for TaggedTodoConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for TaggedTodoConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(TaggedTodoConfig, Level::Warning);
 
 impl LintRule for TaggedTodoRule {
     type Config = TaggedTodoConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Tagged TODO",
             code: "tagged-todo",
             description: indoc! {"
@@ -75,15 +57,11 @@ impl LintRule for TaggedTodoRule {
             category: Category::Clarity,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

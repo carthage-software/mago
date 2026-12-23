@@ -45,7 +45,10 @@ pub fn var_references_dynamic(var_id: Word, referenced_var_id: Word) -> bool {
             return false;
         };
         let end = start + pos + ref_bytes.len();
-        if end == var_bytes.len() || (!var_bytes[end].is_ascii_alphanumeric() && var_bytes[end] != b'_') {
+        let names_static_property = var_bytes[..start + pos].ends_with(b"::");
+        if !names_static_property
+            && (end == var_bytes.len() || (!var_bytes[end].is_ascii_alphanumeric() && var_bytes[end] != b'_'))
+        {
             return true;
         }
 
@@ -86,5 +89,7 @@ mod tests {
         assert!(!var_references_dynamic(word(b"$name->foo"), word(b"$name")));
         assert!(!var_references_dynamic(word(b"$name[0]"), word(b"$name")));
         assert!(var_references_dynamic(word(b"$name"), word(b"name")));
+        assert!(!var_references_dynamic(word(b"A::$name->foo"), word(b"$name")));
+        assert!(var_references_dynamic(word(b"A::$items[$name]"), word(b"$name")));
     }
 }

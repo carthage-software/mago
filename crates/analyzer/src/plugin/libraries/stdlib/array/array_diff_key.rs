@@ -38,16 +38,12 @@ impl FunctionReturnTypeProvider for ArrayDiffKeyProvider {
         FunctionTarget::Exact(b"array_diff_key")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let arguments = invocation.arguments();
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let arguments = call.arguments();
         let (first, others) = arguments.split_first()?;
         let mut other_arrays = Vec::with_capacity(others.len());
         for argument in others {
-            let argument_type = context.get_expression_type(argument.value()?)?;
+            let argument_type = ctx.get_expression_type(argument.value()?)?;
             if argument.is_unpacked() || !argument_type.is_single() {
                 return None;
             }
@@ -59,7 +55,7 @@ impl FunctionReturnTypeProvider for ArrayDiffKeyProvider {
             other_arrays.push(array);
         }
 
-        let first_type = context.get_expression_type(first.value()?)?;
+        let first_type = ctx.get_expression_type(first.value()?)?;
         if first.is_unpacked() || !first_type.is_single() {
             return None;
         }

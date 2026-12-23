@@ -12,6 +12,7 @@ use mago_syntax::cst::Instantiation;
 use mago_syntax::cst::Literal;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::PartialApplication;
+use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::UnaryPrefixOperator;
 use mago_syntax::cst::Yield;
 use mago_syntax::token::Associativity;
@@ -108,6 +109,7 @@ where
             Node::ArrowFunction(_) => self.arrow_function_needs_parens(node),
             Node::Construct(_) => self.construct_needs_parens(node),
             Node::Yield(_) => self.yield_needs_parens(node),
+            Node::Throw(_) => self.following_operator_precedence(node).is_some(),
             _ => false,
         }
     }
@@ -196,7 +198,8 @@ where
             return false;
         };
 
-        self.is_unary_or_binary_or_ternary(parent_node) || matches!(parent_node, Node::VariadicArrayElement(_))
+        self.is_unary_or_binary_or_ternary(parent_node)
+            || matches!(parent_node, Node::VariadicArrayElement(_) | Node::Clone(_))
     }
 
     fn pipe_node_needs_parens(&self, node: Node<'arena, 'arena>) -> bool {
@@ -211,7 +214,9 @@ where
                 | Node::UnaryPostfix(_)
                 | Node::VariadicArrayElement(_)
                 | Node::ArrayAppend(_)
-                | Node::Conditional(_),
+                | Node::Conditional(_)
+                | Node::Clone(_)
+                | Node::Pipe(_),
             ) => true,
             _ => false,
         }
@@ -226,7 +231,7 @@ where
             return false;
         };
 
-        matches!(self.nth_parent_kind(2), Some(Node::Pipe(_)))
+        matches!(self.nth_parent_kind(2), Some(Node::Pipe(_))) || self.following_operator_precedence(node).is_some()
     }
 
     /// Unbounded constructs greedily consume everything to their right, so parentheses
@@ -244,6 +249,7 @@ where
         }
 
         matches!(self.nth_parent_kind(2), Some(Node::Binary(_) | Node::Conditional(_) | Node::Pipe(_)))
+            || self.following_operator_precedence(node).is_some()
     }
 
     fn yield_needs_parens(&self, node: Node<'arena, 'arena>) -> bool {
@@ -251,21 +257,60 @@ where
             return false;
         };
 
+        let Some(precedence) = self.following_operator_precedence(node) else {
+            return false;
+        };
+
+        match r#yield {
+            Yield::Value(value) if value.value.is_none() => precedence == Precedence::AddSub,
+            Yield::From(_) => precedence > Precedence::YieldFrom,
+            _ => precedence > Precedence::Yield,
+        }
+    }
+
+    /// The precedence of the operator printed right after `node`, if any.
+    ///
+    /// This looks through the expressions that end with `node`, as `-$a` ends with `$a`, and gives up
+    /// when one of them binds looser than the operator, since that one gets the parentheses instead.
+    fn following_operator_precedence(&self, node: Node<'arena, 'arena>) -> Option<Precedence> {
+        let end = node.end_offset();
+        let mut loosest = Precedence::Highest;
         for parent in self.stack.iter().rev().skip(2) {
-            match parent {
-                Node::Binary(binary) if binary.operator.start_offset() > node.end_offset() => {
-                    return match r#yield {
-                        Yield::Value(value) if value.value.is_none() => binary.operator.is_additive(),
-                        Yield::From(_) => binary.operator.precedence() > Precedence::YieldFrom,
-                        _ => binary.operator.precedence() > Precedence::Yield,
-                    };
+            let (operator_start, precedence) = match parent {
+                Node::Binary(binary) => (binary.operator.start_offset(), binary.operator.precedence()),
+                Node::Pipe(pipe) => (pipe.operator.start_offset(), Precedence::Pipe),
+                Node::Conditional(conditional) if conditional.question_mark.start_offset() > end => {
+                    (conditional.question_mark.start_offset(), Precedence::ElvisOrConditional)
                 }
-                Node::Binary(_) | Node::Expression(_) | Node::UnaryPrefix(_) => {}
-                _ => return false,
+                Node::Conditional(conditional) if conditional.colon.start_offset() > end => return None,
+                Node::Conditional(_) => (0, Precedence::ElvisOrConditional),
+                Node::Assignment(assignment) if assignment.operator.start_offset() > end => return None,
+                Node::YieldPair(pair) if pair.arrow.start_offset() > end => return None,
+                Node::UnaryPrefix(unary) if is_silenced_include(unary) => return None,
+                Node::UnaryPrefix(unary) => (0, unary.operator.precedence()),
+                Node::Clone(_) => (0, Precedence::Clone),
+                Node::Assignment(_) => (0, Precedence::Assignment),
+                Node::Yield(_) | Node::YieldValue(_) | Node::YieldPair(_) => (0, Precedence::Yield),
+                Node::YieldFrom(_) => (0, Precedence::YieldFrom),
+                Node::PrintConstruct(_) => (0, Precedence::Print),
+                Node::ArrowFunction(_)
+                | Node::Throw(_)
+                | Node::IncludeConstruct(_)
+                | Node::IncludeOnceConstruct(_)
+                | Node::RequireConstruct(_)
+                | Node::RequireOnceConstruct(_) => (0, Precedence::Lowest),
+                Node::Expression(_) | Node::Construct(_) => continue,
+                _ => return None,
+            };
+
+            if operator_start > end {
+                return (precedence <= loosest).then_some(precedence);
             }
+
+            loosest = loosest.min(precedence);
         }
 
-        false
+        None
     }
 
     fn binary_node_needs_parens(&self, node: Node<'arena, 'arena>) -> bool {
@@ -283,6 +328,9 @@ where
                     || self.logical_grouping_should_be_preserved(node, operator, e)
             }
             Some(Node::Pipe(_)) => precedence < Precedence::Pipe,
+            Some(Node::PrintConstruct(_)) => precedence < Precedence::Print,
+            Some(Node::YieldValue(_) | Node::YieldPair(_)) => precedence < Precedence::Yield,
+            Some(Node::YieldFrom(_)) => precedence < Precedence::YieldFrom,
             Some(Node::ArrowFunction(_)) => false,
             Some(Node::Conditional(_)) => precedence < Precedence::ElvisOrConditional,
             Some(Node::ArrayAccess(access)) => {
@@ -408,55 +456,16 @@ where
 
     fn unary_node_needs_parens(&self, node: Node<'arena, 'arena>) -> bool {
         if let Node::UnaryPrefix(unary) = node
-            && unary.operator.is_error_control()
+            && is_silenced_include(unary)
+            && self.following_operator_precedence(node).is_some()
         {
-            let is_include_like = matches!(
-                unary.operand,
-                Expression::Construct(
-                    Construct::Include(_)
-                        | Construct::IncludeOnce(_)
-                        | Construct::Require(_)
-                        | Construct::RequireOnce(_)
-                )
-            );
-
-            if is_include_like {
-                if let Some(Node::Binary(parent_bin)) = self.nth_parent_kind(2) {
-                    let is_lhs = node.end_position() < parent_bin.operator.start_position();
-                    if is_lhs {
-                        return true;
-                    }
-                }
-
-                if let Some(Node::Conditional(parent_cond)) = self.nth_parent_kind(2) {
-                    let is_condition = node.end_position() < parent_cond.question_mark.start_position();
-                    if is_condition {
-                        return true;
-                    }
-                }
-            }
+            return true;
         }
 
-        // Without spaces, `-1.'x'` would read `1.` as a float.
+        // Without a space, `-(-$a)` would read as the pre-decrement `--$a`.
         if let Node::UnaryPrefix(unary) = node
-            && !self.settings.space_around_concatenation_binary_operator
-            && let Some(Node::Binary(parent)) = self.nth_parent_kind(2)
-            && matches!(parent.operator, BinaryOperator::StringConcat(_))
-            && node.end_position() < parent.operator.start_position()
-        {
-            let mut operand = unary.operand;
-            while let Expression::UnaryPrefix(inner) = operand {
-                operand = inner.operand;
-            }
-
-            if matches!(operand, Expression::Literal(Literal::Integer(_) | Literal::Float(_))) {
-                return true;
-            }
-        }
-
-        // Without parentheses, `-(-$a)` would print as `--$a`, which decrements `$a`.
-        if let Node::UnaryPrefix(unary) = node {
-            let parent = self.stack.iter().rev().skip(1).find(|parent| match parent {
+            && !self.settings.space_after_additive_unary_prefix_operator
+            && let Some(Node::UnaryPrefix(parent)) = self.stack.iter().rev().skip(1).find(|parent| match parent {
                 Node::Expression(_) => false,
                 // `**` binds tighter than a sign, so `-(--$a ** 2)` also prints the two signs together.
                 Node::Binary(binary) => {
@@ -464,20 +473,29 @@ where
                         || unary.operand.start_position() > binary.operator.start_position()
                 }
                 _ => true,
-            });
+            })
+            && matches!(
+                (&parent.operator, &unary.operator),
+                (
+                    UnaryPrefixOperator::Negation(_),
+                    UnaryPrefixOperator::Negation(_) | UnaryPrefixOperator::PreDecrement(_)
+                ) | (UnaryPrefixOperator::Plus(_), UnaryPrefixOperator::Plus(_) | UnaryPrefixOperator::PreIncrement(_))
+            )
+        {
+            return true;
+        }
 
-            if let Some(Node::UnaryPrefix(outer)) = parent
-                && matches!(
-                    (&outer.operator, &unary.operator),
-                    (
-                        UnaryPrefixOperator::Negation(_),
-                        UnaryPrefixOperator::Negation(_) | UnaryPrefixOperator::PreDecrement(_)
-                    ) | (
-                        UnaryPrefixOperator::Plus(_),
-                        UnaryPrefixOperator::Plus(_) | UnaryPrefixOperator::PreIncrement(_)
-                    )
-                )
-            {
+        // Without spaces, `-1.'x'` would read `1.` as a float.
+        if let Node::UnaryPrefix(unary) = node
+            && !self.settings.space_around_concatenation_binary_operator
+            && self.is_followed_by_concatenation(node)
+        {
+            let mut operand = unary.operand;
+            while let Expression::UnaryPrefix(inner) = operand {
+                operand = inner.operand;
+            }
+
+            if matches!(operand, Expression::Literal(Literal::Integer(_) | Literal::Float(_))) {
                 return true;
             }
         }
@@ -509,7 +527,11 @@ where
                 (Precedence::ElvisOrConditional, Associativity::Left, cond.question_mark.start_position())
             }
             Node::Pipe(pipe) => (Precedence::Pipe, Associativity::Left, pipe.operator.start_position()),
-            _ => return false, // Other parent types don't require parens on their children.
+            _ => {
+                return self
+                    .following_operator_precedence(node)
+                    .is_some_and(|precedence| precedence > current_precedence);
+            }
         };
 
         if current_precedence < parent_precedence {
@@ -527,6 +549,31 @@ where
         } else {
             false
         }
+    }
+
+    /// Whether the printed `node` is directly followed by a `.` operator, including inside a flattened chain.
+    fn is_followed_by_concatenation(&self, node: Node<'arena, 'arena>) -> bool {
+        let mut is_right_of_concatenation = false;
+        for parent in self.stack.iter().rev().skip(2) {
+            match parent {
+                Node::Binary(binary) => {
+                    let is_concatenation = matches!(binary.operator, BinaryOperator::StringConcat(_));
+                    if binary.operator.start_offset() > node.end_offset() {
+                        return is_concatenation;
+                    }
+
+                    if !is_concatenation || is_right_of_concatenation {
+                        return false;
+                    }
+
+                    is_right_of_concatenation = true;
+                }
+                Node::Expression(_) => {}
+                _ => return false,
+            }
+        }
+
+        false
     }
 
     fn called_or_accessed_node_needs_parens(&self, node: Node<'arena, 'arena>) -> bool {
@@ -675,6 +722,18 @@ where
             Node::UnaryPrefix(_) | Node::UnaryPostfix(_) | Node::Binary(_) | Node::Conditional(_) | Node::Pipe(_)
         )
     }
+}
+
+/// Whether `unary` is `@include`, `@require` or one of their `_once` forms, which takes the parentheses
+/// in place of the construct, as in `(@include $file) ?: []`.
+fn is_silenced_include(unary: &UnaryPrefix<'_>) -> bool {
+    unary.operator.is_error_control()
+        && matches!(
+            unary.operand,
+            Expression::Construct(
+                Construct::Include(_) | Construct::IncludeOnce(_) | Construct::Require(_) | Construct::RequireOnce(_)
+            )
+        )
 }
 
 fn binary_has_explicit_wrapping_parens<'arena>(

@@ -1,7 +1,6 @@
 use indoc::indoc;
 use mago_allocator::Arena;
 use mago_bytes::BytesDisplay;
-use schemars::JsonSchema;
 
 use foldhash::HashMap as KeyMap;
 
@@ -15,7 +14,6 @@ use mago_twig_syntax::cst::NodeKind;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule::utils::source_text;
 use crate::rule_meta::RuleMeta;
@@ -29,30 +27,13 @@ pub struct DuplicateKeyRule {
     pub(crate) cfg: DuplicateKeyConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct DuplicateKeyConfig {
-    pub level: Level,
-}
-
-impl Default for DuplicateKeyConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for DuplicateKeyConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(DuplicateKeyConfig, Level::Warning);
 
 impl LintRule for DuplicateKeyRule {
     type Config = DuplicateKeyConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Duplicate Mapping Key",
             code: "twig-duplicate-key",
             description: indoc! {r"
@@ -69,15 +50,11 @@ impl LintRule for DuplicateKeyRule {
             "},
             category: Category::Correctness,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::HashMap];
-
-        TARGETS
+        &[NodeKind::HashMap]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

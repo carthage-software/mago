@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -18,7 +17,6 @@ use mago_syntax::cst::WhileBody;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule_meta::RuleMeta;
 use crate::settings::RuleSettings;
@@ -29,30 +27,13 @@ pub struct BlockStatementRule {
     cfg: BlockStatementConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct BlockStatementConfig {
-    pub level: Level,
-}
-
-impl Default for BlockStatementConfig {
-    fn default() -> Self {
-        Self { level: Level::Note }
-    }
-}
-
-impl Config for BlockStatementConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(BlockStatementConfig, Level::Note);
 
 impl LintRule for BlockStatementRule {
     type Config = BlockStatementConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Block Statement",
             code: "block-statement",
             description: indoc! {"
@@ -84,9 +65,7 @@ impl LintRule for BlockStatementRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {

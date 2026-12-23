@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -11,7 +10,6 @@ use mago_twig_syntax::cst::NodeKind;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule_meta::RuleMeta;
 use crate::settings::RuleSettings;
@@ -22,34 +20,13 @@ pub struct NoRawRule {
     pub(crate) cfg: NoRawConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoRawConfig {
-    pub level: Level,
-}
-
-impl Default for NoRawConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for NoRawConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoRawConfig, Level::Warning, disabled);
 
 impl LintRule for NoRawRule {
     type Config = NoRawConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Raw Filter",
             code: "twig-no-raw",
             description: indoc! {r"
@@ -66,15 +43,11 @@ impl LintRule for NoRawRule {
             "},
             category: Category::Security,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Filter, NodeKind::FilterApplication];
-
-        TARGETS
+        &[NodeKind::Filter, NodeKind::FilterApplication]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

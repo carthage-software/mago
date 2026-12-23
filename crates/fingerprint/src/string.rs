@@ -1,4 +1,5 @@
 use std::hash::Hash;
+use std::hash::Hasher;
 
 use mago_names::ResolvedNames;
 use mago_syntax::cst::BracedExpressionStringPart;
@@ -16,91 +17,71 @@ use crate::Fingerprintable;
 
 impl Fingerprintable for CompositeString<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         use CompositeString::Document;
         use CompositeString::Interpolated;
         use CompositeString::ShellExecute;
 
         match self {
-            ShellExecute(s) => s.fingerprint_with_hasher(hasher, resolved_names, options),
-            Interpolated(s) => s.fingerprint_with_hasher(hasher, resolved_names, options),
-            Document(s) => s.fingerprint_with_hasher(hasher, resolved_names, options),
+            ShellExecute(s) => s.fingerprint_with_hasher(hasher, names, opts),
+            Interpolated(s) => s.fingerprint_with_hasher(hasher, names, opts),
+            Document(s) => s.fingerprint_with_hasher(hasher, names, opts),
         }
     }
 }
 
 impl Fingerprintable for ShellExecuteString<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "shell_execute".hash(hasher);
         for part in &self.parts {
-            part.fingerprint_with_hasher(hasher, resolved_names, options);
+            part.fingerprint_with_hasher(hasher, names, opts);
         }
     }
 }
 
 impl Fingerprintable for InterpolatedString<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "interpolated_string".hash(hasher);
         for part in &self.parts {
-            part.fingerprint_with_hasher(hasher, resolved_names, options);
+            part.fingerprint_with_hasher(hasher, names, opts);
         }
     }
 }
 
 impl Fingerprintable for DocumentString<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         match self.kind {
             DocumentKind::Heredoc => "heredoc".hash(hasher),
             DocumentKind::Nowdoc => "nowdoc".hash(hasher),
         }
         self.label.hash(hasher);
-        self.indentation.fingerprint_with_hasher(hasher, resolved_names, options);
+        self.indentation.fingerprint_with_hasher(hasher, names, opts);
         for part in &self.parts {
-            part.fingerprint_with_hasher(hasher, resolved_names, options);
+            part.fingerprint_with_hasher(hasher, names, opts);
         }
     }
 }
 
 impl Fingerprintable for DocumentIndentation {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        _resolved_names: &ResolvedNames,
-        _options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, _names: &ResolvedNames, _opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         use DocumentIndentation::Mixed;
         use DocumentIndentation::None;
@@ -130,58 +111,37 @@ impl Fingerprintable for DocumentIndentation {
 
 impl Fingerprintable for StringPart<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         use StringPart::BracedExpression;
         use StringPart::Expression;
         use StringPart::Literal;
 
         match self {
-            Literal(l) => l.fingerprint_with_hasher(hasher, resolved_names, options),
+            Literal(l) => l.fingerprint_with_hasher(hasher, names, opts),
             Expression(e) => {
                 "string_expr".hash(hasher);
-                e.fingerprint_with_hasher(hasher, resolved_names, options);
+                e.fingerprint_with_hasher(hasher, names, opts);
             }
-            BracedExpression(b) => b.fingerprint_with_hasher(hasher, resolved_names, options),
+            BracedExpression(b) => b.fingerprint_with_hasher(hasher, names, opts),
         }
     }
 }
 
 impl Fingerprintable for LiteralStringPart<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        _resolved_names: &ResolvedNames,
-        _options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, _names: &ResolvedNames, _opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "string_literal".hash(hasher);
         self.raw.hash(hasher);
     }
 }
 
-impl Fingerprintable for BracedExpressionStringPart<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "string_braced_expr".hash(hasher);
-        self.expression.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(BracedExpressionStringPart<'_>, "string_braced_expr", expression);
 
 #[cfg(test)]
 mod tests {

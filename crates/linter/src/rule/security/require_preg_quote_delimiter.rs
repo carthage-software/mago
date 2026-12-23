@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -24,30 +23,13 @@ pub struct RequirePregQuoteDelimiterRule {
     cfg: RequirePregQuoteDelimiterConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct RequirePregQuoteDelimiterConfig {
-    pub level: Level,
-}
-
-impl Default for RequirePregQuoteDelimiterConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for RequirePregQuoteDelimiterConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(RequirePregQuoteDelimiterConfig, Level::Warning);
 
 impl LintRule for RequirePregQuoteDelimiterRule {
     type Config = RequirePregQuoteDelimiterConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Require `preg_quote` Delimiter",
             code: "require-preg-quote-delimiter",
             description: indoc! {"
@@ -70,15 +52,11 @@ impl LintRule for RequirePregQuoteDelimiterRule {
             "},
             category: Category::Security,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

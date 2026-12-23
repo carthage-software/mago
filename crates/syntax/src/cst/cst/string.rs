@@ -99,21 +99,9 @@ impl<'arena> CompositeString<'arena> {
     }
 }
 
-impl HasSpan for CompositeString<'_> {
-    fn span(&self) -> Span {
-        match self {
-            CompositeString::ShellExecute(s) => s.span(),
-            CompositeString::Interpolated(i) => i.span(),
-            CompositeString::Document(d) => d.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(CompositeString<'_>, ShellExecute, Interpolated, Document);
 
-impl HasSpan for ShellExecuteString<'_> {
-    fn span(&self) -> Span {
-        self.left_backtick.join(self.right_backtick)
-    }
-}
+mago_span::span_of_fields!(ShellExecuteString<'_>, left_backtick, right_backtick);
 
 impl HasSpan for InterpolatedString<'_> {
     fn span(&self) -> Span {
@@ -133,24 +121,8 @@ impl HasSpan for DocumentString<'_> {
     }
 }
 
-impl HasSpan for StringPart<'_> {
-    fn span(&self) -> Span {
-        match self {
-            StringPart::Literal(l) => l.span(),
-            StringPart::Expression(e) => e.span(),
-            StringPart::BracedExpression(b) => b.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(StringPart<'_>, Literal, Expression, BracedExpression);
 
-impl HasSpan for LiteralStringPart<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(LiteralStringPart<'_>, span);
 
-impl HasSpan for BracedExpressionStringPart<'_> {
-    fn span(&self) -> Span {
-        self.left_brace.join(self.right_brace)
-    }
-}
+mago_span::span_of_fields!(BracedExpressionStringPart<'_>, left_brace, right_brace);

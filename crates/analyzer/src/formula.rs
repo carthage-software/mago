@@ -9,6 +9,7 @@ use mago_algebra::disjoin_clauses;
 use mago_algebra::negate_formula;
 use mago_codex::assertion::Assertion;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::union::TUnion;
 use mago_span::HasSpan;
 use mago_span::Span;
@@ -579,6 +580,20 @@ where
         );
     }
 
+    if let Expression::Conditional(conditional_expr) = expression
+        && conditional_expr.then.is_none()
+    {
+        return handle_binary_or_operation(
+            conditional_object_id,
+            conditional_expr.condition,
+            conditional_expr.r#else,
+            assertion_context,
+            artifacts,
+            algebra_thresholds,
+            formula_size_threshold,
+        );
+    }
+
     // `$a ? $b : $c` is `($a && $b) || (!$a && $c)`, unless it assigns a variable the other operands test.
     if let Expression::Conditional(conditional_expr) = expression
         && let Some(then) = conditional_expr.then
@@ -746,6 +761,57 @@ fn add_access_condition_clauses<A>(
                 }
             }
         }
+        Expression::Binary(binary)
+            if matches!(
+                binary.operator,
+                BinaryOperator::GreaterThan(_)
+                    | BinaryOperator::GreaterThanOrEqual(_)
+                    | BinaryOperator::LessThan(_)
+                    | BinaryOperator::LessThanOrEqual(_)
+            ) =>
+        {
+            let number_is_truthy = |expression: &Expression| {
+                artifacts.get_expression_type(expression).and_then(|number| {
+                    number
+                        .get_single_literal_int_value()
+                        .map(|value| value != 0)
+                        .or_else(|| number.get_single_literal_float_value().map(|value| value != 0.0))
+                })
+            };
+
+            let (operand, null_holds) = if let Some(truthy) = number_is_truthy(binary.rhs) {
+                let null_holds = match binary.operator {
+                    BinaryOperator::GreaterThan(_) => false,
+                    BinaryOperator::GreaterThanOrEqual(_) => !truthy,
+                    BinaryOperator::LessThan(_) => truthy,
+                    _ => true,
+                };
+
+                (binary.lhs, null_holds)
+            } else if let Some(truthy) = number_is_truthy(binary.lhs) {
+                let null_holds = match binary.operator {
+                    BinaryOperator::LessThan(_) => false,
+                    BinaryOperator::LessThanOrEqual(_) => !truthy,
+                    BinaryOperator::GreaterThan(_) => truthy,
+                    _ => true,
+                };
+
+                (binary.rhs, null_holds)
+            } else {
+                return;
+            };
+
+            if !null_holds && !get_access_base_expressions(operand, artifacts).is_empty() {
+                add_access_base_clauses(
+                    operand,
+                    formula,
+                    conditional_object_id,
+                    creating_object_id,
+                    assertion_context,
+                    artifacts,
+                );
+            }
+        }
         Expression::Construct(Construct::Isset(isset)) => {
             for value in isset.values.iter() {
                 add_access_base_clauses(
@@ -760,6 +826,7 @@ fn add_access_condition_clauses<A>(
         }
         Expression::Call(Call::Function(call))
             if let Some(needle) = call.argument_list.arguments.first()
+                && !needle.is_unpacked()
                 && expression_is_nullsafe(needle.value())
                 && is_builtin_function_call(
                     call,
@@ -828,9 +895,10 @@ fn add_access_condition_clauses<A>(
                     && name.value().eq_ignore_ascii_case(b"is_null")
                     && assertion_context.codebase.get_function(resolved_name).is_none());
 
-            if is_null && let Some(argument) = call.argument_list.arguments.first() {
+            let first_argument = call.argument_list.arguments.first().filter(|argument| !argument.is_unpacked());
+            if is_null && let Some(argument) = first_argument {
                 add_null_equality_base_clauses(argument.value(), formula, assertion_context, artifacts);
-            } else if let Some(argument) = call.argument_list.arguments.first()
+            } else if let Some(argument) = first_argument
                 && is_non_null_type_check(resolved_name)
                 && !matches!(argument, mago_syntax::cst::Argument::Named(_))
             {
@@ -1170,6 +1238,26 @@ pub(crate) fn add_access_base_clauses<A>(
         push_not_null_clause(base, formula, conditional_object_id, creating_object_id, assertion_context);
     }
 
+    // A property read on `false` gives nothing, so an object-or-`false` holder of a read property is an object.
+    let mut current = unwrap_expression(expression);
+    while let Expression::Access(Access::Property(PropertyAccess { object, .. })) = current {
+        if artifacts
+            .get_expression_type(object)
+            .is_some_and(|object_type| object_type.has_object_type() && object_type.types.iter().any(TAtomic::is_false))
+            && let Some(object_id) = assertion_context.get_expression_id(object)
+        {
+            push_assertion_clause_for_id(
+                object_id,
+                Assertion::IsNotType(TAtomic::Scalar(TScalar::r#false())),
+                formula,
+                conditional_object_id,
+                creating_object_id,
+            );
+        }
+
+        current = unwrap_expression(object);
+    }
+
     if get_isset_expression_id(expression, artifacts, assertion_context).is_none()
         && let Some(array_id) = get_isset_array_id(expression, artifacts, assertion_context)
     {
@@ -1342,7 +1430,22 @@ fn push_not_null_clause_for_id(
     conditional_object_id: Span,
     creating_object_id: Span,
 ) {
-    let assertion = Assertion::IsNotType(TAtomic::Null);
+    push_assertion_clause_for_id(
+        base_id,
+        Assertion::IsNotType(TAtomic::Null),
+        formula,
+        conditional_object_id,
+        creating_object_id,
+    );
+}
+
+fn push_assertion_clause_for_id(
+    base_id: Word,
+    assertion: Assertion,
+    formula: &mut Vec<Clause>,
+    conditional_object_id: Span,
+    creating_object_id: Span,
+) {
     let assertion_hash = assertion.to_hash();
 
     if formula.iter().any(|clause| {
@@ -1549,6 +1652,10 @@ where
     )?;
 
     for (left, right) in operands.into_iter().rev() {
+        if matches!(unwrap_expression(right), Expression::Literal(Literal::False(_) | Literal::Null(_))) {
+            continue;
+        }
+
         forget_overwritten_assertions(left, right, &mut clauses, artifacts);
 
         let right_clauses = get_base_formula(

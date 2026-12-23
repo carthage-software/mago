@@ -91,26 +91,8 @@ where
     fn parse_if_colon_delimited_body(&mut self) -> Result<IfColonDelimitedBody<'arena>, ParseError> {
         Ok(IfColonDelimitedBody {
             colon: self.stream.eat_span(T![":"])?,
-            statements: {
-                let mut statements = self.new_vec();
-                loop {
-                    if matches!(self.stream.peek_kind(0)?, None | Some(T!["elseif" | "else" | "endif"])) {
-                        break;
-                    }
-                    let position_before = self.stream.current_position();
-                    statements.push(self.parse_statement()?);
-                    if self.stream.current_position() == position_before {
-                        if let Ok(Some(token)) = self.stream.lookahead(0) {
-                            self.errors.push(self.stream.unexpected(Some(token), &[]));
-                            let _ = self.stream.consume();
-                        } else {
-                            break;
-                        }
-                    }
-                }
-
-                Sequence::new(statements)
-            },
+            statements: self
+                .parse_statements_until(|kind| matches!(kind, None | Some(T!["elseif" | "else" | "endif"])))?,
             else_if_clauses: {
                 let mut else_if_clauses = self.new_vec();
                 while let Some(else_if_clause) = self.parse_optional_if_colon_delimited_body_else_if_clause()? {
@@ -143,26 +125,8 @@ where
             condition: self.parse_expression()?,
             right_parenthesis: self.parse_condition_closing_span()?,
             colon: self.stream.eat_span(T![":"])?,
-            statements: {
-                let mut statements = self.new_vec();
-                loop {
-                    if matches!(self.stream.peek_kind(0)?, None | Some(T!["elseif" | "else" | "endif"])) {
-                        break;
-                    }
-                    let position_before = self.stream.current_position();
-                    statements.push(self.parse_statement()?);
-                    if self.stream.current_position() == position_before {
-                        if let Ok(Some(token)) = self.stream.lookahead(0) {
-                            self.errors.push(self.stream.unexpected(Some(token), &[]));
-                            let _ = self.stream.consume();
-                        } else {
-                            break;
-                        }
-                    }
-                }
-
-                Sequence::new(statements)
-            },
+            statements: self
+                .parse_statements_until(|kind| matches!(kind, None | Some(T!["elseif" | "else" | "endif"])))?,
         })
     }
 
@@ -181,25 +145,7 @@ where
         Ok(IfColonDelimitedBodyElseClause {
             r#else: self.expect_keyword(T!["else"])?,
             colon: self.stream.eat_span(T![":"])?,
-            statements: {
-                let mut statements = self.new_vec();
-                loop {
-                    if matches!(self.stream.peek_kind(0)?, None | Some(T!["endif"])) {
-                        break;
-                    }
-                    let position_before = self.stream.current_position();
-                    statements.push(self.parse_statement()?);
-                    if self.stream.current_position() == position_before {
-                        if let Ok(Some(token)) = self.stream.lookahead(0) {
-                            self.errors.push(self.stream.unexpected(Some(token), &[]));
-                            let _ = self.stream.consume();
-                        } else {
-                            break;
-                        }
-                    }
-                }
-                Sequence::new(statements)
-            },
+            statements: self.parse_statements_until(|kind| matches!(kind, None | Some(T!["endif"])))?,
         })
     }
 }

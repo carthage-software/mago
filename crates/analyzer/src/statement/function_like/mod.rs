@@ -71,6 +71,7 @@ use crate::context::block::ReferenceConstraint;
 use crate::context::block::ReferenceConstraintSource;
 use crate::error::AnalysisError;
 use crate::invocation::arguments::closure_signature_hints;
+use crate::resolver::property::get_trait_user;
 use crate::resolver::property::localize_property_type;
 use crate::resolver::property::resolve_declared_property;
 use crate::statement::analyze_statements;
@@ -110,6 +111,7 @@ pub fn resolve_closure_like_type<A>(
     scope: &ScopeContext<'_>,
     inner_has_returned: bool,
     inner_artifacts: AnalysisArtifacts,
+    captures_by_reference: bool,
 ) -> TUnion
 where
     A: Arena,
@@ -187,20 +189,13 @@ where
                 }
 
                 let fits_declared = function_metadata.return_type_metadata.is_none()
-                    || signature.return_type.as_deref().is_none_or(|declared| {
-                        !(declared.has_float()
-                            && !declared.types.iter().any(TAtomic::is_int)
-                            && inferred_return_type.types.iter().any(TAtomic::is_int))
-                            && union_comparator::is_contained_by(
-                                context.codebase,
-                                &inferred_return_type,
-                                declared,
-                                false,
-                                false,
-                                false,
-                                &mut ComparisonResult::new(),
-                            )
-                    });
+                    || !captures_by_reference
+                        && signature.return_type.as_deref().is_none_or(|declared| {
+                            !(declared.has_float()
+                                && !declared.types.iter().any(TAtomic::is_int)
+                                && inferred_return_type.types.iter().any(TAtomic::is_int))
+                                && union_comparator::is_contained(context.codebase, &inferred_return_type, declared)
+                        });
 
                 if fits_declared {
                     signature.return_type = Some(Arc::new(inferred_return_type));
@@ -307,14 +302,13 @@ where
     if !block_context.scope.is_static()
         && let Some(class_like_metadata) = block_context.scope.get_class_like()
     {
-        block_context.locals.insert(
-            Word::from("$this"),
+        block_context.locals.entry(Word::from("$this")).or_insert_with(|| {
             Rc::new(wrap_atomic(TAtomic::Object(get_this_type(
                 context,
                 class_like_metadata,
                 Some(function_like_metadata),
-            )))),
-        );
+            ))))
+        });
     }
 
     if let FunctionLikeBody::Statements(statements, _) = body {
@@ -550,19 +544,8 @@ where
                         .iter()
                         .filter(|native_atomic| {
                             !effective_type.types.iter().any(|docblock_atomic| {
-                                atomic_comparator::is_contained_by(
-                                    context.codebase,
-                                    native_atomic,
-                                    docblock_atomic,
-                                    false,
-                                    &mut ComparisonResult::default(),
-                                ) || atomic_comparator::is_contained_by(
-                                    context.codebase,
-                                    docblock_atomic,
-                                    native_atomic,
-                                    false,
-                                    &mut ComparisonResult::default(),
-                                )
+                                atomic_comparator::is_contained(context.codebase, native_atomic, docblock_atomic)
+                                    || atomic_comparator::is_contained(context.codebase, docblock_atomic, native_atomic)
                             })
                         })
                         .collect();
@@ -628,7 +611,13 @@ where
                 .and_then(|inferred_type| with_inferred_type_parameters(&declared_parameter_type, inferred_type))
                 .unwrap_or(declared_parameter_type)
         } else if let Some(inferred_map) = inferred_parameter_types.as_mut()
-            && let Some(inferred_type) = inferred_map.remove(&i)
+            && let Some(inferred_type) = inferred_map.remove(&i).or_else(|| {
+                inferred_map
+                    .keys()
+                    .all(|index| *index == usize::MAX || *index < i)
+                    .then(|| inferred_map.get(&usize::MAX).cloned())
+                    .flatten()
+            })
             && !is_unresolved_template_with_mixed_bound(&inferred_type)
             && (parameter_metadata.get_type_metadata().is_none()
                 || union_comparator::is_contained_by(
@@ -866,15 +855,7 @@ fn flatten_template_conditionals(codebase: &CodebaseMetadata, union: &TUnion, at
 
         let narrowed = match conditional.subject.types.as_ref() {
             [TAtomic::GenericParameter(parameter)]
-                if union_comparator::is_contained_by(
-                    codebase,
-                    &conditional.target,
-                    &parameter.constraint,
-                    false,
-                    false,
-                    false,
-                    &mut ComparisonResult::default(),
-                ) =>
+                if union_comparator::is_contained(codebase, &conditional.target, &parameter.constraint) =>
             {
                 Some(parameter)
             }
@@ -976,6 +957,17 @@ where
         }
 
         let (mut property_type, from_docblock) = resolution.declared_type_borrowed(context.codebase);
+        if let Some(trait_user) = get_trait_user(context.codebase, class_like_metadata.name, property_class_metadata)
+            && property_type.types.iter().any(|atomic| matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.name.as_bytes().eq_ignore_ascii_case(property_class_metadata.name.as_bytes())))
+        {
+            for atomic in property_type.to_mut().types.to_mut() {
+                if let TAtomic::Object(TObject::Named(named)) = atomic
+                    && named.name.as_bytes().eq_ignore_ascii_case(property_class_metadata.name.as_bytes())
+                {
+                    named.name = trait_user;
+                }
+            }
+        }
 
         let property_name_bytes = property_name.as_bytes();
         let raw_property_name = property_name_bytes.trim_prefix(b"$");
@@ -1250,19 +1242,8 @@ fn check_return_type_metadata_width<'ctx, A>(
     let any_inferred_matches = |declared_atomic: &TAtomic| -> bool {
         artifacts.inferred_return_types.iter().any(|ret| {
             ret.types.iter().any(|inferred_atomic| {
-                atomic_comparator::is_contained_by(
-                    context.codebase,
-                    inferred_atomic,
-                    declared_atomic,
-                    false,
-                    &mut ComparisonResult::default(),
-                ) || atomic_comparator::is_contained_by(
-                    context.codebase,
-                    declared_atomic,
-                    inferred_atomic,
-                    false,
-                    &mut ComparisonResult::default(),
-                )
+                atomic_comparator::is_contained(context.codebase, inferred_atomic, declared_atomic)
+                    || atomic_comparator::is_contained(context.codebase, declared_atomic, inferred_atomic)
             })
         })
     };
@@ -1270,13 +1251,7 @@ fn check_return_type_metadata_width<'ctx, A>(
     let inferred_fully_in_declared = artifacts.inferred_return_types.iter().all(|ret| {
         ret.types.iter().all(|inferred_atomic| {
             expanded_declared.types.iter().any(|declared_atomic| {
-                atomic_comparator::is_contained_by(
-                    context.codebase,
-                    inferred_atomic,
-                    declared_atomic,
-                    false,
-                    &mut ComparisonResult::default(),
-                )
+                atomic_comparator::is_contained(context.codebase, inferred_atomic, declared_atomic)
             })
         })
     });
@@ -1554,15 +1529,7 @@ fn report_unhandled_thrown_types<'ctx, A>(
 
         let mut is_expected = false;
         for expected_type in expected_throw_types {
-            if union_comparator::is_contained_by(
-                context.codebase,
-                &thrown_type_union,
-                expected_type,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::default(),
-            ) {
+            if union_comparator::is_contained(context.codebase, &thrown_type_union, expected_type) {
                 is_expected = true;
                 break;
             }
@@ -1666,15 +1633,7 @@ fn check_too_wide_throw_types<'ctx, A>(
                 .any(|thrown_type| {
                     let thrown_exception = TUnion::from_atomic(TAtomic::Object(TObject::new_named(*thrown_type)));
 
-                    union_comparator::is_contained_by(
-                        context.codebase,
-                        &thrown_exception,
-                        &declared_exception,
-                        false,
-                        false,
-                        false,
-                        &mut ComparisonResult::default(),
-                    )
+                    union_comparator::is_contained(context.codebase, &thrown_exception, &declared_exception)
                 });
 
             let is_thrown_as_generic = block_context
@@ -1729,14 +1688,10 @@ where
         return false;
     }
 
-    union_comparator::is_contained_by(
+    union_comparator::is_contained(
         context.codebase,
         &TUnion::from_atomic(thrown_type.clone()),
         &TUnion::from_atomic(expected_type.clone()),
-        false,
-        false,
-        false,
-        &mut ComparisonResult::default(),
     )
 }
 

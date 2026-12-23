@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_php_version::PHPVersion;
 use mago_php_version::PHPVersionRange;
@@ -31,24 +30,7 @@ pub struct PreferNullCoalescingAssignmentRule {
     cfg: PreferNullCoalescingAssignmentConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct PreferNullCoalescingAssignmentConfig {
-    pub level: Level,
-}
-
-impl Default for PreferNullCoalescingAssignmentConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for PreferNullCoalescingAssignmentConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(PreferNullCoalescingAssignmentConfig, Level::Help);
 
 impl LintRule for PreferNullCoalescingAssignmentRule {
     type Config = PreferNullCoalescingAssignmentConfig;
@@ -82,9 +64,7 @@ impl LintRule for PreferNullCoalescingAssignmentRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Binary];
-
-        TARGETS
+        &[NodeKind::Binary]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

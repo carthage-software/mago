@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -26,30 +25,13 @@ pub struct UseCompoundAssignmentRule {
     cfg: UseCompoundAssignmentConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct UseCompoundAssignmentConfig {
-    pub level: Level,
-}
-
-impl Default for UseCompoundAssignmentConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for UseCompoundAssignmentConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(UseCompoundAssignmentConfig, Level::Help);
 
 impl LintRule for UseCompoundAssignmentRule {
     type Config = UseCompoundAssignmentConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Use Compound Assignment",
             code: "use-compound-assignment",
             description: indoc! {"
@@ -75,15 +57,11 @@ impl LintRule for UseCompoundAssignmentRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Assignment];
-
-        TARGETS
+        &[NodeKind::Assignment]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::Keyword;
@@ -15,8 +14,4 @@ pub struct Verbatim<'arena> {
     pub end_close_tag: Span,
 }
 
-impl HasSpan for Verbatim<'_> {
-    fn span(&self) -> Span {
-        self.open_tag.join(self.end_close_tag)
-    }
-}
+mago_span::span_of_fields!(Verbatim<'_>, open_tag, end_close_tag);

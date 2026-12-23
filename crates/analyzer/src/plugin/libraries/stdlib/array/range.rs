@@ -44,20 +44,16 @@ impl FunctionReturnTypeProvider for RangeProvider {
         FunctionTarget::Exact(b"range")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let start_expr = invocation.get_argument(0, &[b"start"])?;
-        let end_expr = invocation.get_argument(1, &[b"end"])?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let start_expr = call.get_argument(0, &[b"start"])?;
+        let end_expr = call.get_argument(1, &[b"end"])?;
 
-        let start_type = context.get_expression_type(start_expr)?;
-        let end_type = context.get_expression_type(end_expr)?;
-        let version = context.settings().version;
+        let start_type = ctx.get_expression_type(start_expr)?;
+        let end_type = ctx.get_expression_type(end_expr)?;
+        let version = ctx.settings().version;
 
-        if let Some(step) = invocation.get_argument(2, &[b"step"])
-            && let Some(step) = context.get_expression_type(step).and_then(get_literal_number)
+        if let Some(step) = call.get_argument(2, &[b"step"])
+            && let Some(step) = ctx.get_expression_type(step).and_then(get_literal_number)
             && version >= PHPVersion::PHP80
             && step_is_rejected(step, literal_bound(start_type, version), literal_bound(end_type, version), version)
         {
@@ -83,12 +79,12 @@ impl FunctionReturnTypeProvider for RangeProvider {
 
         // Since PHP 8.3 a float step without a fraction counts as an int; before, any float step gives floats.
         let integral_step_is_int = version >= PHPVersion::PHP83;
-        let element_type = match invocation.get_argument(2, &[b"step"]) {
+        let element_type = match call.get_argument(2, &[b"step"]) {
             None => wrap_atomic(element_type),
-            Some(step) => match context.get_expression_type(step)?.types.as_ref() {
+            Some(step) => match ctx.get_expression_type(step)?.types.as_ref() {
                 steps if steps.iter().all(TAtomic::is_int) => wrap_atomic(element_type),
                 [TAtomic::Scalar(TScalar::Float(TFloat::Literal(step)))]
-                    if integral_step_is_int && step.fract() == 0.0 =>
+                    if integral_step_is_int && step.fract() == 0.0 && step.abs() < i64::MAX as f64 =>
                 {
                     wrap_atomic(element_type)
                 }

@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -68,30 +67,13 @@ pub struct UseDedicatedExpectationRule {
     cfg: UseDedicatedExpectationConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct UseDedicatedExpectationConfig {
-    pub level: Level,
-}
-
-impl Default for UseDedicatedExpectationConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for UseDedicatedExpectationConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(UseDedicatedExpectationConfig, Level::Warning);
 
 impl LintRule for UseDedicatedExpectationRule {
     type Config = UseDedicatedExpectationConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Use Dedicated Expectation",
             code: "use-dedicated-expectation",
             description: indoc! {"
@@ -133,15 +115,11 @@ impl LintRule for UseDedicatedExpectationRule {
             "#},
             category: Category::Clarity,
             requirements: RuleRequirements::Integration(Integration::Pest),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::MethodCall];
-
-        TARGETS
+        &[NodeKind::MethodCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

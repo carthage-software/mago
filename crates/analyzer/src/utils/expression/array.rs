@@ -56,7 +56,6 @@ use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
-use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::ArrayAccess;
 use mago_syntax::cst::ArrayAppend;
@@ -117,14 +116,7 @@ impl<'ast, 'arena> ArrayTarget<'ast, 'arena> {
     }
 }
 
-impl HasSpan for ArrayTarget<'_, '_> {
-    fn span(&self) -> Span {
-        match self {
-            ArrayTarget::Access(array_access) => array_access.span(),
-            ArrayTarget::Append(array_append) => array_append.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(ArrayTarget<'_, '_>, Access, Append);
 
 impl<'ast, 'arena> From<&'ast ArrayAccess<'arena>> for ArrayTarget<'ast, 'arena> {
     fn from(array_access: &'ast ArrayAccess<'arena>) -> Self {
@@ -503,7 +495,14 @@ where
                     }
                 }
 
-                has_valid_expected_index = true;
+                // Writing into `null` makes an array of it, and an array takes no object or array key.
+                if !in_assignment
+                    || index_type.types.iter().any(|atomic| !matches!(atomic, TAtomic::Object(_) | TAtomic::Array(_)))
+                {
+                    has_valid_expected_index = true;
+                } else {
+                    expected_index_types.push(get_arraykey());
+                }
             }
             TAtomic::Scalar(TScalar::Bool(bool_scalar)) if bool_scalar.is_false() => {
                 if !array_like_type.ignore_falsable_issues() && !in_assignment {
@@ -2101,7 +2100,7 @@ where
                     ),
                 );
             }
-        } else {
+        } else if !context.collector.report_ignored(IssueCode::MixedArrayAccess.as_str(), span) {
             context.collector.report_with_code(
                 IssueCode::MixedArrayAccess,
                 Issue::error(format!("Unsafe array access on type `{}`.", mixed.get_id()))

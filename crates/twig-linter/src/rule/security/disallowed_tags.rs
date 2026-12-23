@@ -57,7 +57,7 @@ impl LintRule for DisallowedTagsRule {
     type Config = DisallowedTagsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Disallowed Tags",
             code: "twig-disallowed-tags",
             description: indoc! {r"
@@ -73,15 +73,11 @@ impl LintRule for DisallowedTagsRule {
             "},
             category: Category::Security,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Statement];
-
-        TARGETS
+        &[NodeKind::Statement]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -70,7 +70,7 @@ impl LintRule for ExcessiveNPathComplexityRule {
     type Config = ExcessiveNPathComplexityConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Excessive NPath Complexity",
             code: "excessive-npath-complexity",
             description: indoc! {r"
@@ -103,15 +103,11 @@ impl LintRule for ExcessiveNPathComplexityRule {
             "},
             category: Category::Maintainability,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Method, NodeKind::Function];
-
-        TARGETS
+        &[NodeKind::Method, NodeKind::Function]
     }
 
     fn build(settings: &RuleSettings<ExcessiveNPathComplexityConfig>) -> Self {

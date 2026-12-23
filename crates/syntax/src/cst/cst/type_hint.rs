@@ -274,26 +274,10 @@ impl HasSpan for Hint<'_> {
     }
 }
 
-impl HasSpan for ParenthesizedHint<'_> {
-    fn span(&self) -> Span {
-        self.left_parenthesis.join(self.right_parenthesis)
-    }
-}
+mago_span::span_of_fields!(ParenthesizedHint<'_>, left_parenthesis, right_parenthesis);
 
-impl HasSpan for UnionHint<'_> {
-    fn span(&self) -> Span {
-        self.left.span().join(self.right.span())
-    }
-}
+mago_span::span_of_fields!(UnionHint<'_>, left, right);
 
-impl HasSpan for IntersectionHint<'_> {
-    fn span(&self) -> Span {
-        self.left.span().join(self.right.span())
-    }
-}
+mago_span::span_of_fields!(IntersectionHint<'_>, left, right);
 
-impl HasSpan for NullableHint<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.question_mark, self.hint.span())
-    }
-}
+mago_span::span_of_fields!(NullableHint<'_>, question_mark, hint);

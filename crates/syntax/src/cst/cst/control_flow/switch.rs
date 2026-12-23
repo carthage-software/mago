@@ -165,41 +165,15 @@ impl<'arena> SwitchCase<'arena> {
     }
 }
 
-impl HasSpan for Switch<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.switch.span(), self.body.span())
-    }
-}
+mago_span::span_of_fields!(Switch<'_>, switch, body);
 
-impl HasSpan for SwitchBody<'_> {
-    fn span(&self) -> Span {
-        match self {
-            SwitchBody::BraceDelimited(body) => body.span(),
-            SwitchBody::ColonDelimited(body) => body.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(SwitchBody<'_>, BraceDelimited, ColonDelimited);
 
-impl HasSpan for SwitchBraceDelimitedBody<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.left_brace, self.right_brace)
-    }
-}
+mago_span::span_of_fields!(SwitchBraceDelimitedBody<'_>, left_brace, right_brace);
 
-impl HasSpan for SwitchColonDelimitedBody<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.colon, self.terminator.span())
-    }
-}
+mago_span::span_of_fields!(SwitchColonDelimitedBody<'_>, colon, terminator);
 
-impl HasSpan for SwitchCase<'_> {
-    fn span(&self) -> Span {
-        match self {
-            SwitchCase::Expression(case) => case.span(),
-            SwitchCase::Default(case) => case.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(SwitchCase<'_>, Expression, Default);
 
 impl HasSpan for SwitchExpressionCase<'_> {
     fn span(&self) -> Span {

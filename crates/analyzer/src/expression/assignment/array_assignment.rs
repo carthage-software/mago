@@ -14,6 +14,7 @@ use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::atomic::scalar::string::TStringCasing;
@@ -197,6 +198,7 @@ where
                 property_access,
                 &root_array_type,
                 root_var_id,
+                true,
             )
         });
 
@@ -649,6 +651,14 @@ where
                     TArray::Keyed(keyed_array) => {
                         *has_matching_item = true;
 
+                        let rest_value = keyed_array
+                            .parameters
+                            .as_ref()
+                            .filter(|(rest_key, _)| {
+                                union_comparator::is_contained(context.codebase, &array_key.to_union(), rest_key)
+                            })
+                            .map(|(_, rest_value)| Arc::clone(rest_value));
+
                         if let Some(known_items) = keyed_array.known_items.as_mut().map(Arc::make_mut) {
                             if let Some((pu, entry)) = known_items.get_mut(&array_key) {
                                 if definite {
@@ -659,6 +669,10 @@ where
                                 }
                             } else if definite {
                                 known_items.insert(array_key, (false, current_type.clone()));
+                            } else if let Some(rest_value) = rest_value {
+                                let mut entry = widen(&rest_value);
+                                entry.set_possibly_undefined(true, None);
+                                known_items.insert(array_key, (true, entry));
                             } else {
                                 known_items.insert(array_key, (true, possible_type()));
                             }
@@ -666,8 +680,12 @@ where
                             keyed_array.known_items =
                                 Some(BTreeMap::from([(array_key, (false, current_type.clone()))]).into());
                         } else {
-                            keyed_array.known_items =
-                                Some(BTreeMap::from([(array_key, (true, possible_type()))]).into());
+                            let entry = rest_value.map_or_else(possible_type, |rest_value| {
+                                let mut entry = widen(&rest_value);
+                                entry.set_possibly_undefined(true, None);
+                                entry
+                            });
+                            keyed_array.known_items = Some(BTreeMap::from([(array_key, (true, entry))]).into());
                         }
 
                         keyed_array.non_empty = true;
@@ -826,13 +844,7 @@ where
 
                                 let index_type =
                                     TUnion::from_atomic(TAtomic::Scalar(TScalar::literal_int(*index as i64)));
-                                if union_comparator::can_expression_types_be_identical(
-                                    context.codebase,
-                                    &index_type,
-                                    &key_type,
-                                    false,
-                                    false,
-                                ) {
+                                if union_comparator::can_be_identical(context.codebase, &index_type, &key_type) {
                                     *entry = combine_union_types(
                                         entry,
                                         value_type,
@@ -871,13 +883,7 @@ where
                                 }
 
                                 let item_key_type = TUnion::from_atomic(item_key.to_atomic());
-                                if union_comparator::can_expression_types_be_identical(
-                                    context.codebase,
-                                    &item_key_type,
-                                    &key_type,
-                                    false,
-                                    false,
-                                ) {
+                                if union_comparator::can_be_identical(context.codebase, &item_key_type, &key_type) {
                                     *entry = combine_union_types(
                                         entry,
                                         value_type,
@@ -1141,6 +1147,7 @@ where
     let mut extended_var_id: Option<Word> = None;
     let mut parent_var_id: Option<Word> = None;
     let mut full_var_id = true;
+    let mut unresolved_member_key = false;
 
     array_target_expressions.reverse();
     for (i, array_target) in array_target_expressions.iter().copied().enumerate() {
@@ -1158,6 +1165,11 @@ where
             }
 
             let index_type = artifacts.get_rc_expression_type(&index).cloned();
+            if matches!(index, Expression::Access(Access::ClassConstant(_) | Access::StaticProperty(_)))
+                && index_type.as_ref().is_none_or(|index_type| index_type.is_mixed() || index_type.is_never())
+            {
+                unresolved_member_key = true;
+            }
 
             array_target_index_type =
                 if let Some(index_type) = index_type { Some(index_type) } else { Some(Rc::new(get_arraykey())) };
@@ -1230,6 +1242,16 @@ where
             assign_value_type.clone()
         } else if array_target.get_index().is_none() {
             get_empty_keyed_array()
+        } else if array_expr_type.possibly_undefined() && may_lack_known_item(&array_expression_type, &new_index_type) {
+            let mut defined_type = array_expr_type;
+            defined_type.set_possibly_undefined(false, Some(false));
+
+            combine_union_types(
+                &defined_type,
+                &get_empty_keyed_array(),
+                context.codebase,
+                context.settings.combiner_options(),
+            )
         } else {
             array_expr_type
         });
@@ -1242,7 +1264,7 @@ where
             extended_var_id = Some(mago_word::word(&combined));
 
             if let Some(parent_var_id) = &parent_var_id {
-                if full_var_id && has_variable_key(parent_var_id.as_bytes()) {
+                if full_var_id && !unresolved_member_key && has_variable_key(parent_var_id.as_bytes()) {
                     block_context.locals.insert(*parent_var_id, array_expression_type);
                     block_context.possibly_assigned_variable_ids.insert(*parent_var_id);
                 }
@@ -1272,7 +1294,7 @@ where
         let combined = format!("{}{}", root_var_id, var_id_additions.join(""));
         let extended_var_id = mago_word::word(&combined);
 
-        if full_var_id && has_variable_key(extended_var_id.as_bytes()) {
+        if full_var_id && !unresolved_member_key && has_variable_key(extended_var_id.as_bytes()) {
             block_context.locals.insert(extended_var_id, Rc::clone(last_array_expr_type));
             block_context.possibly_assigned_variable_ids.insert(extended_var_id);
         }
@@ -1345,9 +1367,37 @@ where
     Ok(last_array_expression_index)
 }
 
+/// Whether a shape in `array_type` lists the literal `index_type` as optional, or is sealed and does not list it.
+fn may_lack_known_item(array_type: &TUnion, index_type: &TUnion) -> bool {
+    let Some(key) = index_type.get_single_array_key() else {
+        return false;
+    };
+
+    array_type.types.iter().any(|atomic| match atomic {
+        TAtomic::Array(TArray::Keyed(TKeyedArray { known_items: Some(items), parameters, .. })) => {
+            items.get(&key).map_or(parameters.is_none(), |(optional, _)| *optional)
+        }
+        TAtomic::Array(TArray::List(TList { known_elements: Some(elements), element_type, .. })) => match key {
+            ArrayKey::Integer(index) => usize::try_from(index)
+                .ok()
+                .and_then(|index| elements.get(&index))
+                .map_or(element_type.is_never(), |(optional, _)| *optional),
+            _ => false,
+        },
+        _ => false,
+    })
+}
+
 /// Whether an access id has an offset that depends on a variable, such as `[$i]`, `[$i + 1]` or `[(int) $b]`.
 fn has_variable_key(id: &[u8]) -> bool {
-    memchr::memmem::find(id, b"[$").is_some() || memchr::memmem::find(id, b"[(int) ").is_some()
+    memchr::memmem::find(id, b"[$").is_some()
+        || memchr::memmem::find(id, b"[(int) ").is_some()
+        || memchr::memchr_iter(b'[', id).any(|start| {
+            id[start + 1..]
+                .split(|byte| *byte == b']')
+                .next()
+                .is_some_and(|key| memchr::memmem::find(key, b"::").is_some())
+        })
 }
 
 fn writes_every_key(block_context: &BlockContext<'_>, key_values: &[TAtomic], index: Option<&Expression<'_>>) -> bool {
@@ -1365,6 +1415,11 @@ fn get_index_literal_types(expression_index_type: &TUnion) -> Vec<TAtomic> {
             }
 
             valid_offset_types.extend(bound_literals);
+            continue;
+        }
+
+        if let TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Literal { value })) = single_atomic {
+            valid_offset_types.push(TAtomic::Scalar(TScalar::literal_string(*value)));
             continue;
         }
 

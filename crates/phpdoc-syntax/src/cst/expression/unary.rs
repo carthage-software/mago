@@ -28,8 +28,4 @@ impl HasSpan for UnaryPrefixConstantOperator {
     }
 }
 
-impl HasSpan for UnaryPrefixConstantExpression<'_> {
-    fn span(&self) -> Span {
-        self.operator.span().join(self.operand.span())
-    }
-}
+mago_span::span_of_fields!(UnaryPrefixConstantExpression<'_>, operator, operand);

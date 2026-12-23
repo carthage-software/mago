@@ -21,6 +21,7 @@ use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::get_array_parameters;
+use mago_codex::ttype::get_null;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
@@ -53,31 +54,27 @@ impl FunctionReturnTypeProvider for ArrayMapProvider {
         FunctionTarget::Exact(b"array_map")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
         // array_map(?callable $callback, array $array, array ...$arrays)
-        let argument_count = invocation.argument_count();
+        let argument_count = call.argument_count();
         if argument_count < 2 {
             return None;
         }
 
-        let callback_arg = invocation.get_argument(0, &[b"callback"])?;
-        let callback_type = context.get_expression_type(callback_arg)?;
+        let callback_arg = call.get_argument(0, &[b"callback"])?;
+        let callback_type = ctx.get_expression_type(callback_arg)?;
         let callback_is_null = callback_type.is_null();
 
         if callback_is_null && argument_count == 2 {
-            let array_arg = invocation.get_argument(1, &[b"array"])?;
-            return context.get_expression_type(array_arg).cloned();
+            let array_arg = call.get_argument(1, &[b"array"])?;
+            return ctx.get_expression_type(array_arg).cloned();
         }
 
         if callback_is_null && argument_count > 2 {
-            return zip_input_arrays(context, invocation, argument_count);
+            return zip_input_arrays(ctx, call, argument_count);
         }
 
-        let callback_metadata = context.get_callable_metadata(callback_arg);
+        let callback_metadata = ctx.get_callable_metadata(callback_arg);
         if argument_count > 2 {
             let return_type = match callback_type.types.as_ref() {
                 [TAtomic::Callable(callable)] => {
@@ -95,10 +92,12 @@ impl FunctionReturnTypeProvider for ArrayMapProvider {
                 return None;
             }
 
+            let return_type = if return_type.is_void() { get_null() } else { return_type };
+
             return Some(wrap_atomic(TAtomic::Array(TArray::List(TList::new(Arc::new(return_type))))));
         }
 
-        let array_arg = invocation.get_argument(1, &[b"array"])?;
+        let array_arg = call.get_argument(1, &[b"array"])?;
 
         // Fall back to the inferred return type when none is declared, e.g. for
         // an untyped arrow function.
@@ -112,10 +111,13 @@ impl FunctionReturnTypeProvider for ArrayMapProvider {
             None
         };
         let mut raw_return_type = declared_return_type.or(inferred_return_type)?.clone();
+        if raw_return_type.is_void() {
+            raw_return_type = get_null();
+        }
 
-        let array_type = context.get_expression_type(array_arg)?;
+        let array_type = ctx.get_expression_type(array_arg)?;
 
-        let codebase = context.codebase();
+        let codebase = ctx.codebase();
 
         if raw_return_type.has_template_types()
             && let Some(metadata) = callback_metadata
@@ -308,8 +310,7 @@ fn resolve_atomic_with_argument(
         &mut comparison_result,
     );
 
-    let are_disjoint =
-        !union_comparator::can_expression_types_be_identical(codebase, &subject, &conditional.target, false, false);
+    let are_disjoint = !union_comparator::can_be_identical(codebase, &subject, &conditional.target);
 
     if are_disjoint {
         return if conditional.negated { then.types.into_owned() } else { otherwise.types.into_owned() };

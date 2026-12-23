@@ -239,6 +239,17 @@ where
         Rc::new(get_mixed())
     };
 
+    // A `@var` without a name on a destructuring statement types the destructured value, not each target.
+    let source_type = if source_expression.is_some()
+        && assignment_operator.is_none()
+        && matches!(target_expression, Expression::Array(_) | Expression::List(_))
+        && let Some((docblock_type, _)) = get_type_from_var_docblock(context, block_context, artifacts, None, true)
+    {
+        Rc::new(docblock_type)
+    } else {
+        source_type
+    };
+
     if let (Some(target_variable_id), None) = (&target_variable_id, assignment_operator)
         && block_context.flags.inside_loop()
         && !block_context.flags.inside_assignment_operation()
@@ -299,6 +310,10 @@ where
             block_context.locals.insert(*target_variable_id, Rc::clone(existing_target_type));
         }
     } else {
+        if let Some(target_variable_id) = target_variable_id {
+            block_context.remove_variable_from_conflicting_clauses(context, target_variable_id, None);
+        }
+
         let root_var_id = get_root_expression_id(target_expression);
 
         if let Some(root_var_id) = root_var_id
@@ -325,7 +340,7 @@ where
         target_variable_id,
         source_expression,
         Rc::clone(&source_type),
-        false,
+        source_expression.is_none(),
         property_write_kind,
     );
     block_context.flags.set_target_operands_analyzed(was_target_analyzed);
@@ -513,6 +528,7 @@ where
             property_access,
             &source_type,
             target_expression_id,
+            property_write_kind != PropertyWriteKind::Direct,
         )?,
         Expression::ArrayAccess(array_access) => {
             array_assignment::analyze(context, block_context, artifacts, array_access.into(), &source_type)?;
@@ -971,7 +987,11 @@ pub fn analyze_assignment_to_variable<'ctx, 'arena, A>(
         from_docblock = true;
     }
 
-    if !from_docblock && assigned_type.is_mixed() && !variable_id.as_bytes().starts_with(b"$_") {
+    if !from_docblock
+        && assigned_type.is_mixed()
+        && !variable_id.as_bytes().starts_with(b"$_")
+        && !context.collector.report_ignored(IssueCode::MixedAssignment.as_str(), variable_span)
+    {
         let assigned_type_str = assigned_type.get_id();
 
         let mut issue = Issue::warning(format!(

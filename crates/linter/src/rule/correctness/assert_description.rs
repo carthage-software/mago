@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -24,30 +23,13 @@ pub struct AssertDescriptionRule {
     cfg: AssertDescriptionConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct AssertDescriptionConfig {
-    pub level: Level,
-}
-
-impl Default for AssertDescriptionConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for AssertDescriptionConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(AssertDescriptionConfig, Level::Warning);
 
 impl LintRule for AssertDescriptionRule {
     type Config = AssertDescriptionConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Assert Description",
             code: "assert-description",
             description: indoc! {"
@@ -68,15 +50,11 @@ impl LintRule for AssertDescriptionRule {
             category: Category::Correctness,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

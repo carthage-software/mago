@@ -2,7 +2,6 @@ use std::sync::LazyLock;
 
 use foldhash::HashMap;
 use indoc::indoc;
-use schemars::JsonSchema;
 
 use mago_allocator::Arena;
 use mago_reporting::Annotation;
@@ -18,7 +17,6 @@ use mago_syntax::cst::NodeKind;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule::utils::call::function_call_matches_any_iter;
 use crate::rule_meta::RuleMeta;
@@ -30,30 +28,13 @@ pub struct NoMissingFormatArgumentRule {
     cfg: NoMissingFormatArgumentConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoMissingFormatArgumentConfig {
-    pub level: Level,
-}
-
-impl Default for NoMissingFormatArgumentConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for NoMissingFormatArgumentConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoMissingFormatArgumentConfig, Level::Error);
 
 impl LintRule for NoMissingFormatArgumentRule {
     type Config = NoMissingFormatArgumentConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Missing Format Argument",
             code: "no-missing-format-argument",
             description: indoc! {"
@@ -79,15 +60,11 @@ impl LintRule for NoMissingFormatArgumentRule {
             "#},
             category: Category::Correctness,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

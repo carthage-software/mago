@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::cst::identifier::LocalIdentifier;
@@ -48,14 +47,6 @@ pub struct Label<'arena> {
     pub colon: Span,
 }
 
-impl HasSpan for Goto<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.goto.span(), self.terminator.span())
-    }
-}
+mago_span::span_of_fields!(Goto<'_>, goto, terminator);
 
-impl HasSpan for Label<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.name.span(), self.colon)
-    }
-}
+mago_span::span_of_fields!(Label<'_>, name, colon);

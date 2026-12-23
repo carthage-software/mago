@@ -33,17 +33,13 @@ impl FunctionReturnTypeProvider for ArrayFindProvider {
         FunctionTarget::Exact(b"array_find")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let array_type = context.get_expression_type(invocation.get_argument(0, &[b"array"])?)?;
-        let callback_metadata = context.get_callable_metadata(invocation.get_argument(1, &[b"callback"])?)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let array_type = ctx.get_expression_type(call.get_argument(0, &[b"array"])?)?;
+        let callback_metadata = ctx.get_callable_metadata(call.get_argument(1, &[b"callback"])?)?;
         let value_parameter = callback_metadata.parameters.first()?.get_name().0;
         let assertions = callback_metadata.if_true_assertions.get(&value_parameter)?;
 
-        let codebase = context.codebase();
+        let codebase = ctx.codebase();
         let mut value_type: Option<TUnion> = None;
         for atomic in array_type.types.as_ref() {
             let TAtomic::Array(array) = atomic else {

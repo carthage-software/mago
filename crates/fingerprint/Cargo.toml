@@ -23,7 +23,6 @@ serde = []
 [dev-dependencies]
 mago-database = { workspace = true }
 mago-allocator = { workspace = true }
-pretty_assertions = { workspace = true }
 indoc = { workspace = true }
 
 [lints]

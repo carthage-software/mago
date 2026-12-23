@@ -1,6 +1,5 @@
 use strum::Display;
 
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::cst::expression::Expression;
@@ -76,30 +75,10 @@ pub struct NestedVariable<'arena> {
     pub variable: &'arena Variable<'arena>,
 }
 
-impl HasSpan for Variable<'_> {
-    fn span(&self) -> Span {
-        match self {
-            Variable::Direct(node) => node.span(),
-            Variable::Indirect(node) => node.span(),
-            Variable::Nested(node) => node.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(Variable<'_>, Direct, Indirect, Nested);
 
-impl HasSpan for DirectVariable<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(DirectVariable<'_>, span);
 
-impl HasSpan for IndirectVariable<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.dollar_left_brace, self.right_brace)
-    }
-}
+mago_span::span_of_fields!(IndirectVariable<'_>, dollar_left_brace, right_brace);
 
-impl HasSpan for NestedVariable<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.dollar, self.variable.span())
-    }
-}
+mago_span::span_of_fields!(NestedVariable<'_>, dollar, variable);

@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -35,24 +34,7 @@ pub struct UseSimplerExpectationRule {
     cfg: UseSimplerExpectationConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct UseSimplerExpectationConfig {
-    pub level: Level,
-}
-
-impl Default for UseSimplerExpectationConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for UseSimplerExpectationConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(UseSimplerExpectationConfig, Level::Warning);
 
 /// Represents the type of issue detected by this rule.
 #[derive(PartialEq)]
@@ -178,7 +160,7 @@ impl LintRule for UseSimplerExpectationRule {
     type Config = UseSimplerExpectationConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Use Simpler Expectation",
             code: "use-simpler-expectation",
             description: indoc! {"
@@ -222,15 +204,11 @@ impl LintRule for UseSimplerExpectationRule {
             "#},
             category: Category::Clarity,
             requirements: RuleRequirements::Integration(Integration::Pest),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::MethodCall];
-
-        TARGETS
+        &[NodeKind::MethodCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

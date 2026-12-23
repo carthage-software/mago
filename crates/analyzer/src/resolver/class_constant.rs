@@ -1,5 +1,6 @@
 use mago_allocator::Arena;
 use mago_word::Word;
+use mago_word::concat_word;
 
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::class_like_constant::ClassLikeConstantMetadata;
@@ -541,7 +542,9 @@ where
         }
     }
 
-    if metadata.has_incomplete_hierarchy() {
+    if metadata.has_incomplete_hierarchy()
+        || block_context.known_constants.contains(&concat_word!(b"::", const_name.as_bytes()))
+    {
         return Some(ResolvedConstant { const_type: get_mixed(), declaration: None });
     }
 

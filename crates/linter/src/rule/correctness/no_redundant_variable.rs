@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -24,34 +23,13 @@ pub struct NoRedundantVariableRule {
     cfg: NoRedundantVariableConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoRedundantVariableConfig {
-    pub level: Level,
-}
-
-impl Default for NoRedundantVariableConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for NoRedundantVariableConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoRedundantVariableConfig, Level::Warning, disabled);
 
 impl LintRule for NoRedundantVariableRule {
     type Config = NoRedundantVariableConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Variable",
             code: "no-redundant-variable",
             description: indoc! {"
@@ -92,15 +70,11 @@ impl LintRule for NoRedundantVariableRule {
             "#},
             category: Category::Correctness,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Function, NodeKind::Method, NodeKind::Closure];
-
-        TARGETS
+        &[NodeKind::Function, NodeKind::Method, NodeKind::Closure]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {
@@ -264,6 +238,51 @@ mod tests {
                 $name = 'world';
                 $age = 42;
                 return compact('name', 'age');
+            }
+        "#}
+    }
+
+    test_lint_success! {
+        name = compact_marks_names_from_arrays_and_expressions_as_used,
+        rule = NoRedundantVariableRule,
+        code = indoc! {r#"
+            <?php
+
+            function in_an_array() {
+                $a = 1;
+                $b = 2;
+                return compact(['a', ['b']]);
+            }
+
+            function any_name(string $name) {
+                $a = 1;
+                return compact($name);
+            }
+
+            function one_of_two(bool $first) {
+                $a = 1;
+                $b = 2;
+                return compact('a', $first ? 'a' : 'b');
+            }
+
+            function unpacked(array $names) {
+                $a = 1;
+                return compact(...$names);
+            }
+        "#}
+    }
+
+    test_lint_failure! {
+        name = compact_array_marks_only_its_names_as_used,
+        rule = NoRedundantVariableRule,
+        count = 1,
+        code = indoc! {r#"
+            <?php
+
+            function f() {
+                $a = 1;
+                $b = 2;
+                return compact(['a']);
             }
         "#}
     }
@@ -712,6 +731,84 @@ mod tests {
                 $unused = 1;
 
                 require __DIR__ . '/template.php';
+            }
+        "#}
+    }
+
+    test_lint_success! {
+        name = issue_3200_write_through_a_reference_is_used,
+        rule = NoRedundantVariableRule,
+        code = indoc! {r#"
+            <?php
+
+            function set_at_path(array &$data, string $path, mixed $value): void
+            {
+                $cursor = &$data;
+                foreach (explode('.', $path) as $key) {
+                    $cursor = &$cursor[$key];
+                }
+                $cursor = $value;
+            }
+
+            function list_reference(array $pair): array
+            {
+                [, &$second] = $pair;
+                $second = 2;
+                return $pair;
+            }
+
+            function foreach_reference(array $items): array
+            {
+                foreach ($items as &$item) {
+                    $item = 1;
+                }
+                $item = 2;
+                return $items;
+            }
+
+            function array_reference(): array
+            {
+                $count = 0;
+                $seen = ['count' => &$count];
+                $count = 3;
+                return $seen;
+            }
+        "#}
+    }
+
+    test_lint_success! {
+        name = issue_3200_index_of_a_destructured_element_is_read,
+        rule = NoRedundantVariableRule,
+        code = indoc! {r#"
+            <?php
+
+            function store_at(array $map): array
+            {
+                $key = 'a';
+                [$map[$key]] = [1];
+                return $map;
+            }
+
+            function list_key(array $pair): string
+            {
+                $key = 'a';
+                [$key => $value] = $pair;
+                return $value;
+            }
+        "#}
+    }
+
+    test_lint_success! {
+        name = issue_3200_variable_bound_by_reference_writes_through,
+        rule = NoRedundantVariableRule,
+        code = indoc! {r#"
+            <?php
+
+            function reset_rows(array $data): array
+            {
+                $alias = &$data;
+                $alias = [];
+                return $data;
             }
         "#}
     }

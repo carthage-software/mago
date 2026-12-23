@@ -59,6 +59,7 @@ use crate::reconciler::reconcile_keyed_types;
 use crate::statement::analyze_statements;
 use crate::utils::conditional;
 use crate::utils::expression::is_derived_access_path;
+use crate::utils::expression::uses_variable_as_offset;
 use crate::utils::misc::check_for_paradox;
 use crate::utils::misc::check_for_paradoxical_or_operands;
 use crate::utils::symbol_existence::extract_function_constant_existence;
@@ -713,7 +714,13 @@ where
     merge_older_assignments(&mut if_block_context.assigned_variable_ids, assigned_variable_ids);
     merge_older_ids(&mut if_block_context.possibly_assigned_variable_ids, possibly_assigned_variable_ids);
 
-    inherit_branch_context_properties(context, outer_block_context, &if_block_context);
+    inherit_branch_properties(
+        context,
+        outer_block_context,
+        &mut if_block_context,
+        artifacts,
+        &if_statement.body.statements().iter().collect::<Vec<_>>(),
+    );
 
     if !has_leaving_statements {
         retain_unchanged_branch_clauses(&mut if_scope.reasonable_clauses, &old_if_locals, &if_block_context);
@@ -818,6 +825,13 @@ where
             &assigned_in_conditional_variable_ids.keys().copied().collect::<WordSet>(),
         )
         .0;
+        else_if_block_context.clauses.retain(|clause| {
+            !clause.possibilities.keys().any(|key| {
+                assigned_in_conditional_variable_ids
+                    .keys()
+                    .any(|assigned| uses_variable_as_offset(key.as_bytes(), assigned.as_bytes()))
+            })
+        });
     }
 
     let post_condition_context = if_conditional_scope.post_if_context;
@@ -911,6 +925,7 @@ where
                 for conditional_assigned_variable_id in assigned_in_conditional_variable_ids.keys() {
                     if key != conditional_assigned_variable_id
                         && !is_derived_access_path(*key, *conditional_assigned_variable_id)
+                        && !uses_variable_as_offset(key.as_bytes(), conditional_assigned_variable_id.as_bytes())
                     {
                         continue;
                     }
@@ -1094,7 +1109,13 @@ where
     merge_older_assignments(&mut else_if_block_context.assigned_variable_ids, pre_assigned_variable_ids);
     merge_older_ids(&mut else_if_block_context.possibly_assigned_variable_ids, pre_possibly_assigned_variable_ids);
 
-    inherit_branch_context_properties(context, outer_block_context, &else_if_block_context);
+    inherit_branch_properties(
+        context,
+        outer_block_context,
+        &mut else_if_block_context,
+        artifacts,
+        &else_if_clause.1.iter().collect::<Vec<_>>(),
+    );
 
     let final_actions =
         ControlAction::from_statements(else_if_clause.1.iter().collect(), vec![], Some(artifacts), true);
@@ -1362,8 +1383,14 @@ where
     merge_older_assignments(&mut else_block_context.assigned_variable_ids, pre_assigned_variable_ids);
     merge_older_ids(&mut else_block_context.possibly_assigned_variable_ids, pre_possibly_assigned_variable_ids);
 
-    if else_statements.is_some() {
-        inherit_branch_context_properties(context, outer_block_context, else_block_context);
+    if let Some(else_statements) = else_statements {
+        inherit_branch_properties(
+            context,
+            outer_block_context,
+            else_block_context,
+            artifacts,
+            &else_statements.iter().collect::<Vec<_>>(),
+        );
     }
 
     let final_actions = match else_statements {
@@ -1554,6 +1581,14 @@ fn update_if_scope<'ctx, A>(
     let mut removed_variables = WordSet::default();
     let mut redefined_variables =
         if_block_context.get_redefined_locals(&outer_block_context.locals, false, &mut removed_variables);
+    for variable_id in new_assigned_variable_ids.keys() {
+        if !redefined_variables.contains_key(variable_id)
+            && outer_block_context.locals.contains_key(variable_id)
+            && let Some(variable_type) = if_block_context.locals.get(variable_id)
+        {
+            redefined_variables.insert(*variable_id, Rc::clone(variable_type));
+        }
+    }
     let has_new_locals = outer_block_context.locals.len() - removed_variables.len() < if_block_context.locals.len();
     if_scope
         .removed_variables
@@ -1811,6 +1846,26 @@ fn synthesize_branch_discriminator_clauses(
     }
 
     clauses
+}
+
+/// A branch that returns takes its pass-by-reference constraints with it; nothing after the `if` sees them.
+fn inherit_branch_properties<'ctx, A>(
+    context: &mut Context<'ctx, '_, A>,
+    outer_block_context: &mut BlockContext<'ctx>,
+    branch_block_context: &mut BlockContext<'ctx>,
+    artifacts: &AnalysisArtifacts,
+    statements: &[&Statement<'_>],
+) where
+    A: Arena,
+{
+    let actions = ControlAction::from_statements(statements.to_vec(), vec![], Some(artifacts), false);
+    if actions.len() == 1 && actions.contains(ControlAction::Return) {
+        let constraints = std::mem::take(&mut branch_block_context.by_reference_constraints);
+        inherit_branch_context_properties(context, outer_block_context, branch_block_context);
+        branch_block_context.by_reference_constraints = constraints;
+    } else {
+        inherit_branch_context_properties(context, outer_block_context, branch_block_context);
+    }
 }
 
 fn get_branch_control_flags(final_actions: &ControlActionSet) -> (bool, bool, bool, bool) {

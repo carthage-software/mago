@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -28,34 +27,13 @@ pub struct NoArrayAccumulationInLoopRule {
     cfg: NoArrayAccumulationInLoopConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoArrayAccumulationInLoopConfig {
-    pub level: Level,
-}
-
-impl Default for NoArrayAccumulationInLoopConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for NoArrayAccumulationInLoopConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoArrayAccumulationInLoopConfig, Level::Warning, disabled);
 
 impl LintRule for NoArrayAccumulationInLoopRule {
     type Config = NoArrayAccumulationInLoopConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Array Accumulation In Loop",
             code: "no-array-accumulation-in-loop",
             description: indoc! {"
@@ -87,15 +65,11 @@ impl LintRule for NoArrayAccumulationInLoopRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::For, NodeKind::Foreach, NodeKind::While, NodeKind::DoWhile];
-
-        TARGETS
+        &[NodeKind::For, NodeKind::Foreach, NodeKind::While, NodeKind::DoWhile]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

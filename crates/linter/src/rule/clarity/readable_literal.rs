@@ -82,9 +82,7 @@ impl LintRule for ReadableLiteralRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::LiteralInteger, NodeKind::LiteralFloat];
-
-        TARGETS
+        &[NodeKind::LiteralInteger, NodeKind::LiteralFloat]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

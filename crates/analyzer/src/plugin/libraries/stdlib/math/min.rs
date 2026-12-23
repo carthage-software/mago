@@ -38,18 +38,14 @@ impl FunctionReturnTypeProvider for MinProvider {
     }
 
     #[allow(clippy::similar_names)]
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let arg_count = invocation.argument_count();
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let arg_count = call.argument_count();
         if arg_count >= 2 {
-            return get_min_of_args(context, invocation);
+            return get_min_of_args(ctx, call);
         }
 
-        let value = invocation.get_argument(0, &[b"value"])?;
-        let value_type = context.get_expression_type(value)?;
+        let value = call.get_argument(0, &[b"value"])?;
+        let value_type = ctx.get_expression_type(value)?;
 
         if let Some(elements) = get_known_element_integers(value_type) {
             let lower = elements
@@ -65,9 +61,9 @@ impl FunctionReturnTypeProvider for MinProvider {
         let mut resulting_type = None;
         for array_type in collect_arrays(value_type)? {
             resulting_type = Some(add_optional_union_type(
-                get_array_value_parameter(array_type, context.codebase),
+                get_array_value_parameter(array_type, ctx.codebase),
                 resulting_type.as_ref(),
-                context.codebase,
+                ctx.codebase,
             ));
         }
 

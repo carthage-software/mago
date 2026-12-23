@@ -34,22 +34,18 @@ impl FunctionReturnTypeProvider for HtmlEscapeProvider {
         FunctionTarget::ExactMultiple(&[b"htmlspecialchars", b"htmlentities"])
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        if !context.get_expression_type(invocation.get_argument(0, &[b"string"])?)?.is_non_empty_string() {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        if !ctx.get_expression_type(call.get_argument(0, &[b"string"])?)?.is_non_empty_string() {
             return None;
         }
 
-        let substitutes = match invocation.get_argument(1, &[b"flags"]) {
-            Some(flags) => context.get_expression_type(flags)?.types.iter().all(|atomic| {
+        let substitutes = match call.get_argument(1, &[b"flags"]) {
+            Some(flags) => ctx.get_expression_type(flags)?.types.iter().all(|atomic| {
                 atomic
                     .get_literal_int_value()
                     .is_some_and(|flags| flags & ENT_SUBSTITUTE != 0 && flags & ENT_IGNORE == 0)
             }),
-            None => context.settings().version >= PHPVersion::PHP81,
+            None => ctx.settings().version >= PHPVersion::PHP81,
         };
 
         substitutes.then(get_non_empty_string)

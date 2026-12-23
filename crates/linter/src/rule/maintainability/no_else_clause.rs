@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -14,7 +13,6 @@ use mago_syntax::cst::NodeKind;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule_meta::RuleMeta;
 use crate::settings::RuleSettings;
@@ -25,30 +23,13 @@ pub struct NoElseClauseRule {
     cfg: NoElseClauseConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoElseClauseConfig {
-    pub level: Level,
-}
-
-impl Default for NoElseClauseConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for NoElseClauseConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoElseClauseConfig, Level::Help);
 
 impl LintRule for NoElseClauseRule {
     type Config = NoElseClauseConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Else Clause",
             code: "no-else-clause",
             description: indoc! {r"
@@ -86,15 +67,11 @@ impl LintRule for NoElseClauseRule {
             category: Category::Maintainability,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::If];
-
-        TARGETS
+        &[NodeKind::If]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

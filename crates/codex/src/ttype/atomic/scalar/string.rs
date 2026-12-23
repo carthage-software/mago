@@ -370,6 +370,12 @@ impl TString {
             (None, None) => {}
         }
 
+        let is_numeric = self.is_numeric || other.is_numeric;
+        let is_callable = self.is_callable || other.is_callable;
+        if is_numeric && is_callable {
+            return None;
+        }
+
         let casing = match (self.casing, other.casing) {
             (TStringCasing::Unspecified, casing) | (casing, TStringCasing::Unspecified) => casing,
             (left, right) if left == right => left,
@@ -384,10 +390,10 @@ impl TString {
 
         Some(Self::new(
             literal,
-            self.is_numeric || other.is_numeric,
+            is_numeric,
             self.is_truthy || other.is_truthy,
             self.is_non_empty || other.is_non_empty,
-            self.is_callable || other.is_callable,
+            is_callable,
             casing,
         ))
     }

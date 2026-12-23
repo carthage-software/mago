@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -29,30 +28,13 @@ pub struct NoUnescapedOutputRule {
     cfg: NoUnescapedOutputConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoUnescapedOutputConfig {
-    pub level: Level,
-}
-
-impl Default for NoUnescapedOutputConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for NoUnescapedOutputConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoUnescapedOutputConfig, Level::Error);
 
 impl LintRule for NoUnescapedOutputRule {
     type Config = NoUnescapedOutputConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Unescaped Output",
             code: "no-unescaped-output",
             description: indoc! {"
@@ -75,9 +57,7 @@ impl LintRule for NoUnescapedOutputRule {
             "},
             category: Category::Security,
             requirements: RuleRequirements::Integration(Integration::WordPress),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {

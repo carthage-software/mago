@@ -1,4 +1,5 @@
 use mago_allocator::Arena;
+use mago_codex::metadata::CodebaseMetadata;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -70,9 +71,22 @@ fn check_class_like_import<A>(context: &mut Context<'_, '_, A>, name: &Identifie
 where
     A: Arena,
 {
-    if !context.codebase.class_like_exists(fqn) && !context.codebase.namespace_exists(fqn) {
+    if !context.codebase.class_like_exists(fqn) && !names_a_namespace(context.codebase, fqn) {
         report_non_existent_import(context, name.span(), fqn, "class, interface, trait, or enum");
     }
+}
+
+/// Whether `fqn` names a namespace that holds a class-like, a constant or a function.
+fn names_a_namespace(codebase: &CodebaseMetadata, fqn: &[u8]) -> bool {
+    if codebase.namespace_exists(fqn) {
+        return true;
+    }
+
+    let mut prefix = fqn.to_ascii_lowercase();
+    prefix.push(b'\\');
+
+    codebase.constants.keys().any(|name| name.as_bytes().starts_with(&prefix))
+        || codebase.function_likes.keys().any(|(class, name)| class.is_empty() && name.as_bytes().starts_with(&prefix))
 }
 
 fn check_typed_import<A>(context: &mut Context<'_, '_, A>, name: &Identifier<'_>, fqn: &[u8], use_type: &UseType<'_>)
@@ -113,7 +127,7 @@ fn check_maybe_typed_import<A>(
             }
         }
         None => {
-            if !context.codebase.class_like_exists(fqn) && !context.codebase.namespace_exists(fqn) {
+            if !context.codebase.class_like_exists(fqn) && !names_a_namespace(context.codebase, fqn) {
                 report_non_existent_import(context, name.span(), fqn, "class, interface, trait, or enum");
             }
         }

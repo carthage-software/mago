@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_bytes::BytesDisplay;
 use mago_reporting::Annotation;
@@ -15,7 +14,6 @@ use mago_twig_syntax::cst::NodeKind;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule::utils::is_not_snake_case;
 use crate::rule::utils::snake_case;
@@ -29,34 +27,13 @@ pub struct VariableNameRule {
     pub(crate) cfg: VariableNameConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct VariableNameConfig {
-    pub level: Level,
-}
-
-impl Default for VariableNameConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for VariableNameConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(VariableNameConfig, Level::Warning, disabled);
 
 impl LintRule for VariableNameRule {
     type Config = VariableNameConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Variable Name",
             code: "twig-variable-name",
             description: indoc! {r"
@@ -73,22 +50,18 @@ impl LintRule for VariableNameRule {
             "},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[
+        &[
             NodeKind::For,
             NodeKind::Set,
             NodeKind::Import,
             NodeKind::ImportedMacro,
             NodeKind::ArrowFunction,
             NodeKind::Binary,
-        ];
-
-        TARGETS
+        ]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

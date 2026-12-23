@@ -33,18 +33,14 @@ impl FunctionReturnTypeProvider for AbsProvider {
         FunctionTarget::ExactMultiple(&[b"abs", b"psl\\math\\abs"])
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let arg = invocation.get_argument(0, &[b"num"])?;
-        let arg_type = context.get_expression_type(arg)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let arg = call.get_argument(0, &[b"num"])?;
+        let arg_type = ctx.get_expression_type(arg)?;
         if arg_type.types.iter().any(TAtomic::is_float) {
-            return absolute_floats(context, arg_type);
+            return absolute_floats(ctx, arg_type);
         }
 
-        absolute_integers(context, arg_type)
+        absolute_integers(ctx, arg_type)
     }
 }
 

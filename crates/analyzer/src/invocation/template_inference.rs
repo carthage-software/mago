@@ -276,6 +276,20 @@ where
     input_objects
 }
 
+fn resolve_template_constraint<'constraint>(
+    constraint: &'constraint TUnion,
+    template_result: &TemplateResult,
+    codebase: &CodebaseMetadata,
+) -> Cow<'constraint, TUnion> {
+    if !constraint.types.iter().any(TAtomic::is_generic_parameter) {
+        return Cow::Borrowed(constraint);
+    }
+
+    let replaced = inferred_type_replacer::replace(constraint, template_result, codebase);
+
+    Cow::Owned(TUnion::from_vec(expand_generic_parameters_to_constraints(&replaced)))
+}
+
 fn expand_generic_parameters_to_constraints(union: &TUnion) -> Vec<TAtomic> {
     let mut atomics = Vec::with_capacity(union.types.len());
     for atomic in union.types.iter() {
@@ -414,6 +428,30 @@ fn infer_templates_from_input_and_container_types<A>(
         input_type
     };
 
+    let container_has_true =
+        concrete_container_parts.iter().any(|atomic| matches!(atomic, TAtomic::Scalar(scalar) if scalar.is_true()));
+    let container_has_false =
+        concrete_container_parts.iter().any(|atomic| matches!(atomic, TAtomic::Scalar(scalar) if scalar.is_false()));
+    let input_type = if has_bare_generic_parameter
+        && container_has_true != container_has_false
+        && input_type.types.iter().any(|atomic| matches!(atomic, TAtomic::Scalar(scalar) if scalar.is_general_bool()))
+    {
+        Cow::Owned(TUnion::from_vec(
+            input_type
+                .types
+                .iter()
+                .flat_map(|atomic| match atomic {
+                    TAtomic::Scalar(scalar) if scalar.is_general_bool() => {
+                        vec![TAtomic::Scalar(TScalar::r#true()), TAtomic::Scalar(TScalar::r#false())]
+                    }
+                    atomic => vec![atomic.clone()],
+                })
+                .collect(),
+        ))
+    } else {
+        input_type
+    };
+
     let residual_input_types = input_type
         .types
         .iter()
@@ -422,18 +460,15 @@ fn infer_templates_from_input_and_container_types<A>(
                 && !concrete_container_parts.iter().any(|container_atomic| {
                     if has_generic_class_string
                         && matches!(argument_atomic, TAtomic::Scalar(TScalar::ClassLikeString(_)))
-                        && matches!(container_atomic, TAtomic::Scalar(TScalar::String(_)))
+                        && matches!(
+                            container_atomic,
+                            TAtomic::Scalar(TScalar::String(_) | TScalar::Generic | TScalar::ArrayKey)
+                        )
                     {
                         return false;
                     }
 
-                    atomic_comparator::is_contained_by(
-                        context.codebase,
-                        argument_atomic,
-                        container_atomic,
-                        false,
-                        &mut ComparisonResult::default(),
-                    )
+                    atomic_comparator::is_contained(context.codebase, argument_atomic, container_atomic)
                 })
         })
         .cloned()
@@ -894,15 +929,7 @@ fn infer_templates_from_input_and_container_types<A>(
                         let input_param_for_inference = match container_parameter_type.types.as_ref() {
                             [TAtomic::GenericParameter(parameter)] if !parameter.constraint.is_mixed() => {
                                 let fits = |input: &TUnion, container: &TUnion| {
-                                    union_comparator::is_contained_by(
-                                        context.codebase,
-                                        input,
-                                        container,
-                                        false,
-                                        false,
-                                        false,
-                                        &mut ComparisonResult::default(),
-                                    )
+                                    union_comparator::is_contained(context.codebase, input, container)
                                 };
 
                                 if fits(&parameter.constraint, &input_param_for_inference) {
@@ -944,6 +971,7 @@ fn infer_templates_from_input_and_container_types<A>(
 
                         // A callable parameter is an input, so the type it accepts caps the template.
                         if let [TAtomic::GenericParameter(parameter)] = container_parameter_type.types.as_ref()
+                            && !has_callable_alternatives
                             && !input_signature.is_closure()
                             && input_signature.get_source().is_none()
                             && !input_param_for_inference.is_mixed()
@@ -1217,14 +1245,10 @@ fn infer_templates_from_input_and_container_types<A>(
                                     );
 
                                     if !constraint.has_template_types()
-                                        && !union_comparator::is_contained_by(
+                                        && !union_comparator::is_contained(
                                             context.codebase,
                                             &inferred_bound,
                                             &constraint,
-                                            false,
-                                            false,
-                                            false,
-                                            &mut ComparisonResult::default(),
                                         )
                                     {
                                         violations.push(TemplateInferenceViolation {
@@ -1362,7 +1386,7 @@ fn infer_templates_from_input_and_container_types<A>(
                     && !union_comparator::is_contained_by(
                         context.codebase,
                         &lower_bound_type,
-                        &constraint_union,
+                        &resolve_template_constraint(&constraint_union, template_result, context.codebase),
                         false,
                         false,
                         false,
@@ -1379,7 +1403,7 @@ fn infer_templates_from_input_and_container_types<A>(
                         if !union_comparator::is_contained_by(
                             context.codebase,
                             &lower_bound_type,
-                            &template.constraint,
+                            &resolve_template_constraint(&template.constraint, template_result, context.codebase),
                             false,
                             false,
                             false,
@@ -1444,12 +1468,10 @@ fn infer_templates_from_input_and_container_types<A>(
                             && (sibling.any_child_node(holds_this_template)
                                 || (!mentions_other_template(TypeRef::Atomic(sibling))
                                     && !sibling.any_child_node(mentions_other_template)))
-                            && atomic_comparator::is_contained_by(
+                            && atomic_comparator::is_contained(
                                 context.codebase,
                                 input_atomic,
                                 &resolve_atomic_unbound_templates(sibling),
-                                false,
-                                &mut ComparisonResult::default(),
                             )
                     })
                 })
@@ -1675,15 +1697,7 @@ fn infer_templates_from_input_and_container_types<A>(
         }
 
         if re_resolved_constraint != constraint
-            && union_comparator::is_contained_by(
-                context.codebase,
-                &inferred_type,
-                &re_resolved_constraint,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::default(),
-            )
+            && union_comparator::is_contained(context.codebase, &inferred_type, &re_resolved_constraint)
         {
             continue;
         }
@@ -1754,15 +1768,7 @@ pub fn infer_templates_for_method_call<'ctx, A>(
             continue;
         };
 
-        if !union_comparator::is_contained_by(
-            context.codebase,
-            &actual_type,
-            &where_constraint.type_union,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::default(),
-        ) {
+        if !union_comparator::is_contained(context.codebase, &actual_type, &where_constraint.type_union) {
             continue;
         }
 

@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -27,30 +26,13 @@ pub struct NoRedundantIssetRule {
     cfg: NoRedundantIssetConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoRedundantIssetConfig {
-    pub level: Level,
-}
-
-impl Default for NoRedundantIssetConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for NoRedundantIssetConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoRedundantIssetConfig, Level::Help);
 
 impl LintRule for NoRedundantIssetRule {
     type Config = NoRedundantIssetConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Isset",
             code: "no-redundant-isset",
             description: indoc! {"
@@ -76,15 +58,11 @@ impl LintRule for NoRedundantIssetRule {
             "},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::IssetConstruct];
-
-        TARGETS
+        &[NodeKind::IssetConstruct]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

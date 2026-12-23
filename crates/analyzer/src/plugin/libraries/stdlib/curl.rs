@@ -45,12 +45,8 @@ impl FunctionReturnTypeProvider for CurlGetinfoProvider {
         FunctionTarget::Exact(b"curl_getinfo")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let option_type = context.get_expression_type(invocation.get_argument(1, &[b"option"])?)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let option_type = ctx.get_expression_type(call.get_argument(1, &[b"option"])?)?;
 
         let atomics = option_type
             .types
@@ -61,7 +57,7 @@ impl FunctionReturnTypeProvider for CurlGetinfoProvider {
             .flat_map(|union| union.types.into_owned())
             .collect::<Vec<TAtomic>>();
 
-        Some(TUnion::from_vec(combine(atomics, context.codebase(), CombinerOptions::default())))
+        Some(TUnion::from_vec(combine(atomics, ctx.codebase(), CombinerOptions::default())))
     }
 }
 

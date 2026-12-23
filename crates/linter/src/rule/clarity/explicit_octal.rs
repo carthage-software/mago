@@ -1,7 +1,6 @@
 use indoc::indoc;
 use mago_allocator::Arena;
 use mago_text_edit::TextEdit;
-use schemars::JsonSchema;
 
 use mago_php_version::PHPVersion;
 use mago_php_version::PHPVersionRange;
@@ -26,24 +25,7 @@ pub struct ExplicitOctalRule {
     cfg: ExplicitOctalConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct ExplicitOctalConfig {
-    pub level: Level,
-}
-
-impl Default for ExplicitOctalConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for ExplicitOctalConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(ExplicitOctalConfig, Level::Warning);
 
 impl LintRule for ExplicitOctalRule {
     type Config = ExplicitOctalConfig;
@@ -73,9 +55,7 @@ impl LintRule for ExplicitOctalRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::LiteralInteger];
-
-        TARGETS
+        &[NodeKind::LiteralInteger]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

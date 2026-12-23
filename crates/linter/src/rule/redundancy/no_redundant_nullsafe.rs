@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -28,30 +27,13 @@ pub struct NoRedundantNullsafeRule {
     cfg: NoRedundantNullsafeConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoRedundantNullsafeConfig {
-    pub level: Level,
-}
-
-impl Default for NoRedundantNullsafeConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for NoRedundantNullsafeConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoRedundantNullsafeConfig, Level::Help);
 
 impl LintRule for NoRedundantNullsafeRule {
     type Config = NoRedundantNullsafeConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Nullsafe",
             code: "no-redundant-nullsafe",
             description: indoc! {"
@@ -85,15 +67,11 @@ impl LintRule for NoRedundantNullsafeRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Binary, NodeKind::IssetConstruct];
-
-        TARGETS
+        &[NodeKind::Binary, NodeKind::IssetConstruct]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

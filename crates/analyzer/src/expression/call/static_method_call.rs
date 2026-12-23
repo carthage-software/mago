@@ -210,7 +210,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                 self.span(),
                 this_variable,
                 method_resolution.encountered_mixed,
-                expression_is_nullsafe(self.class) || method_resolution.encountered_null,
+                expression_is_nullsafe(self.class),
                 class_has_nullsafe_null,
             )?;
         }

@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -25,30 +24,13 @@ pub struct NoGlobalRule {
     cfg: NoGlobalConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoGlobalConfig {
-    pub level: Level,
-}
-
-impl Default for NoGlobalConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for NoGlobalConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoGlobalConfig, Level::Error);
 
 impl LintRule for NoGlobalRule {
     type Config = NoGlobalConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Global",
             code: "no-global",
             description: indoc! {"
@@ -74,15 +56,11 @@ impl LintRule for NoGlobalRule {
             category: Category::Safety,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Global, NodeKind::DirectVariable];
-
-        TARGETS
+        &[NodeKind::Global, NodeKind::DirectVariable]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -71,7 +71,6 @@ test_case!(opening_tag_with_namespace_and_trailing_close_tag);
 test_case!(opening_tag_with_namespace_and_trailing_close_tag_without_newline);
 test_case!(opening_tag_with_close_tag_ending_statement);
 test_case!(callee_needs_parens);
-test_case!(nested_unary_signs);
 test_case!(binary_before_static_access);
 test_case!(php83_instantiation_with_member_access_parentheses, PHPVersion::PHP83);
 test_case!(php84_instantiation_with_member_access_parentheses, PHPVersion::PHP84);
@@ -611,6 +610,12 @@ test_case!(idempotency_preserved_chain_first_method);
 test_case!(idempotency_sort_class_methods);
 test_case!(issue_2806);
 test_case!(issue_3169);
+test_case!(issue_3206);
+test_case!(issue_3206_concatenation);
+test_case!(double_unary_sign);
+test_case!(low_precedence_operand_of_yield_and_print);
+test_case!(pipe_and_assignment_operand_parentheses);
+test_case!(open_ended_operand_before_operator);
 
 #[test]
 fn trailing_closing_tag_as_braceless_body() {
