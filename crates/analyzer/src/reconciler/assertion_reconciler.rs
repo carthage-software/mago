@@ -1665,6 +1665,22 @@ where
         return Some(sub_atomic.clone());
     };
 
+    if let TAtomic::Object(TObject::Named(super_named_object)) = super_atomic
+        && super_named_object.is_static
+        && !named_object.is_static
+    {
+        let mut late_static = named_object.clone();
+        late_static.is_static = true;
+        late_static.is_this = super_named_object.is_this;
+
+        return intersect_contained_atomic_with_another(
+            context,
+            super_atomic,
+            &TAtomic::Object(TObject::Named(late_static)),
+            generic_coercion,
+        );
+    }
+
     if let TAtomic::Iterable(iterable) = super_atomic
         && named_object.get_type_parameters().is_none()
         && (named_object.name.as_bytes().eq_ignore_ascii_case(b"Iterator")
