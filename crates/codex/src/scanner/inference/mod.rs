@@ -1044,6 +1044,13 @@ where
                 )
                 .and_then(|v| {
                     v.get_single_array_key().or_else(|| match v.types.as_ref() {
+                        [atomic] if atomic.is_true() => Some(ArrayKey::Integer(1)),
+                        [atomic] if atomic.is_false() => Some(ArrayKey::Integer(0)),
+                        [TAtomic::Null] => Some(ArrayKey::String(word(""))),
+                        [TAtomic::Scalar(TScalar::Float(float))] => float
+                            .get_literal_value()
+                            .filter(|value| value.is_finite() && value.abs() < 9.2e18)
+                            .map(|value| ArrayKey::Integer(value as i64)),
                         [
                             TAtomic::Reference(TReference::Member {
                                 class_like_name,

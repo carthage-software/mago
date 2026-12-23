@@ -4687,6 +4687,7 @@ test_case!(foreach_rebinding_forgets_value_properties);
 test_case!(class_string_against_literal_and_cased_strings);
 test_case!(bitwise_not_in_constant_keeps_its_type);
 test_case!(constant_array_plus_is_an_array);
+test_case!(constant_array_casts_its_keys);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
