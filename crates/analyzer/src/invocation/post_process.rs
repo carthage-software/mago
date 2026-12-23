@@ -1345,15 +1345,11 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
     });
 
     if !preserves_stable_method_results {
-        block_context.stable_method_call_assertions.clear();
-        block_context.stable_method_calls.clear();
         if preserves_property_narrowings {
-            let references_method_call =
-                |clause: &Rc<Clause>| clause.possibilities.keys().copied().any(references_method_call_key);
-            block_context.locals.retain(|key, _| !references_method_call_key(*key));
-            block_context.clauses.retain(|clause| !references_method_call(clause));
-            block_context.reconciled_expression_clauses.retain(|clause| !references_method_call(clause));
-            block_context.retain_valid_class_type_relations();
+            forget_method_call_results(block_context);
+        } else {
+            block_context.stable_method_call_assertions.clear();
+            block_context.stable_method_calls.clear();
         }
     }
 
@@ -1722,6 +1718,17 @@ fn array_has_string_keys(atomic: &TAtomic) -> bool {
 
     keyed.known_items.as_ref().is_some_and(|items| items.keys().any(|key| matches!(key, ArrayKey::String(_))))
         || keyed.get_generic_parameters().is_some_and(|(key_type, _)| key_type.types.iter().all(TAtomic::is_string))
+}
+
+pub(crate) fn forget_method_call_results(block_context: &mut BlockContext<'_>) {
+    block_context.stable_method_call_assertions.clear();
+    block_context.stable_method_calls.clear();
+    let references_method_call =
+        |clause: &Rc<Clause>| clause.possibilities.keys().copied().any(references_method_call_key);
+    block_context.locals.retain(|key, _| !references_method_call_key(*key));
+    block_context.clauses.retain(|clause| !references_method_call(clause));
+    block_context.reconciled_expression_clauses.retain(|clause| !references_method_call(clause));
+    block_context.retain_valid_class_type_relations();
 }
 
 fn references_method_call_key(key: Word) -> bool {

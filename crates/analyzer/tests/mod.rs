@@ -4621,6 +4621,7 @@ test_case!(union_receiver_merges_reference_constraints);
 test_case!(in_place_property_write_on_union_receiver);
 test_case!(defined_guards_class_constant);
 test_case!(intersection_member_order_keeps_type_arguments);
+test_case!(unresolved_call_forgets_method_results);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
