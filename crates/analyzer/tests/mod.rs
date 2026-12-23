@@ -4692,6 +4692,7 @@ test_case!(constant_coalesce_of_other_class_constant);
 test_case!(check_of_coalesce_with_passing_default);
 test_case!(elseif_reassigning_key_forgets_item);
 test_case!(else_reassigning_type_before_if_keeps_it);
+test_case!(static_call_on_class_string_template_union);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
