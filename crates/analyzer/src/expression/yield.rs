@@ -543,7 +543,10 @@ where
                     value = Some(add_optional_union_type(v, value.as_ref(), context.codebase));
                     sent = Some(get_mixed());
                     r#return = Some(get_mixed());
-                } else {
+                } else if !iterable_type.types.iter().any(|other| {
+                    other.get_generator_parameters().is_some()
+                        || get_iterable_parameters(other, context.codebase).is_some()
+                }) {
                     context.collector.report_with_code(
                     IssueCode::InvalidGeneratorReturnType,
                     Issue::error(format!(
