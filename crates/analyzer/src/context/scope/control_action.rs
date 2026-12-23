@@ -530,16 +530,6 @@ impl ControlAction {
     pub const fn is_break_immediate_loop(self) -> bool {
         matches!(self, ControlAction::BreakImmediateLoop)
     }
-
-    #[inline]
-    pub const fn is_leave_switch(self) -> bool {
-        matches!(self, ControlAction::BreakImmediateLoop)
-    }
-
-    #[inline]
-    pub const fn is_break_or_continue(self) -> bool {
-        matches!(self, ControlAction::Break | ControlAction::Continue)
-    }
 }
 
 impl BreakType {
