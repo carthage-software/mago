@@ -185,7 +185,8 @@ pub fn reconcile_keyed_types<'ctx, A>(
         if memchr::memmem::find(key_str, b"::").is_some()
             && !key_str.contains(&b'$')
             && !key_str.contains(&b'[')
-            && (key_str.len() < 7 || key_str[key_str.len() - 7..].eq_ignore_ascii_case(b"::class"))
+            && key_str.len() >= 7
+            && key_str[key_str.len() - 7..].eq_ignore_ascii_case(b"::class")
         {
             continue;
         }
