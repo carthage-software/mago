@@ -43,6 +43,7 @@ use mago_codex::ttype::expander::expand_union;
 use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_empty_keyed_array;
 use mago_codex::ttype::get_mixed;
+use mago_codex::ttype::get_mixed_keyed_array;
 use mago_codex::ttype::get_never;
 use mago_codex::ttype::shared::EMPTY_KEYED_ARRAY_ATOMIC;
 use mago_codex::ttype::template::TemplateResult;
@@ -1365,6 +1366,46 @@ fn forget_closure_captured_properties(
     }
 }
 
+/// A reference stored in an array item survives copying the array, so a callee that
+/// gets the array may write the variable bound into it.
+fn forget_variables_bound_into_arguments<'ctx, 'arena, A>(
+    context: &Context<'ctx, 'arena, A>,
+    block_context: &mut BlockContext<'ctx>,
+    invocation: &Invocation<'ctx, '_, 'arena>,
+) where
+    A: Arena,
+{
+    let mut bound_variables = Vec::new();
+    for argument in invocation.arguments_source.iter_arguments() {
+        let Some(argument_id) =
+            argument.value().and_then(|value| get_block_expression_id(value, context, block_context))
+        else {
+            continue;
+        };
+
+        let prefix = concat_word!(argument_id.as_bytes(), b"[");
+        for (reference, referenced) in &block_context.references_in_scope {
+            if reference.as_bytes().starts_with(prefix.as_bytes()) && !bound_variables.contains(referenced) {
+                bound_variables.push(*referenced);
+            }
+        }
+    }
+
+    for bound in bound_variables {
+        let Some(existing) = block_context.locals.get(&bound) else {
+            continue;
+        };
+
+        let widened = if existing.is_array() { get_mixed_keyed_array() } else { get_mixed() };
+        block_context.locals.retain(|var_id, _| !is_descendant_of_any(*var_id, &[bound]));
+        block_context.locals.insert(bound, Rc::new(widened));
+        block_context.clauses.retain(|clause| clause.wedge || !clause.possibilities.contains_key(&bound));
+        block_context
+            .reconciled_expression_clauses
+            .retain(|clause| clause.wedge || !clause.possibilities.contains_key(&bound));
+    }
+}
+
 fn clear_object_property_narrowings<'ctx, 'arena, A>(
     context: &Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,
@@ -1614,6 +1655,10 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
                 clause.wedge || !clause.possibilities.keys().copied().any(|k| touched_globals.contains(&k))
             });
         }
+    }
+
+    if !block_context.references_in_scope.is_empty() && !metadata.is_some_and(|metadata| metadata.flags.is_built_in()) {
+        forget_variables_bound_into_arguments(context, block_context, invocation);
     }
 
     let mut this_escapes = matches!(receiver_variable, Some(v) if v == b"$this");
