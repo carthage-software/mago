@@ -132,6 +132,7 @@ struct ArrayCreationInfo {
     known_int_offset: bool,
     unkeyed_minimum_count: usize,
     unknown_key_values: Vec<(TUnion, TUnion)>,
+    from_docblock: bool,
 }
 
 impl ArrayCreationInfo {
@@ -192,6 +193,7 @@ where
         known_int_offset: true,
         unkeyed_minimum_count: 0,
         unknown_key_values: Vec::new(),
+        from_docblock: false,
     };
 
     for element in elements {
@@ -679,7 +681,8 @@ where
         elements
     };
 
-    let array_type = if !array_creation_info.property_types.is_empty() {
+    let from_docblock = array_creation_info.from_docblock;
+    let mut array_type = if !array_creation_info.property_types.is_empty() {
         if array_creation_info.is_list {
             let element_type = item_value_type.unwrap_or_else(get_never);
             let known_elements = array_creation_info
@@ -738,6 +741,7 @@ where
         }))])
     };
 
+    array_type.set_from_docblock(from_docblock);
     artifacts.set_expression_type(&expression_span, array_type);
 
     Ok(())
@@ -891,6 +895,7 @@ fn handle_variadic_array_element<'arena, A>(
     A: Arena,
 {
     let mut all_non_empty = true;
+    array_creation_info.from_docblock |= variadic_array_element_type.from_docblock();
 
     if let [TAtomic::Array(spread)] = variadic_array_element_type.types.as_ref()
         && spread.is_non_empty()

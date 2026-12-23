@@ -4736,6 +4736,7 @@ test_case!(class_string_of_template_bounded_by_template);
 test_case!(reference_in_array_item_written_by_call);
 test_case!(closure_capturing_by_reference_returns_declared_type);
 test_case!(array_key_loosely_equal_to_float);
+test_case!(array_spread_keeps_docblock_origin);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
