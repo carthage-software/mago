@@ -1,6 +1,3 @@
-use mago_span::HasSpan;
-use mago_span::Span;
-
 use crate::cst::cst::expression::Expression;
 use crate::cst::cst::keyword::Keyword;
 
@@ -11,8 +8,4 @@ pub struct Clone<'arena> {
     pub object: &'arena Expression<'arena>,
 }
 
-impl HasSpan for Clone<'_> {
-    fn span(&self) -> Span {
-        self.clone.span().join(self.object.span())
-    }
-}
+mago_span::span_of_fields!(Clone<'_>, clone, object);

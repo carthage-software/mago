@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::cst::expression::Expression;
@@ -40,14 +39,6 @@ pub struct Echo<'arena> {
     pub terminator: Terminator<'arena>,
 }
 
-impl HasSpan for EchoTag<'_> {
-    fn span(&self) -> Span {
-        self.tag.join(self.terminator.span())
-    }
-}
+mago_span::span_of_fields!(EchoTag<'_>, tag, terminator);
 
-impl HasSpan for Echo<'_> {
-    fn span(&self) -> Span {
-        self.echo.span().join(self.terminator.span())
-    }
-}
+mago_span::span_of_fields!(Echo<'_>, echo, terminator);

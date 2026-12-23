@@ -101,11 +101,7 @@ impl<'arena> CompositeString<'arena> {
 
 mago_span::span_of_variants!(CompositeString<'_>, ShellExecute, Interpolated, Document);
 
-impl HasSpan for ShellExecuteString<'_> {
-    fn span(&self) -> Span {
-        self.left_backtick.join(self.right_backtick)
-    }
-}
+mago_span::span_of_fields!(ShellExecuteString<'_>, left_backtick, right_backtick);
 
 impl HasSpan for InterpolatedString<'_> {
     fn span(&self) -> Span {
@@ -127,14 +123,6 @@ impl HasSpan for DocumentString<'_> {
 
 mago_span::span_of_variants!(StringPart<'_>, Literal, Expression, BracedExpression);
 
-impl HasSpan for LiteralStringPart<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(LiteralStringPart<'_>, span);
 
-impl HasSpan for BracedExpressionStringPart<'_> {
-    fn span(&self) -> Span {
-        self.left_brace.join(self.right_brace)
-    }
-}
+mago_span::span_of_fields!(BracedExpressionStringPart<'_>, left_brace, right_brace);

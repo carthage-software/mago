@@ -4,7 +4,6 @@ use serde::Serialize;
 use mago_allocator::Arena;
 use mago_allocator::copy::CopyInto;
 use mago_allocator::copy::copy_ref_into;
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::ir::identifier::Identifier;
@@ -59,14 +58,6 @@ impl CopyInto for ImportedTypeAliasAnnotation<'_> {
     }
 }
 
-impl HasSpan for TypeAliasAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(TypeAliasAnnotation<'_>, span);
 
-impl HasSpan for ImportedTypeAliasAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ImportedTypeAliasAnnotation<'_>, span);

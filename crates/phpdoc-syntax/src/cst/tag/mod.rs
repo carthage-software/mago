@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::identifier::Identifier;
@@ -36,11 +35,7 @@ pub struct Tag<'arena> {
     pub value: TagValue<'arena>,
 }
 
-impl HasSpan for Tag<'_> {
-    fn span(&self) -> Span {
-        self.at.span().join(self.value.span())
-    }
-}
+mago_span::span_of_fields!(Tag<'_>, at, value);
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]

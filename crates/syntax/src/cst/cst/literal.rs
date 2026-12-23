@@ -1,7 +1,6 @@
 use ordered_float::OrderedFloat;
 use strum::Display;
 
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::cst::keyword::Keyword;
@@ -53,20 +52,8 @@ pub struct LiteralFloat<'arena> {
 
 mago_span::span_of_variants!(Literal<'_>, String, Integer, Float, True, False, Null);
 
-impl HasSpan for LiteralString<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(LiteralString<'_>, span);
 
-impl HasSpan for LiteralInteger<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(LiteralInteger<'_>, span);
 
-impl HasSpan for LiteralFloat<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(LiteralFloat<'_>, span);

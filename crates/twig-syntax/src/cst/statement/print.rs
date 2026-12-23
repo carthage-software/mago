@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::expression::Expression;
@@ -12,8 +11,4 @@ pub struct Print<'arena> {
     pub close_variable: Span,
 }
 
-impl HasSpan for Print<'_> {
-    fn span(&self) -> Span {
-        self.open_variable.join(self.close_variable)
-    }
-}
+mago_span::span_of_fields!(Print<'_>, open_variable, close_variable);

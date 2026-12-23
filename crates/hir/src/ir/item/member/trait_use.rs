@@ -124,16 +124,8 @@ impl<I, S, E> HasSpan for TraitUse<'_, I, S, E> {
     }
 }
 
-impl HasSpan for TraitUsePrecedenceAdaptation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(TraitUsePrecedenceAdaptation<'_>, span);
 
-impl HasSpan for TraitUseAliasAdaptation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(TraitUseAliasAdaptation<'_>, span);
 
 mago_span::span_of_variants!(TraitUseAdaptation<'_>, Precedence, Alias);

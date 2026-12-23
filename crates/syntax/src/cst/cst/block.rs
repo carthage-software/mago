@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::cst::statement::Statement;
@@ -12,8 +11,4 @@ pub struct Block<'arena> {
     pub right_brace: Span,
 }
 
-impl HasSpan for Block<'_> {
-    fn span(&self) -> Span {
-        self.left_brace.join(self.right_brace)
-    }
-}
+mago_span::span_of_fields!(Block<'_>, left_brace, right_brace);

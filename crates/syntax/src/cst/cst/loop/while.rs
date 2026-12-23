@@ -82,8 +82,4 @@ impl HasSpan for While<'_> {
 
 mago_span::span_of_variants!(WhileBody<'_>, Statement, ColonDelimited);
 
-impl HasSpan for WhileColonDelimitedBody<'_> {
-    fn span(&self) -> Span {
-        self.colon.join(self.terminator.span())
-    }
-}
+mago_span::span_of_fields!(WhileColonDelimitedBody<'_>, colon, terminator);

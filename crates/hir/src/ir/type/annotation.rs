@@ -3,7 +3,6 @@ use ordered_float::OrderedFloat;
 use serde::Serialize;
 
 use mago_allocator::Arena;
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::ir::delimited::Delimited;
@@ -679,68 +678,24 @@ impl<'arena> ReferenceKind<'arena> {
     }
 }
 
-impl HasSpan for TypeAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(TypeAnnotation<'_>, span);
 
-impl HasSpan for NamedTypeAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(NamedTypeAnnotation<'_>, span);
 
-impl HasSpan for GenericParameterTypeAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(GenericParameterTypeAnnotation<'_>, span);
 
-impl HasSpan for StringTypeAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(StringTypeAnnotation<'_>, span);
 
-impl HasSpan for CallableTypeAnnotationParameter<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(CallableTypeAnnotationParameter<'_>, span);
 
-impl HasSpan for CallableTypeAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(CallableTypeAnnotation<'_>, span);
 
-impl HasSpan for ConditionalTypeAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ConditionalTypeAnnotation<'_>, span);
 
-impl HasSpan for ShapeTypeAnnotationField<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ShapeTypeAnnotationField<'_>, span);
 
-impl HasSpan for ShapeTypeAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ShapeTypeAnnotation<'_>, span);
 
-impl HasSpan for ShapeTypeAnnotationAdditionalFields<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ShapeTypeAnnotationAdditionalFields<'_>, span);
 
-impl HasSpan for ObjectShapeTypeAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ObjectShapeTypeAnnotation<'_>, span);

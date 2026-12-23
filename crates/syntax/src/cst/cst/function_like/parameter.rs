@@ -70,11 +70,7 @@ impl FunctionLikeParameter<'_> {
     }
 }
 
-impl HasSpan for FunctionLikeParameterList<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.left_parenthesis, self.right_parenthesis)
-    }
-}
+mago_span::span_of_fields!(FunctionLikeParameterList<'_>, left_parenthesis, right_parenthesis);
 
 impl HasSpan for FunctionLikeParameter<'_> {
     fn span(&self) -> Span {
@@ -107,8 +103,4 @@ impl HasSpan for FunctionLikeParameter<'_> {
     }
 }
 
-impl HasSpan for FunctionLikeParameterDefaultValue<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.equals, self.value.span())
-    }
-}
+mago_span::span_of_fields!(FunctionLikeParameterDefaultValue<'_>, equals, value);

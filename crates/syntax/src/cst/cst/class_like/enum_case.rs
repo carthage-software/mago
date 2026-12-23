@@ -63,14 +63,6 @@ impl HasSpan for EnumCase<'_> {
 
 mago_span::span_of_variants!(EnumCaseItem<'_>, Unit, Backed);
 
-impl HasSpan for EnumCaseUnitItem<'_> {
-    fn span(&self) -> Span {
-        self.name.span()
-    }
-}
+mago_span::span_of_fields!(EnumCaseUnitItem<'_>, name);
 
-impl HasSpan for EnumCaseBackedItem<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.name.span(), self.value.span())
-    }
-}
+mago_span::span_of_fields!(EnumCaseBackedItem<'_>, name, value);

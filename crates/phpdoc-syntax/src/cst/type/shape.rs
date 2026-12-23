@@ -117,11 +117,7 @@ impl ShapeType<'_> {
     }
 }
 
-impl HasSpan for ShapeType<'_> {
-    fn span(&self) -> Span {
-        self.keyword.span().join(self.right_brace)
-    }
-}
+mago_span::span_of_fields!(ShapeType<'_>, keyword, right_brace);
 
 impl HasSpan for ShapeKey<'_> {
     fn span(&self) -> Span {
@@ -133,11 +129,7 @@ impl HasSpan for ShapeKey<'_> {
     }
 }
 
-impl HasSpan for ShapeFieldKey<'_> {
-    fn span(&self) -> Span {
-        self.key.span().join(self.colon)
-    }
-}
+mago_span::span_of_fields!(ShapeFieldKey<'_>, key, colon);
 
 impl HasSpan for ShapeField<'_> {
     fn span(&self) -> Span {

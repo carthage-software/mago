@@ -1,6 +1,5 @@
 use strum::Display;
 
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::Identifier;
@@ -16,11 +15,7 @@ pub struct BlockShort<'arena> {
     pub close_tag: Span,
 }
 
-impl HasSpan for BlockShort<'_> {
-    fn span(&self) -> Span {
-        self.expression.span().join(self.close_tag)
-    }
-}
+mago_span::span_of_fields!(BlockShort<'_>, expression, close_tag);
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -33,11 +28,7 @@ pub struct BlockLong<'arena> {
     pub end_close_tag: Span,
 }
 
-impl HasSpan for BlockLong<'_> {
-    fn span(&self) -> Span {
-        self.close_tag.join(self.end_close_tag)
-    }
-}
+mago_span::span_of_fields!(BlockLong<'_>, close_tag, end_close_tag);
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, PartialOrd, Ord, Display)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -58,8 +49,4 @@ pub struct Block<'arena> {
     pub body: BlockBody<'arena>,
 }
 
-impl HasSpan for Block<'_> {
-    fn span(&self) -> Span {
-        self.open_tag.join(self.body.span())
-    }
-}
+mago_span::span_of_fields!(Block<'_>, open_tag, body);

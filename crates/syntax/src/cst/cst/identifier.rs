@@ -1,6 +1,5 @@
 use strum::Display;
 
-use mago_span::HasSpan;
 use mago_span::Span;
 
 /// Represents an identifier.
@@ -88,23 +87,11 @@ impl<'arena> Identifier<'arena> {
 
 mago_span::span_of_variants!(Identifier<'_>, Local, Qualified, FullyQualified);
 
-impl HasSpan for LocalIdentifier<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(LocalIdentifier<'_>, span);
 
-impl HasSpan for QualifiedIdentifier<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(QualifiedIdentifier<'_>, span);
 
-impl HasSpan for FullyQualifiedIdentifier<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(FullyQualifiedIdentifier<'_>, span);
 
 #[cfg(test)]
 mod tests {

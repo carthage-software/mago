@@ -132,11 +132,7 @@ impl UseItemKind {
     }
 }
 
-impl HasSpan for UseItem<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(UseItem<'_>, span);
 
 impl CopyInto for UseItem<'_> {
     type Output<'arena> = UseItem<'arena>;
@@ -744,17 +740,9 @@ impl<I, S, E> HasSpan for Statement<'_, I, S, E> {
     }
 }
 
-impl HasSpan for Tag {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Tag, span);
 
-impl HasSpan for Terminator {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Terminator, span);
 
 impl<I, S, E> HasSpan for Switch<'_, I, S, E> {
     fn span(&self) -> Span {

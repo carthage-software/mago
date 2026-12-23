@@ -187,11 +187,7 @@ impl HasSpan for IfStatementBody<'_> {
     }
 }
 
-impl HasSpan for IfStatementBodyElseIfClause<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.elseif.span(), self.statement.span())
-    }
-}
+mago_span::span_of_fields!(IfStatementBodyElseIfClause<'_>, elseif, statement);
 
 impl HasSpan for IfStatementBodyElseClause<'_> {
     fn span(&self) -> Span {
@@ -199,11 +195,7 @@ impl HasSpan for IfStatementBodyElseClause<'_> {
     }
 }
 
-impl HasSpan for IfColonDelimitedBody<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.colon, self.terminator.span())
-    }
-}
+mago_span::span_of_fields!(IfColonDelimitedBody<'_>, colon, terminator);
 
 impl HasSpan for IfColonDelimitedBodyElseIfClause<'_> {
     fn span(&self) -> Span {

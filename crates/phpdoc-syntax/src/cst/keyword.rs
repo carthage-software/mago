@@ -1,5 +1,4 @@
 use mago_database::file::FileId;
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::token::Token;
@@ -12,11 +11,7 @@ pub struct Keyword<'arena> {
     pub value: &'arena [u8],
 }
 
-impl HasSpan for Keyword<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Keyword<'_>, span);
 
 impl<'arena> Keyword<'arena> {
     #[inline]

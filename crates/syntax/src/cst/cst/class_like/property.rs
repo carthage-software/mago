@@ -336,23 +336,11 @@ impl HasSpan for HookedProperty<'_> {
 
 mago_span::span_of_variants!(PropertyItem<'_>, Abstract, Concrete);
 
-impl HasSpan for PropertyAbstractItem<'_> {
-    fn span(&self) -> Span {
-        self.variable.span()
-    }
-}
+mago_span::span_of_fields!(PropertyAbstractItem<'_>, variable);
 
-impl HasSpan for PropertyConcreteItem<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.variable.span(), self.value.span())
-    }
-}
+mago_span::span_of_fields!(PropertyConcreteItem<'_>, variable, value);
 
-impl HasSpan for PropertyHookList<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.left_brace, self.right_brace)
-    }
-}
+mago_span::span_of_fields!(PropertyHookList<'_>, left_brace, right_brace);
 
 impl HasSpan for PropertyHook<'_> {
     fn span(&self) -> Span {
@@ -374,16 +362,8 @@ impl HasSpan for PropertyHook<'_> {
 
 mago_span::span_of_variants!(PropertyHookBody<'_>, Abstract, Concrete);
 
-impl HasSpan for PropertyHookAbstractBody {
-    fn span(&self) -> Span {
-        self.semicolon
-    }
-}
+mago_span::span_of_fields!(PropertyHookAbstractBody, semicolon);
 
 mago_span::span_of_variants!(PropertyHookConcreteBody<'_>, Block, Expression);
 
-impl HasSpan for PropertyHookConcreteExpressionBody<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.arrow, self.semicolon)
-    }
-}
+mago_span::span_of_fields!(PropertyHookConcreteExpressionBody<'_>, arrow, semicolon);

@@ -83,8 +83,4 @@ impl HasSpan for For<'_> {
 
 mago_span::span_of_variants!(ForBody<'_>, Statement, ColonDelimited);
 
-impl HasSpan for ForColonDelimitedBody<'_> {
-    fn span(&self) -> Span {
-        self.colon.join(self.terminator.span())
-    }
-}
+mago_span::span_of_fields!(ForColonDelimitedBody<'_>, colon, terminator);

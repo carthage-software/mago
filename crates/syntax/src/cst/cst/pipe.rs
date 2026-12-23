@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::cst::expression::Expression;
@@ -14,8 +13,4 @@ pub struct Pipe<'arena> {
     pub callable: &'arena Expression<'arena>,
 }
 
-impl HasSpan for Pipe<'_> {
-    fn span(&self) -> Span {
-        self.input.span().join(self.callable.span())
-    }
-}
+mago_span::span_of_fields!(Pipe<'_>, input, callable);

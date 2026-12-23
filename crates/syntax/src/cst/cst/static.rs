@@ -65,14 +65,6 @@ impl HasSpan for Static<'_> {
 
 mago_span::span_of_variants!(StaticItem<'_>, Abstract, Concrete);
 
-impl HasSpan for StaticAbstractItem<'_> {
-    fn span(&self) -> Span {
-        self.variable.span()
-    }
-}
+mago_span::span_of_fields!(StaticAbstractItem<'_>, variable);
 
-impl HasSpan for StaticConcreteItem<'_> {
-    fn span(&self) -> Span {
-        self.variable.span().join(self.value.span())
-    }
-}
+mago_span::span_of_fields!(StaticConcreteItem<'_>, variable, value);

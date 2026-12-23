@@ -90,36 +90,16 @@ impl HasSpan for TraitUse<'_> {
 
 mago_span::span_of_variants!(TraitUseSpecification<'_>, Abstract, Concrete);
 
-impl HasSpan for TraitUseAbstractSpecification<'_> {
-    fn span(&self) -> Span {
-        self.0.span()
-    }
-}
+mago_span::span_of_fields!(TraitUseAbstractSpecification<'_>, 0);
 
-impl HasSpan for TraitUseConcreteSpecification<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.left_brace, self.right_brace)
-    }
-}
+mago_span::span_of_fields!(TraitUseConcreteSpecification<'_>, left_brace, right_brace);
 
 mago_span::span_of_variants!(TraitUseAdaptation<'_>, Precedence, Alias);
 
-impl HasSpan for TraitUsePrecedenceAdaptation<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.method_reference.span(), self.terminator.span())
-    }
-}
+mago_span::span_of_fields!(TraitUsePrecedenceAdaptation<'_>, method_reference, terminator);
 
-impl HasSpan for TraitUseAliasAdaptation<'_> {
-    fn span(&self) -> Span {
-        self.method_reference.span().join(self.terminator.span())
-    }
-}
+mago_span::span_of_fields!(TraitUseAliasAdaptation<'_>, method_reference, terminator);
 
 mago_span::span_of_variants!(TraitUseMethodReference<'_>, Identifier, Absolute);
 
-impl HasSpan for TraitUseAbsoluteMethodReference<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.trait_name.span(), self.method_name.span())
-    }
-}
+mago_span::span_of_fields!(TraitUseAbsoluteMethodReference<'_>, trait_name, method_name);

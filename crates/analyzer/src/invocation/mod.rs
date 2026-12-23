@@ -744,11 +744,7 @@ impl<'ast, 'arena> InvocationArgument<'ast, 'arena> {
     }
 }
 
-impl HasSpan for Invocation<'_, '_, '_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Invocation<'_, '_, '_>, span);
 
 impl HasSpan for InvocationTarget<'_> {
     fn span(&self) -> Span {

@@ -103,8 +103,4 @@ impl HasSpan for Method<'_> {
 
 mago_span::span_of_variants!(MethodBody<'_>, Abstract, Concrete);
 
-impl HasSpan for MethodAbstractBody<'_> {
-    fn span(&self) -> Span {
-        self.terminator.span()
-    }
-}
+mago_span::span_of_fields!(MethodAbstractBody<'_>, terminator);

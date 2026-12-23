@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 #[cfg(feature = "serde")]
 use serde::Serialize;
@@ -340,26 +339,10 @@ impl CopyInto for StringCastUnaryPrefixOperatorKind {
     }
 }
 
-impl HasSpan for AssignmentOperator {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(AssignmentOperator, span);
 
-impl HasSpan for BinaryOperator {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(BinaryOperator, span);
 
-impl HasSpan for UnaryPrefixOperator {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(UnaryPrefixOperator, span);
 
-impl HasSpan for UnaryPostfixOperator {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(UnaryPostfixOperator, span);

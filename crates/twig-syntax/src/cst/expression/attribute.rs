@@ -46,23 +46,11 @@ pub struct MethodCall<'arena> {
     pub argument_list: ArgumentList<'arena>,
 }
 
-impl HasSpan for GetAttribute<'_> {
-    fn span(&self) -> Span {
-        self.object.span().join(self.attribute.span())
-    }
-}
+mago_span::span_of_fields!(GetAttribute<'_>, object, attribute);
 
-impl HasSpan for GetItem<'_> {
-    fn span(&self) -> Span {
-        self.object.span().join(self.right_bracket)
-    }
-}
+mago_span::span_of_fields!(GetItem<'_>, object, right_bracket);
 
-impl HasSpan for Slice<'_> {
-    fn span(&self) -> Span {
-        self.object.span().join(self.right_bracket)
-    }
-}
+mago_span::span_of_fields!(Slice<'_>, object, right_bracket);
 
 impl HasSpan for MethodCall<'_> {
     fn span(&self) -> Span {

@@ -1,6 +1,3 @@
-use mago_span::HasSpan;
-use mago_span::Span;
-
 use crate::cst::keyword::Keyword;
 use crate::cst::r#type::generics::GenericParameters;
 
@@ -11,11 +8,7 @@ pub struct TemplateTypeType<'arena> {
     pub parameters: GenericParameters<'arena>,
 }
 
-impl HasSpan for TemplateTypeType<'_> {
-    fn span(&self) -> Span {
-        self.keyword.span().join(self.parameters.span())
-    }
-}
+mago_span::span_of_fields!(TemplateTypeType<'_>, keyword, parameters);
 
 impl std::fmt::Display for TemplateTypeType<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

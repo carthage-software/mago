@@ -190,8 +190,4 @@ impl HasSpan for ClassLikeConstantSelector<'_> {
     }
 }
 
-impl HasSpan for ClassLikeMemberExpressionSelector<'_> {
-    fn span(&self) -> Span {
-        self.left_brace.join(self.right_brace)
-    }
-}
+mago_span::span_of_fields!(ClassLikeMemberExpressionSelector<'_>, left_brace, right_brace);

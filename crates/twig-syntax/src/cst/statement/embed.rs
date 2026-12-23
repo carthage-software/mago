@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::Keyword;
@@ -24,8 +23,4 @@ pub struct Embed<'arena> {
     pub end_close_tag: Span,
 }
 
-impl HasSpan for Embed<'_> {
-    fn span(&self) -> Span {
-        self.open_tag.join(self.end_close_tag)
-    }
-}
+mago_span::span_of_fields!(Embed<'_>, open_tag, end_close_tag);

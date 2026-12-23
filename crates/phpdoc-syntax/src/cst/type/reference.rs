@@ -85,11 +85,7 @@ impl HasSpan for MemberReferenceSelector<'_> {
     }
 }
 
-impl HasSpan for MemberReferenceType<'_> {
-    fn span(&self) -> Span {
-        self.kind.span().join(self.member.span())
-    }
-}
+mago_span::span_of_fields!(MemberReferenceType<'_>, kind, member);
 
 impl HasSpan for GlobalWildcardSelector<'_> {
     fn span(&self) -> Span {
@@ -100,11 +96,7 @@ impl HasSpan for GlobalWildcardSelector<'_> {
     }
 }
 
-impl HasSpan for GlobalWildcardType<'_> {
-    fn span(&self) -> Span {
-        self.selector.span()
-    }
-}
+mago_span::span_of_fields!(GlobalWildcardType<'_>, selector);
 
 impl std::fmt::Display for ReferenceKind<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

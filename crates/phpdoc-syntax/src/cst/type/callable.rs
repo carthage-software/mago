@@ -113,11 +113,7 @@ impl HasSpan for CallableTypeSpecification<'_> {
     }
 }
 
-impl HasSpan for CallableTypeParameters<'_> {
-    fn span(&self) -> Span {
-        self.left_parenthesis.join(self.right_parenthesis)
-    }
-}
+mago_span::span_of_fields!(CallableTypeParameters<'_>, left_parenthesis, right_parenthesis);
 
 impl HasSpan for CallableTypeParameter<'_> {
     fn span(&self) -> Span {
@@ -145,11 +141,7 @@ impl HasSpan for CallableTypeParameter<'_> {
     }
 }
 
-impl HasSpan for CallableTypeReturnType<'_> {
-    fn span(&self) -> Span {
-        self.colon.join(self.return_type.span())
-    }
-}
+mago_span::span_of_fields!(CallableTypeReturnType<'_>, colon, return_type);
 
 impl std::fmt::Display for CallableTypeReturnType<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

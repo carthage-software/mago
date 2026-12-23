@@ -139,11 +139,7 @@ impl HasSpan for TypedUseItemList<'_> {
     }
 }
 
-impl HasSpan for MixedUseItemList<'_> {
-    fn span(&self) -> Span {
-        self.namespace.span().join(self.right_brace)
-    }
-}
+mago_span::span_of_fields!(MixedUseItemList<'_>, namespace, right_brace);
 
 impl HasSpan for MaybeTypedUseItem<'_> {
     fn span(&self) -> Span {

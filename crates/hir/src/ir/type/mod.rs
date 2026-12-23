@@ -5,7 +5,6 @@ use mago_allocator::Arena;
 use mago_allocator::copy::CopyInto;
 use mago_allocator::copy::copy_ref_into;
 use mago_allocator::copy::copy_slice_into;
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::ir::identifier::Identifier;
@@ -88,8 +87,4 @@ impl CopyInto for TypeKind<'_> {
     }
 }
 
-impl HasSpan for Type<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Type<'_>, span);

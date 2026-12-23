@@ -43,8 +43,4 @@ impl HasSpan for TypeAliasImportTagValue<'_> {
     }
 }
 
-impl HasSpan for TypeAliasImportTagValueAs<'_> {
-    fn span(&self) -> Span {
-        self.keyword.span().join(self.local.span())
-    }
-}
+mago_span::span_of_fields!(TypeAliasImportTagValueAs<'_>, keyword, local);

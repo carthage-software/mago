@@ -1,6 +1,5 @@
 use strum::Display;
 
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::cst::expression::Expression;
@@ -69,22 +68,10 @@ pub struct DeclareColonDelimitedBody<'arena> {
     pub terminator: Terminator<'arena>,
 }
 
-impl HasSpan for Declare<'_> {
-    fn span(&self) -> Span {
-        self.declare.span().join(self.body.span())
-    }
-}
+mago_span::span_of_fields!(Declare<'_>, declare, body);
 
-impl HasSpan for DeclareItem<'_> {
-    fn span(&self) -> Span {
-        self.name.span().join(self.value.span())
-    }
-}
+mago_span::span_of_fields!(DeclareItem<'_>, name, value);
 
 mago_span::span_of_variants!(DeclareBody<'_>, Statement, ColonDelimited);
 
-impl HasSpan for DeclareColonDelimitedBody<'_> {
-    fn span(&self) -> Span {
-        self.colon.join(self.terminator.span())
-    }
-}
+mago_span::span_of_fields!(DeclareColonDelimitedBody<'_>, colon, terminator);
