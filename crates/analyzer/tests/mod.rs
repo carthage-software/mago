@@ -4696,6 +4696,7 @@ test_case!(static_call_on_class_string_template_union);
 test_case!(static_of_static_method_through_object_drops_type_arguments);
 test_case!(static_with_type_arguments_maps_to_called_class_templates);
 test_case!(short_class_constant_is_narrowed);
+test_case!(override_of_variadic_method);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

@@ -30,6 +30,7 @@ pub enum SignatureCompatibilityIssue {
     StaticModifierMismatch { child_is_static: bool, parent_is_static: bool },
     VisibilityNarrowed { child_visibility: Visibility, parent_visibility: Visibility },
     ParameterCountMismatch { child_required_count: usize, parent_required_count: usize },
+    VariadicParameterDropped,
     IncompatibleParameterType { parameter_index: usize, child_type: Word, parent_type: Word },
     ParameterByReferenceMismatch { parameter_index: usize, child_is_by_reference: bool },
     ReturnByReferenceMismatch,
@@ -232,6 +233,13 @@ pub fn validate_method_signature_compatibility(
     };
     let child_variadic = child_method.parameters.last().filter(|parameter| parameter.flags.is_variadic());
     let child_param_for = |index: usize| child_method.parameters.get(index).or(child_variadic);
+    let parent_variadic = parent_method.parameters.last().filter(|parameter| parameter.flags.is_variadic());
+    let parent_param_for = |index: usize| parent_method.parameters.get(index).or(parent_variadic);
+    let compared_count = if parent_variadic.is_some() {
+        parent_method.parameters.len().max(child_method.parameters.len())
+    } else {
+        parent_method.parameters.len()
+    };
 
     let count_mismatch = || SignatureCompatibilityIssue::ParameterCountMismatch {
         child_required_count: required_count(&child_method.parameters),
@@ -258,7 +266,13 @@ pub fn validate_method_signature_compatibility(
         return issues;
     }
 
-    for (index, parent_param) in parent_method.parameters.iter().enumerate() {
+    if parent_variadic.is_some() && child_variadic.is_none() {
+        issues.push(SignatureCompatibilityIssue::VariadicParameterDropped);
+
+        return issues;
+    }
+
+    for (index, parent_param) in (0..compared_count).filter_map(|index| Some((index, parent_param_for(index)?))) {
         if let Some(child_param) = child_param_for(index)
             && child_param.flags.is_by_reference() != parent_param.flags.is_by_reference()
         {
@@ -305,7 +319,7 @@ pub fn validate_method_signature_compatibility(
         }
     }
 
-    for (index, parent_param) in parent_method.parameters.iter().enumerate() {
+    for (index, parent_param) in (0..compared_count).filter_map(|index| Some((index, parent_param_for(index)?))) {
         let Some(child_param) = child_param_for(index) else {
             continue;
         };

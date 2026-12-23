@@ -3567,6 +3567,26 @@ fn report_signature_compatibility_issue<'ctx, A>(
                 .with_help("Add optional parameters or reduce the number of required parameters in the child method."),
             );
         }
+        SignatureCompatibilityIssue::VariadicParameterDropped => {
+            context.collector.report_with_code(
+                IssueCode::IncompatibleParameterCount,
+                Issue::error(format!(
+                    "`{child_name}::{method_name}()` must have a variadic parameter like `{parent_name}::{method_name}()`"
+                ))
+                .with_annotation(
+                    Annotation::primary(primary_span).with_message("This method does not accept any number of arguments"),
+                )
+                .with_annotation(
+                    Annotation::secondary(parent_class_span)
+                        .with_message(format!("Parent method `{parent_name}::{method_name}()` is variadic")),
+                )
+                .with_annotation(
+                    Annotation::secondary(child_class_span).with_message(format!("In class `{child_name}`")),
+                )
+                .with_note("PHP refuses an override that accepts fewer arguments than the method it overrides.")
+                .with_help("Keep a variadic parameter in the child method."),
+            );
+        }
         SignatureCompatibilityIssue::IncompatibleParameterType { parameter_index, child_type, parent_type } => {
             let param_name: String = parent_method
                 .parameters
