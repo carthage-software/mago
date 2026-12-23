@@ -536,15 +536,30 @@ pub fn is_contained_by(
             return true;
         }
 
-        return union_comparator::is_contained_by(
-            codebase,
-            &input_generic.constraint,
-            &container_generic.constraint,
-            false,
-            input_generic.constraint.ignore_falsable_issues(),
-            inside_assertion,
-            atomic_comparison_result,
-        );
+        if (input_generic.parameter_name == container_generic.parameter_name
+            && input_generic.defining_entity == container_generic.defining_entity)
+            || is_forwarded_template_parameter(codebase, input_generic, container_generic)
+        {
+            return union_comparator::is_contained_by(
+                codebase,
+                &input_generic.constraint,
+                &container_generic.constraint,
+                false,
+                input_generic.constraint.ignore_falsable_issues(),
+                inside_assertion,
+                atomic_comparison_result,
+            );
+        }
+
+        return input_generic.constraint.types.iter().all(|input_constraint_part| {
+            is_contained_by(
+                codebase,
+                input_constraint_part,
+                container_type_part,
+                inside_assertion,
+                atomic_comparison_result,
+            )
+        });
     }
 
     if (matches!(input_type_part, TAtomic::Object(TObject::Named(_) | TObject::Enum(_)))

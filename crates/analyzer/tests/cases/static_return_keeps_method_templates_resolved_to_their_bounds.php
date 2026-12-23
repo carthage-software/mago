@@ -25,7 +25,14 @@ final class StaticBoundsCollection
      */
     public function flatMap(callable $callback): static
     {
-        return $this;
+        $items = [];
+        foreach ($this->items as $key => $value) {
+            foreach ($callback($value, $key) as $flat_key => $flat_value) {
+                $items[$flat_key] = $flat_value;
+            }
+        }
+
+        return new static($items);
     }
 }
 

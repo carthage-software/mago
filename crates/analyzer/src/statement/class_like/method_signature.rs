@@ -1,8 +1,11 @@
+use std::sync::Arc;
+
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::function_like::FunctionLikeMetadata;
 use mago_codex::metadata::parameter::FunctionLikeParameterMetadata;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::combine_union_types;
@@ -14,6 +17,8 @@ use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::expander::expand_union;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_never;
+use mago_codex::ttype::template::TemplateResult;
+use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::visibility::Visibility;
 use mago_word::Word;
@@ -281,6 +286,25 @@ pub fn validate_method_signature_compatibility(
     let parent_expansion_options =
         TypeExpansionOptions { self_class: Some(parent_class_name), ..child_expansion_options.clone() };
 
+    let mut parent_method_templates = TemplateResult::default();
+    let mut renames_parent_method_templates = false;
+    for ((parent_name, parent_template), (child_name, child_template)) in
+        parent_method.template_types.iter().zip(child_method.template_types.iter())
+    {
+        if parent_template.defining_entity != child_template.defining_entity {
+            renames_parent_method_templates = true;
+            parent_method_templates.add_lower_bound(
+                *parent_name,
+                parent_template.defining_entity,
+                TUnion::from_atomic(TAtomic::GenericParameter(TGenericParameter::new(
+                    *child_name,
+                    Arc::new(child_template.constraint.clone()),
+                    child_template.defining_entity,
+                ))),
+            );
+        }
+    }
+
     for (index, parent_param) in parent_method.parameters.iter().enumerate() {
         let Some(child_param) = child_param_for(index) else {
             continue;
@@ -328,7 +352,11 @@ pub fn validate_method_signature_compatibility(
             None => continue,
         };
 
-        let mut expanded_parent_param_type = parent_param_type.clone();
+        let mut expanded_parent_param_type = if renames_parent_method_templates {
+            inferred_type_replacer::replace(parent_param_type, &parent_method_templates, codebase)
+        } else {
+            parent_param_type.clone()
+        };
         let mut expanded_child_param_type = child_param_type.clone();
 
         if expanded_parent_param_type.is_expandable() {
