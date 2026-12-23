@@ -1412,24 +1412,7 @@ where
     let mut read_type = (for_assignment && (resolution.is_magic() || used_set_hook_param))
         .then(|| resolution.declared_type(context.codebase));
 
-    let trait_user = declaring_class_metadata
-        .kind
-        .is_trait()
-        .then(|| {
-            let mut candidate = context.codebase.get_class_like(class_id.as_bytes());
-            while let Some(candidate_metadata) = candidate {
-                if candidate_metadata.direct_trait_names().any(|name| name == declaring_class_metadata.name) {
-                    return Some(candidate_metadata.original_name);
-                }
-
-                candidate = candidate_metadata
-                    .direct_parent_class
-                    .and_then(|parent| context.codebase.get_class_like_by_name(parent));
-            }
-
-            None
-        })
-        .flatten();
+    let trait_user = get_trait_user(context.codebase, class_id, declaring_class_metadata);
 
     let trait_user_parent = trait_user
         .and_then(|trait_user| context.codebase.get_class_like(trait_user.as_bytes()))
@@ -1658,6 +1641,28 @@ where
         declaring_class.name.as_bytes(),
         block_context.scope.get_class_like_name(),
     )
+}
+
+/// The class that uses `trait_metadata` for `class_id`: the class itself, or the nearest parent that uses it.
+pub(crate) fn get_trait_user(
+    codebase: &CodebaseMetadata,
+    class_id: Word,
+    trait_metadata: &ClassLikeMetadata,
+) -> Option<Word> {
+    if !trait_metadata.kind.is_trait() {
+        return None;
+    }
+
+    let mut candidate = codebase.get_class_like(class_id.as_bytes());
+    while let Some(candidate_metadata) = candidate {
+        if candidate_metadata.direct_trait_names().any(|name| name == trait_metadata.name) {
+            return Some(candidate_metadata.original_name);
+        }
+
+        candidate = candidate_metadata.direct_parent_class.and_then(|parent| codebase.get_class_like_by_name(parent));
+    }
+
+    None
 }
 
 pub fn localize_property_type<A>(

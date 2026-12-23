@@ -71,6 +71,7 @@ use crate::context::block::ReferenceConstraint;
 use crate::context::block::ReferenceConstraintSource;
 use crate::error::AnalysisError;
 use crate::invocation::arguments::closure_signature_hints;
+use crate::resolver::property::get_trait_user;
 use crate::resolver::property::localize_property_type;
 use crate::resolver::property::resolve_declared_property;
 use crate::statement::analyze_statements;
@@ -976,6 +977,17 @@ where
         }
 
         let (mut property_type, from_docblock) = resolution.declared_type_borrowed(context.codebase);
+        if let Some(trait_user) = get_trait_user(context.codebase, class_like_metadata.name, property_class_metadata)
+            && property_type.types.iter().any(|atomic| matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.name.as_bytes().eq_ignore_ascii_case(property_class_metadata.name.as_bytes())))
+        {
+            for atomic in property_type.to_mut().types.to_mut() {
+                if let TAtomic::Object(TObject::Named(named)) = atomic
+                    && named.name.as_bytes().eq_ignore_ascii_case(property_class_metadata.name.as_bytes())
+                {
+                    named.name = trait_user;
+                }
+            }
+        }
 
         let property_name_bytes = property_name.as_bytes();
         let raw_property_name = property_name_bytes.trim_prefix(b"$");

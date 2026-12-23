@@ -4703,6 +4703,7 @@ test_case!(inherited_static_return_survives_self_override);
 test_case!(this_narrowed_to_subclass_stays_static);
 test_case!(unset_readonly_property_through_template);
 test_case!(nullable_iterable_generator_return);
+test_case!(trait_self_property_read_in_child);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
