@@ -427,6 +427,12 @@ pub fn verify_argument_type<'arena, A>(
         return;
     }
 
+    if input_type.is_mixed()
+        && context.collector.report_ignored(IssueCode::MixedArgument.as_str(), input_expression.span())
+    {
+        return;
+    }
+
     let argument_label = effective_parameter_name.map_or_else(
         || format!("argument #{}", argument_offset + 1),
         |name| format!("`{}`", BytesDisplay(name.as_bytes())),

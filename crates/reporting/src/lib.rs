@@ -20,6 +20,7 @@ use std::str::FromStr;
 
 use foldhash::HashMap;
 use foldhash::HashMapExt;
+use foldhash::HashSet;
 use rayon::prelude::*;
 use regex::Regex;
 use schemars::JsonSchema;
@@ -141,6 +142,7 @@ where
 #[derive(Debug, Default)]
 pub struct CompiledIgnoreSet {
     entries: Vec<CompiledIgnoreEntry>,
+    codes: HashSet<String>,
 }
 
 #[derive(Debug)]
@@ -322,6 +324,11 @@ impl CompiledIgnoreSet {
         false
     }
 
+    #[must_use]
+    pub fn ignores_code(&self, code: &str) -> bool {
+        self.codes.contains(code)
+    }
+
     /// Compiles the given ignore entries into a reusable matcher set.
     ///
     /// Bad regex/glob entries are reported via `tracing::error!` and skipped;
@@ -329,9 +336,13 @@ impl CompiledIgnoreSet {
     #[must_use]
     pub fn compile(entries: &[IgnoreEntry], glob: GlobSettings) -> Self {
         let mut compiled = Vec::with_capacity(entries.len());
+        let mut codes = HashSet::default();
         for entry in entries {
             match entry {
-                IgnoreEntry::Code(code) => compiled.push(CompiledIgnoreEntry::Code(code.clone())),
+                IgnoreEntry::Code(code) => {
+                    codes.insert(code.clone());
+                    compiled.push(CompiledIgnoreEntry::Code(code.clone()));
+                }
                 IgnoreEntry::Scoped { code, paths } => match ExclusionMatcher::compile(paths.iter().cloned(), glob) {
                     Ok(matcher) => compiled.push(CompiledIgnoreEntry::Scoped { code: code.clone(), matcher }),
                     Err(err) => {
@@ -369,7 +380,7 @@ impl CompiledIgnoreSet {
             }
         }
 
-        Self { entries: compiled }
+        Self { entries: compiled, codes }
     }
 
     #[must_use]

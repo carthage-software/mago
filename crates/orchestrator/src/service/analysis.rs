@@ -429,6 +429,8 @@ impl AnalysisService {
                 }
                 if after_file || after_analysis {
                     analyzer = analyzer.with_deferred_pragmas();
+                } else {
+                    analyzer = analyzer.with_ignore_set(&ignore_set);
                 }
                 if let Some(session) = external_session.as_deref() {
                     analyzer = analyzer.with_external_analysis_session(session);

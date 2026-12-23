@@ -987,7 +987,11 @@ pub fn analyze_assignment_to_variable<'ctx, 'arena, A>(
         from_docblock = true;
     }
 
-    if !from_docblock && assigned_type.is_mixed() && !variable_id.as_bytes().starts_with(b"$_") {
+    if !from_docblock
+        && assigned_type.is_mixed()
+        && !variable_id.as_bytes().starts_with(b"$_")
+        && !context.collector.report_ignored(IssueCode::MixedAssignment.as_str(), variable_span)
+    {
         let assigned_type_str = assigned_type.get_id();
 
         let mut issue = Issue::warning(format!(
