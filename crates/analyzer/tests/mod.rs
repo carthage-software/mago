@@ -4666,6 +4666,7 @@ test_case!(instanceof_narrowed_template_fits_its_intersection);
 test_case!(variable_named_like_static_property_keeps_its_narrowing);
 test_case!(nested_isset_keeps_scalar_alternative_of_parent);
 test_case!(short_ternary_narrows_like_or);
+test_case!(or_with_literal_false_narrows_like_its_other_operand);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

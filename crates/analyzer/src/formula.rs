@@ -1601,6 +1601,10 @@ where
     )?;
 
     for (left, right) in operands.into_iter().rev() {
+        if matches!(unwrap_expression(right), Expression::Literal(Literal::False(_) | Literal::Null(_))) {
+            continue;
+        }
+
         forget_overwritten_assertions(left, right, &mut clauses, artifacts);
 
         let right_clauses = get_base_formula(
