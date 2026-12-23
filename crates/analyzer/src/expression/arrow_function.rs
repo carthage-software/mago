@@ -76,6 +76,13 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
         inner_block_context.known_functions.clone_from(&block_context.known_functions);
         inner_block_context.known_constants.clone_from(&block_context.known_constants);
 
+        if !inner_block_context.scope.is_static()
+            && artifacts.closure_bind_scope.as_ref().is_none_or(|bind_scope| bind_scope.class_name.is_none())
+            && let Some(this_type) = block_context.locals.get(&word(b"$this"))
+        {
+            inner_block_context.locals.insert(word(b"$this"), Rc::clone(this_type));
+        }
+
         let variables = get_variables_referenced_in_expression(self.expression, true);
         let params = self.parameter_list.parameters.iter().map(|param| param.variable.name).collect::<HashSet<_>>();
 

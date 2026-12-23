@@ -308,14 +308,13 @@ where
     if !block_context.scope.is_static()
         && let Some(class_like_metadata) = block_context.scope.get_class_like()
     {
-        block_context.locals.insert(
-            Word::from("$this"),
+        block_context.locals.entry(Word::from("$this")).or_insert_with(|| {
             Rc::new(wrap_atomic(TAtomic::Object(get_this_type(
                 context,
                 class_like_metadata,
                 Some(function_like_metadata),
-            )))),
-        );
+            ))))
+        });
     }
 
     if let FunctionLikeBody::Statements(statements, _) = body {
