@@ -775,6 +775,42 @@ where
 
             return resolved.types.into_owned();
         }
+
+        // `$value is X` where `$value` is declared as a bare template: each part of the argument binds both.
+        if parts.len() > 1
+            && let [TAtomic::Variable(parameter_name)] = conditional.subject.types.as_ref()
+            && let Some(TAtomic::GenericParameter(parameter)) = invocation
+                .target
+                .get_function_like_metadata()
+                .and_then(|metadata| metadata.parameters.iter().find(|candidate| candidate.name.0 == *parameter_name))
+                .and_then(|candidate| candidate.type_metadata.as_ref())
+                .filter(|type_metadata| type_metadata.type_union.is_single())
+                .map(|type_metadata| type_metadata.type_union.get_single())
+        {
+            let mut resolved = get_never();
+            for part in parts {
+                let mut part_result = template_result.clone();
+                part_result.lower_bounds.entry(parameter.parameter_name).or_default().insert(
+                    parameter.defining_entity,
+                    vec![TemplateBound::new(TUnion::from_atomic(part.clone()), 0, None)],
+                );
+
+                let mut part_parameters = parameters.clone();
+                part_parameters.insert(*parameter_name, TUnion::from_atomic(part));
+
+                let part_type = TUnion::from_vec(resolve_conditional(
+                    context,
+                    invocation,
+                    &part_result,
+                    &part_parameters,
+                    conditional.clone(),
+                ));
+
+                resolved = add_union_type(resolved, &part_type, context.codebase, CombinerOptions::default());
+            }
+
+            return resolved.types.into_owned();
+        }
     }
 
     add_union_type(then_type, &otherwise_type, context.codebase, CombinerOptions::default()).types.into_owned()
