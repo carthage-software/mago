@@ -339,11 +339,18 @@ where
         block_context.locals.insert(property_access_id, memoized_type);
     }
 
-    artifacts.set_rc_expression_type(property_access, resulting_type);
+    artifacts.set_rc_expression_type(property_access, Rc::clone(&resulting_type));
 
     if let Some(property_access_id) = property_access_id {
         block_context.definitely_uninitialized_property_ids.remove(&property_access_id);
-        forget_aliased_properties(context, block_context, artifacts, property_access, property_access_id);
+        forget_aliased_properties(
+            context,
+            block_context,
+            artifacts,
+            property_access,
+            property_access_id,
+            assigned_value_type,
+        );
     }
 
     if matches!(write_kind, PropertyWriteKind::Direct | PropertyWriteKind::Coalesce)
@@ -359,14 +366,15 @@ where
     Ok(())
 }
 
-/// Forgets what is known of the same property of the other objects that may be the one written to, so after
-/// `$other->p = 1` a narrowing of `$this->p` no longer holds.
+/// Adds the written value to the same property of the other objects that may be the one written to, so after
+/// `$other->p = 1` a narrowing of `$this->p` also allows `1`.
 fn forget_aliased_properties<'ctx, A>(
     context: &mut Context<'ctx, '_, A>,
     block_context: &mut BlockContext<'ctx>,
     artifacts: &AnalysisArtifacts,
     property_access: &PropertyAccess<'_>,
     property_access_id: Word,
+    assigned_type: &TUnion,
 ) where
     A: Arena,
 {
@@ -409,8 +417,23 @@ fn forget_aliased_properties<'ctx, A>(
         .collect::<WordSet>();
 
     for alias in aliases {
-        let existing_type = block_context.locals.get(&alias).cloned().unwrap_or_else(|| Rc::new(get_mixed()));
-        block_context.remove_descendants(context, alias, &existing_type, None);
+        let existing_type = block_context.locals.get(&alias).cloned();
+        block_context.remove_descendants(context, alias, existing_type.as_deref().unwrap_or(&get_mixed()), None);
+
+        if let Some(existing_type) = existing_type
+            && !assigned_type.is_mixed()
+            && alias.as_bytes().ends_with(suffix.as_bytes())
+        {
+            block_context.locals.insert(
+                alias,
+                Rc::new(add_union_type(
+                    (*existing_type).clone(),
+                    assigned_type,
+                    context.codebase,
+                    CombinerOptions::default(),
+                )),
+            );
+        }
     }
 }
 
