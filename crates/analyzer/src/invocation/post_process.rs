@@ -1986,6 +1986,32 @@ where
             assertion_variable = get_block_expression_id(binary.lhs, context, block_context);
         }
 
+        let mut coalesced_default_passes = false;
+        if assertion_variable.is_none()
+            && !is_unconditional_assert
+            && let Some(Expression::Binary(binary)) = assertion_expression.map(unwrap_expression)
+            && matches!(binary.operator, BinaryOperator::NullCoalesce(_))
+            && let Some(fallback_type) = artifacts.get_expression_type(binary.rhs)
+            && !variable_assertions.is_empty()
+            && variable_assertions.iter().all(|assertion| {
+                matches!(assertion, Assertion::IsType(_))
+                    && assertion.get_type().is_some_and(|asserted| {
+                        is_contained_by(
+                            context.codebase,
+                            fallback_type,
+                            &TUnion::from_atomic(asserted.clone()),
+                            false,
+                            false,
+                            false,
+                            &mut ComparisonResult::default(),
+                        )
+                    })
+            })
+        {
+            assertion_variable = get_block_expression_id(binary.lhs, context, block_context);
+            coalesced_default_passes = assertion_variable.is_some();
+        }
+
         match assertion_variable {
             Some(assertion_variable) => {
                 let non_nullsafe_assertion_variable = get_non_nullsafe_expression_id(assertion_variable);
@@ -2183,6 +2209,7 @@ where
                 }
 
                 if has_resolved_types
+                    && !coalesced_default_passes
                     && (!any_possible || always_redundant)
                     && let Some(asserted_type) = &asserted_type
                 {
@@ -2276,6 +2303,10 @@ where
                                     )
                             )
                     });
+
+                if coalesced_default_passes && !resolved_or_clause.is_empty() {
+                    resolved_or_clause.push(Assertion::IsNotIsset);
+                }
 
                 if !resolved_or_clause.is_empty() {
                     let resolved_clause_is_conjunction = resolved_or_clause.iter().all(Assertion::is_negation);

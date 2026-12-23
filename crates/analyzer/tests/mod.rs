@@ -4689,6 +4689,7 @@ test_case!(bitwise_not_in_constant_keeps_its_type);
 test_case!(constant_array_plus_is_an_array);
 test_case!(constant_array_casts_its_keys);
 test_case!(constant_coalesce_of_other_class_constant);
+test_case!(check_of_coalesce_with_passing_default);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
