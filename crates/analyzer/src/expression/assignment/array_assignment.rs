@@ -14,6 +14,7 @@ use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::atomic::scalar::string::TStringCasing;
@@ -1421,6 +1422,11 @@ fn get_index_literal_types(expression_index_type: &TUnion) -> Vec<TAtomic> {
             }
 
             valid_offset_types.extend(bound_literals);
+            continue;
+        }
+
+        if let TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Literal { value })) = single_atomic {
+            valid_offset_types.push(TAtomic::Scalar(TScalar::literal_string(*value)));
             continue;
         }
 

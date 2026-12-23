@@ -4671,6 +4671,7 @@ test_case!(nullsafe_number_comparison_narrows_receiver);
 test_case!(other_value_rules_out_disjunct);
 test_case!(coalesce_after_either_is_set_is_not_null);
 test_case!(instanceof_of_never_value_is_never);
+test_case!(class_name_offset_is_a_known_key);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
