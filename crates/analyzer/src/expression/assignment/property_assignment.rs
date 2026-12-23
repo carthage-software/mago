@@ -378,7 +378,13 @@ fn forget_aliased_properties<'ctx, A>(
         .locals
         .keys()
         .chain(block_context.clauses.iter().flat_map(|clause| clause.possibilities.keys()))
-        .copied()
+        .filter_map(|key| {
+            let key = key.as_bytes();
+            memchr::memmem::find_iter(key, suffix.as_bytes()).find_map(|start| {
+                let end = start + suffix.len();
+                matches!(key.get(end), None | Some(b'[' | b'-')).then(|| word(&key[..end]))
+            })
+        })
         .filter(|key| {
             let Some(base) = key.as_bytes().strip_suffix(suffix.as_bytes()) else {
                 return false;
