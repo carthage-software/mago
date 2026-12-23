@@ -4663,6 +4663,7 @@ test_case!(concrete_class_string_is_not_template_class_string);
 test_case!(countable_and_iterator_checks_keep_iterable_template);
 test_case!(class_exists_keeps_template_class_string);
 test_case!(instanceof_narrowed_template_fits_its_intersection);
+test_case!(variable_named_like_static_property_keeps_its_narrowing);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
