@@ -87,7 +87,7 @@ where
     let key = (span.start.offset, span.end.offset);
     let retains_expression_types = artifacts.should_retain_completed_expression_types();
     let memo = artifacts.loop_memos.entry(key).or_default();
-    let Some(footprint) = memo.footprint.get_or_insert_with(|| get_footprint(statement)).clone() else {
+    let Some(footprint) = memo.footprint.get_or_insert_with(|| get_footprint(statement, context)).clone() else {
         return analyze(context, block_context, artifacts);
     };
 
@@ -422,11 +422,33 @@ impl Unkept {
     }
 }
 
-fn get_footprint(statement: &Statement<'_>) -> Option<Rc<WordSet>> {
+fn get_footprint<A>(statement: &Statement<'_>, context: &Context<'_, '_, A>) -> Option<Rc<WordSet>>
+where
+    A: Arena,
+{
     let mut footprint = Footprint { variables: WordSet::default(), memoizable: true, depth: 0 };
     footprint.walk_statement(statement, &mut ());
 
+    let span = statement.span();
+    let first = context.comments.partition_point(|comment| comment.span.start.offset < span.start.offset);
+    for comment in context.comments[first..].iter().take_while(|comment| comment.span.end.offset <= span.end.offset) {
+        if comment.kind.is_docblock() {
+            footprint.variables.extend(get_names(comment.value));
+        }
+    }
+
     footprint.memoizable.then(|| Rc::new(footprint.variables))
+}
+
+fn get_names(text: &[u8]) -> impl Iterator<Item = Word> {
+    text.iter().enumerate().filter(|(_, byte)| **byte == b'$').map(|(start, _)| {
+        let length = text[start + 1..]
+            .iter()
+            .position(|byte| !(byte.is_ascii_alphanumeric() || *byte == b'_' || *byte >= 0x80))
+            .unwrap_or(text.len() - start - 1);
+
+        word(&text[start..=start + length])
+    })
 }
 
 struct Footprint {
