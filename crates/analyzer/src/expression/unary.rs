@@ -946,51 +946,17 @@ where
         OverloadedOperator::IncrementDecrement,
     );
 
-    let resulting_type_union = Rc::new(if possibilities.is_empty() {
-        if operand_type.is_never() { get_never() } else { get_mixed() }
-    } else {
-        TUnion::from_vec(combine(possibilities, context.codebase, context.settings.combiner_options()))
-    });
-
-    let operand_id = get_block_expression_id(operand, context, block_context);
-    if let Some(operand_id) = operand_id {
-        block_context.assigned_variable_ids.insert(operand_id, operand.start_offset());
-        block_context.possibly_assigned_variable_ids.insert(operand_id);
-
-        if matches!(operand, Expression::ArrayAccess(_))
-            && let Some(existing_type) = block_context.locals.get(&operand_id).cloned()
-        {
-            block_context.remove_descendants(context, operand_id, &existing_type, Some(&resulting_type_union));
-        }
-    }
-
-    let was_target_analyzed = block_context.flags.target_operands_analyzed();
-    block_context.flags.set_target_operands_analyzed(true);
-    let successful = assign_to_expression(
+    let operand_is_never = operand_type.is_never();
+    assign_stepped_operand(
         context,
         block_context,
         artifacts,
         operand,
-        operand_id,
-        None,
-        Rc::clone(&resulting_type_union),
-        false,
-        PropertyWriteKind::Mutation,
-    );
-    block_context.flags.set_target_operands_analyzed(was_target_analyzed);
-    let successful = successful?;
-
-    if !successful {
-        context.collector.report_with_code(
-            IssueCode::InvalidOperand,
-            Issue::error("Failed to assign incremented value to operand.")
-                .with_annotation(Annotation::primary(operation_span).with_message("Failed to assign incremented value"))
-                .with_note("The operand's type may not support assignment after incrementing.")
-                .with_help("Ensure the operand is a variable-like entity that can be assigned a new value."),
-        );
-    }
-
-    Ok(resulting_type_union)
+        operation_span,
+        possibilities,
+        operand_is_never,
+        "increment",
+    )
 }
 
 /// Decrements the given operand and returns its type after decrementing.
@@ -1222,8 +1188,36 @@ where
         OverloadedOperator::IncrementDecrement,
     );
 
+    let operand_is_never = operand_type.is_never();
+    assign_stepped_operand(
+        context,
+        block_context,
+        artifacts,
+        operand,
+        operation_span,
+        possibilities,
+        operand_is_never,
+        "decrement",
+    )
+}
+
+/// Assigns the result of `++`/`--` back to the operand and returns it.
+#[allow(clippy::too_many_arguments)]
+fn assign_stepped_operand<'ctx, 'arena, A>(
+    context: &mut Context<'ctx, 'arena, A>,
+    block_context: &mut BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+    operand: &Expression<'arena>,
+    operation_span: Span,
+    possibilities: Vec<TAtomic>,
+    operand_is_never: bool,
+    verb: &str,
+) -> Result<Rc<TUnion>, AnalysisError>
+where
+    A: Arena,
+{
     let resulting_type_union = Rc::new(if possibilities.is_empty() {
-        if operand_type.is_never() { get_never() } else { get_mixed() }
+        if operand_is_never { get_never() } else { get_mixed() }
     } else {
         TUnion::from_vec(combine(possibilities, context.codebase, context.settings.combiner_options()))
     });
@@ -1259,9 +1253,11 @@ where
     if !successful {
         context.collector.report_with_code(
             IssueCode::InvalidOperand,
-            Issue::error("Failed to assign decremented value to operand.")
-                .with_annotation(Annotation::primary(operation_span).with_message("Failed to assign decremented value"))
-                .with_note("The operand's type may not support assignment after decrementing.")
+            Issue::error(format!("Failed to assign {verb}ed value to operand."))
+                .with_annotation(
+                    Annotation::primary(operation_span).with_message(format!("Failed to assign {verb}ed value")),
+                )
+                .with_note(format!("The operand's type may not support assignment after {verb}ing."))
                 .with_help("Ensure the operand is a variable-like entity that can be assigned a new value."),
         );
     }
