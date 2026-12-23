@@ -146,6 +146,7 @@ impl TIndexAccess {
                             indexed_values.extend(generic_indexed_values.types.into_owned());
                         }
                     }
+                    TAtomic::Null if !indexed_values.contains(&TAtomic::Null) => indexed_values.push(TAtomic::Null),
                     _ => {
                         // Continue to next target type
                     }

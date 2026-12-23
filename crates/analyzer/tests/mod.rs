@@ -4740,6 +4740,7 @@ test_case!(array_spread_keeps_docblock_origin);
 test_case!(callback_method_forgets_its_object_properties);
 test_case!(parent_in_inherited_method_signature);
 test_case!(reference_return_through_nullsafe_chain);
+test_case!(index_access_of_nullable_template_keeps_null);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
