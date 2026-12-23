@@ -1724,7 +1724,7 @@ where
         return None;
     };
 
-    if !constraint.has_object_type() {
+    if !constraint.has_object_type() && !constraint.has_iterable() {
         return None;
     }
 

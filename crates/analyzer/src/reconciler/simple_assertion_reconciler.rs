@@ -2099,7 +2099,7 @@ fn reconcile_countable<A>(
 where
     A: Arena,
 {
-    if existing_var_type.has_mixed() || existing_var_type.has_template() {
+    if existing_var_type.has_mixed() {
         return TUnion::from_vec(vec![
             TAtomic::Object(TObject::Named(TNamedObject::new(word("Countable")))),
             MIXED_KEYED_ARRAY_ATOMIC.clone(),
@@ -2110,7 +2110,14 @@ where
     let mut countable_types = vec![];
 
     for atomic in existing_var_type.types.as_ref() {
-        if atomic.is_countable(context.codebase) {
+        if let TAtomic::GenericParameter(parameter) = atomic {
+            let constraint = reconcile_countable(context, assertion, &parameter.constraint, None, negated, None);
+            if !constraint.is_never() {
+                countable_types.push(TAtomic::GenericParameter(parameter.with_constraint(constraint)));
+            }
+
+            redundant = false;
+        } else if atomic.is_countable(context.codebase) {
             countable_types.push(atomic.clone());
         } else if matches!(atomic, TAtomic::Object(TObject::Any)) {
             countable_types.push(TAtomic::Object(TObject::Named(TNamedObject::new(word("Countable")))));

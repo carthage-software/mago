@@ -4660,6 +4660,7 @@ test_case!(isset_offset_of_template_array_access_union);
 test_case!(null_offset_of_generic_array_may_be_missing);
 test_case!(unset_offset_of_nullable_generic_array_can_hold_null);
 test_case!(concrete_class_string_is_not_template_class_string);
+test_case!(countable_and_iterator_checks_keep_iterable_template);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
