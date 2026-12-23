@@ -17,6 +17,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::partial_application::combine_partial_application_closures;
+use crate::expression::partial_application::create_closure_from_first_class_callable;
 use crate::expression::partial_application::create_closure_from_partial_application;
 use crate::expression::partial_application::establish_unresolved_methods;
 use crate::expression::partial_application::report_deprecated_first_class_callable;
@@ -27,6 +28,7 @@ use crate::invocation::InvocationTargetParameter;
 use crate::invocation::MethodInvocationKind;
 use crate::invocation::MethodTargetContext;
 use crate::invocation::analyzer::analyze_invocation;
+use crate::invocation::template_result::populate_template_result_from_invocation;
 use crate::resolver::static_method::resolve_static_method_targets;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodPartialApplication<'arena> {
@@ -76,12 +78,46 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodPartialApplication<'
         let resulting_type = if self.argument_list.is_first_class_callable() {
             let closure_types = identifiers
                 .into_iter()
-                .map(|identifier| match get_signature_of_function_like_identifier(&identifier, context.codebase) {
-                    Some(mut sig) => {
-                        sig.is_closure = true;
-                        TAtomic::Callable(TCallable::Signature(sig))
+                .zip(&method_resolution.resolved_methods)
+                .map(|(identifier, resolved_method)| {
+                    let Some(signature) = get_signature_of_function_like_identifier(&identifier, context.codebase)
+                    else {
+                        return TAtomic::Callable(TCallable::Alias(identifier));
+                    };
+
+                    let declaring_identifier = FunctionLikeIdentifier::Method(
+                        resolved_method.method_identifier.get_class_name(),
+                        resolved_method.method_identifier.get_method_name(),
+                    );
+
+                    let mut template_result = TemplateResult::default();
+                    if let Some(metadata) = context.codebase.get_function_like(&declaring_identifier)
+                        && let Some(class_like_metadata) =
+                            context.codebase.get_class_like(resolved_method.classname.as_bytes())
+                    {
+                        let invocation = Invocation::new(
+                            InvocationTarget::FunctionLike {
+                                identifier: declaring_identifier,
+                                metadata,
+                                inferred_return_type: None,
+                                effective_signature: None,
+                                method_context: Some(MethodTargetContext {
+                                    invocation_kind: MethodInvocationKind::Static,
+                                    declaring_method_id: Some(resolved_method.method_identifier),
+                                    class_like_metadata,
+                                    class_type: resolved_method.static_class_type.clone(),
+                                    declaring_object_type: resolved_method.declaring_object.clone(),
+                                }),
+                                span: self.method.span(),
+                            },
+                            InvocationArgumentsSource::PartialArgumentList(&self.argument_list),
+                            self.span(),
+                        );
+
+                        populate_template_result_from_invocation(context, &invocation, &mut template_result);
                     }
-                    None => TAtomic::Callable(TCallable::Alias(identifier)),
+
+                    create_closure_from_first_class_callable(context, signature, &template_result)
                 })
                 .collect();
 
