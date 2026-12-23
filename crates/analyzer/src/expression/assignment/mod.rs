@@ -310,6 +310,10 @@ where
             block_context.locals.insert(*target_variable_id, Rc::clone(existing_target_type));
         }
     } else {
+        if let Some(target_variable_id) = target_variable_id {
+            block_context.remove_variable_from_conflicting_clauses(context, target_variable_id, None);
+        }
+
         let root_var_id = get_root_expression_id(target_expression);
 
         if let Some(root_var_id) = root_var_id

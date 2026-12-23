@@ -1124,10 +1124,11 @@ where
                     ),
                 );
             } else {
-                if let Some(argument_id) = &argument_id
-                    && let Some(existing_type) = block_context.locals.get(argument_id).cloned()
-                {
-                    block_context.remove_descendants(context, *argument_id, &existing_type, Some(&new_type));
+                if let Some(argument_id) = &argument_id {
+                    if let Some(existing_type) = block_context.locals.get(argument_id).cloned() {
+                        block_context.remove_descendants(context, *argument_id, &existing_type, Some(&new_type));
+                    }
+
                     block_context.remove_variable_from_conflicting_clauses(context, *argument_id, None);
                     block_context.parent_conflicting_clause_variables.insert(*argument_id);
                 }
