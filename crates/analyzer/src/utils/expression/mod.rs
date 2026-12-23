@@ -637,7 +637,10 @@ pub fn get_index_id<'ast, 'arena>(
             return get_index_id(unary_postfix.operand, this_class_name, resolved_names, codebase);
         }
         Expression::Access(Access::ClassConstant(access)) => {
-            match get_class_constant_key(access, this_class_name, resolved_names, codebase) {
+            match get_class_constant_type(access, this_class_name, resolved_names, codebase)
+                .as_ref()
+                .and_then(get_array_key_from_type)
+            {
                 Some(key) => get_array_key_id(key),
                 None => return get_expression_id(expression, this_class_name, resolved_names, codebase),
             }
@@ -707,12 +710,12 @@ fn is_arithmetic_offset(expression: &Expression<'_>) -> bool {
     }
 }
 
-fn get_class_constant_key(
+fn get_class_constant_type(
     access: &ClassConstantAccess<'_>,
     this_class_name: Option<Word>,
     resolved_names: &ResolvedNames<'_>,
     codebase: Option<&CodebaseMetadata>,
-) -> Option<ArrayKey> {
+) -> Option<TUnion> {
     let ClassLikeConstantSelector::Identifier(constant) = &access.constant else {
         return None;
     };
@@ -723,7 +726,7 @@ fn get_class_constant_key(
         _ => return None,
     };
 
-    get_array_key_from_type(codebase?.get_class_constant_type(class.as_bytes(), constant.value).as_deref()?)
+    codebase?.get_class_constant_type(class.as_bytes(), constant.value).map(std::borrow::Cow::into_owned)
 }
 
 pub fn get_function_like_id_from_call<'ast, 'arena>(

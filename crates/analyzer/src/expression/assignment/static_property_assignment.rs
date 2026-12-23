@@ -201,8 +201,9 @@ where
         let member = &property_access_id.as_bytes()[separator..];
         block_context.locals.retain(|id, _| {
             *id == property_access_id
-                || !memchr::memmem::find_iter(id.as_bytes(), member)
-                    .any(|start| id.as_bytes().get(start + member.len()).is_none_or(|next| matches!(next, b'-' | b'[')))
+                || !memchr::memmem::find_iter(id.as_bytes(), member).any(|start| {
+                    id.as_bytes().get(start + member.len()).is_none_or(|next| matches!(next, b'-' | b'[' | b']'))
+                })
         });
     }
 

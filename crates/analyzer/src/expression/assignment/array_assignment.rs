@@ -1167,6 +1167,7 @@ where
     let mut extended_var_id: Option<Word> = None;
     let mut parent_var_id: Option<Word> = None;
     let mut full_var_id = true;
+    let mut unresolved_member_key = false;
 
     array_target_expressions.reverse();
     for (i, array_target) in array_target_expressions.iter().copied().enumerate() {
@@ -1184,6 +1185,11 @@ where
             }
 
             let index_type = artifacts.get_rc_expression_type(&index).cloned();
+            if matches!(index, Expression::Access(Access::ClassConstant(_) | Access::StaticProperty(_)))
+                && index_type.as_ref().is_none_or(|index_type| index_type.is_mixed() || index_type.is_never())
+            {
+                unresolved_member_key = true;
+            }
 
             array_target_index_type =
                 if let Some(index_type) = index_type { Some(index_type) } else { Some(Rc::new(get_arraykey())) };
@@ -1278,7 +1284,7 @@ where
             extended_var_id = Some(mago_word::word(&combined));
 
             if let Some(parent_var_id) = &parent_var_id {
-                if full_var_id && has_variable_key(parent_var_id.as_bytes()) {
+                if full_var_id && !unresolved_member_key && has_variable_key(parent_var_id.as_bytes()) {
                     block_context.locals.insert(*parent_var_id, array_expression_type);
                     block_context.possibly_assigned_variable_ids.insert(*parent_var_id);
                 }
@@ -1308,7 +1314,7 @@ where
         let combined = format!("{}{}", root_var_id, var_id_additions.join(""));
         let extended_var_id = mago_word::word(&combined);
 
-        if full_var_id && has_variable_key(extended_var_id.as_bytes()) {
+        if full_var_id && !unresolved_member_key && has_variable_key(extended_var_id.as_bytes()) {
             block_context.locals.insert(extended_var_id, Rc::clone(last_array_expr_type));
             block_context.possibly_assigned_variable_ids.insert(extended_var_id);
         }
@@ -1404,7 +1410,14 @@ fn may_lack_known_item(array_type: &TUnion, index_type: &TUnion) -> bool {
 
 /// Whether an access id has an offset that depends on a variable, such as `[$i]`, `[$i + 1]` or `[(int) $b]`.
 fn has_variable_key(id: &[u8]) -> bool {
-    memchr::memmem::find(id, b"[$").is_some() || memchr::memmem::find(id, b"[(int) ").is_some()
+    memchr::memmem::find(id, b"[$").is_some()
+        || memchr::memmem::find(id, b"[(int) ").is_some()
+        || memchr::memchr_iter(b'[', id).any(|start| {
+            id[start + 1..]
+                .split(|byte| *byte == b']')
+                .next()
+                .is_some_and(|key| memchr::memmem::find(key, b"::").is_some())
+        })
 }
 
 fn writes_every_key(block_context: &BlockContext<'_>, key_values: &[TAtomic], index: Option<&Expression<'_>>) -> bool {
