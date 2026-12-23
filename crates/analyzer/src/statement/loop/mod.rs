@@ -2696,7 +2696,17 @@ where
                 pending_atomics.extend(intersection.get_base_type().types.iter().rev());
             }
             TAtomic::GenericParameter(generic_parameter) => {
-                pending_atomics.extend(generic_parameter.get_constraint().types.iter().rev());
+                let intersected = generic_parameter.intersection_types.iter().flatten();
+                if intersected.clone().any(|atomic| matches!(atomic, TAtomic::Object(_) | TAtomic::Iterable(_)))
+                    && generic_parameter.get_constraint().types.iter().all(|atomic| {
+                        atomic.is_mixed()
+                            || matches!(atomic, TAtomic::Object(TObject::Any) | TAtomic::GenericParameter(_))
+                    })
+                {
+                    pending_atomics.extend(intersected.rev());
+                } else {
+                    pending_atomics.extend(generic_parameter.get_constraint().types.iter().rev());
+                }
             }
             _ => iterator_atomics.push(atomic),
         }
@@ -2752,7 +2762,18 @@ where
                     TObject::Named(atomic_object) => {
                         always_enters_loop = false;
 
-                        if let Some((k, v)) = get_iterable_parameters(iterator_atomic, context.codebase) {
+                        if let Some((k, v)) = get_iterable_parameters(iterator_atomic, context.codebase).or_else(|| {
+                            atomic_object.intersection_types.iter().flat_map(|types| types.iter()).find_map(
+                                |intersected| match intersected {
+                                    TAtomic::GenericParameter(parameter) => parameter
+                                        .get_constraint()
+                                        .types
+                                        .iter()
+                                        .find_map(|bound| get_iterable_parameters(bound, context.codebase)),
+                                    intersected => get_iterable_parameters(intersected, context.codebase),
+                                },
+                            )
+                        }) {
                             record_iterator_protocol_throws(
                                 context,
                                 block_context,
