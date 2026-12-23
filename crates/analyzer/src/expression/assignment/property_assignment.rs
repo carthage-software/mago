@@ -20,6 +20,8 @@ use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::Expression;
+use mago_syntax::cst::Literal;
+use mago_syntax::cst::LiteralString;
 use mago_syntax::cst::PropertyAccess;
 use mago_syntax::cst::Variable;
 use mago_word::Word;
@@ -413,15 +415,32 @@ fn forget_aliased_properties<'ctx, A>(
 }
 
 pub(crate) fn record_initialization(block_context: &mut BlockContext<'_>, property_access: &PropertyAccess<'_>) {
-    if block_context.flags.collect_initializations()
-        && let Expression::Variable(Variable::Direct(var)) = property_access.object
-        && var.name == b"$this"
-        && let ClassLikeMemberSelector::Identifier(ident) = &property_access.property
+    if !block_context.flags.collect_initializations()
+        || !matches!(property_access.object, Expression::Variable(Variable::Direct(var)) if var.name == b"$this")
     {
-        let property_name = mago_word::concat_word!(b"$", ident.value);
-        block_context.definitely_initialized_properties.insert(property_name);
-        block_context.possibly_initialized_properties.insert(property_name);
+        return;
     }
+
+    let property_name = match &property_access.property {
+        ClassLikeMemberSelector::Identifier(ident) => mago_word::concat_word!(b"$", ident.value),
+        ClassLikeMemberSelector::Expression(selector) => match selector.expression {
+            Expression::Literal(Literal::String(LiteralString { value: Some(value), .. })) => {
+                mago_word::concat_word!(b"$", value)
+            }
+            _ => return,
+        },
+        ClassLikeMemberSelector::Variable(Variable::Direct(variable)) => {
+            match block_context.locals.get(&word(variable.name)).and_then(|name| name.get_single_literal_string_value())
+            {
+                Some(value) => mago_word::concat_word!(b"$", value),
+                None => return,
+            }
+        }
+        _ => return,
+    };
+
+    block_context.definitely_initialized_properties.insert(property_name);
+    block_context.possibly_initialized_properties.insert(property_name);
 }
 
 #[cfg(test)]
