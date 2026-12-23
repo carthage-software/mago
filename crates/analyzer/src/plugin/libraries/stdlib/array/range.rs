@@ -88,7 +88,7 @@ impl FunctionReturnTypeProvider for RangeProvider {
             Some(step) => match context.get_expression_type(step)?.types.as_ref() {
                 steps if steps.iter().all(TAtomic::is_int) => wrap_atomic(element_type),
                 [TAtomic::Scalar(TScalar::Float(TFloat::Literal(step)))]
-                    if integral_step_is_int && step.fract() == 0.0 =>
+                    if integral_step_is_int && step.fract() == 0.0 && step.abs() < i64::MAX as f64 =>
                 {
                     wrap_atomic(element_type)
                 }

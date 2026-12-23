@@ -4639,6 +4639,7 @@ test_case!(
     mago_analyzer::settings::Settings { check_use_statements: true, ..crate::framework::default_test_settings() }
 );
 test_case!(array_slice_renumbers_int_keys_beside_string_keys);
+test_case!(range_float_step_keeps_possible_ints);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

@@ -4957,12 +4957,12 @@ function compact($var_name, ...$var_names): array {}
  *   ? (
  *     $end is string
  *     ? ($step is int ? list<string> : list{float})
- *     : ($end is float ? list<float> : ($step is float ? list<float> : list<int>))
+ *     : ($end is float ? list<float> : ($step is float ? list<float|int> : list<int>))
  *   )
  *   : (
  *     $start is float
  *     ? list<float>
- *     : ($end is float ? list<float> : ($step is float ? list<float> : list<int>))
+ *     : ($end is float ? list<float> : ($step is float ? list<float|int> : list<int>))
  *   )
  * )
  *
