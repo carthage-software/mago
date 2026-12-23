@@ -944,7 +944,11 @@ fn adjust_array_type_for_missing_key(
                         } else {
                             return false;
                         }
+                    } else if preserve_null && parameters.as_ref().is_some_and(|(_, value)| value.can_be_null()) {
+                        known_items.insert(dictkey, (true, get_null()));
                     }
+                } else if preserve_null && parameters.as_ref().is_some_and(|(_, value)| value.can_be_null()) {
+                    *known_items = Some(BTreeMap::from([(dictkey, (true, get_null()))]).into());
                 }
             }
             TAtomic::Array(TArray::List(TList { known_elements, .. })) => {
