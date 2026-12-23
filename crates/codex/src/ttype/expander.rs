@@ -1102,7 +1102,7 @@ fn resolve_static_type(
                 || (static_obj.type_parameters.is_some() && should_use_static_type_params(named, static_obj, codebase))
             {
                 named.type_parameters.clone_from(&static_obj.type_parameters);
-            } else if static_obj.type_parameters.is_none() {
+            } else {
                 use_own_template_bounds(named, static_obj.name, codebase);
             }
 
@@ -1131,9 +1131,37 @@ fn use_own_template_bounds(named: &mut TNamedObject, static_class: Word, codebas
         return;
     }
 
+    let written = codebase.get_class_like_by_name(named.name);
+    let arguments = named.type_parameters.take().unwrap_or_default();
     named.type_parameters = codebase.get_class_like_by_name(static_class).and_then(|metadata| {
-        (!metadata.template_types.is_empty())
-            .then(|| metadata.template_types.values().map(|template| template.constraint.clone()).collect())
+        let bindings = written.and_then(|written| {
+            metadata.template_extended_parameters.get(&written.name).map(|bindings| (written, bindings))
+        });
+
+        (!metadata.template_types.is_empty()).then(|| {
+            metadata
+                .template_types
+                .iter()
+                .map(|(template_name, template)| {
+                    bindings
+                        .and_then(|(written, bindings)| {
+                            let index = written.template_types.keys().position(|written_template| {
+                                bindings.get(written_template).is_some_and(|binding| {
+                                    matches!(
+                                        binding.types.as_ref(),
+                                        [TAtomic::GenericParameter(parameter)]
+                                            if parameter.parameter_name == *template_name
+                                                && parameter.defining_entity == GenericParent::ClassLike(metadata.name)
+                                    )
+                                })
+                            })?;
+
+                            arguments.get(index).filter(|argument| !argument.from_template_fallback()).cloned()
+                        })
+                        .unwrap_or_else(|| template.constraint.clone())
+                })
+                .collect()
+        })
     });
 }
 
