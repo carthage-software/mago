@@ -44,6 +44,7 @@ use crate::ttype::expander;
 use crate::ttype::expander::StaticClassType;
 use crate::ttype::expander::TypeExpansionOptions;
 use crate::ttype::get_specialized_template_type;
+use crate::ttype::get_string;
 use crate::ttype::template::TemplateResult;
 use crate::ttype::template::inferred_type_replacer;
 use crate::ttype::template::variance::Variance;
@@ -1212,6 +1213,68 @@ pub(crate) fn can_be_identical(
             if named.name.as_bytes().eq_ignore_ascii_case(b"stdClass") =>
         {
             return true;
+        }
+        (TAtomic::Object(TObject::Enum(enum_object)), TAtomic::Object(TObject::WithProperties(shape)))
+        | (TAtomic::Object(TObject::WithProperties(shape)), TAtomic::Object(TObject::Enum(enum_object))) => {
+            let backing_type =
+                codebase.get_class_like_by_name(enum_object.name).and_then(|enum_| enum_.enum_type.clone());
+
+            return shape.known_properties.iter().all(|(name, (optional, shape_type))| {
+                let property_type = match name.as_bytes() {
+                    b"name" => Some(get_string()),
+                    b"value" => backing_type.clone().map(TUnion::from_atomic),
+                    _ => None,
+                };
+
+                property_type.map_or(*optional, |property_type| {
+                    union_comparator::can_expression_types_be_identical(
+                        codebase,
+                        &property_type,
+                        shape_type,
+                        inside_assertion,
+                        allow_type_coercion,
+                    )
+                })
+            });
+        }
+        (TAtomic::Object(TObject::Named(named)), TAtomic::Object(TObject::WithProperties(shape)))
+        | (TAtomic::Object(TObject::WithProperties(shape)), TAtomic::Object(TObject::Named(named))) => {
+            let Some(class) = codebase.get_class_like_by_name(named.name) else {
+                return true;
+            };
+
+            let may_add_members =
+                class.flags.allows_dynamic_properties() || class.declaring_method_ids.contains_key(&word("__get"));
+
+            if shape.sealed
+                && class.declaring_property_ids.keys().any(|property_name| {
+                    !shape.known_properties.contains_key(&word(property_name.as_bytes().trim_prefix(b"$")))
+                })
+            {
+                return false;
+            }
+
+            return shape.known_properties.iter().all(|(name, (optional, shape_type))| {
+                let property_name = concat_word!(b"$", name);
+                let property = class
+                    .declaring_property_ids
+                    .get(&property_name)
+                    .and_then(|declaring_class| codebase.get_class_like_by_name(*declaring_class))
+                    .and_then(|declaring_class| declaring_class.properties.get(&property_name))
+                    .filter(|property| property.read_visibility.is_public() && !property.flags.is_static());
+
+                match property.and_then(|property| property.type_metadata.as_ref()) {
+                    Some(property_type) => union_comparator::can_expression_types_be_identical(
+                        codebase,
+                        &property_type.type_union,
+                        shape_type,
+                        inside_assertion,
+                        allow_type_coercion,
+                    ),
+                    None if property.is_some() => true,
+                    None => *optional || may_add_members,
+                }
+            });
         }
         _ => {}
     }

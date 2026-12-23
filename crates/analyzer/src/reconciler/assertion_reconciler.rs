@@ -765,9 +765,28 @@ where
         {
             return Some(reference.clone());
         }
+        (enum_object @ TAtomic::Object(TObject::Enum(_)), TAtomic::Object(TObject::WithProperties(_)))
+        | (TAtomic::Object(TObject::WithProperties(_)), enum_object @ TAtomic::Object(TObject::Enum(_)))
+            if can_expression_types_be_identical(
+                context.codebase,
+                &TUnion::from_atomic(first_type.clone()),
+                &TUnion::from_atomic(second_type.clone()),
+                true,
+                false,
+            ) =>
+        {
+            return Some(enum_object.clone());
+        }
         (TAtomic::Object(TObject::Named(named_object)), shape @ TAtomic::Object(TObject::WithProperties(_)))
         | (shape @ TAtomic::Object(TObject::WithProperties(_)), TAtomic::Object(TObject::Named(named_object)))
-            if named_object.name.as_bytes().eq_ignore_ascii_case(b"stdClass") =>
+            if named_object.name.as_bytes().eq_ignore_ascii_case(b"stdClass")
+                || can_expression_types_be_identical(
+                    context.codebase,
+                    &TUnion::from_atomic(first_type.clone()),
+                    &TUnion::from_atomic(second_type.clone()),
+                    true,
+                    false,
+                ) =>
         {
             let mut object = TAtomic::Object(TObject::Named(named_object.clone()));
             object.add_intersection_type(shape.clone());

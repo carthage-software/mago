@@ -51,7 +51,7 @@ function test(): void
 {
     echo read_id(new Pos());
     echo read_id(new WithGetter());
-    // @mago-expect analysis:invalid-argument
+    // @mago-expect analysis:possibly-invalid-argument
     echo read_id(new Wide());
     // @mago-expect analysis:invalid-argument
     echo read_id(new NoGetter());
