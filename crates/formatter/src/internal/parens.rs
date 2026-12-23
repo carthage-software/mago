@@ -283,6 +283,9 @@ where
                     || self.logical_grouping_should_be_preserved(node, operator, e)
             }
             Some(Node::Pipe(_)) => precedence < Precedence::Pipe,
+            Some(Node::PrintConstruct(_)) => precedence < Precedence::Print,
+            Some(Node::YieldValue(_) | Node::YieldPair(_)) => precedence < Precedence::Yield,
+            Some(Node::YieldFrom(_)) => precedence < Precedence::YieldFrom,
             Some(Node::ArrowFunction(_)) => false,
             Some(Node::Conditional(_)) => precedence < Precedence::ElvisOrConditional,
             Some(Node::ArrayAccess(access)) => {
