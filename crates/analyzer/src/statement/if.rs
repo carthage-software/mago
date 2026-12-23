@@ -1563,6 +1563,14 @@ fn update_if_scope<'ctx, A>(
     let mut removed_variables = WordSet::default();
     let mut redefined_variables =
         if_block_context.get_redefined_locals(&outer_block_context.locals, false, &mut removed_variables);
+    for variable_id in new_assigned_variable_ids.keys() {
+        if !redefined_variables.contains_key(variable_id)
+            && outer_block_context.locals.contains_key(variable_id)
+            && let Some(variable_type) = if_block_context.locals.get(variable_id)
+        {
+            redefined_variables.insert(*variable_id, Rc::clone(variable_type));
+        }
+    }
     let has_new_locals = outer_block_context.locals.len() - removed_variables.len() < if_block_context.locals.len();
     if_scope
         .removed_variables
