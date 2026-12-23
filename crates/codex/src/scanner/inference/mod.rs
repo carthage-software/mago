@@ -417,10 +417,27 @@ where
                         get_int_or_float()
                     })
                 }
-                UnaryPrefixOperator::BitwiseNot(_) => Some(match operand_type.get_single_literal_int_value() {
-                    Some(operand_value) => get_literal_int(!operand_value),
-                    None => get_int(),
-                }),
+                UnaryPrefixOperator::BitwiseNot(_) => Some(
+                    if operand_type.types.iter().all(|atomic| {
+                        matches!(
+                            atomic,
+                            TAtomic::Scalar(
+                                TScalar::Integer(_)
+                                    | TScalar::Float(_)
+                                    | TScalar::String(_)
+                                    | TScalar::ClassLikeString(_)
+                                    | TScalar::Numeric
+                                    | TScalar::ArrayKey
+                            )
+                        )
+                    }) {
+                        let mut results = Vec::with_capacity(operand_type.types.len());
+                        crate::ttype::bitwise_not_atomics(&operand_type.types, &mut results);
+                        TUnion::from_vec(results)
+                    } else {
+                        get_int()
+                    },
+                ),
                 UnaryPrefixOperator::ArrayCast(_, _) => Some(get_mixed_keyed_array()),
                 UnaryPrefixOperator::BoolCast(_, _) => Some(get_bool()),
                 UnaryPrefixOperator::BooleanCast(_, _) => Some(get_bool()),

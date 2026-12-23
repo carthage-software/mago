@@ -2125,6 +2125,50 @@ pub fn get_iterator_method_return_type(
     Some(return_type)
 }
 
+/// `~` flips every bit: an int range is mirrored, and a string keeps only its length and literal origin.
+pub fn bitwise_not_atomics(atomics: &[TAtomic], results: &mut Vec<TAtomic>) {
+    for atomic in atomics {
+        match atomic {
+            TAtomic::Scalar(TScalar::Integer(integer)) => {
+                results.push(TAtomic::Scalar(TScalar::Integer(match integer.get_literal_value() {
+                    Some(value) => TInteger::literal(!value),
+                    None if integer.is_unspecified_literal() => TInteger::unspecified_literal(),
+                    None => TInteger::from_bounds(
+                        integer.get_maximum_value().map(|maximum| !maximum),
+                        integer.get_minimum_value().map(|minimum| !minimum),
+                    ),
+                })))
+            }
+            TAtomic::Scalar(TScalar::Float(float)) => results.push(match float.get_literal_value() {
+                Some(value) if value.is_finite() && value.abs() < 9.2e18 => {
+                    TAtomic::Scalar(TScalar::literal_int(!(value as i64)))
+                }
+                _ => TAtomic::Scalar(TScalar::int()),
+            }),
+            TAtomic::Scalar(TScalar::String(string)) => {
+                results.push(TAtomic::Scalar(TScalar::String(if string.is_literal_origin() {
+                    TString::unspecified_literal(string.is_non_empty())
+                } else {
+                    TString::general_with_props(false, false, string.is_non_empty(), false, TStringCasing::Unspecified)
+                })))
+            }
+            TAtomic::Scalar(TScalar::ClassLikeString(_)) => {
+                results.push(TAtomic::Scalar(TScalar::non_empty_string()));
+            }
+            TAtomic::Scalar(TScalar::Numeric) => {
+                results.push(TAtomic::Scalar(TScalar::int()));
+                results.push(TAtomic::Scalar(TScalar::non_empty_string()));
+            }
+            TAtomic::Scalar(TScalar::ArrayKey) => {
+                results.push(TAtomic::Scalar(TScalar::int()));
+                results.push(TAtomic::Scalar(TScalar::string()));
+            }
+            TAtomic::GenericParameter(parameter) => bitwise_not_atomics(&parameter.constraint.types, results),
+            other => results.push(other.clone()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::rc::Rc;
