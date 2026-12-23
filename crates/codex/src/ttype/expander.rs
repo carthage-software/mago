@@ -1063,7 +1063,8 @@ fn resolve_static_type(
 ) {
     match &options.static_class_type {
         StaticClassType::Exact(static_class)
-            if !check_compatibility || codebase.is_instance_of(static_class.as_bytes(), named.name.as_bytes()) =>
+            if !check_compatibility
+                || (!is_this_type && codebase.is_instance_of(static_class.as_bytes(), named.name.as_bytes())) =>
         {
             use_own_template_bounds(named, *static_class, codebase);
             named.name =
