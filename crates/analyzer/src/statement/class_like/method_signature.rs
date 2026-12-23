@@ -148,9 +148,24 @@ fn replace_used_trait_with_class(codebase: &CodebaseMetadata, type_union: &mut T
         if names_used_trait(atomic)
             && let TAtomic::Object(TObject::Named(named_object)) = atomic
         {
-            named_object.name = class_name;
+            named_object.name = trait_user(codebase, class_name, named_object.name);
         }
     }
+}
+
+/// The class through which `class_name` gets the trait: itself, or the nearest parent that uses it.
+fn trait_user(codebase: &CodebaseMetadata, class_name: Word, trait_name: Word) -> Word {
+    let trait_name = codebase.get_class_like(trait_name.as_bytes()).map_or(trait_name, |metadata| metadata.name);
+    let mut user = class_name;
+    while let Some(metadata) = codebase.get_class_like(user.as_bytes())
+        && !metadata.direct_trait_names().any(|name| name == trait_name)
+        && let Some(parent) = metadata.direct_parent_class
+        && codebase.class_uses_trait(parent.as_bytes(), trait_name.as_bytes())
+    {
+        user = parent;
+    }
+
+    codebase.get_class_like(user.as_bytes()).map_or(user, |metadata| metadata.original_name)
 }
 
 /// Validates that a child method signature is compatible with a parent method signature.
