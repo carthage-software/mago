@@ -4680,6 +4680,7 @@ test_case!(count_of_countable_runs_its_count_method);
 test_case!(loop_changed_by_unnamed_write_is_analyzed_again);
 test_case!(literal_static_property_name_shares_narrowing);
 test_case!(write_forgets_clauses_about_its_item);
+test_case!(inherited_static_property_is_its_declaring_slot);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

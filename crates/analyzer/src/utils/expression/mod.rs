@@ -503,19 +503,29 @@ pub fn get_static_property_access_expression_id<'ast, 'arena>(
         }
         _ => get_variable_id(property)?,
     };
-    let class = match (class_expr, this_class_name, codebase) {
-        (Expression::Parent(_), Some(this_class_name), Some(codebase))
-            if codebase
-                .get_class_like(this_class_name.as_bytes())
-                .and_then(|metadata| metadata.declaring_property_ids.get(&word(property)))
-                .is_some_and(|declaring_class| {
-                    !declaring_class.as_bytes().eq_ignore_ascii_case(this_class_name.as_bytes())
-                }) =>
-        {
-            this_class_name
-        }
-        _ => get_extended_expression_id(class_expr, this_class_name, resolved_names, codebase, true)?,
+    let parent_class = match (class_expr, this_class_name, codebase) {
+        (Expression::Parent(_), Some(this_class_name), Some(codebase)) => codebase
+            .get_class_like(this_class_name.as_bytes())
+            .and_then(|metadata| metadata.direct_parent_class)
+            .and_then(|parent| codebase.get_class_like(parent.as_bytes()))
+            .map(|parent| parent.original_name),
+        _ => None,
     };
+    let written_class = match parent_class {
+        Some(parent_class) => parent_class,
+        None => get_extended_expression_id(class_expr, this_class_name, resolved_names, codebase, true)?,
+    };
+    let class = codebase
+        .and_then(|codebase| {
+            let declaring_class =
+                codebase.get_class_like(written_class.as_bytes())?.declaring_property_ids.get(&word(property))?;
+            if declaring_class.as_bytes().eq_ignore_ascii_case(written_class.as_bytes()) {
+                return None;
+            }
+
+            Some(codebase.get_class_like(declaring_class.as_bytes())?.original_name)
+        })
+        .unwrap_or(written_class);
 
     Some(concat_word!(class.as_bytes(), b"::", property))
 }
