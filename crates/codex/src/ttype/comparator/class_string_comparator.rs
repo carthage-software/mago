@@ -48,6 +48,12 @@ pub fn is_contained_by(
         }
     }
 
+    let parameter = |name: Word, constraint: &Arc<TAtomic>, entity: GenericParent| {
+        let constraint = without_type_parameters(Cow::Borrowed(constraint.as_ref())).into_owned();
+
+        TAtomic::GenericParameter(TGenericParameter::new(name, Arc::new(TUnion::from_atomic(constraint)), entity))
+    };
+
     if let (
         TScalar::ClassLikeString(TClassLikeString::Generic {
             parameter_name: input_name,
@@ -59,12 +65,6 @@ pub fn is_contained_by(
     ) = (input_scalar, container_class_string)
         && (input_name != parameter_name || input_entity != defining_entity)
     {
-        let parameter = |name: Word, constraint: &Arc<TAtomic>, entity: GenericParent| {
-            let constraint = without_type_parameters(Cow::Borrowed(constraint.as_ref())).into_owned();
-
-            TAtomic::GenericParameter(TGenericParameter::new(name, Arc::new(TUnion::from_atomic(constraint)), entity))
-        };
-
         return atomic_comparator::is_contained_by(
             codebase,
             &parameter(*input_name, input_constraint, *input_entity),
@@ -97,6 +97,11 @@ pub fn is_contained_by(
             }
 
             Cow::Owned(class_name_object(codebase, *value))
+        }
+        TClassLikeString::Generic { parameter_name, defining_entity, constraint, .. }
+            if names_a_class(input_scalar) =>
+        {
+            Cow::Owned(parameter(*parameter_name, constraint, *defining_entity))
         }
         TClassLikeString::Generic { constraint, .. } | TClassLikeString::OfType { constraint, .. } => {
             Cow::Borrowed(constraint.as_ref())
@@ -143,6 +148,16 @@ pub fn is_contained_by(
         inside_assertion,
         atomic_comparison_result,
     )
+}
+
+fn names_a_class(input_scalar: &TScalar) -> bool {
+    match input_scalar {
+        TScalar::ClassLikeString(TClassLikeString::Literal { .. }) => true,
+        TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. }) => {
+            matches!(constraint.as_ref(), TAtomic::Object(TObject::Named(_) | TObject::Enum(_)))
+        }
+        _ => false,
+    }
 }
 
 fn unit_enum_object() -> TAtomic {
