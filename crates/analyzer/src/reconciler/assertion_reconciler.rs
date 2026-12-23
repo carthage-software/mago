@@ -2464,6 +2464,26 @@ where
             TAtomic::Scalar(TScalar::Bool(TBool { value: None })) if is_loose_equality => {
                 acceptable_types.push(existing_var_atomic_type.clone());
             }
+            TAtomic::Scalar(TScalar::ArrayKey) if is_loose_equality => {
+                let int_or_string =
+                    TUnion::from_vec(vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::string())]);
+                let matching = handle_literal_equality_with_float(
+                    context,
+                    assertion,
+                    assertion_float_val,
+                    &int_or_string,
+                    None,
+                    old_var_type_atom,
+                    None,
+                    negated,
+                );
+
+                if matching.is_never() {
+                    did_remove_type = true;
+                } else {
+                    acceptable_types.extend(matching.types.iter().cloned());
+                }
+            }
             TAtomic::Object(TObject::Enum(_)) => {
                 did_remove_type = true;
             }
