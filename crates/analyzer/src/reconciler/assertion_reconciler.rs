@@ -604,6 +604,35 @@ where
         ))));
     }
 
+    // `class_exists()` and its siblings narrow a template's class-string to that kind.
+    if let (
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Generic {
+            kind,
+            parameter_name,
+            defining_entity,
+            constraint,
+        })),
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any { kind: other_kind })),
+    )
+    | (
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any { kind: other_kind })),
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Generic {
+            kind,
+            parameter_name,
+            defining_entity,
+            constraint,
+        })),
+    ) = (first_type, second_type)
+        && (*kind == TClassLikeStringKind::Class || kind == other_kind)
+    {
+        return Some(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::generic(
+            *other_kind,
+            *parameter_name,
+            *defining_entity,
+            constraint.as_ref().clone(),
+        ))));
+    }
+
     // A literal passes `class_exists()` and its siblings only when it names a class-like of that kind.
     if let (
         TAtomic::Scalar(TScalar::String(string)),
