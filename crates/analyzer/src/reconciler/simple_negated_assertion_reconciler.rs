@@ -1860,7 +1860,8 @@ where
                     if let Some(known_elements) = known_elements {
                         if let Some(known_element) = known_elements.get(&(*i as usize)) {
                             if known_element.0 {
-                                Arc::make_mut(known_elements).remove(&(*i as usize));
+                                Arc::make_mut(known_elements).retain(|index, _| *index < *i as usize);
+                                *element_type = Arc::new(get_never());
                                 did_remove_type = true;
                             }
                         } else if !element_type.is_never() {

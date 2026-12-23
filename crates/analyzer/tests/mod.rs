@@ -4721,6 +4721,7 @@ test_case!(foreach_over_intersection_with_traversable_template);
 test_case!(closure_keeps_narrowed_this);
 test_case!(arrow_function_sees_extracted_variables);
 test_case!(arrow_function_keeps_variable_key_offset_narrowing);
+test_case!(list_missing_key_drops_later_keys);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);

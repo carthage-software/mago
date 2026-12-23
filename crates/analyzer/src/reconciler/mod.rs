@@ -952,7 +952,7 @@ fn adjust_array_type_for_missing_key(
                     *known_items = Some(BTreeMap::from([(dictkey, (true, get_null()))]).into());
                 }
             }
-            TAtomic::Array(TArray::List(TList { known_elements, .. })) => {
+            TAtomic::Array(TArray::List(TList { known_elements, element_type, .. })) => {
                 if let ArrayKey::Integer(arraykey_value) = dictkey
                     && let Ok(arraykey_offset) = usize::try_from(arraykey_value)
                     && let Some(known_elements) = known_elements
@@ -962,7 +962,8 @@ fn adjust_array_type_for_missing_key(
                         if preserve_null && item_type.can_be_null() {
                             *item_type = get_null();
                         } else if *optional {
-                            known_elements.remove(&arraykey_offset);
+                            known_elements.retain(|offset, _| *offset < arraykey_offset);
+                            *element_type = Arc::new(get_never());
                         } else {
                             return false;
                         }
