@@ -70,17 +70,21 @@ impl FunctionReturnTypeProvider for CountProvider {
 fn count_bounds(atomic: &TAtomic) -> Option<(usize, Option<usize>)> {
     Some(match atomic {
         TAtomic::Array(TArray::List(list)) => bounds(
-            list.known_elements.iter().flat_map(|elements| elements.values().map(|(optional, _)| *optional)),
+            list.known_elements.iter().flat_map(|elements| elements.values().filter_map(possible_item)),
             list.non_empty,
             list.element_type.is_never(),
         ),
         TAtomic::Array(TArray::Keyed(keyed)) => bounds(
-            keyed.known_items.iter().flat_map(|items| items.values().map(|(optional, _)| *optional)),
+            keyed.known_items.iter().flat_map(|items| items.values().filter_map(possible_item)),
             keyed.non_empty,
             keyed.parameters.is_none(),
         ),
         _ => return None,
     })
+}
+
+fn possible_item((optional, value): &(bool, TUnion)) -> Option<bool> {
+    (!*optional || !value.is_never()).then_some(*optional)
 }
 
 fn bounds(optional_items: impl Iterator<Item = bool>, non_empty: bool, sealed: bool) -> (usize, Option<usize>) {
