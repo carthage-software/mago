@@ -257,6 +257,7 @@ where
             if let Call::Function(FunctionCall { function: _, argument_list }) = call
                 && 1 == argument_list.arguments.len()
                 && let Some(first_argument) = argument_list.arguments.first()
+                && !first_argument.is_unpacked()
                 && let Some(first_argument_expression_id) = assertion_context.get_expression_id(first_argument.value())
             {
                 if is_count_or_size_of_call(expression, artifacts, assertion_context) {
@@ -1868,7 +1869,13 @@ where
         return vec![];
     }
 
-    let Some(source) = function_call.argument_list.arguments.first().map(mago_syntax::cst::Argument::value) else {
+    let Some(source) = function_call
+        .argument_list
+        .arguments
+        .first()
+        .filter(|argument| !argument.is_unpacked())
+        .map(mago_syntax::cst::Argument::value)
+    else {
         return vec![];
     };
     let Some(target) = function_call

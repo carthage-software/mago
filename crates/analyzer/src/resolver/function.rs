@@ -91,6 +91,6 @@ pub fn get_builtin_get_class_or_gettype_call<'arena>(
         return None;
     }
 
-    let argument = function_call.argument_list.arguments.first()?.value();
+    let argument = function_call.argument_list.arguments.first().filter(|argument| !argument.is_unpacked())?.value();
     Some((kind, argument))
 }

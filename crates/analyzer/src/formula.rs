@@ -760,6 +760,7 @@ fn add_access_condition_clauses<A>(
         }
         Expression::Call(Call::Function(call))
             if let Some(needle) = call.argument_list.arguments.first()
+                && !needle.is_unpacked()
                 && expression_is_nullsafe(needle.value())
                 && is_builtin_function_call(
                     call,
@@ -828,9 +829,10 @@ fn add_access_condition_clauses<A>(
                     && name.value().eq_ignore_ascii_case(b"is_null")
                     && assertion_context.codebase.get_function(resolved_name).is_none());
 
-            if is_null && let Some(argument) = call.argument_list.arguments.first() {
+            let first_argument = call.argument_list.arguments.first().filter(|argument| !argument.is_unpacked());
+            if is_null && let Some(argument) = first_argument {
                 add_null_equality_base_clauses(argument.value(), formula, assertion_context, artifacts);
-            } else if let Some(argument) = call.argument_list.arguments.first()
+            } else if let Some(argument) = first_argument
                 && is_non_null_type_check(resolved_name)
                 && !matches!(argument, mago_syntax::cst::Argument::Named(_))
             {

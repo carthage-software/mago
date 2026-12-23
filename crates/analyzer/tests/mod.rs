@@ -4651,6 +4651,7 @@ test_case!(template_intersection_reaches_every_union_member);
 test_case!(loop_nesting_recursive_alias_keeps_alias);
 test_case!(conditional_return_narrows_parameter_template);
 test_case!(compact_reads_nested_name_arrays);
+test_case!(unpacked_argument_check_says_nothing_of_the_array);
 test_case!(closed_resource_is_truthy);
 test_case!(issue_3131);
 test_case!(issue_3163);
