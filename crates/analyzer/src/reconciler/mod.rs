@@ -820,10 +820,13 @@ fn adjust_array_type(
                             }
                         }
                     } else {
-                        known_items.insert(dictkey, (optional, result_type.clone()));
+                        // A missing key reads as `null`, so a value that may be `null` may stand for no key.
+                        known_items.insert(dictkey, (optional || result_type.has_null(), result_type.clone()));
                     }
                 } else {
-                    *known_items = Some(BTreeMap::from([(dictkey, (optional, result_type.clone()))]).into());
+                    *known_items = Some(
+                        BTreeMap::from([(dictkey, (optional || result_type.has_null(), result_type.clone()))]).into(),
+                    );
                 }
             }
             TAtomic::Array(TArray::List(TList { known_elements, .. })) => {
