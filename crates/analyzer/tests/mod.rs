@@ -4394,6 +4394,7 @@ test_case!(constructor_is_held_to_the_abstract_ancestor_only);
 test_case!(global_forgets_what_was_known_of_the_local);
 test_case!(reflection_class_constant_value_is_a_constant_value);
 test_case!(unary_operators_keep_docblock_origin);
+test_case!(variadic_takes_the_rest_of_an_unpacked_open_list);
 test_case!(
     throws_intersected_nullable_alias,
     mago_analyzer::settings::Settings { check_throws: true, ..Default::default() }

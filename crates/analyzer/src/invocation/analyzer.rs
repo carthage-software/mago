@@ -18,6 +18,7 @@ use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
+use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::callable::TCallableSignature;
 use mago_codex::ttype::atomic::callable::parameter::TCallableParameter;
@@ -1270,12 +1271,37 @@ where
                         invocation.arguments_source.iter_arguments().last().is_some_and(|last| {
                             last.value().is_some_and(|value| std::ptr::eq(value, argument_expression))
                         });
+                    let starting_parameter_position = invocation.arguments_source.iter_arguments().count() - 1;
+                    // An open list whose known elements fill every parameter before the variadic one gives the
+                    // variadic only its rest.
+                    let known_elements_reach_variadic = |list: &TList| {
+                        list.known_elements
+                            .as_ref()
+                            .is_some_and(|known| starting_parameter_position + known.len() >= last_parameter_offset)
+                    };
+
                     if is_last_argument
                         && (has_keyed_array_with_named_args
                             || argument_value_type.types.iter().all(|atomic| {
-                                matches!(atomic, TAtomic::Array(TArray::List(list)) if list.known_elements.is_some() && list.element_type.is_never())
+                                matches!(atomic, TAtomic::Array(TArray::List(list)) if list.known_elements.is_some() && (list.element_type.is_never() || known_elements_reach_variadic(list)))
                             }))
                     {
+                        for atomic in argument_value_type.types.iter() {
+                            if let TAtomic::Array(TArray::List(list)) = atomic
+                                && !list.element_type.is_never()
+                                && known_elements_reach_variadic(list)
+                            {
+                                verify_argument_type(
+                                    context,
+                                    &list.element_type,
+                                    &final_variadic_parameter_type,
+                                    last_parameter_offset,
+                                    argument_expression,
+                                    &invocation.target,
+                                );
+                            }
+                        }
+
                         let target_name_str = invocation.target.guess_name(context);
 
                         validate_unpacked_argument_elements(
@@ -1289,7 +1315,7 @@ where
                             invocation,
                             template_result,
                             parameter_types,
-                            invocation.arguments_source.iter_arguments().count() - 1,
+                            starting_parameter_position,
                             target_kind_str,
                             &target_name_str,
                         );
