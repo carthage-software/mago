@@ -491,7 +491,7 @@ struct MethodInheritance {
     return_type: Option<TypeMetadata>,
     params_to_inherit: Vec<bool>,
     param_types: Vec<Option<(TUnion, Span, bool)>>,
-    param_out_types: Vec<Option<TypeMetadata>>,
+    param_out_types: Vec<(Option<TypeMetadata>, bool)>,
     template_types: Option<TemplateTypes>,
     thrown_types: Option<Vec<TypeMetadata>>,
     clear_inferred_assertions: bool,
@@ -769,6 +769,11 @@ fn resolve_method_inheritance(
                     return false;
                 };
 
+                // A variadic parameter takes the place of every parent parameter from here on, not only this one.
+                if child_param.flags.is_variadic() && !parent_param.flags.is_variadic() {
+                    return false;
+                }
+
                 let parent_docblock = parent_param.type_metadata.as_ref().filter(|m| m.from_docblock);
                 let child_native = child_param.type_declaration_metadata.as_ref().map(|m| &m.type_union);
 
@@ -875,15 +880,17 @@ fn resolve_method_inheritance(
         })
         .collect();
 
-    let substituted_param_out_types: Vec<Option<TypeMetadata>> = parent_parameters
+    let substituted_param_out_types: Vec<(Option<TypeMetadata>, bool)> = parent_parameters
         .iter()
         .map(|parameter| {
-            parameter.out_type.as_ref().map(|metadata| TypeMetadata {
+            let out_type = parameter.out_type.as_ref().map(|metadata| TypeMetadata {
                 type_union: substitute_type(metadata),
                 span: metadata.span,
                 from_docblock: true,
                 inferred: true,
-            })
+            });
+
+            (out_type, parameter.flags.is_variadic())
         })
         .collect();
 
@@ -1042,8 +1049,11 @@ fn apply_method_inheritance(codebase: &mut CodebaseMetadata, inheritance: Method
         }
     }
 
-    for (child_param, parent_out_type) in child_method.parameters.iter_mut().zip(inheritance.param_out_types) {
+    for (child_param, (parent_out_type, parent_is_variadic)) in
+        child_method.parameters.iter_mut().zip(inheritance.param_out_types)
+    {
         if let Some(parent_out_type) = parent_out_type
+            && (parent_is_variadic || !child_param.flags.is_variadic())
             && child_param.out_type.is_none()
             && !child_param.type_metadata.as_ref().is_some_and(|metadata| metadata.from_docblock && !metadata.inferred)
         {
