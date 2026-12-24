@@ -820,6 +820,8 @@ fn determine_numeric_result(op: &BinaryOperator<'_>, left: &TAtomic, right: &TAt
                             (left_int.get_literal_value(), right_int.get_literal_value())
                         {
                             vec![TAtomic::Scalar(TScalar::literal_float(left as f64 / right as f64))]
+                        } else if let Some(quotients) = small_range_quotients(*left_int, *right_int) {
+                            quotients
                         } else {
                             vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::finite_float())]
                         }
@@ -1461,4 +1463,48 @@ fn definite_arithmetic_runtime_error(op: &BinaryOperator<'_>, right: &TAtomic) -
         }
         _ => None,
     }
+}
+
+fn small_range_quotients(left: TInteger, right: TInteger) -> Option<Vec<TAtomic>> {
+    const MAXIMUM_PAIRS: i128 = 64;
+
+    let (Some(left_minimum), Some(left_maximum)) = left.get_bounds() else {
+        return None;
+    };
+
+    let (Some(right_minimum), Some(right_maximum)) = right.get_bounds() else {
+        return None;
+    };
+
+    let (left_minimum, left_maximum) = (i128::from(left_minimum), i128::from(left_maximum));
+    let (right_minimum, right_maximum) = (i128::from(right_minimum), i128::from(right_maximum));
+    if (left_maximum - left_minimum + 1) * (right_maximum - right_minimum + 1) > MAXIMUM_PAIRS {
+        return None;
+    }
+
+    let mut bounds: Option<(i64, i64)> = None;
+    let mut has_float = false;
+    for dividend in left_minimum..=left_maximum {
+        for divisor in (right_minimum..=right_maximum).filter(|divisor| *divisor != 0) {
+            match i64::try_from(dividend / divisor) {
+                Ok(quotient) if dividend % divisor == 0 => {
+                    bounds = Some(bounds.map_or((quotient, quotient), |(minimum, maximum)| {
+                        (minimum.min(quotient), maximum.max(quotient))
+                    }));
+                }
+                _ => has_float = true,
+            }
+        }
+    }
+
+    let mut quotients = Vec::with_capacity(2);
+    if let Some((minimum, maximum)) = bounds {
+        quotients.push(TAtomic::Scalar(TScalar::Integer(TInteger::from_bounds(Some(minimum), Some(maximum)))));
+    }
+
+    if has_float {
+        quotients.push(TAtomic::Scalar(TScalar::finite_float()));
+    }
+
+    (!quotients.is_empty()).then_some(quotients)
 }
