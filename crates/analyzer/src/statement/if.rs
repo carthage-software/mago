@@ -1009,8 +1009,12 @@ where
         context.settings.formula_size_threshold,
     );
 
+    let all_negated_clauses = saturate_clauses(
+        else_block_context.clauses.iter().map(Rc::deref).chain(negated_if_clauses.iter()),
+        &context.settings.algebra_thresholds(),
+    );
     let (negated_else_if_types, _) =
-        find_satisfying_assignments(negated_if_clauses.as_slice(), None, &mut WordSet::default());
+        find_satisfying_assignments(all_negated_clauses.as_slice(), None, &mut WordSet::default());
 
     // The earlier branches' negations describe the old value of a variable this condition reassigns.
     for assigned_variable_id in assigned_in_conditional_variable_ids.keys() {
