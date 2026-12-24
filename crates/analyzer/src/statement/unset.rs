@@ -12,6 +12,8 @@ use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::mixed::truthiness::TMixedTruthiness;
 use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::get_int;
 use mago_codex::ttype::union::TUnion;
@@ -308,7 +310,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                                 let required_count = known_items.values().filter(|(optional, _)| !optional).count();
                                 let mut known_items = Arc::unwrap_or_clone(known_items);
                                 for (key, item) in &mut known_items {
-                                    if candidate_keys.as_ref().is_none_or(|candidates| candidates.contains(key)) {
+                                    let may_be_unset = match &candidate_keys {
+                                        Some(candidates) => candidates.contains(key),
+                                        None => index_may_be_key(key_type, key),
+                                    };
+
+                                    if may_be_unset {
                                         item.0 = true;
                                     }
                                 }
@@ -621,6 +628,17 @@ fn check_property_unset<'ctx, 'arena, A>(
 }
 
 /// The keys an index names when every part of it is a literal int or string.
+/// Whether an index of a non-literal type can name `key`: an `int` index never names a string key, nor an int key outside its range.
+fn index_may_be_key(index_type: &TUnion, key: &ArrayKey) -> bool {
+    !index_type.types.iter().all(|atomic| match (atomic, key) {
+        (TAtomic::Scalar(TScalar::Integer(_)), ArrayKey::String(_)) => true,
+        (TAtomic::Scalar(TScalar::Integer(integer)), ArrayKey::Integer(value)) => {
+            !integer.contains(TInteger::Literal(*value))
+        }
+        _ => false,
+    })
+}
+
 fn get_literal_array_keys(index_type: &TUnion) -> Option<Vec<ArrayKey>> {
     index_type
         .types

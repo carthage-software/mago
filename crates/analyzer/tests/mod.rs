@@ -4380,6 +4380,7 @@ test_case!(do_while_false_runs_once);
 test_case!(empty_generator_closure_yields_never);
 test_case!(array_write_casts_resource_and_drops_iterable_keys);
 test_case!(constructor_ending_in_never_call_leaves_before_end);
+test_case!(unset_under_int_index_keeps_string_keys);
 test_case!(
     throws_intersected_nullable_alias,
     mago_analyzer::settings::Settings { check_throws: true, ..Default::default() }
