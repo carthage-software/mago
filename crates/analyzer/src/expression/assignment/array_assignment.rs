@@ -403,6 +403,8 @@ fn normalize_key_type(key_type: &Rc<TUnion>) -> Rc<TUnion> {
             TAtomic::Null
                 | TAtomic::Object(_)
                 | TAtomic::Array(_)
+                | TAtomic::Iterable(_)
+                | TAtomic::Resource(_)
                 | TAtomic::Scalar(TScalar::Bool(_) | TScalar::Float(_) | TScalar::Generic | TScalar::Numeric)
         )
     }) {
@@ -415,12 +417,15 @@ fn normalize_key_type(key_type: &Rc<TUnion>) -> Rc<TUnion> {
             TAtomic::Null => types.push(TAtomic::Scalar(TScalar::String(TString::known_literal(empty_word())))),
             TAtomic::Scalar(TScalar::Bool(boolean)) => {
                 types.push(TAtomic::Scalar(
-                    boolean.value.map_or_else(TScalar::int, |value| TScalar::literal_int(i64::from(value))),
+                    boolean.value.map_or(TScalar::Integer(TInteger::Range(0, 1)), |value| {
+                        TScalar::literal_int(i64::from(value))
+                    }),
                 ));
             }
+            TAtomic::Resource(_) => types.push(TAtomic::Scalar(TScalar::Integer(TInteger::From(1)))),
             TAtomic::Scalar(TScalar::Float(float)) => types.push(TAtomic::Scalar(TScalar::Integer(float.to_int()))),
             TAtomic::Scalar(TScalar::Generic | TScalar::Numeric) => types.push(TAtomic::Scalar(TScalar::ArrayKey)),
-            TAtomic::Object(_) | TAtomic::Array(_) => {}
+            TAtomic::Object(_) | TAtomic::Array(_) | TAtomic::Iterable(_) => {}
             _ => types.push(atomic.clone()),
         }
     }

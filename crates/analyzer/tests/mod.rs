@@ -4378,6 +4378,7 @@ test_case!(coalesce_that_never_returns_narrows_left_bases);
 test_case!(is_callable_guards_the_function_it_names);
 test_case!(do_while_false_runs_once);
 test_case!(empty_generator_closure_yields_never);
+test_case!(array_write_casts_resource_and_drops_iterable_keys);
 test_case!(
     throws_intersected_nullable_alias,
     mago_analyzer::settings::Settings { check_throws: true, ..Default::default() }
