@@ -208,6 +208,19 @@ fn parse_number(bytes: &[u8], i: &mut usize) -> usize {
     n
 }
 
+/// Skips an argument position such as the `2$` of `*2$`, telling whether there was one.
+fn skip_argument_position(bytes: &[u8], i: &mut usize) -> bool {
+    let start = *i;
+    parse_number(bytes, i);
+    if *i > start && *i < bytes.len() && bytes[*i] == b'$' {
+        *i += 1;
+        return true;
+    }
+
+    *i = start;
+    false
+}
+
 /// Parse optional precision (`.N`). Advances `i` past the precision if present.
 fn parse_precision(bytes: &[u8], i: &mut usize) -> Option<usize> {
     if *i < bytes.len() && bytes[*i] == b'.' {
@@ -531,7 +544,10 @@ fn analyze_min_length(
 
         let width = if i < len && bytes[i] == b'*' {
             i += 1;
-            arg_index += 1;
+            if !skip_argument_position(bytes, &mut i) {
+                arg_index += 1;
+            }
+
             0
         } else {
             parse_number(bytes, &mut i)
@@ -539,7 +555,10 @@ fn analyze_min_length(
 
         let precision = if i + 1 < len && bytes[i] == b'.' && bytes[i + 1] == b'*' {
             i += 2;
-            arg_index += 1;
+            if !skip_argument_position(bytes, &mut i) {
+                arg_index += 1;
+            }
+
             Some(0)
         } else {
             parse_precision(bytes, &mut i)
