@@ -1943,6 +1943,7 @@ where
         wrap!(f, self, PropertyHookList, {
             let can_inline = f.settings.inline_abstract_property_hooks
                 && !self.hooks.is_empty()
+                && !f.has_inner_comment(self.span())
                 && self.hooks.iter().all(|hook| {
                     hook.attribute_lists.is_empty()
                         && hook.modifiers.is_empty()
