@@ -2,7 +2,6 @@ use indoc::indoc;
 use mago_allocator::Arena;
 use mago_syntax::cst::Hint;
 use mago_text_edit::TextEdit;
-use schemars::JsonSchema;
 
 use mago_php_version::PHPVersion;
 use mago_php_version::PHPVersionRange;
@@ -29,24 +28,7 @@ pub struct ExplicitNullableParamRule {
     cfg: ExplicitNullableParamConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct ExplicitNullableParamConfig {
-    pub level: Level,
-}
-
-impl Default for ExplicitNullableParamConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for ExplicitNullableParamConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(ExplicitNullableParamConfig, Level::Warning);
 
 impl LintRule for ExplicitNullableParamRule {
     type Config = ExplicitNullableParamConfig;
@@ -86,9 +68,7 @@ impl LintRule for ExplicitNullableParamRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionLikeParameter];
-
-        TARGETS
+        &[NodeKind::FunctionLikeParameter]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {
@@ -133,13 +113,15 @@ impl LintRule for ExplicitNullableParamRule {
         .with_note("Updating this will future-proof your code and align it with PHP 8.4 standards.")
         .with_help("Consider using an explicit nullable type hint or replacing the default value.");
 
-        ctx.collector.propose(issue, |edits| match hint {
-            Hint::Intersection(_) => {
-                edits.push(TextEdit::insert(hint.start_offset(), "null|("));
-                edits.push(TextEdit::insert(hint.end_offset(), ")"));
-            }
-            Hint::Union(_) => edits.push(TextEdit::insert(hint.start_offset(), "null|")),
-            _ => edits.push(TextEdit::insert(hint.start_offset(), "?")),
+        ctx.collector.propose(issue, |edits| {
+            let (prefix, suffix): (&[u8], &[u8]) = match hint {
+                Hint::Intersection(_) => (b"null|(", b")"),
+                Hint::Union(_) => (b"null|", b""),
+                _ => (b"?", b""),
+            };
+
+            let hint_text = &ctx.source_file.contents[hint.span().to_range_usize()];
+            edits.push(TextEdit::replace(hint.span(), [prefix, hint_text, suffix].concat()));
         });
     }
 }

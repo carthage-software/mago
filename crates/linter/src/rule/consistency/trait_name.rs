@@ -50,7 +50,7 @@ impl LintRule for TraitNameRule {
     type Config = TraitNameConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Trait Name",
             code: "trait-name",
             description: indoc! {"
@@ -72,15 +72,11 @@ impl LintRule for TraitNameRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Trait];
-
-        TARGETS
+        &[NodeKind::Trait]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

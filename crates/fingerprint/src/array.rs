@@ -1,4 +1,5 @@
 use std::hash::Hash;
+use std::hash::Hasher;
 
 use mago_names::ResolvedNames;
 use mago_syntax::cst::Array;
@@ -17,161 +18,61 @@ use crate::Fingerprintable;
 
 impl Fingerprintable for Array<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "array".hash(hasher);
         for element in &self.elements {
-            element.fingerprint_with_hasher(hasher, resolved_names, options);
+            element.fingerprint_with_hasher(hasher, names, opts);
         }
     }
 }
 
 impl Fingerprintable for LegacyArray<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "array".hash(hasher);
         for element in &self.elements {
-            element.fingerprint_with_hasher(hasher, resolved_names, options);
+            element.fingerprint_with_hasher(hasher, names, opts);
         }
     }
 }
 
 impl Fingerprintable for List<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "list".hash(hasher);
         for element in &self.elements {
-            element.fingerprint_with_hasher(hasher, resolved_names, options);
+            element.fingerprint_with_hasher(hasher, names, opts);
         }
     }
 }
 
-impl Fingerprintable for ArrayElement<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        match self {
-            ArrayElement::KeyValue(element) => element.fingerprint_with_hasher(hasher, resolved_names, options),
-            ArrayElement::Value(element) => element.fingerprint_with_hasher(hasher, resolved_names, options),
-            ArrayElement::Variadic(element) => element.fingerprint_with_hasher(hasher, resolved_names, options),
-            ArrayElement::Missing(element) => element.fingerprint_with_hasher(hasher, resolved_names, options),
-        }
-    }
-}
+fingerprint_variants!(ArrayElement<'_>, KeyValue, Value, Variadic, Missing);
 
-impl Fingerprintable for KeyValueArrayElement<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "key_value".hash(hasher);
-        self.key.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.value.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(KeyValueArrayElement<'_>, "key_value", key, value);
 
-impl Fingerprintable for ValueArrayElement<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "value".hash(hasher);
-        self.value.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(ValueArrayElement<'_>, "value", value);
 
-impl Fingerprintable for VariadicArrayElement<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "variadic".hash(hasher);
-        self.value.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(VariadicArrayElement<'_>, "variadic", value);
 
 impl Fingerprintable for MissingArrayElement {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        _resolved_names: &ResolvedNames,
-        _options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, _names: &ResolvedNames, _opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "missing".hash(hasher);
     }
 }
 
-impl Fingerprintable for ArrayAccess<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "array_access".hash(hasher);
-        self.array.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.index.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(ArrayAccess<'_>, "array_access", array, index);
 
-impl Fingerprintable for ArrayAppend<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "array_append".hash(hasher);
-        self.array.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(ArrayAppend<'_>, "array_append", array);

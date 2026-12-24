@@ -3,7 +3,8 @@ macro_rules! wrap {
     ($f:ident, $self:expr, $node:ident, $block:block) => {{
         let node = mago_syntax::cst::Node::$node($self);
         $f.enter_node(node);
-        let mut span = $f.needs_comment_span().then(|| node.span());
+        let mut span =
+            ($f.needs_comment_span() && !$crate::internal::utils::is_braceless_body(node)).then(|| node.span());
 
         let was_wrapped_in_parens = $f.is_wrapped_in_parens;
         let needed_to_wrap_in_parens = $f.need_parens(node);

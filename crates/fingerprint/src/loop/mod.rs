@@ -1,4 +1,5 @@
 use std::hash::Hash;
+use std::hash::Hasher;
 
 use mago_names::ResolvedNames;
 use mago_syntax::cst::Break;
@@ -22,253 +23,81 @@ use crate::Fingerprintable;
 
 impl Fingerprintable for For<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "for".hash(hasher);
         for init in &self.initializations {
-            init.fingerprint_with_hasher(hasher, resolved_names, options);
+            init.fingerprint_with_hasher(hasher, names, opts);
         }
         for condition in &self.conditions {
-            condition.fingerprint_with_hasher(hasher, resolved_names, options);
+            condition.fingerprint_with_hasher(hasher, names, opts);
         }
         for increment in &self.increments {
-            increment.fingerprint_with_hasher(hasher, resolved_names, options);
+            increment.fingerprint_with_hasher(hasher, names, opts);
         }
-        self.body.fingerprint_with_hasher(hasher, resolved_names, options);
+        self.body.fingerprint_with_hasher(hasher, names, opts);
     }
 }
 
-impl Fingerprintable for ForBody<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        match self {
-            ForBody::Statement(statement) => statement.fingerprint_with_hasher(hasher, resolved_names, options),
-            ForBody::ColonDelimited(body) => body.fingerprint_with_hasher(hasher, resolved_names, options),
-        }
-    }
-}
+fingerprint_variants!(ForBody<'_>, Statement, ColonDelimited);
 
 impl Fingerprintable for ForColonDelimitedBody<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "for_colon_body".hash(hasher);
         for statement in &self.statements {
-            statement.fingerprint_with_hasher(hasher, resolved_names, options);
+            statement.fingerprint_with_hasher(hasher, names, opts);
         }
     }
 }
 
-impl Fingerprintable for Foreach<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "foreach".hash(hasher);
-        self.expression.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.target.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.body.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(Foreach<'_>, "foreach", expression, target, body);
 
-impl Fingerprintable for ForeachTarget<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        match self {
-            ForeachTarget::Value(target) => target.fingerprint_with_hasher(hasher, resolved_names, options),
-            ForeachTarget::KeyValue(target) => target.fingerprint_with_hasher(hasher, resolved_names, options),
-        }
-    }
-}
+fingerprint_variants!(ForeachTarget<'_>, Value, KeyValue);
 
-impl Fingerprintable for ForeachValueTarget<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "foreach_value".hash(hasher);
-        self.value.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(ForeachValueTarget<'_>, "foreach_value", value);
 
-impl Fingerprintable for ForeachKeyValueTarget<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "foreach_key_value".hash(hasher);
-        self.key.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.value.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(ForeachKeyValueTarget<'_>, "foreach_key_value", key, value);
 
-impl Fingerprintable for ForeachBody<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        match self {
-            ForeachBody::Statement(statement) => statement.fingerprint_with_hasher(hasher, resolved_names, options),
-            ForeachBody::ColonDelimited(body) => body.fingerprint_with_hasher(hasher, resolved_names, options),
-        }
-    }
-}
+fingerprint_variants!(ForeachBody<'_>, Statement, ColonDelimited);
 
 impl Fingerprintable for ForeachColonDelimitedBody<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "foreach_colon_body".hash(hasher);
         for statement in &self.statements {
-            statement.fingerprint_with_hasher(hasher, resolved_names, options);
+            statement.fingerprint_with_hasher(hasher, names, opts);
         }
     }
 }
 
-impl Fingerprintable for While<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "while".hash(hasher);
-        self.condition.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.body.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(While<'_>, "while", condition, body);
 
-impl Fingerprintable for WhileBody<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        match self {
-            WhileBody::Statement(statement) => statement.fingerprint_with_hasher(hasher, resolved_names, options),
-            WhileBody::ColonDelimited(body) => body.fingerprint_with_hasher(hasher, resolved_names, options),
-        }
-    }
-}
+fingerprint_variants!(WhileBody<'_>, Statement, ColonDelimited);
 
 impl Fingerprintable for WhileColonDelimitedBody<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "while_colon_body".hash(hasher);
         for statement in &self.statements {
-            statement.fingerprint_with_hasher(hasher, resolved_names, options);
+            statement.fingerprint_with_hasher(hasher, names, opts);
         }
     }
 }
 
-impl Fingerprintable for DoWhile<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "do_while".hash(hasher);
-        self.statement.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.condition.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(DoWhile<'_>, "do_while", statement, condition);
 
-impl Fingerprintable for Continue<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "continue".hash(hasher);
-        self.level.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(Continue<'_>, "continue", level);
 
-impl Fingerprintable for Break<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "break".hash(hasher);
-        self.level.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(Break<'_>, "break", level);

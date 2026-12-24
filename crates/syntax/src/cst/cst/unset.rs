@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::cst::expression::Expression;
@@ -16,8 +15,4 @@ pub struct Unset<'arena> {
     pub terminator: Terminator<'arena>,
 }
 
-impl HasSpan for Unset<'_> {
-    fn span(&self) -> Span {
-        self.unset.span().join(self.terminator.span())
-    }
-}
+mago_span::span_of_fields!(Unset<'_>, unset, terminator);

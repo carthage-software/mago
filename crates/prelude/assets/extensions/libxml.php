@@ -68,7 +68,7 @@ const LIBXML_PEDANTIC = 128;
 
 const LIBXML_COMPACT = 65536;
 
-const LIBXML_BIGLINES = 65535;
+const LIBXML_BIGLINES = 4194304;
 
 const LIBXML_NOXMLDECL = 2;
 
@@ -90,6 +90,7 @@ const LIBXML_ERR_ERROR = 2;
 
 const LIBXML_ERR_FATAL = 3;
 
+#[Mago\AvailableSince(80400)]
 const LIBXML_RECOVER = 1;
 
 const LIBXML_NO_XXE = 8388608;

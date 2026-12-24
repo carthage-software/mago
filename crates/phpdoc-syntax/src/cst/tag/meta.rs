@@ -174,149 +174,53 @@ pub struct InvalidTagValue<'arena> {
     pub value: Text<'arena>,
 }
 
-impl HasSpan for DeprecatedTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(DeprecatedTagValue<'_>, description);
 
-impl HasSpan for FinalTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(FinalTagValue<'_>, description);
 
-impl HasSpan for InternalTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(InternalTagValue<'_>, description);
 
-impl HasSpan for ApiTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(ApiTagValue<'_>, description);
 
-impl HasSpan for ExperimentalTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(ExperimentalTagValue<'_>, description);
 
-impl HasSpan for PureTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(PureTagValue<'_>, description);
 
-impl HasSpan for ImpureTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(ImpureTagValue<'_>, description);
 
-impl HasSpan for ReadonlyTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(ReadonlyTagValue<'_>, description);
 
-impl HasSpan for MustUseTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(MustUseTagValue<'_>, description);
 
-impl HasSpan for NoNamedArgumentsTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(NoNamedArgumentsTagValue<'_>, description);
 
-impl HasSpan for NotDeprecatedTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(NotDeprecatedTagValue<'_>, description);
 
-impl HasSpan for EnumInterfaceTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(EnumInterfaceTagValue<'_>, description);
 
-impl HasSpan for ConsistentConstructorTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(ConsistentConstructorTagValue<'_>, description);
 
-impl HasSpan for ConsistentTemplatesTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(ConsistentTemplatesTagValue<'_>, description);
 
-impl HasSpan for SealPropertiesTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(SealPropertiesTagValue<'_>, description);
 
-impl HasSpan for NoSealPropertiesTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(NoSealPropertiesTagValue<'_>, description);
 
-impl HasSpan for SealMethodsTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(SealMethodsTagValue<'_>, description);
 
-impl HasSpan for NoSealMethodsTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(NoSealMethodsTagValue<'_>, description);
 
-impl HasSpan for MutationFreeTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(MutationFreeTagValue<'_>, description);
 
-impl HasSpan for ExternalMutationFreeTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(ExternalMutationFreeTagValue<'_>, description);
 
-impl HasSpan for SuspendsFiberTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(SuspendsFiberTagValue<'_>, description);
 
-impl HasSpan for IgnoreNullableReturnTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(IgnoreNullableReturnTagValue<'_>, description);
 
-impl HasSpan for IgnoreFalsableReturnTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(IgnoreFalsableReturnTagValue<'_>, description);
 
-impl HasSpan for InheritDocTagValue<'_> {
-    fn span(&self) -> Span {
-        self.description.span()
-    }
-}
+mago_span::span_of_fields!(InheritDocTagValue<'_>, description);
 
 impl HasSpan for TraceTagValue<'_> {
     fn span(&self) -> Span {
@@ -332,14 +236,6 @@ impl HasSpan for PureUnlessCallableIsImpureTagValue<'_> {
     }
 }
 
-impl HasSpan for GenericTagValue<'_> {
-    fn span(&self) -> Span {
-        self.value.span()
-    }
-}
+mago_span::span_of_fields!(GenericTagValue<'_>, value);
 
-impl HasSpan for InvalidTagValue<'_> {
-    fn span(&self) -> Span {
-        self.value.span()
-    }
-}
+mago_span::span_of_fields!(InvalidTagValue<'_>, value);

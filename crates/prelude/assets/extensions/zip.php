@@ -2,7 +2,10 @@
 
 class ZipArchive implements Countable
 {
+    /** @var non-empty-string */
     public const LIBZIP_VERSION = '1.7.3';
+
+    public const ER_TRUNCATED_ZIP = 35;
 
     public const CREATE = 1;
 
@@ -234,9 +237,21 @@ class ZipArchive implements Countable
 
     public function open(string $filename, int $flags = null): int|bool {}
 
+    #[Mago\AvailableSince(80600)]
+    public function openString(string $data = '', int $flags = 0): int|bool {}
+
     public function close(): bool {}
 
+    #[Mago\AvailableSince(80600)]
+    public function closeString(): string|false {}
+
     public function count(): int {}
+
+    #[Mago\AvailableSince(80600)]
+    public function __serialize(): array {}
+
+    #[Mago\AvailableSince(80600)]
+    public function __unserialize(array $data): void {}
 
     public function getStatusString(): string {}
 
@@ -291,6 +306,9 @@ class ZipArchive implements Countable
      */
     public function statName(string $name, int $flags = null): array|false {}
 
+    /**
+     * @return array{name: string, index: int, crc: int, size: int, mtime: int, comp_size: int, comp_method: int, encryption_method: int}|false
+     */
     public function statIndex(int $index, int $flags = null): array|false {}
 
     public function locateName(string $name, int $flags = null): int|false {}

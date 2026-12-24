@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::Keyword;
@@ -19,8 +18,4 @@ pub struct Autoescape<'arena> {
     pub end_close_tag: Span,
 }
 
-impl HasSpan for Autoescape<'_> {
-    fn span(&self) -> Span {
-        self.open_tag.join(self.end_close_tag)
-    }
-}
+mago_span::span_of_fields!(Autoescape<'_>, open_tag, end_close_tag);

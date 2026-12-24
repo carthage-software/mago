@@ -145,7 +145,7 @@ impl LintRule for MissingDocsRule {
     type Config = MissingDocsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Missing Docs",
             code: "missing-docs",
             description: indoc! {"
@@ -173,14 +173,11 @@ impl LintRule for MissingDocsRule {
             "#},
             category: Category::Clarity,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

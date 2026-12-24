@@ -8,7 +8,7 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_syntax::cst::ConstantAccess;
-use mago_word::word;
+use mago_word::ascii_lowercase_constant_name_word;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
@@ -31,24 +31,30 @@ impl<'arena> Analyzable<'_, 'arena> for ConstantAccess<'arena> {
         let name_bytes = context.resolved_names.get(self);
         let name = BytesDisplay(name_bytes);
         let unqualified_name = self.name.value();
+        let resolved_names = context.resolved_names;
+        let is_known = |block_context: &BlockContext<'ctx>| {
+            block_context.known_constants.contains(&ascii_lowercase_constant_name_word(name_bytes))
+                || self.name.is_local()
+                    && !resolved_names.is_imported(&self.name)
+                    && block_context.known_constants.contains(&ascii_lowercase_constant_name_word(unqualified_name))
+        };
 
-        let constant_metadata = context.codebase.get_constant(name_bytes).or_else(|| {
-            if !self.name.is_local() || context.resolved_names.is_imported(&self.name) {
-                return None;
-            }
+        let constant_metadata =
+            context.codebase.get_constant(name_bytes).map(|metadata| (metadata, name_bytes)).or_else(|| {
+                if !self.name.is_local() || context.resolved_names.is_imported(&self.name) {
+                    return None;
+                }
 
-            context.codebase.get_constant(unqualified_name)
-        });
+                context.codebase.get_constant(unqualified_name).map(|metadata| (metadata, unqualified_name))
+            });
 
-        let Some(constant_metadata) = constant_metadata else {
+        let Some((constant_metadata, name_bytes)) = constant_metadata else {
             if let Some(literal_type) = get_literal_constant_type(name_bytes) {
                 artifacts.set_expression_type(self, literal_type);
                 return Ok(());
             }
 
-            let is_known = block_context.known_constants.contains(&word(name_bytes));
-
-            if is_known {
+            if is_known(block_context) {
                 artifacts.set_expression_type(self, get_mixed());
             } else {
                 context.collector.report_with_code(
@@ -74,13 +80,17 @@ impl<'arena> Analyzable<'_, 'arena> for ConstantAccess<'arena> {
             return Ok(());
         };
 
+        artifacts.symbol_references.add_reference_to_symbol(&block_context.scope, constant_metadata.name, false);
+
+        let name = BytesDisplay(name_bytes);
+
         if constant_metadata.flags.is_deprecated() && !block_context.is_enclosing_scope_deprecated() {
             context.collector.report_with_code(
                 IssueCode::DeprecatedConstant,
                 Issue::warning(format!("Using deprecated constant: `{name}`."))
                     .with_annotation(Annotation::primary(self.span()).with_message("This constant is deprecated."))
                     .with_note("Consider using an alternative constant or variable.")
-                    .with_help("Check `{name}` documentation for alternatives or updates."),
+                    .with_help(format!("Check `{name}` documentation for alternatives or updates.")),
             );
         }
 
@@ -92,19 +102,22 @@ impl<'arena> Analyzable<'_, 'arena> for ConstantAccess<'arena> {
             self.span(),
         );
 
-        crate::utils::availability::check_constant_availability(context, constant_metadata, &name, self.span());
+        if !is_known(block_context) {
+            crate::utils::availability::check_constant_availability(context, constant_metadata, &name, self.span());
+        }
 
-        let mut constant_type = if let Some(t) = get_platform_constant_type(name_bytes) {
-            t
-        } else {
-            match &constant_metadata.type_metadata {
-                Some(t) => t.type_union.clone(),
-                None => match &constant_metadata.inferred_type {
-                    Some(t) => t.clone(),
-                    _ => get_mixed(),
-                },
-            }
-        };
+        let mut constant_type =
+            if let Some(t) = get_platform_constant_type(constant_metadata.name.as_bytes(), context.settings.version) {
+                t
+            } else {
+                match &constant_metadata.type_metadata {
+                    Some(t) => t.type_union.clone(),
+                    None => match &constant_metadata.inferred_type {
+                        Some(t) => t.clone(),
+                        _ => get_mixed(),
+                    },
+                }
+            };
 
         expander::expand_union(context.codebase, &mut constant_type, &TypeExpansionOptions::default());
 

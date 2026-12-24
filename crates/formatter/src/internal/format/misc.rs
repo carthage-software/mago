@@ -372,6 +372,45 @@ pub fn is_expandable_expression<'arena>(node: &'arena Expression<'arena>, includ
     )
 }
 
+pub fn print_keyword_values<'arena, A>(
+    f: &mut FormatterState<'_, 'arena, A>,
+    keyword: &'arena Keyword<'arena>,
+    values: &'arena [&'arena Expression<'arena>],
+) -> Vec<'arena, Document<'arena, A>, A>
+where
+    A: Arena,
+{
+    // A single expandable value owns its continuation indentation. Breaking
+    // its arguments must not also break between the keyword and the value.
+    let hugging_value = values.first().filter(|value| {
+        values.len() == 1
+            && is_expandable_expression(value, true)
+            && !f.has_leading_own_line_comment(unwrap_parenthesized(value).span())
+            && !f.has_same_line_trailing_comment(keyword.span())
+    });
+    let mut contents = vec_in![f.arena; keyword.format(f)];
+
+    if let Some(value) = hugging_value {
+        contents.push(Document::space());
+        contents.push(value.format(f));
+    } else {
+        let values_group_id = f.next_id();
+        let values_group = Document::Group(
+            Group::new(Document::join(f.arena, values.iter().map(|v| v.format(f)), Separator::CommaLine))
+                .with_id(values_group_id),
+        );
+        contents.push(Document::IndentIfBreak(IndentIfBreak::new(
+            values_group_id,
+            vec_in![f.arena;
+                Document::Line(Line::default()),
+                values_group,
+            ],
+        )));
+    }
+
+    contents
+}
+
 pub fn is_simple_expression<'arena>(node: &'arena Expression<'arena>) -> bool {
     if let Expression::Parenthesized(inner) = node {
         return is_simple_expression(inner.expression);

@@ -93,7 +93,7 @@ fn external_throw_type_providers_override_and_fall_back_to_native_contracts() {
         .with_current_directory(repository.clone());
     let pool = WorkerPool::spawn(command, NonZeroUsize::MIN, WorkerPoolOptions::default())
         .expect("failed to start the external analyzer worker pool");
-    let external = ExternalAnalyzer::initialize([Arc::new(pool)], PHPVersion::PHP85, &[], false)
+    let external = ExternalAnalyzer::initialize([Arc::new(pool)], PHPVersion::PHP85, false, &[], false)
         .expect("failed to initialize the external analyzer");
     let mut registry = PluginRegistry::with_library_providers();
     registry.set_external_analyzer(Arc::new(ExternalAnalyzerHandle::ready(external)));

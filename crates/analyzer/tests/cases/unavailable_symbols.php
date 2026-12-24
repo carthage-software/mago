@@ -106,3 +106,52 @@ function uses_gap(): void
 {
     gap_fn();
 }
+
+function guarded_future(): void
+{
+    if (function_exists('shiny_fn')) {
+        shiny_fn();
+    }
+}
+
+function guarded_future_constant(): int
+{
+    if (defined('FUTURE_CONST')) {
+        return FUTURE_CONST;
+    }
+
+    return defined('FUTURE_CONST') ? FUTURE_CONST : 0;
+}
+
+function guarded_future_constant_after_exit(): int
+{
+    if (!defined('FUTURE_CONST')) {
+        return 0;
+    }
+
+    return FUTURE_CONST;
+}
+
+/**
+ * @mago-expect analysis:unavailable-constant
+ */
+function guard_of_another_constant(): int
+{
+    if (defined('LEGACY_CONST')) {
+        return FUTURE_CONST;
+    }
+
+    return 0;
+}
+
+/**
+ * @mago-expect analysis:unavailable-constant
+ */
+function guard_does_not_reach_else(): int
+{
+    if (defined('FUTURE_CONST')) {
+        return 1;
+    } else {
+        return FUTURE_CONST;
+    }
+}

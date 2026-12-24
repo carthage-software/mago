@@ -62,7 +62,7 @@ Règles :
 - L'indicateur peut être répété pour substituer plusieurs fichiers à la fois.
 - En conflit avec `--stdin-input` et `--staged`.
 
-En interne, `TEMP` est ajouté aux chemins hôtes et `ORIG` est ajouté aux exclusions pour cette exécution, de sorte que l'inférence de types inter-fichiers continue de voir la mutation. Les problèmes signalés et les entrées de baseline référencent `TEMP` plutôt que `ORIG`.
+En interne, `TEMP` est ajouté aux chemins hôtes et `ORIG` est ajouté aux exclusions pour cette exécution, de sorte que l'inférence de types inter-fichiers continue de voir la mutation. Les problèmes sont signalés sous le chemin de `ORIG`, et la baseline et les règles d'ignorance s'appliquent comme si la mutation se trouvait dans `ORIG`.
 
 ## Mode watch
 

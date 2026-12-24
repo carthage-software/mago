@@ -66,4 +66,4 @@ mago guard --substitute /abs/path/to/src/Foo.php=/tmp/mutation-42.php
 - 该标志可以重复使用,以便一次替换多个文件。
 - 与 `--stdin-input` 互斥。
 
-在内部,`TEMP` 会被加入宿主路径,`ORIG` 会被加入本次运行的排除项,因此依赖分析仍然可以看到该变异。报告的问题引用的是 `TEMP` 而非 `ORIG`。
+在内部,`TEMP` 会被加入宿主路径,`ORIG` 会被加入本次运行的排除项,因此依赖分析仍然可以看到该变异。问题会以 `ORIG` 的路径报告,就像变异位于该文件中一样。

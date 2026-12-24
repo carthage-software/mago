@@ -26,6 +26,13 @@ impl BlockContextFlags {
     /// its body.
     pub const INSIDE_CLASS_LIKE_ATTRIBUTE: u32 = 1 << 18;
     pub const INSIDE_REFERENCE: u32 = 1 << 19;
+    /// Set while analyzing the left side of `??`, which reads magic properties through `__get` without `__isset`.
+    pub const INSIDE_COALESCE: u32 = 1 << 20;
+    pub const HAS_EXTRACTED_VARIABLES: u32 = 1 << 21;
+    /// Set by `isset()` and `empty()` for a bare `${$name}` operand, whose name PHP reads without warning.
+    pub const QUIET_VARIABLE_NAME: u32 = 1 << 22;
+    /// Set while writing back the result of `op=`, `++` or `--`, whose target operands were already evaluated by the read.
+    pub const TARGET_OPERANDS_ANALYZED: u32 = 1 << 23;
 
     #[inline]
     pub const fn new() -> Self {
@@ -95,6 +102,11 @@ impl BlockContextFlags {
     }
 
     #[inline(always)]
+    pub const fn target_operands_analyzed(&self) -> bool {
+        self.contains(Self::TARGET_OPERANDS_ANALYZED)
+    }
+
+    #[inline(always)]
     pub const fn inside_loop(&self) -> bool {
         self.contains(Self::INSIDE_LOOP)
     }
@@ -155,6 +167,11 @@ impl BlockContextFlags {
     }
 
     #[inline(always)]
+    pub const fn inside_coalesce(&self) -> bool {
+        self.contains(Self::INSIDE_COALESCE)
+    }
+
+    #[inline(always)]
     pub fn set_inside_conditional(&mut self, value: bool) {
         self.set(Self::INSIDE_CONDITIONAL, value);
     }
@@ -192,6 +209,11 @@ impl BlockContextFlags {
     #[inline(always)]
     pub fn set_inside_assignment_operation(&mut self, value: bool) {
         self.set(Self::INSIDE_ASSIGNMENT_OPERATION, value);
+    }
+
+    #[inline(always)]
+    pub fn set_target_operands_analyzed(&mut self, value: bool) {
+        self.set(Self::TARGET_OPERANDS_ANALYZED, value);
     }
 
     #[inline(always)]
@@ -252,5 +274,20 @@ impl BlockContextFlags {
     #[inline(always)]
     pub fn set_inside_reference(&mut self, value: bool) {
         self.set(Self::INSIDE_REFERENCE, value);
+    }
+
+    #[inline]
+    pub fn set_inside_coalesce(&mut self, value: bool) {
+        self.set(Self::INSIDE_COALESCE, value);
+    }
+
+    #[inline(always)]
+    pub const fn has_extracted_variables(&self) -> bool {
+        self.contains(Self::HAS_EXTRACTED_VARIABLES)
+    }
+
+    #[inline]
+    pub fn set_has_extracted_variables(&mut self, value: bool) {
+        self.set(Self::HAS_EXTRACTED_VARIABLES, value);
     }
 }

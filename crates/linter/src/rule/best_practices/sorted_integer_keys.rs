@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -23,34 +22,13 @@ pub struct SortedIntegerKeysRule {
     cfg: SortedIntegerKeysConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct SortedIntegerKeysConfig {
-    pub level: Level,
-}
-
-impl Default for SortedIntegerKeysConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for SortedIntegerKeysConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(SortedIntegerKeysConfig, Level::Help, disabled);
 
 impl LintRule for SortedIntegerKeysRule {
     type Config = SortedIntegerKeysConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Sorted Integer Keys",
             code: "sorted-integer-keys",
             description: indoc! {"
@@ -87,15 +65,11 @@ impl LintRule for SortedIntegerKeysRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Array, NodeKind::LegacyArray];
-
-        TARGETS
+        &[NodeKind::Array, NodeKind::LegacyArray]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

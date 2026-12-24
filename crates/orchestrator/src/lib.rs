@@ -52,6 +52,7 @@ use mago_database::ReadDatabase;
 use mago_database::exclusion::Exclusion;
 use mago_database::file::File;
 use mago_database::loader::DatabaseLoader;
+use mago_guard::SymbolTable;
 
 use crate::service::analysis::AnalysisService;
 use crate::service::format::FileFormatStatus;
@@ -59,6 +60,8 @@ use crate::service::format::FormatService;
 use crate::service::guard::GuardService;
 use crate::service::incremental_analysis::IncrementalAnalysisService;
 use crate::service::lint::LintService;
+use crate::service::twig_format::TwigFormatService;
+use mago_twig_formatter::settings::FormatSettings as TwigFormatSettings;
 
 pub use config::OrchestratorConfiguration;
 pub use error::OrchestratorError;
@@ -167,9 +170,16 @@ impl<'cfg> Orchestrator<'cfg> {
         self.context_paths.extend(old_paths);
     }
 
+    /// Adds a source extension for the current command.
+    pub fn add_source_extension(&mut self, extension: &'cfg str) {
+        if !self.config.extensions.contains(&extension) {
+            self.config.extensions.push(extension);
+        }
+    }
+
     /// Loads the database by scanning the file system according to the configuration.
     ///
-    /// This method scans the workspace directory and builds a database of all PHP files
+    /// This method scans the workspace directory and builds a database of source files
     /// according to the configured paths, includes, excludes, and extensions. The database
     /// provides fast access to file contents and metadata for all tools.
     ///
@@ -315,15 +325,19 @@ impl<'cfg> Orchestrator<'cfg> {
     /// # Arguments
     ///
     /// * `database` - A read-only database handle containing the PHP files to check
-    /// * `codebase` - Metadata about the codebase structure and symbols
+    /// * `symbols` - The symbols the checked files refer to but do not declare
     ///
     /// # Returns
     ///
     /// A [`GuardService`] configured with the orchestrator's guard settings and progress bar preferences.
-    pub fn get_guard_service(&self, database: ReadDatabase, codebase: CodebaseMetadata) -> GuardService {
+    pub fn get_guard_service(
+        &self,
+        database: ReadDatabase,
+        symbols: Arc<dyn SymbolTable + Send + Sync>,
+    ) -> GuardService {
         GuardService::new(
             database,
-            codebase,
+            symbols,
             self.config.guard_settings.clone(),
             self.config.parser_settings,
             self.config.use_progress_bars,
@@ -340,7 +354,7 @@ impl<'cfg> Orchestrator<'cfg> {
     /// # Arguments
     ///
     /// * `database` - A read-only database handle containing the PHP files to analyze
-    /// * `codebase` - Metadata about the codebase structure and symbols
+    /// * `symbols` - The symbols the checked files refer to but do not declare
     /// * `symbol_references` - Information about symbol usage and references across the codebase
     ///
     /// # Returns
@@ -417,6 +431,11 @@ impl<'cfg> Orchestrator<'cfg> {
         )
     }
 
+    #[must_use]
+    pub fn get_twig_format_service(&self, database: ReadDatabase, settings: TwigFormatSettings) -> TwigFormatService {
+        TwigFormatService::new(database, settings, self.config.use_progress_bars)
+    }
+
     /// Formats a single file according to the configured style settings.
     ///
     /// This is a convenience method for formatting an individual file without requiring
@@ -430,8 +449,8 @@ impl<'cfg> Orchestrator<'cfg> {
     /// # Returns
     ///
     /// - `Ok(FileFormatStatus::Unchanged)` if the file is already properly formatted
-    /// - `Ok(FileFormatStatus::Changed(String))` if the file was formatted, containing the new content
-    /// - `Ok(FileFormatStatus::FailedToParse(ParseError))` if the file couldn't be parsed
+    /// - `Ok(FileFormatStatus::Changed(Vec<u8>))` if the file was formatted, containing the new content
+    /// - `Ok(FileFormatStatus::FailedToParse(FormatParseError))` if the file couldn't be parsed
     /// - `Err(OrchestratorError)` if formatting failed for other reasons
     ///
     /// # Performance
@@ -464,8 +483,8 @@ impl<'cfg> Orchestrator<'cfg> {
     /// # Returns
     ///
     /// - `Ok(FileFormatStatus::Unchanged)` if the file is already properly formatted
-    /// - `Ok(FileFormatStatus::Changed(String))` if the file was formatted, containing the new content
-    /// - `Ok(FileFormatStatus::FailedToParse(ParseError))` if the file couldn't be parsed
+    /// - `Ok(FileFormatStatus::Changed(Vec<u8>))` if the file was formatted, containing the new content
+    /// - `Ok(FileFormatStatus::FailedToParse(FormatParseError))` if the file couldn't be parsed
     /// - `Err(OrchestratorError)` if formatting failed for other reasons
     ///
     /// # Performance

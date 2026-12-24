@@ -72,7 +72,7 @@ impl LintRule for CyclomaticComplexityRule {
     type Config = CyclomaticComplexityConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Cyclomatic Complexity",
             code: "cyclomatic-complexity",
             description: indoc! {r"
@@ -183,12 +183,11 @@ impl LintRule for CyclomaticComplexityRule {
             "},
             category: Category::Maintainability,
             requirements: RuleRequirements::None,
-        };
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[
+        &[
             NodeKind::Class,
             NodeKind::Trait,
             NodeKind::AnonymousClass,
@@ -196,8 +195,7 @@ impl LintRule for CyclomaticComplexityRule {
             NodeKind::Interface,
             NodeKind::Function,
             NodeKind::Closure,
-        ];
-        TARGETS
+        ]
     }
 
     fn build(settings: &RuleSettings<CyclomaticComplexityConfig>) -> Self {

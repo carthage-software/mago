@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -26,30 +25,13 @@ pub struct NoClosingTagRule {
     cfg: NoClosingTagConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoClosingTagConfig {
-    pub level: Level,
-}
-
-impl Default for NoClosingTagConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for NoClosingTagConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoClosingTagConfig, Level::Help);
 
 impl LintRule for NoClosingTagRule {
     type Config = NoClosingTagConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Closing Tag",
             code: "no-closing-tag",
             description: indoc! {"
@@ -70,15 +52,11 @@ impl LintRule for NoClosingTagRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

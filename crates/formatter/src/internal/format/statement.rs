@@ -4,6 +4,7 @@ use mago_allocator::Arena;
 use mago_allocator::CollectIn;
 use mago_allocator::vec::Vec;
 
+use mago_formatter_core::utils::column_after;
 use mago_span::HasPosition;
 use mago_span::HasSpan;
 use mago_syntax::cst::ClosingTag;
@@ -11,6 +12,8 @@ use mago_syntax::cst::Constant;
 use mago_syntax::cst::Declare;
 use mago_syntax::cst::DeclareBody;
 use mago_syntax::cst::MaybeTypedUseItem;
+use mago_syntax::cst::Namespace;
+use mago_syntax::cst::NamespaceBody;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
 use mago_syntax::cst::Sequence;
@@ -99,11 +102,7 @@ where
             }
 
             // Output the preserved source for this region
-            let preserved = f.get_source_slice(region.start, region.end);
-            parts.push(Document::String(preserved));
-
-            // Skip comments within the region
-            f.skip_comments_until(region.end);
+            parts.push(f.print_preserved_source(region.start, region.end));
 
             // Skip all statements that fall within this region
             while i < stmts.len() && stmts[i].span().end.offset <= region.end {
@@ -135,11 +134,7 @@ where
 
             // Preserve the marker comment and statement as-is
             let stmt_end = stmt.span().end.offset;
-            let preserved = f.get_source_slice(marker_start, stmt_end);
-            parts.push(Document::String(preserved));
-
-            // Skip comments within the preserved region
-            f.skip_comments_until(stmt_end);
+            parts.push(f.print_preserved_source(marker_start, stmt_end));
 
             i += 1;
 
@@ -203,7 +198,7 @@ where
             if let Some(line_start_offset) = f.file.get_line_start_offset(line) {
                 let c = &f.source_text[line_start_offset as usize..offset as usize];
                 let ws_len = c.iter().take_while(|&&b| b.is_ascii_whitespace()).count();
-                let ws: &[u8] = &c[..ws_len];
+                let mut ws: &[u8] = &c[..ws_len];
                 let c_ends_in_html = {
                     let (mut in_php, mut i, mut ok_to_align) = (false, 0usize, true);
                     while i < c.len() {
@@ -217,11 +212,18 @@ where
                             // `?>` seen while not in tracked PHP context: the line started
                             // inside PHP code. Only allow alignment if the tail between the
                             // leading whitespace and this `?>` is purely closing syntax
-                            // (`)`, `]`, `}`, `;`, whitespace), i.e. the leftover of a
-                            // broken multi-line expression — not actual statement code.
+                            // (`)`, `]`, `}`, `;`, `{`, `:`, whitespace), i.e. the leftover of a
+                            // broken multi-line expression or control structure header — not
+                            // actual statement code.
                             let tail = &c[ws_len..i];
-                            if !tail.iter().all(|&byte| matches!(byte, b')' | b']' | b'}' | b';' | b' ' | b'\t')) {
-                                ok_to_align = false;
+                            if !tail
+                                .iter()
+                                .all(|&byte| matches!(byte, b')' | b']' | b'}' | b';' | b'{' | b':' | b' ' | b'\t'))
+                            {
+                                match echo_region_indentation(f.source_text, line_start_offset as usize) {
+                                    Some(echo_indentation) => ws = echo_indentation,
+                                    None => ok_to_align = false,
+                                }
                             }
                             i += 2;
                         } else {
@@ -233,9 +235,17 @@ where
                 let should_apply_align = !ws.is_empty()
                     && (matches!(stmt, Statement::OpeningTag(_)) || c.len() == ws.len() || c_ends_in_html);
                 if should_apply_align {
+                    // Re-emit the tag's indentation in the configured style so nested lines never mix tabs and spaces.
                     let alignment_slice: &'arena [u8] = {
+                        let tab_width = f.settings.tab_width;
                         let mut buf = Vec::with_capacity_in(ws.len(), f.arena);
-                        buf.extend_from_slice(ws);
+                        if tab_width == 0 {
+                            buf.extend_from_slice(ws);
+                        } else if f.settings.use_tabs {
+                            buf.resize(column_after(ws, 0, tab_width).div_ceil(tab_width), b'\t');
+                        } else {
+                            buf.resize(column_after(ws, 0, tab_width), b' ');
+                        }
                         buf.leak()
                     };
                     if matches!(stmt, Statement::OpeningTag(_)) {
@@ -284,6 +294,21 @@ where
     }
 
     parts
+}
+
+/// The leading whitespace of the line that opens the `<?=` echo a line continues, so a tag after
+/// a broken echo expression aligns as it did before the echo broke.
+fn echo_region_indentation(source: &[u8], line_start: usize) -> Option<&[u8]> {
+    let opener = memchr::memmem::rfind(&source[..line_start], b"<?")?;
+    if !source[opener..].starts_with(b"<?=") {
+        return None;
+    }
+
+    let opener_line_start = memchr::memrchr(b'\n', &source[..opener]).map_or(0, |index| index + 1);
+    let line = &source[opener_line_start..opener];
+    let width = line.iter().take_while(|&&byte| byte == b' ' || byte == b'\t').count();
+
+    Some(&line[..width])
 }
 
 // New function to format statements with spacing and newlines
@@ -379,6 +404,10 @@ where
 {
     match stmt {
         Statement::Return(_) => f.settings.empty_line_before_return,
+        Statement::ClosingTag(tag) => {
+            f.settings.remove_trailing_close_tag
+                && f.skip_spaces_and_new_lines(Some(tag.span.end.offset), false).is_none()
+        }
         _ => false,
     }
 }
@@ -488,32 +517,29 @@ where
 /// on the same line as the following statement (e.g., `<?php if ($foo): ?>`).
 /// When it's a pure PHP file, `<?php` should be on its own line.
 ///
-/// Counts closing tags in the given statements. A trailing `ClosingTag` (last top-level statement)
-/// is not counted since the formatter removes it. If any other closing tags exist,
-/// the file is an inline PHP template.
+/// Counts closing tags in the given statements. A trailing `ClosingTag` (last statement, or last
+/// statement of a final `namespace Foo;` body) is not counted since the formatter removes it. If any
+/// other closing tags exist, the file is an inline PHP template.
 #[inline]
-#[allow(clippy::if_same_then_else, clippy::bool_to_int_with_if)]
 fn is_inline_php_template(stmts: &[&Statement<'_>]) -> bool {
-    let trailing_close_tag_count = match stmts.len() {
-        0 => 0,
-        n => {
-            // Pattern: [..., ClosingTag, Inline(whitespace-only)] at end
-            if matches!(stmts.get(n.wrapping_sub(2)), Some(Statement::ClosingTag(_)))
-                && matches!(stmts.get(n - 1), Some(Statement::Inline(inline)) if inline.value.trim_ascii().is_empty())
-            {
-                1
-            // Pattern: [..., ClosingTag] at end (no trailing inline)
-            } else if matches!(stmts.last(), Some(Statement::ClosingTag(_))) {
-                1
-            } else {
-                0
-            }
+    count_closing_tags(stmts) > usize::from(has_trailing_close_tag(stmts.iter().copied()))
+}
+
+fn has_trailing_close_tag<'ast, 'arena, I>(mut statements: I) -> bool
+where
+    'arena: 'ast,
+    I: DoubleEndedIterator<Item = &'ast Statement<'arena>>,
+{
+    match statements.next_back() {
+        Some(Statement::ClosingTag(_)) => true,
+        Some(Statement::Inline(inline)) if inline.value.trim_ascii().is_empty() => {
+            matches!(statements.next_back(), Some(Statement::ClosingTag(_)))
         }
-    };
-
-    let count = count_closing_tags(stmts);
-
-    count > trailing_close_tag_count
+        Some(Statement::Namespace(Namespace { body: NamespaceBody::Implicit(body), .. })) => {
+            has_trailing_close_tag(body.statements.iter())
+        }
+        _ => false,
+    }
 }
 
 /// Count all `ClosingTag` nodes within a slice of statements at any depth.

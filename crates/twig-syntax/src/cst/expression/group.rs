@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::expression::Expression;
@@ -11,8 +10,4 @@ pub struct Parenthesized<'arena> {
     pub right_parenthesis: Span,
 }
 
-impl HasSpan for Parenthesized<'_> {
-    fn span(&self) -> Span {
-        self.left_parenthesis.join(self.right_parenthesis)
-    }
-}
+mago_span::span_of_fields!(Parenthesized<'_>, left_parenthesis, right_parenthesis);

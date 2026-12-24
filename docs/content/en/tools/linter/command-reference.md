@@ -61,4 +61,4 @@ Rules:
 - The flag can be repeated to substitute several files at once.
 - Conflicts with `--stdin-input` and `--staged`.
 
-Under the hood, `TEMP` is added to the host paths and `ORIG` is added to the excludes for this run, so cross-file rules continue to see the mutation. Reported issues and baseline entries reference `TEMP` rather than `ORIG`. Mutation-testing tools usually compare issue counts between a clean run and the substituted run, so this does not change the workflow.
+Under the hood, `TEMP` is added to the host paths and `ORIG` is added to the excludes for this run, so cross-file rules continue to see the mutation. Issues are reported under the path of `ORIG`, and the baseline and ignore rules apply to them as if the mutation were in `ORIG`.

@@ -30,21 +30,22 @@ impl FunctionReturnTypeProvider for RandomIntProvider {
         FunctionTarget::Exact(b"random_int")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let min_argument = invocation.get_argument(0, &[b"min"])?;
-        let min_argument_type = context.get_expression_type(min_argument)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let min_argument = call.get_argument(0, &[b"min"])?;
+        let min_argument_type = ctx.get_expression_type(min_argument)?;
         let min_argument_integer = min_argument_type.get_single_int()?;
 
-        let max_argument = invocation.get_argument(1, &[b"max"])?;
-        let max_argument_type = context.get_expression_type(max_argument)?;
+        let max_argument = call.get_argument(1, &[b"max"])?;
+        let max_argument_type = ctx.get_expression_type(max_argument)?;
         let max_argument_integer = max_argument_type.get_single_int()?;
 
         let minimum_value = min_argument_integer.get_minimum_value()?;
         let maximum_value = max_argument_integer.get_maximum_value();
+
+        // A maximum below the minimum throws.
+        if maximum_value.is_some_and(|maximum_value| maximum_value < minimum_value) {
+            return None;
+        }
 
         Some(get_int_range(Some(minimum_value), maximum_value))
     }

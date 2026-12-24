@@ -56,7 +56,7 @@ impl LintRule for ArrayStyleRule {
     type Config = ArrayStyleConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Array Style",
             code: "array-style",
             description: indoc! {"
@@ -79,15 +79,11 @@ impl LintRule for ArrayStyleRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::LegacyArray, NodeKind::Array];
-
-        TARGETS
+        &[NodeKind::LegacyArray, NodeKind::Array]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -1,27 +1,34 @@
 use mago_allocator::Arena;
 use mago_word::Word;
 use mago_word::WordMap;
+use mago_word::word;
+use std::rc::Rc;
 
+use crate::expression::access::property_access::is_isset_from_loop_mixed;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::function_like::FunctionLikeMetadata;
+use mago_codex::ttype::TType;
 use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::get_mixed;
+use mago_codex::ttype::get_mixed_maybe_from_loop;
 use mago_codex::ttype::get_never;
 use mago_codex::ttype::get_null;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::union::TUnion;
 use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::Access;
 use mago_syntax::cst::ArgumentList;
 use mago_syntax::cst::Call;
 use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::MethodCall;
+use mago_syntax::cst::Node;
 use mago_syntax::cst::NullSafeMethodCall;
 use mago_syntax::cst::Variable;
 
@@ -54,6 +61,11 @@ use crate::resolver::method::report_non_existent_method;
 use crate::resolver::method::resolve_method_targets;
 use crate::utils::availability;
 use crate::utils::expression::get_block_expression_id;
+use crate::utils::expression::has_assignment;
+use crate::utils::expression::may_reassign_access_chain;
+use crate::utils::expression::merge_conditional_locals;
+use crate::utils::misc::unwrap_expression;
+use crate::utils::symbol_existence::method_exists_key;
 use crate::visibility::check_method_visibility_by_id;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for MethodCall<'arena> {
@@ -138,6 +150,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for NullSafeMethodCall<'arena> {
             }
         }
 
+        let pre_call_locals =
+            has_assignment(Node::ArgumentList(&self.argument_list)).then(|| block_context.locals.clone());
+
         analyze_method_call(
             context,
             block_context,
@@ -149,6 +164,18 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for NullSafeMethodCall<'arena> {
             self.question_mark_arrow.span(),
             self.span(),
         )?;
+
+        if let Some(mut pre_call_locals) = pre_call_locals
+            && artifacts.get_expression_type(self.object).is_some_and(TUnion::can_be_null)
+        {
+            if let Expression::Variable(Variable::Direct(receiver)) = unwrap_expression(self.object)
+                && let Some(receiver_type) = pre_call_locals.get_mut(&word(receiver.name))
+            {
+                *receiver_type = Rc::new(get_null());
+            }
+
+            merge_conditional_locals(context, block_context, &pre_call_locals);
+        }
 
         if context.plugin_registry.has_nullsafe_method_call_hooks() {
             let mut hook_context = HookContext::new(context.codebase, context.source_file, block_context, artifacts);
@@ -209,13 +236,7 @@ pub fn analyze_implicit_method_call<'ctx, 'arena, A>(
 where
     A: Arena,
 {
-    if !check_method_visibility_by_id(
-        context,
-        block_context.scope.get_class_like_name(),
-        &method_identifier,
-        span,
-        None,
-    ) {
+    if !check_method_visibility_by_id(context, Some(block_context), &method_identifier, span, None) {
         return Ok(get_never()); // Not visible, return never type.
     }
 
@@ -306,10 +327,26 @@ where
         return Ok(());
     }
 
-    let undocumented_template_result =
-        (!method_resolution.undocumented_methods.is_empty()).then(|| method_resolution.template_result.clone());
+    // The arguments of a nullsafe call, or of a later call in its chain, only run when the receiver is not null.
+    let narrowed_receiver = if let Some(receiver) = if is_null_safe { Some(object) } else { nullsafe_receiver(object) }
+        && let Some(object_id) = get_block_expression_id(receiver, context, block_context)
+    {
+        let existing_type = block_context.locals.get(&object_id).cloned();
+        match existing_type.clone().or_else(|| artifacts.get_rc_expression_type(receiver).cloned()) {
+            Some(object_type) if object_type.can_be_null() => {
+                let narrowed = Rc::new(object_type.to_non_nullable());
+                block_context.locals.insert(object_id, Rc::clone(&narrowed));
+
+                Some((object_id, existing_type, narrowed))
+            }
+            _ => None,
+        }
+    } else {
+        None
+    };
 
     let mut invocation_targets = vec![];
+    let mut template_results = vec![];
     for resolved_method in method_resolution.resolved_methods {
         let metadata = context
             .codebase
@@ -321,16 +358,22 @@ where
             .get_method_by_id(&resolved_method.method_identifier)
             .expect("method metadata should exist for resolved method");
 
-        availability::check_method_availability(
-            context,
-            method_metadata,
-            &format_args!(
-                "{}::{}",
-                resolved_method.method_identifier.get_class_name(),
-                resolved_method.method_identifier.get_method_name(),
-            ),
-            span,
-        );
+        if method_metadata.is_available_in_version(context.settings.version)
+            || !block_context
+                .known_functions
+                .contains(&method_exists_key(resolved_method.method_identifier.get_method_name()))
+        {
+            availability::check_method_availability(
+                context,
+                method_metadata,
+                &format_args!(
+                    "{}::{}",
+                    resolved_method.method_identifier.get_class_name(),
+                    resolved_method.method_identifier.get_method_name(),
+                ),
+                span,
+            );
+        }
 
         let method_target_context = MethodTargetContext {
             invocation_kind: MethodInvocationKind::Instance,
@@ -351,6 +394,7 @@ where
             method_context: Some(method_target_context),
             span,
         });
+        template_results.push(resolved_method.template_result);
     }
 
     if !method_resolution.unresolved_methods.is_empty() {
@@ -363,6 +407,31 @@ where
             MethodInvocationKind::Instance,
             &mut invocation_targets,
         )?;
+    }
+
+    // `is_object()` on a `callable(...)` keeps the signature next to `has-method<'__invoke'>`.
+    if let ClassLikeMemberSelector::Identifier(method) = selector
+        && method.value.eq_ignore_ascii_case(b"__invoke")
+        && let Some(object_type) = artifacts.get_expression_type(object)
+    {
+        for atomic in object_type.types.iter() {
+            let TAtomic::Object(object @ TObject::HasMethod(_)) = atomic else {
+                continue;
+            };
+
+            for intersected in object.get_intersection_types().into_iter().flatten() {
+                if let TAtomic::Callable(callable) = intersected
+                    && let Some(signature) = callable.get_signature()
+                {
+                    invocation_targets.push(InvocationTarget::Callable {
+                        source: None,
+                        signature: signature.clone(),
+                        effective_signature: None,
+                        span,
+                    });
+                }
+            }
+        }
     }
 
     let has_resolved_methods = !invocation_targets.is_empty();
@@ -378,7 +447,10 @@ where
     }
 
     let this_variable = get_block_expression_id(object, context, block_context);
-    if is_null_safe && let Some(var_id) = this_variable.as_ref() {
+    if is_null_safe
+        && let Some(var_id) = this_variable.as_ref()
+        && !may_reassign_access_chain(object, argument_list.arguments.iter().map(|argument| argument.value()))
+    {
         artifacts
             .true_branch_only_assertions
             .entry((span.start.offset, span.end.offset))
@@ -388,19 +460,21 @@ where
             .push(vec![mago_codex::assertion::Assertion::IsNotType(mago_codex::ttype::atomic::TAtomic::Null)]);
     }
 
+    let encountered_mixed = method_resolution.encountered_mixed;
     if has_resolved_methods || method_resolution.undocumented_methods.is_empty() {
         analyze_invocation_targets(
             context,
             block_context,
             artifacts,
-            method_resolution.template_result,
+            template_results,
             invocation_targets,
             InvocationArgumentsSource::ArgumentList(argument_list),
             span,
             this_variable,
-            method_resolution.encountered_mixed,
+            encountered_mixed,
             is_null_safe && method_resolution.encountered_null,
-            artifacts.get_expression_type(object).is_some_and(|t| t.has_nullsafe_null()),
+            artifacts.get_expression_type(object).is_some_and(|t| t.has_nullsafe_null())
+                || nullsafe_chain_may_short_circuit(object, artifacts),
         )?;
     }
 
@@ -410,7 +484,6 @@ where
             block_context,
             artifacts,
             method_resolution.undocumented_methods,
-            undocumented_template_result.as_ref().expect("undocumented calls have a template result"),
             argument_list,
             span,
             MethodInvocationKind::Instance,
@@ -418,12 +491,30 @@ where
         )?;
     }
 
+    if encountered_mixed && is_isset_from_loop_mixed(artifacts.get_expression_type(object)) {
+        artifacts.set_expression_type(&span, get_mixed_maybe_from_loop(true));
+    }
+
+    if let Some((object_id, existing_type, narrowed)) = narrowed_receiver
+        && let Some(current) = block_context.locals.get(&object_id)
+    {
+        if Rc::ptr_eq(current, &narrowed) {
+            match existing_type {
+                Some(existing_type) => block_context.locals.insert(object_id, existing_type),
+                None => block_context.locals.remove(&object_id),
+            };
+        } else if !current.can_be_null() {
+            let current = add_optional_union_type(current.as_ref().clone(), Some(&get_null()), context.codebase);
+            block_context.locals.insert(object_id, Rc::new(current));
+        }
+    }
+
     Ok(())
 }
 
 /// Gives external callable-signature providers an opportunity to establish
 /// otherwise unresolved methods before Mago reports them as non-existent.
-pub(super) fn prepare_unresolved_method_targets<'ctx, 'arena, A>(
+pub(crate) fn prepare_unresolved_method_targets<'ctx, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
     artifacts: &AnalysisArtifacts,
     unresolved_methods: Vec<UnresolvedMethod>,
@@ -495,7 +586,6 @@ pub(super) fn analyze_undocumented_method_return_type<'ctx, 'arena, A>(
     block_context: &mut BlockContext<'ctx>,
     artifacts: &mut AnalysisArtifacts,
     undocumented_methods: Vec<UndocumentedMethod>,
-    template_result: &TemplateResult,
     argument_list: &ArgumentList<'arena>,
     span: Span,
     invocation_kind: MethodInvocationKind,
@@ -545,7 +635,7 @@ where
             && context.plugin_registry.may_have_callable_signature_provider(&requested_identifier)
             && apply_callable_signature(context, artifacts, &requested_identifier, &mut invocation);
 
-        let mut invocation_template_result = template_result.clone();
+        let mut invocation_template_result = magic_call_method.template_result;
         let mut parameter_types = WordMap::default();
         if signature_handled && analyze_arguments {
             analyze_invocation(
@@ -683,6 +773,37 @@ where
     }
 
     false
+}
+
+/// The receiver of the nearest `?->` in a call or property chain; PHP skips the rest of the chain when it is null.
+fn nullsafe_receiver<'ast, 'arena>(mut expression: &'ast Expression<'arena>) -> Option<&'ast Expression<'arena>> {
+    loop {
+        expression = match expression {
+            Expression::Call(Call::NullSafeMethod(call)) => return Some(call.object),
+            Expression::Access(Access::NullSafeProperty(access)) => return Some(access.object),
+            Expression::Call(Call::Method(call)) => call.object,
+            Expression::Access(Access::Property(access)) => access.object,
+            _ => return None,
+        };
+    }
+}
+
+fn nullsafe_chain_may_short_circuit(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> bool {
+    let receiver_may_be_null = |receiver: &Expression<'_>| {
+        artifacts.get_expression_type(receiver).is_some_and(|receiver_type| receiver_type.can_be_null())
+    };
+
+    match expression.unparenthesized() {
+        Expression::Access(Access::NullSafeProperty(access)) => {
+            receiver_may_be_null(access.object) || nullsafe_chain_may_short_circuit(access.object, artifacts)
+        }
+        Expression::Call(Call::NullSafeMethod(call)) => {
+            receiver_may_be_null(call.object) || nullsafe_chain_may_short_circuit(call.object, artifacts)
+        }
+        Expression::Access(Access::Property(access)) => nullsafe_chain_may_short_circuit(access.object, artifacts),
+        Expression::Call(Call::Method(call)) => nullsafe_chain_may_short_circuit(call.object, artifacts),
+        _ => false,
+    }
 }
 
 #[cfg(test)]

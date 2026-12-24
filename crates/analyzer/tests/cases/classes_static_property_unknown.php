@@ -9,6 +9,6 @@ final class ClassesStaticUnknown
 
 function classesStaticUnknown(): mixed
 {
-    /** @mago-expect analysis:non-existent-property */
+    /** @mago-expect analysis:non-existent-property,never-return */
     return ClassesStaticUnknown::$bogus;
 }

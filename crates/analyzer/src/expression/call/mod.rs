@@ -1,11 +1,15 @@
 use mago_allocator::Arena;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use mago_algebra::assertion_set::AssertionSet;
+use mago_algebra::assertion_set::or_assertion_sets;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::add_optional_union_type;
+use mago_codex::ttype::combine_union_types;
+use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_null;
@@ -28,6 +32,7 @@ use crate::artifacts::ResolvedMethodCall;
 use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
+use crate::context::block::ReferenceConstraint;
 use crate::context::scope::control_action::ControlAction;
 use crate::error::AnalysisError;
 use crate::invocation::Invocation;
@@ -36,6 +41,7 @@ use crate::invocation::InvocationTarget;
 use crate::invocation::MethodInvocationKind;
 use crate::invocation::MethodTargetContext;
 use crate::invocation::analyzer::analyze_invocation;
+use crate::invocation::post_process::forget_method_call_results;
 use crate::invocation::post_process::post_invocation_process;
 use crate::invocation::return_type_fetcher::fetch_invocation_return_type;
 use crate::reconciler::assertion_reconciler;
@@ -118,11 +124,26 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Call<'arena> {
     }
 }
 
+fn or_assertion_maps(merged: Option<WordMap<AssertionSet>>, next: WordMap<AssertionSet>) -> WordMap<AssertionSet> {
+    let Some(mut merged) = merged else {
+        return next;
+    };
+
+    merged.retain(|variable, _| next.contains_key(variable));
+    for (variable, assertions) in next {
+        if let Some(merged_assertions) = merged.get_mut(&variable) {
+            *merged_assertions = or_assertion_sets(std::mem::take(merged_assertions), assertions);
+        }
+    }
+
+    merged
+}
+
 fn analyze_invocation_targets<'ctx, 'ast, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,
     artifacts: &mut AnalysisArtifacts,
-    mut template_result: TemplateResult,
+    template_results: Vec<TemplateResult>,
     invocation_targets: Vec<InvocationTarget<'ctx>>,
     invocation_arguments: InvocationArgumentsSource<'ast, 'arena>,
     call_span: Span,
@@ -165,8 +186,55 @@ where
         .filter(|variables| !variables.is_empty());
 
     let mut resulting_type = None;
-    let mut all_targets_non_nullable_return = !invocation_targets.is_empty();
-    for target in invocation_targets {
+    let mut returns_by_reference = false;
+    let has_targets = !invocation_targets.is_empty();
+    let mut all_targets_non_nullable_return = has_targets;
+    let pre_invocation_locals = (invocation_targets.len() > 1).then(|| block_context.locals.clone());
+    let pre_invocation_constraints =
+        pre_invocation_locals.is_some().then(|| block_context.by_reference_constraints.clone());
+    let mut merged_constraints: WordMap<ReferenceConstraint> = WordMap::default();
+    let assertion_range = (call_span.start.offset, call_span.end.offset);
+    if pre_invocation_locals.is_some() {
+        artifacts.if_true_assertions.remove(&assertion_range);
+        artifacts.if_false_assertions.remove(&assertion_range);
+    }
+
+    // A closure argument is analysed once per target; an issue in it holds only if every target raises it.
+    let closure_argument_spans: Vec<Span> = match invocation_arguments {
+        InvocationArgumentsSource::ArgumentList(arguments) if pre_invocation_locals.is_some() => arguments
+            .arguments
+            .iter()
+            .map(|argument| argument.value())
+            .filter(|value| {
+                matches!(
+                    value.unparenthesized(),
+                    mago_syntax::cst::Expression::Closure(_) | mago_syntax::cst::Expression::ArrowFunction(_)
+                )
+            })
+            .map(HasSpan::span)
+            .collect(),
+        _ => Vec::new(),
+    };
+    let mut closure_issues_per_target: Vec<Vec<Issue>> = Vec::new();
+
+    let mut merged_locals: Option<WordMap<std::rc::Rc<TUnion>>> = None;
+    let mut merged_if_true_assertions: Option<WordMap<AssertionSet>> = None;
+    let mut merged_if_false_assertions: Option<WordMap<AssertionSet>> = None;
+    let mut template_results = template_results.into_iter();
+    for (target_index, target) in invocation_targets.into_iter().enumerate() {
+        let mut template_result = template_results.next().unwrap_or_default();
+        if let Some(pre_invocation_locals) = &pre_invocation_locals
+            && target_index > 0
+        {
+            block_context.locals.clone_from(pre_invocation_locals);
+        }
+
+        if let Some(pre_invocation_constraints) = &pre_invocation_constraints
+            && target_index > 0
+        {
+            block_context.by_reference_constraints.clone_from(pre_invocation_constraints);
+        }
+
         if let InvocationTarget::FunctionLike { metadata, .. } = &target {
             let name = metadata.name;
             match true {
@@ -211,16 +279,40 @@ where
         let mut invocation: Invocation<'ctx, 'ast, 'arena> = Invocation::new(target, invocation_arguments, call_span);
         let mut argument_types = WordMap::default();
 
-        analyze_invocation(
-            context,
-            block_context,
-            artifacts,
-            &mut invocation,
-            None,
-            class_related_argument_variables.as_ref(),
-            &mut template_result,
-            &mut argument_types,
-        )?;
+        if closure_argument_spans.is_empty() {
+            analyze_invocation(
+                context,
+                block_context,
+                artifacts,
+                &mut invocation,
+                None,
+                class_related_argument_variables.as_ref(),
+                &mut template_result,
+                &mut argument_types,
+            )?;
+        } else {
+            let (result, issues) = context.record(|context| {
+                analyze_invocation(
+                    context,
+                    block_context,
+                    artifacts,
+                    &mut invocation,
+                    None,
+                    class_related_argument_variables.as_ref(),
+                    &mut template_result,
+                    &mut argument_types,
+                )
+            });
+            result?;
+
+            let (closure_issues, other_issues): (Vec<Issue>, Vec<Issue>) = issues.into_iter().partition(|issue| {
+                issue
+                    .primary_span()
+                    .is_some_and(|span| closure_argument_spans.iter().any(|closure| closure.contains(&span)))
+            });
+            context.collector.extend(other_issues);
+            closure_issues_per_target.push(closure_issues);
+        }
 
         let return_type = fetch_invocation_return_type(
             context,
@@ -232,6 +324,8 @@ where
         )?;
 
         all_targets_non_nullable_return &= !return_type.is_nullable();
+        returns_by_reference |= return_type.by_reference();
+        let target_never_returns = return_type.is_never();
         resulting_type = Some(add_optional_union_type(return_type, resulting_type.as_ref(), context.codebase));
 
         post_invocation_process(
@@ -244,6 +338,95 @@ where
             &argument_types,
             true,
         )?;
+
+        if let Some(pre_invocation_constraints) = &pre_invocation_constraints {
+            for (variable_id, constraint) in &block_context.by_reference_constraints {
+                if pre_invocation_constraints.get(variable_id) == Some(constraint) {
+                    continue;
+                }
+
+                match merged_constraints.get_mut(variable_id) {
+                    Some(merged) => {
+                        merged.constraint_type = match (&merged.constraint_type, &constraint.constraint_type) {
+                            (Some(merged_type), Some(constraint_type)) => Some(Rc::new(combine_union_types(
+                                merged_type,
+                                constraint_type,
+                                context.codebase,
+                                CombinerOptions::default(),
+                            ))),
+                            _ => None,
+                        };
+                    }
+                    None => {
+                        merged_constraints.insert(*variable_id, constraint.clone());
+                    }
+                }
+            }
+        }
+
+        if pre_invocation_locals.is_some() {
+            let if_true_assertions = artifacts.if_true_assertions.remove(&assertion_range).unwrap_or_default();
+            let if_false_assertions = artifacts.if_false_assertions.remove(&assertion_range).unwrap_or_default();
+            if target_never_returns {
+                continue;
+            }
+
+            merged_if_true_assertions = Some(or_assertion_maps(merged_if_true_assertions, if_true_assertions));
+            merged_if_false_assertions = Some(or_assertion_maps(merged_if_false_assertions, if_false_assertions));
+
+            match &mut merged_locals {
+                None => merged_locals = Some(block_context.locals.clone()),
+                Some(merged_locals) => {
+                    for (variable_id, variable_type) in &block_context.locals {
+                        match merged_locals.get_mut(variable_id) {
+                            Some(merged_type) if merged_type != variable_type => {
+                                *merged_type = std::rc::Rc::new(combine_union_types(
+                                    merged_type,
+                                    variable_type,
+                                    context.codebase,
+                                    context.settings.combiner_options(),
+                                ));
+                            }
+                            Some(_) => {}
+                            None => {
+                                merged_locals.insert(*variable_id, std::rc::Rc::clone(variable_type));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if let Some((first, rest)) = closure_issues_per_target.split_first() {
+        let common: Vec<Issue> = first
+            .iter()
+            .filter(|issue| {
+                rest.iter().all(|issues| {
+                    issues.iter().any(|other| other.code == issue.code && other.primary_span() == issue.primary_span())
+                })
+            })
+            .cloned()
+            .collect();
+        context.collector.extend(common);
+    }
+
+    if let Some(merged_locals) = merged_locals {
+        block_context.locals = merged_locals;
+    }
+
+    block_context.by_reference_constraints.extend(merged_constraints);
+
+    if let Some(assertions) = merged_if_true_assertions.filter(|assertions| !assertions.is_empty()) {
+        artifacts.if_true_assertions.insert(assertion_range, assertions);
+    }
+
+    if let Some(assertions) = merged_if_false_assertions.filter(|assertions| !assertions.is_empty()) {
+        artifacts.if_false_assertions.insert(assertion_range, assertions);
+    }
+
+    if returns_by_reference && let Some(resulting_type) = resulting_type.as_mut() {
+        resulting_type.set_by_reference(true);
     }
 
     let resulting_type = if let Some(resulting_type) = resulting_type {
@@ -265,6 +448,9 @@ where
         }
     } else {
         analyze_invocation_arguments_source(context, block_context, artifacts, &invocation_arguments)?;
+        if !has_targets {
+            forget_method_call_results(block_context);
+        }
 
         if encountered_mixed_targets {
             get_mixed()
@@ -334,8 +520,9 @@ where
 
     let mut apply_assertions = |assertions: &AssertionSet| {
         for clause in assertions {
+            let mut narrowed_type = None;
             for assertion in clause {
-                return_type = assertion_reconciler::reconcile(
+                let candidate = assertion_reconciler::reconcile(
                     context,
                     assertion,
                     Some(&return_type),
@@ -345,6 +532,12 @@ where
                     false,
                     false,
                 );
+
+                narrowed_type = Some(add_optional_union_type(candidate, narrowed_type.as_ref(), context.codebase));
+            }
+
+            if let Some(narrowed_type) = narrowed_type {
+                return_type = narrowed_type;
             }
         }
     };
@@ -481,7 +674,7 @@ where
         return None;
     };
 
-    if !metadata.is_available_in_version(context.settings.version) {
+    if !skip_error_on_not_found && !metadata.is_available_in_version(context.settings.version) {
         let display_name = display_function_like_identifier(context, &identifier);
         match identifier {
             FunctionLikeIdentifier::Function(_) => {

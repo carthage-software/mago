@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -29,30 +28,13 @@ pub struct UseWpFunctionsRule {
     cfg: UseWpFunctionsConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct UseWpFunctionsConfig {
-    pub level: Level,
-}
-
-impl Default for UseWpFunctionsConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for UseWpFunctionsConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(UseWpFunctionsConfig, Level::Warning);
 
 impl LintRule for UseWpFunctionsRule {
     type Config = UseWpFunctionsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Use WordPress API Functions",
             code: "use-wp-functions",
             description: indoc! {"
@@ -86,15 +68,11 @@ impl LintRule for UseWpFunctionsRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::Integration(Integration::WordPress),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

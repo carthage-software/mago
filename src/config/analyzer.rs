@@ -89,6 +89,9 @@ pub struct AnalyzerConfiguration {
     /// actually returns (e.g. `: string|false` on a function that always returns a string).
     pub find_overly_wide_return_types: bool,
 
+    /// Whether to warn when a documented `@throws` type cannot escape a function or method.
+    pub find_overly_wide_throw_types: bool,
+
     /// Whether to analyze dead code.
     pub analyze_dead_code: bool,
 
@@ -120,6 +123,9 @@ pub struct AnalyzerConfiguration {
 
     /// Whether to check covariance of declared `@throws` types on overrides and implementations.
     pub check_throw_type_covariance: bool,
+
+    /// Whether int arithmetic that may overflow is typed as possibly producing a float.
+    pub strict_arithmetic: bool,
 
     /// Exceptions to ignore including all subclasses (hierarchy-aware).
     ///
@@ -423,15 +429,17 @@ pub struct PerformanceConfiguration {
     /// On large, complex loops the per-pass cost dominates file analysis
     /// time.
     ///
-    /// The default of `1` means each loop body is re-analysed at most once
+    /// The default of `2` means each loop body is re-analysed at most twice
     /// after the initial pass; enough to stabilise virtually all real-world
     /// code while keeping analysis cost bounded. Projects that require
     /// maximally precise narrowing of long loop-carried chains can raise
-    /// this value (typically to `2` or `3`) at the cost of significantly
-    /// slower analysis on complex files. Setting this to `0` disables
+    /// this value (typically to `3` or `4`) at the cost of significantly
+    /// slower analysis on complex files. A loop that holds or sits inside
+    /// another loop gets one pass fewer, but never fewer than one, since
+    /// passes multiply across nested loops. Setting this to `0` disables
     /// fixed-point iteration entirely.
     ///
-    /// Defaults to `1`.
+    /// Defaults to `2`.
     pub loop_assignment_depth_threshold: u8,
 
     /// Duration in milliseconds after which analysis of a source file is reported as slow.
@@ -479,12 +487,14 @@ impl AnalyzerConfiguration {
             analyze_dead_code: self.analyze_dead_code,
             find_unused_definitions: self.find_unused_definitions,
             find_overly_wide_return_types: self.find_overly_wide_return_types,
+            find_overly_wide_throw_types: self.find_overly_wide_throw_types,
             find_unused_expressions: self.find_unused_expressions,
             memoize_properties: self.memoize_properties,
             allow_possibly_undefined_array_keys: self.allow_possibly_undefined_array_keys,
             check_throws: self.check_throws,
             check_dead_catch: self.check_dead_catch,
             check_throw_type_covariance: self.check_throw_type_covariance,
+            strict_arithmetic: self.strict_arithmetic,
             unchecked_exceptions: self.unchecked_exceptions.iter().map(|s| mago_word::word(s.as_bytes())).collect(),
             unchecked_exception_classes: self
                 .unchecked_exception_classes
@@ -543,12 +553,14 @@ impl Default for AnalyzerConfiguration {
             find_unused_expressions: defaults.find_unused_expressions,
             find_unused_definitions: defaults.find_unused_definitions,
             find_overly_wide_return_types: defaults.find_overly_wide_return_types,
+            find_overly_wide_throw_types: defaults.find_overly_wide_throw_types,
             analyze_dead_code: defaults.analyze_dead_code,
             memoize_properties: defaults.memoize_properties,
             allow_possibly_undefined_array_keys: defaults.allow_possibly_undefined_array_keys,
             check_throws: defaults.check_throws,
             check_dead_catch: defaults.check_dead_catch,
             check_throw_type_covariance: defaults.check_throw_type_covariance,
+            strict_arithmetic: defaults.strict_arithmetic,
             unchecked_exceptions: vec![],
             unchecked_exception_classes: vec![],
             check_missing_override: defaults.check_missing_override,

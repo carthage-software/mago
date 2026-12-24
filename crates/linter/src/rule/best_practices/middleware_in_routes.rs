@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -14,7 +13,6 @@ use crate::category::Category;
 use crate::context::LintContext;
 use crate::integration::Integration;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule::utils::laravel::is_method_named;
 use crate::rule::utils::laravel::is_this;
@@ -28,30 +26,13 @@ pub struct MiddlewareInRoutesRule {
     cfg: MiddlewareInRoutesConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct MiddlewareInRoutesConfig {
-    pub level: Level,
-}
-
-impl Default for MiddlewareInRoutesConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for MiddlewareInRoutesConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(MiddlewareInRoutesConfig, Level::Warning);
 
 impl LintRule for MiddlewareInRoutesRule {
     type Config = MiddlewareInRoutesConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Middleware In Routes",
             code: "middleware-in-routes",
             description: indoc! {r"
@@ -81,15 +62,11 @@ impl LintRule for MiddlewareInRoutesRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::Integration(Integration::Laravel),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::MethodCall];
-
-        TARGETS
+        &[NodeKind::MethodCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

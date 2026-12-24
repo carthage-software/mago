@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -24,30 +23,13 @@ pub struct NoShorthandTernaryRule {
     cfg: NoShorthandTernaryConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoShorthandTernaryConfig {
-    pub level: Level,
-}
-
-impl Default for NoShorthandTernaryConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for NoShorthandTernaryConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoShorthandTernaryConfig, Level::Warning);
 
 impl LintRule for NoShorthandTernaryRule {
     type Config = NoShorthandTernaryConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Shorthand Ternary",
             code: "no-shorthand-ternary",
             description: indoc! {"
@@ -69,15 +51,11 @@ impl LintRule for NoShorthandTernaryRule {
             category: Category::Clarity,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Conditional];
-
-        TARGETS
+        &[NodeKind::Conditional]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -1235,7 +1235,8 @@ where
             f(Node::Identifier(identifier));
             if let MemberReferenceSelector::Exact(name)
             | MemberReferenceSelector::StartsWith(name)
-            | MemberReferenceSelector::EndsWith(name) = selector
+            | MemberReferenceSelector::EndsWith(name)
+            | MemberReferenceSelector::Contains(name) = selector
             {
                 f(Node::Name(name));
             }
@@ -1273,6 +1274,7 @@ where
         | TypeAnnotationKind::Resource(_)
         | TypeAnnotationKind::Bool(_)
         | TypeAnnotationKind::Float(_)
+        | TypeAnnotationKind::FloatSubset(_)
         | TypeAnnotationKind::Int(_)
         | TypeAnnotationKind::StringableObject
         | TypeAnnotationKind::Object

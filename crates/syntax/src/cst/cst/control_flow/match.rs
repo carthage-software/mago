@@ -93,8 +93,4 @@ impl HasSpan for MatchExpressionArm<'_> {
     }
 }
 
-impl HasSpan for MatchDefaultArm<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.default.span(), self.expression.span())
-    }
-}
+mago_span::span_of_fields!(MatchDefaultArm<'_>, default, expression);

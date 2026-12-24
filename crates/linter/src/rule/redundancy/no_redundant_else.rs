@@ -2,7 +2,6 @@ use indoc::indoc;
 use mago_allocator::Arena;
 use mago_syntax::cst::UnaryPostfix;
 use mago_syntax::cst::UnaryPrefix;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -26,35 +25,14 @@ pub struct NoRedundantElseRule {
     cfg: NoRedundantElseConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoRedundantElseConfig {
-    pub level: Level,
-}
-
-impl Default for NoRedundantElseConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for NoRedundantElseConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoRedundantElseConfig, Level::Help, disabled);
 
 #[allow(clippy::expect_used, clippy::unwrap_used)]
 impl LintRule for NoRedundantElseRule {
     type Config = NoRedundantElseConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Else",
             code: "no-redundant-else",
             description: indoc! {"
@@ -89,15 +67,11 @@ impl LintRule for NoRedundantElseRule {
             "#},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::If];
-
-        TARGETS
+        &[NodeKind::If]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

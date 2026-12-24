@@ -47,7 +47,7 @@ impl LintRule for TooManyEnumCasesRule {
     type Config = TooManyEnumCasesConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Too Many Enum Cases",
             code: "too-many-enum-cases",
             description: indoc::indoc! {r"
@@ -93,15 +93,11 @@ impl LintRule for TooManyEnumCasesRule {
             "},
             category: Category::Maintainability,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Enum];
-
-        TARGETS
+        &[NodeKind::Enum]
     }
 
     fn build(settings: &RuleSettings<TooManyEnumCasesConfig>) -> Self {

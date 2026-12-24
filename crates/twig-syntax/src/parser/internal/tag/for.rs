@@ -1,14 +1,15 @@
 use crate::cst::ElseBranch;
 use crate::cst::For;
 use crate::cst::ForIfClause;
+use crate::cst::Keyword;
 use crate::cst::Statement;
 use crate::cst::TokenSeparatedSequence;
 use crate::error::ParseError;
 use crate::parser::Parser;
 use crate::parser::internal::BlockTerminator;
-use crate::token::TwigToken;
 use crate::token::TwigTokenKind;
 use mago_allocator::prelude::*;
+use mago_span::Span;
 
 impl<'arena, A> Parser<'_, 'arena, A>
 where
@@ -16,12 +17,9 @@ where
 {
     pub(crate) fn parse_for(
         &mut self,
-        open_tag_tok: TwigToken<'arena>,
-        keyword_tok: TwigToken<'arena>,
+        open_tag: Span,
+        keyword: Keyword<'arena>,
     ) -> Result<Statement<'arena>, ParseError<'arena>> {
-        let open_tag = self.stream.span_of(&open_tag_tok);
-        let keyword = self.keyword_from(&keyword_tok);
-
         let mut target_nodes = self.new_vec();
         let mut target_commas = self.new_vec();
         target_nodes.push(self.expect_flexible_identifier(b"expected loop variable name")?);

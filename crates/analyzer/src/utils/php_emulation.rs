@@ -1,45 +1,12 @@
-/// Checks if a string is numeric according to PHP's definition.
-///
-/// This function checks if a string is numeric by trimming leading/trailing whitespace,
-/// removing leading zeros, and checking if the remaining string can be parsed as a number.
-///
-/// # Arguments
-///
-/// * `input` - The string to check.
-///
-/// # Returns
-///
-/// * `true` - If the string is numeric.
-/// * `false` - If the string is not numeric.
+/// Checks if a string is numeric according to PHP's definition; see [`mago_codex::utils::str_is_numeric`].
 pub fn str_is_numeric_bytes(input: &[u8]) -> bool {
-    let Ok(s) = std::str::from_utf8(input) else { return false };
-    str_is_numeric(s)
+    mago_codex::utils::str_is_numeric(input)
 }
 
-pub fn str_is_numeric(input: &str) -> bool {
-    let mut maybe_numeric = input.trim();
-    if maybe_numeric.is_empty() {
-        return false;
-    }
-
-    if maybe_numeric.starts_with('+') || maybe_numeric.starts_with('-') {
-        maybe_numeric = &maybe_numeric[1..];
-
-        if maybe_numeric.is_empty() {
-            return false;
-        }
-    }
-
-    maybe_numeric = maybe_numeric.trim_start_matches('0');
-    if maybe_numeric.is_empty() {
-        return true;
-    }
-
-    maybe_numeric.parse::<f64>().is_ok()
-}
-
-pub fn string_to_int(input: &[u8]) -> i64 {
-    let input = input.trim_ascii_start();
+/// The leading number PHP reads when it converts a string, after leading whitespace: sign, digits, fraction, exponent.
+fn numeric_prefix(input: &[u8]) -> Option<&str> {
+    let start = input.iter().position(|byte| !matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0B | 0x0C));
+    let input = &input[start.unwrap_or(input.len())..];
     let mut offset = 0;
 
     if matches!(input.first(), Some(b'+' | b'-')) {
@@ -61,7 +28,7 @@ pub fn string_to_int(input: &[u8]) -> i64 {
     }
 
     if !has_digits {
-        return 0;
+        return None;
     }
 
     if matches!(input.get(offset), Some(b'e' | b'E')) {
@@ -82,11 +49,23 @@ pub fn string_to_int(input: &[u8]) -> i64 {
         }
     }
 
-    let Ok(number) = std::str::from_utf8(&input[..offset]) else {
+    std::str::from_utf8(&input[..offset]).ok()
+}
+
+pub fn string_to_int(input: &[u8]) -> i64 {
+    let Some(number) = numeric_prefix(input) else {
         return 0;
     };
 
-    number.parse::<i64>().unwrap_or_else(|_| number.parse::<f64>().map_or(0, |number| number as i64))
+    // Out of range saturates, but a number too large for a float, like `1e999`, gives 0.
+    number.parse::<i64>().unwrap_or_else(|_| {
+        number.parse::<f64>().map_or(0, |number| if number.is_finite() { number as i64 } else { 0 })
+    })
+}
+
+/// What `(float)` gives for a string, or `None` when it has no leading number (PHP gives `0.0`).
+pub fn string_to_float(input: &[u8]) -> Option<f64> {
+    numeric_prefix(input).and_then(|number| number.parse::<f64>().ok())
 }
 
 pub fn numeric_string_equals_int(input: &[u8], expected: i64) -> bool {
@@ -98,6 +77,21 @@ pub fn numeric_string_equals_int(input: &[u8], expected: i64) -> bool {
         |_| input.parse::<f64>().is_ok_and(|number| number == expected as f64),
         |number| number == expected,
     )
+}
+
+/// Whether PHP 8 finds two strings loosely equal: numeric strings compare as numbers, others byte by byte.
+pub fn strings_loosely_equal(left: &[u8], right: &[u8]) -> Option<bool> {
+    if !str_is_numeric_bytes(left) || !str_is_numeric_bytes(right) {
+        return Some(left == right);
+    }
+
+    let left = std::str::from_utf8(left.trim_ascii()).ok()?;
+    let right = std::str::from_utf8(right.trim_ascii()).ok()?;
+
+    match (left.parse::<i64>(), right.parse::<i64>()) {
+        (Ok(left), Ok(right)) => Some(left == right),
+        _ => Some(left.parse::<f64>().ok()? == right.parse::<f64>().ok()?),
+    }
 }
 
 /// Increments an alphanumeric string.
@@ -192,15 +186,13 @@ mod tests {
 
     #[test]
     fn test_is_numeric() {
-        assert!(str_is_numeric("123"));
-        assert!(str_is_numeric("0"));
-        assert!(str_is_numeric("-123"));
-        assert!(str_is_numeric("+123"));
-        assert!(!str_is_numeric("abc"));
-        assert!(str_is_numeric("12.34"));
-        assert!(str_is_numeric("12e3"));
-        assert!(!str_is_numeric(""));
-        assert!(!str_is_numeric("  "));
+        for numeric in ["123", "0", "-123", "+123", "12.34", "12e3", "0e5", "00e1", "1.", ".5", " 1 ", "\u{b}1.5"] {
+            assert!(str_is_numeric_bytes(numeric.as_bytes()), "{numeric:?} is numeric");
+        }
+
+        for not_numeric in ["abc", "", "  ", "INF", "nan", "infinity", "--1", "1e", ".", "0x1A", "1_000"] {
+            assert!(!str_is_numeric_bytes(not_numeric.as_bytes()), "{not_numeric:?} is not numeric");
+        }
     }
 
     #[test]

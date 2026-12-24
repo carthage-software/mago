@@ -98,7 +98,39 @@ foreach ($call->arguments as $argument) {
 
 `fromNode()` throws when its input is not a supported call node or the retained node is missing the expected call structure. `fromExpression()` unwraps expression and call wrappers and returns `null` when the selection is not a supported call.
 
+`getArgument(int $index, string ...$names)` finds one argument however the caller wrote it. It returns the argument at `$index` when that argument is positional, otherwise the first argument named one of `$names`, otherwise `null`:
+
+```php
+// $this->denyAccessUnlessGranted('ROLE_HR') or $this->denyAccessUnlessGranted(attribute: 'ROLE_HR')
+$role = $call->getArgument(0, 'attribute');
+```
+
+A positional result may be unpacked (`...$arguments`); check `$argument->unpacked` before reading it as one value.
+
 For analyzer providers, prefer the semantic `Invocation` supplied by the provider context. `CallExpression` is primarily useful to syntax-driven linter and analysis hooks.
+
+## Attributes
+
+`AttributeExpression` gives the same view over one attribute, the `NodeKind::Attribute` node inside an attribute list:
+
+```php
+// #[IsGranted('ROLE_HR', subject: 'invoice')]
+$attribute = AttributeExpression::fromNode($source, $node);
+
+$source->getResolvedName($attribute->name)?->name; // e.g. Symfony\Component\Security\Http\Attribute\IsGranted
+
+foreach ($attribute->arguments as $argument) {
+    $argument->index;
+    $argument->name;
+    $argument->value;
+}
+
+$role = $attribute->getArgument(0, 'attribute');
+```
+
+`$attribute->name` is the name node and `$attribute->arguments` holds the same `CallArgument` values as a call. An attribute written without parentheses has no arguments. `fromNode()` throws when its input is not an attribute node.
+
+An attribute stores its arguments in a `PartialArgumentList`, not the `ArgumentList` of a call, so a hand-written walk that looks for `ArgumentList` finds nothing. Use the view instead.
 
 ## Generated node kinds
 

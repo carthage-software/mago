@@ -81,7 +81,7 @@ impl LintRule for NoSideEffectsWithDeclarationsRule {
     type Config = NoSideEffectsWithDeclarationsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Mixed Declarations And Side Effects",
             code: "no-side-effects-with-declarations",
             description: indoc! {"
@@ -124,15 +124,11 @@ impl LintRule for NoSideEffectsWithDeclarationsRule {
             "#},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

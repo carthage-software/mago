@@ -60,7 +60,7 @@ impl LintRule for ExcessiveNestingRule {
     type Config = ExcessiveNestingConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Excessive Nesting",
             code: "excessive-nesting",
             description: indoc! {r"
@@ -104,15 +104,11 @@ impl LintRule for ExcessiveNestingRule {
             "#},
             category: Category::Maintainability,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

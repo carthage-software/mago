@@ -67,7 +67,7 @@ impl LintRule for AssertionStyleRule {
     type Config = AssertionStyleConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Assertion Style",
             code: "assertion-style",
             description: indoc! {"
@@ -103,15 +103,11 @@ impl LintRule for AssertionStyleRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::Integration(Integration::PHPUnit),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Method];
-
-        TARGETS
+        &[NodeKind::Method]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

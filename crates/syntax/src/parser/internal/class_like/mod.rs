@@ -1,4 +1,5 @@
 use crate::T;
+use crate::cst::ClassLikeMember;
 use crate::cst::cst::AnonymousClass;
 use crate::cst::cst::AttributeList;
 use crate::cst::cst::Class;
@@ -24,6 +25,34 @@ impl<'arena, A> Parser<'_, 'arena, A>
 where
     A: Arena,
 {
+    fn parse_classlike_members(&mut self) -> Result<Sequence<'arena, ClassLikeMember<'arena>>, ParseError> {
+        let mut members = self.new_vec();
+        loop {
+            if matches!(self.stream.peek_kind(0)?, Some(T!["}"])) {
+                break;
+            }
+
+            let position_before = self.stream.current_position();
+            match self.parse_classlike_member() {
+                Ok(member) => members.push(member),
+                Err(err) => self.errors.push(err),
+            }
+            if self.stream.current_position() == position_before {
+                if let Ok(Some(token)) = self.stream.lookahead(0) {
+                    if token.kind == T!["}"] {
+                        break;
+                    }
+                    self.errors.push(self.stream.unexpected(Some(token), &[]));
+                    let _ = self.stream.consume();
+                } else {
+                    break;
+                }
+            }
+        }
+
+        Ok(Sequence::new(members))
+    }
+
     pub(crate) fn parse_interface_with_attributes(
         &mut self,
         attributes: Sequence<'arena, AttributeList<'arena>>,
@@ -34,33 +63,7 @@ where
             name: self.parse_local_identifier()?,
             extends: self.parse_optional_extends()?,
             left_brace: self.stream.eat_span(T!["{"])?,
-            members: {
-                let mut members = self.new_vec();
-                loop {
-                    if matches!(self.stream.peek_kind(0)?, Some(T!["}"])) {
-                        break;
-                    }
-
-                    let position_before = self.stream.current_position();
-                    match self.parse_classlike_member() {
-                        Ok(member) => members.push(member),
-                        Err(err) => self.errors.push(err),
-                    }
-                    if self.stream.current_position() == position_before {
-                        if let Ok(Some(token)) = self.stream.lookahead(0) {
-                            if token.kind == T!["}"] {
-                                break;
-                            }
-                            self.errors.push(self.stream.unexpected(Some(token), &[]));
-                            let _ = self.stream.consume();
-                        } else {
-                            break;
-                        }
-                    }
-                }
-
-                Sequence::new(members)
-            },
+            members: self.parse_classlike_members()?,
             right_brace: self.parse_closing_span(T!["}"])?,
         })
     }
@@ -87,33 +90,7 @@ where
             extends: self.parse_optional_extends()?,
             implements: self.parse_optional_implements()?,
             left_brace: self.stream.eat_span(T!["{"])?,
-            members: {
-                let mut members = self.new_vec();
-                loop {
-                    if matches!(self.stream.peek_kind(0)?, Some(T!["}"])) {
-                        break;
-                    }
-
-                    let position_before = self.stream.current_position();
-                    match self.parse_classlike_member() {
-                        Ok(member) => members.push(member),
-                        Err(err) => self.errors.push(err),
-                    }
-                    if self.stream.current_position() == position_before {
-                        if let Ok(Some(token)) = self.stream.lookahead(0) {
-                            if token.kind == T!["}"] {
-                                break;
-                            }
-                            self.errors.push(self.stream.unexpected(Some(token), &[]));
-                            let _ = self.stream.consume();
-                        } else {
-                            break;
-                        }
-                    }
-                }
-
-                Sequence::new(members)
-            },
+            members: self.parse_classlike_members()?,
             right_brace: self.parse_closing_span(T!["}"])?,
         })
     }
@@ -128,33 +105,7 @@ where
             extends: self.parse_optional_extends()?,
             implements: self.parse_optional_implements()?,
             left_brace: self.stream.eat_span(T!["{"])?,
-            members: {
-                let mut members = self.new_vec();
-                loop {
-                    if matches!(self.stream.peek_kind(0)?, Some(T!["}"])) {
-                        break;
-                    }
-
-                    let position_before = self.stream.current_position();
-                    match self.parse_classlike_member() {
-                        Ok(member) => members.push(member),
-                        Err(err) => self.errors.push(err),
-                    }
-                    if self.stream.current_position() == position_before {
-                        if let Ok(Some(token)) = self.stream.lookahead(0) {
-                            if token.kind == T!["}"] {
-                                break;
-                            }
-                            self.errors.push(self.stream.unexpected(Some(token), &[]));
-                            let _ = self.stream.consume();
-                        } else {
-                            break;
-                        }
-                    }
-                }
-
-                Sequence::new(members)
-            },
+            members: self.parse_classlike_members()?,
             right_brace: self.parse_closing_span(T!["}"])?,
         })
     }
@@ -168,32 +119,7 @@ where
             r#trait: self.expect_keyword(T!["trait"])?,
             name: self.parse_local_identifier()?,
             left_brace: self.stream.eat_span(T!["{"])?,
-            members: {
-                let mut members = self.new_vec();
-                loop {
-                    if matches!(self.stream.peek_kind(0)?, Some(T!["}"])) {
-                        break;
-                    }
-
-                    let position_before = self.stream.current_position();
-                    match self.parse_classlike_member() {
-                        Ok(member) => members.push(member),
-                        Err(err) => self.errors.push(err),
-                    }
-                    if self.stream.current_position() == position_before {
-                        if let Ok(Some(token)) = self.stream.lookahead(0) {
-                            if token.kind == T!["}"] {
-                                break;
-                            }
-                            self.errors.push(self.stream.unexpected(Some(token), &[]));
-                            let _ = self.stream.consume();
-                        } else {
-                            break;
-                        }
-                    }
-                }
-                Sequence::new(members)
-            },
+            members: self.parse_classlike_members()?,
             right_brace: self.parse_closing_span(T!["}"])?,
         })
     }
@@ -209,32 +135,7 @@ where
             backing_type_hint: self.parse_optional_enum_backing_type_hint()?,
             implements: self.parse_optional_implements()?,
             left_brace: self.stream.eat_span(T!["{"])?,
-            members: {
-                let mut members = self.new_vec();
-                loop {
-                    if matches!(self.stream.peek_kind(0)?, Some(T!["}"])) {
-                        break;
-                    }
-
-                    let position_before = self.stream.current_position();
-                    match self.parse_classlike_member() {
-                        Ok(member) => members.push(member),
-                        Err(err) => self.errors.push(err),
-                    }
-                    if self.stream.current_position() == position_before {
-                        if let Ok(Some(token)) = self.stream.lookahead(0) {
-                            if token.kind == T!["}"] {
-                                break;
-                            }
-                            self.errors.push(self.stream.unexpected(Some(token), &[]));
-                            let _ = self.stream.consume();
-                        } else {
-                            break;
-                        }
-                    }
-                }
-                Sequence::new(members)
-            },
+            members: self.parse_classlike_members()?,
             right_brace: self.parse_closing_span(T!["}"])?,
         })
     }

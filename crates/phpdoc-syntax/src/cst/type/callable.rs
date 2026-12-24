@@ -49,6 +49,8 @@ pub struct CallableTypeParameter<'arena> {
     pub equals: Option<Span>,
     pub ellipsis: Option<Span>,
     pub variable: Option<Variable<'arena>>,
+    /// The `=` written after the parameter name (`string $y=`).
+    pub trailing_equals: Option<Span>,
     pub comma: Option<Span>,
 }
 
@@ -83,7 +85,7 @@ impl CallableTypeParameter<'_> {
     #[inline]
     #[must_use]
     pub const fn is_optional(&self) -> bool {
-        self.equals.is_some()
+        self.equals.is_some() || self.trailing_equals.is_some()
     }
 
     #[inline]
@@ -111,11 +113,7 @@ impl HasSpan for CallableTypeSpecification<'_> {
     }
 }
 
-impl HasSpan for CallableTypeParameters<'_> {
-    fn span(&self) -> Span {
-        self.left_parenthesis.join(self.right_parenthesis)
-    }
-}
+mago_span::span_of_fields!(CallableTypeParameters<'_>, left_parenthesis, right_parenthesis);
 
 impl HasSpan for CallableTypeParameter<'_> {
     fn span(&self) -> Span {
@@ -132,6 +130,7 @@ impl HasSpan for CallableTypeParameter<'_> {
 
         let end = self
             .comma
+            .or(self.trailing_equals)
             .or(self.variable.as_ref().map(mago_span::HasSpan::span))
             .or(self.ellipsis)
             .or(self.equals)
@@ -142,11 +141,7 @@ impl HasSpan for CallableTypeParameter<'_> {
     }
 }
 
-impl HasSpan for CallableTypeReturnType<'_> {
-    fn span(&self) -> Span {
-        self.colon.join(self.return_type.span())
-    }
-}
+mago_span::span_of_fields!(CallableTypeReturnType<'_>, colon, return_type);
 
 impl std::fmt::Display for CallableTypeReturnType<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -172,6 +167,10 @@ impl std::fmt::Display for CallableTypeParameter<'_> {
 
         if let Some(variable) = &self.variable {
             write!(f, " {variable}")?;
+        }
+
+        if self.trailing_equals.is_some() {
+            write!(f, "=")?;
         }
 
         Ok(())

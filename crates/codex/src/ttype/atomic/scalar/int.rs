@@ -55,6 +55,16 @@ impl TInteger {
         }
     }
 
+    /// The same set of ints, with a half-open range that reaches the end of the int range dropped
+    /// (`int<min, PHP_INT_MAX>` is `int`).
+    #[must_use]
+    pub const fn normalized(self) -> Self {
+        match self {
+            TInteger::From(i64::MIN) | TInteger::To(i64::MAX) => TInteger::Unspecified,
+            integer => integer,
+        }
+    }
+
     /// Creates the most specific integer type possible from optional lower and upper bounds.
     #[inline]
     #[must_use]
@@ -358,87 +368,45 @@ impl TInteger {
         // Filter out UnspecifiedLiteral from containers before range reduction
         int_containers.retain(|c| !c.is_unspecified_literal());
 
-        // 3. Set up the range reduction algorithm.
-        // Represent the input range with optional bounds, where None means infinity.
-        let mut min_bound = self.get_minimum_value();
-        let mut max_bound = self.get_maximum_value();
+        let mut min_bound = i128::from(self.get_minimum_value().unwrap_or(i64::MIN));
+        let mut max_bound = i128::from(self.get_maximum_value().unwrap_or(i64::MAX));
 
-        // 4. Loop until a full pass over the containers makes no progress.
         loop {
-            // Check if the range has been successfully reduced to an empty set.
-            if let (Some(min_b), Some(max_b)) = (min_bound, max_bound)
-                && min_b > max_b
-            {
+            if min_bound > max_bound {
                 return true;
             }
 
             let mut progress_made = false;
 
-            // We use `retain` to iterate through and remove containers that help reduce the range.
             int_containers.retain(|container| {
-                let mut keep_container = true;
-                match *container {
-                    TInteger::Literal(c_val) => {
-                        if Some(c_val) == min_bound {
-                            min_bound = Some(c_val.saturating_add(1));
-                            progress_made = true;
-                            keep_container = false; // Consume the literal.
-                        } else if Some(c_val) == max_bound {
-                            max_bound = Some(c_val.saturating_sub(1));
-                            progress_made = true;
-                            keep_container = false;
-                        }
-                    }
-                    TInteger::Range(c_from, c_to) => {
-                        if let Some(min_b) = min_bound
-                            && min_b >= c_from
-                            && min_b <= c_to
-                        {
-                            min_bound = Some(c_to.saturating_add(1));
-                            progress_made = true;
-                            keep_container = false;
-                        }
-                        if let Some(max_b) = max_bound
-                            && max_b >= c_from
-                            && max_b <= c_to
-                        {
-                            max_bound = Some(c_from.saturating_sub(1));
-                            progress_made = true;
-                            keep_container = false;
-                        }
-                    }
-                    TInteger::From(c_from) => {
-                        if let Some(min_b) = min_bound
-                            && min_b >= c_from
-                        {
-                            // This container covers the rest of the range.
-                            max_bound = Some(c_from.saturating_sub(1));
-                            progress_made = true;
-                            keep_container = false;
-                        }
-                    }
-                    TInteger::To(c_to) => {
-                        if let Some(max_b) = max_bound
-                            && max_b <= c_to
-                        {
-                            // This container covers the start of the range.
-                            min_bound = Some(c_to.saturating_add(1));
-                            progress_made = true;
-                            keep_container = false;
-                        }
-                    }
+                let (from, to) = match *container {
+                    TInteger::Literal(value) => (i128::from(value), i128::from(value)),
+                    TInteger::Range(from, to) => (i128::from(from), i128::from(to)),
+                    TInteger::From(from) => (i128::from(from), i128::from(i64::MAX)),
+                    TInteger::To(to) => (i128::from(i64::MIN), i128::from(to)),
                     #[allow(clippy::unreachable)]
                     TInteger::Unspecified | TInteger::UnspecifiedLiteral => {
                         unreachable!(
                             "Unspecified/UnspecifiedLiteral integers should have been filtered out before this point"
                         );
                     }
+                };
+
+                let mut consumed = false;
+                if from <= min_bound && min_bound <= to {
+                    min_bound = to + 1;
+                    consumed = true;
                 }
 
-                keep_container
+                if from <= max_bound && max_bound <= to {
+                    max_bound = from - 1;
+                    consumed = true;
+                }
+
+                progress_made |= consumed;
+                !consumed
             });
 
-            // If a full pass made no change, we are stuck and cannot fully reduce the range.
             if !progress_made {
                 break;
             }
@@ -1027,13 +995,13 @@ impl Mul for TInteger {
                 Ordering::Less => Range(l.saturating_mul(t), l.saturating_mul(f)),
                 Ordering::Equal => Literal(0),
             },
-            (From(f1), From(f2)) => {
-                if f1 >= 0 && f2 >= 0 {
-                    From(f1.saturating_mul(f2))
-                } else {
-                    Unspecified
-                }
-            }
+            (From(f1), From(f2)) if f1 >= 0 && f2 >= 0 => From(f1.saturating_mul(f2)),
+            (From(f), To(t)) | (To(t), From(f)) if f >= 0 && t <= 0 => To(f.saturating_mul(t)),
+            (To(t1), To(t2)) if t1 <= 0 && t2 <= 0 => From(t1.saturating_mul(t2)),
+            (From(f), Range(a, _)) | (Range(a, _), From(f)) if f >= 0 && a >= 0 => From(f.saturating_mul(a)),
+            (From(f), Range(_, b)) | (Range(_, b), From(f)) if f >= 0 && b <= 0 => To(f.saturating_mul(b)),
+            (To(t), Range(a, _)) | (Range(a, _), To(t)) if t <= 0 && a >= 0 => To(t.saturating_mul(a)),
+            (To(t), Range(_, b)) | (Range(_, b), To(t)) if t <= 0 && b <= 0 => From(t.saturating_mul(b)),
             (Range(f1, t1), Range(f2, t2)) => {
                 let p1 = f1.saturating_mul(f2);
                 let p2 = f1.saturating_mul(t2);
@@ -1145,7 +1113,8 @@ impl Rem for TInteger {
                         Unspecified
                     } else {
                         // Result is in the range (-|n|, |n|).
-                        Range(-(n.abs() - 1), n.abs() - 1)
+                        let bound = (n.unsigned_abs() - 1) as i64;
+                        Range(-bound, bound)
                     }
                 }
                 From(_) => {
@@ -1176,14 +1145,7 @@ impl Rem for TInteger {
             },
             (_, Unspecified) => Unspecified,
             (_, rhs) if rhs.can_be_zero() => Unspecified,
-            (Literal(l1), Literal(l2)) => {
-                if l1 == i64::MIN && l2 == -1 {
-                    Unspecified
-                } else {
-                    #[allow(clippy::modulo_arithmetic)]
-                    Literal(l1 % l2)
-                }
-            }
+            (Literal(l1), Literal(l2)) => Literal(l1.wrapping_rem(l2)),
             (_, Literal(1 | -1)) => Literal(0),
             (Literal(l), From(f)) => {
                 if f > 0 {
@@ -1207,19 +1169,19 @@ impl Rem for TInteger {
                 }
             }
             (To(t), Literal(l)) => {
-                let abs_l = l.abs();
+                let bound = (l.unsigned_abs() - 1) as i64;
 
-                if t <= 0 { Range(-(abs_l - 1), 0) } else { Range(-(abs_l - 1), abs_l - 1) }
+                if t <= 0 { Range(-bound, 0) } else { Range(-bound, bound) }
             }
             (Range(f, t), Literal(l)) => {
-                let v = l.abs();
+                let bound = (l.unsigned_abs() - 1) as i64;
 
                 if f >= 0 {
-                    Range(0, (v - 1).min(t))
+                    Range(0, bound.min(t))
                 } else if t <= 0 {
-                    Range((-(v - 1)).max(f), 0)
+                    Range((-bound).max(f), 0)
                 } else {
-                    Range(-(v - 1), v - 1)
+                    Range(-bound, bound)
                 }
             }
             _ => Unspecified,
@@ -1352,6 +1314,11 @@ impl BitXor for TInteger {
     }
 }
 
+/// `value << shift` when no bit is shifted out or into the sign bit; PHP's `<<` wraps otherwise.
+fn exact_shl(value: i64, shift: u32) -> Option<i64> {
+    value.checked_shl(shift).filter(|shifted| shifted >> shift == value)
+}
+
 impl Shl<TInteger> for TInteger {
     type Output = TInteger;
 
@@ -1373,13 +1340,11 @@ impl Shl<TInteger> for TInteger {
                 let s = shift as u32;
                 match val {
                     Literal(v) => Literal(v.wrapping_shl(s)),
-                    From(lo) => lo.checked_shl(s).map_or(Unspecified, From),
-                    To(hi) => hi.checked_shl(s).map_or(Unspecified, To),
-                    Range(lo, hi) => match (lo.checked_shl(s), hi.checked_shl(s)) {
+                    Range(lo, hi) => match (exact_shl(lo, s), exact_shl(hi, s)) {
                         (Some(a), Some(b)) => Range(a, b),
                         _ => Unspecified,
                     },
-                    Unspecified => Unspecified,
+                    From(_) | To(_) | Unspecified => Unspecified,
                     UnspecifiedLiteral => UnspecifiedLiteral,
                 }
             }
@@ -1396,12 +1361,11 @@ impl Shl<TInteger> for TInteger {
                 {
                     let s_min = s_min as u32;
                     let s_max = s_max as u32;
-                    let lower = val.get_minimum_value().and_then(|v| v.checked_shl(s_min));
-                    let upper = val.get_maximum_value().and_then(|v| v.checked_shl(s_max));
+                    let lower = val.get_minimum_value().and_then(|v| exact_shl(v, s_min));
+                    let upper = val.get_maximum_value().and_then(|v| exact_shl(v, s_max));
 
                     match (lower, upper) {
                         (Some(lo), Some(hi)) => TInteger::from_bounds(Some(lo), Some(hi)),
-                        (Some(lo), None) => From(lo),
                         _ => Unspecified,
                     }
                 } else {
@@ -1640,7 +1604,7 @@ mod tests {
         assert_eq!(TInteger::Literal(10) % TInteger::Literal(0), TInteger::Unspecified);
         assert_eq!(TInteger::Literal(10) % TInteger::Range(-1, 1), TInteger::Unspecified);
         assert_eq!(TInteger::Literal(100) % TInteger::Range(2, 5), TInteger::Unspecified);
-        assert_eq!(TInteger::Literal(i64::MIN) % TInteger::Literal(-1), TInteger::Unspecified);
+        assert_eq!(TInteger::Literal(i64::MIN) % TInteger::Literal(-1), TInteger::Literal(0));
         assert_eq!(TInteger::Unspecified % TInteger::Literal(5), TInteger::Range(-4, 4));
         assert_eq!(TInteger::Unspecified % TInteger::Range(1, 10), TInteger::Range(-9, 9));
         assert_eq!(TInteger::Unspecified % TInteger::From(5), TInteger::Unspecified);
@@ -1768,7 +1732,8 @@ mod tests {
         assert_eq!(TInteger::Literal(0) << TInteger::Unspecified, TInteger::Literal(0));
         assert_eq!(TInteger::Range(0, 10) << TInteger::Literal(2), TInteger::Range(0, 40));
         assert_eq!(TInteger::Range(1, 8) << TInteger::Literal(3), TInteger::Range(8, 64));
-        assert_eq!(TInteger::From(1) << TInteger::Literal(1), TInteger::From(2));
+        assert_eq!(TInteger::From(1) << TInteger::Literal(1), TInteger::Unspecified);
+        assert_eq!(TInteger::Range(0, i64::MAX / 2 + 1) << TInteger::Literal(1), TInteger::Unspecified);
         assert_eq!(TInteger::Range(0, 10) << TInteger::Range(0, 2), TInteger::Range(0, 40));
         assert_eq!(TInteger::Range(1, 3) << TInteger::Range(1, 4), TInteger::Range(2, 48));
         assert_eq!(TInteger::Literal(1) << TInteger::Range(0, 3), TInteger::Range(1, 8));
@@ -1883,7 +1848,7 @@ mod tests {
     fn test_modulo_overflow_protection() {
         let min = TInteger::Literal(i64::MIN);
 
-        assert_eq!(min % TInteger::Literal(-1), TInteger::Unspecified);
+        assert_eq!(min % TInteger::Literal(-1), TInteger::Literal(0));
 
         let _ = min % TInteger::Literal(2);
         let result = TInteger::Literal(i64::MIN) % TInteger::From(-10);

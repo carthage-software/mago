@@ -1,13 +1,14 @@
 use crate::cst::ElseBranch;
 use crate::cst::Guard;
 use crate::cst::GuardKind;
+use crate::cst::Keyword;
 use crate::cst::Statement;
 use crate::error::ParseError;
 use crate::parser::Parser;
 use crate::parser::internal::BlockTerminator;
-use crate::token::TwigToken;
 use crate::token::TwigTokenKind;
 use mago_allocator::prelude::*;
+use mago_span::Span;
 
 impl<'arena, A> Parser<'_, 'arena, A>
 where
@@ -15,11 +16,9 @@ where
 {
     pub(crate) fn parse_guard(
         &mut self,
-        open_tag_tok: TwigToken<'arena>,
-        keyword_tok: TwigToken<'arena>,
+        open_tag: Span,
+        keyword: Keyword<'arena>,
     ) -> Result<Statement<'arena>, ParseError<'arena>> {
-        let open_tag = self.stream.span_of(&open_tag_tok);
-        let keyword = self.keyword_from(&keyword_tok);
         let type_tok = self.stream.expect_name(b"expected `function`, `filter`, or `test`")?;
         let kind = match type_tok.value {
             b"function" => GuardKind::Function,

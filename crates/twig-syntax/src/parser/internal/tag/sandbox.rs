@@ -1,10 +1,11 @@
+use crate::cst::Keyword;
 use crate::cst::Sandbox;
 use crate::cst::Statement;
 use crate::error::ParseError;
 use crate::parser::Parser;
 use crate::parser::internal::BlockTerminator;
-use crate::token::TwigToken;
 use mago_allocator::prelude::*;
+use mago_span::Span;
 
 impl<'arena, A> Parser<'_, 'arena, A>
 where
@@ -12,11 +13,9 @@ where
 {
     pub(crate) fn parse_sandbox(
         &mut self,
-        open_tag_tok: TwigToken<'arena>,
-        keyword_tok: TwigToken<'arena>,
+        open_tag: Span,
+        keyword: Keyword<'arena>,
     ) -> Result<Statement<'arena>, ParseError<'arena>> {
-        let open_tag = self.stream.span_of(&open_tag_tok);
-        let keyword = self.keyword_from(&keyword_tok);
         let close_tag = self.stream.expect_block_end()?;
         let body = self.parse_statements(&BlockTerminator { names: &[b"endsandbox"] })?;
         let end_open_tok = self.stream.expect_block_start()?;

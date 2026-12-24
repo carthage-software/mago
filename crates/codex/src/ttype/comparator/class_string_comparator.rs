@@ -1,19 +1,26 @@
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use mago_word::Word;
 use mago_word::word;
 
 use crate::metadata::CodebaseMetadata;
+use crate::misc::GenericParent;
+use crate::symbol::SymbolKind;
+use crate::ttype::TType;
 use crate::ttype::atomic::TAtomic;
+use crate::ttype::atomic::generic::TGenericParameter;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::object::r#enum::TEnum;
 use crate::ttype::atomic::object::named::TNamedObject;
 use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::class_like_string::TClassLikeString;
+use crate::ttype::atomic::scalar::class_like_string::TClassLikeStringKind;
 use crate::ttype::atomic::scalar::string::TString;
 use crate::ttype::atomic::scalar::string::TStringLiteral;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::atomic_comparator;
+use crate::ttype::union::TUnion;
 
 #[inline]
 pub fn is_contained_by(
@@ -23,6 +30,50 @@ pub fn is_contained_by(
     inside_assertion: bool,
     atomic_comparison_result: &mut ComparisonResult,
 ) -> bool {
+    if let Some(container_kind) = container_class_string.kind()
+        && container_kind != TClassLikeStringKind::Class
+    {
+        let input_kind = match input_scalar {
+            TScalar::ClassLikeString(TClassLikeString::Literal { value }) => {
+                class_like_kind(codebase, value.as_bytes())
+            }
+            TScalar::ClassLikeString(input_class_string) => {
+                input_class_string.kind().filter(|kind| *kind != TClassLikeStringKind::Class)
+            }
+            _ => input_scalar.get_known_literal_string_value().and_then(|value| class_like_kind(codebase, value)),
+        };
+
+        if input_kind.is_some_and(|kind| kind != container_kind) {
+            return false;
+        }
+    }
+
+    let parameter = |name: Word, constraint: &Arc<TAtomic>, entity: GenericParent| {
+        let constraint = without_type_parameters(Cow::Borrowed(constraint.as_ref())).into_owned();
+
+        TAtomic::GenericParameter(TGenericParameter::new(name, Arc::new(TUnion::from_atomic(constraint)), entity))
+    };
+
+    if let (
+        TScalar::ClassLikeString(TClassLikeString::Generic {
+            parameter_name: input_name,
+            defining_entity: input_entity,
+            constraint: input_constraint,
+            ..
+        }),
+        TClassLikeString::Generic { parameter_name, defining_entity, constraint, .. },
+    ) = (input_scalar, container_class_string)
+        && (input_name != parameter_name || input_entity != defining_entity)
+    {
+        return atomic_comparator::is_contained_by(
+            codebase,
+            &parameter(*input_name, input_constraint, *input_entity),
+            &parameter(*parameter_name, constraint, *defining_entity),
+            inside_assertion,
+            atomic_comparison_result,
+        );
+    }
+
     let fake_container_type = match container_class_string {
         TClassLikeString::Any { .. } => Cow::Owned(TAtomic::Object(TObject::Any)),
         TClassLikeString::Literal { value } => {
@@ -47,6 +98,11 @@ pub fn is_contained_by(
 
             Cow::Owned(class_name_object(codebase, *value))
         }
+        TClassLikeString::Generic { parameter_name, defining_entity, constraint, .. }
+            if names_a_class(input_scalar) =>
+        {
+            Cow::Owned(parameter(*parameter_name, constraint, *defining_entity))
+        }
         TClassLikeString::Generic { constraint, .. } | TClassLikeString::OfType { constraint, .. } => {
             Cow::Borrowed(constraint.as_ref())
         }
@@ -61,10 +117,21 @@ pub fn is_contained_by(
             Cow::Owned(class_name_object(codebase, *string_value))
         }
         TScalar::ClassLikeString(input_class_string) => match input_class_string {
+            // Every enum implements `UnitEnum`.
+            TClassLikeString::Any { kind: TClassLikeStringKind::Enum } => Cow::Owned(unit_enum_object()),
             TClassLikeString::Any { .. } => {
                 return matches!(fake_container_type.as_ref(), TAtomic::Object(TObject::Any));
             }
             TClassLikeString::Literal { value } => Cow::Owned(class_name_object(codebase, *value)),
+            TClassLikeString::Generic { kind: TClassLikeStringKind::Enum, constraint, .. }
+            | TClassLikeString::OfType { kind: TClassLikeStringKind::Enum, constraint } => {
+                let mut constraint = constraint.as_ref().clone();
+                if constraint.can_be_intersected() {
+                    constraint.add_intersection_type(unit_enum_object());
+                }
+
+                Cow::Owned(constraint)
+            }
             TClassLikeString::Generic { constraint, .. } | TClassLikeString::OfType { constraint, .. } => {
                 Cow::Borrowed(constraint.as_ref())
             }
@@ -76,11 +143,48 @@ pub fn is_contained_by(
 
     atomic_comparator::is_contained_by(
         codebase,
-        fake_input_type.as_ref(),
-        fake_container_type.as_ref(),
+        without_type_parameters(fake_input_type).as_ref(),
+        without_type_parameters(fake_container_type).as_ref(),
         inside_assertion,
         atomic_comparison_result,
     )
+}
+
+fn names_a_class(input_scalar: &TScalar) -> bool {
+    match input_scalar {
+        TScalar::ClassLikeString(TClassLikeString::Literal { .. }) => true,
+        TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. }) => {
+            matches!(constraint.as_ref(), TAtomic::Object(TObject::Named(_) | TObject::Enum(_)))
+        }
+        _ => false,
+    }
+}
+
+fn unit_enum_object() -> TAtomic {
+    TAtomic::Object(TObject::Named(TNamedObject::new(word("UnitEnum"))))
+}
+
+fn without_type_parameters(object: Cow<'_, TAtomic>) -> Cow<'_, TAtomic> {
+    match object.as_ref() {
+        TAtomic::Object(TObject::Named(named)) if named.type_parameters.is_some() => {
+            let mut named = named.clone();
+            named.type_parameters = None;
+
+            Cow::Owned(TAtomic::Object(TObject::Named(named)))
+        }
+        _ => object,
+    }
+}
+
+fn class_like_kind(codebase: &CodebaseMetadata, name: &[u8]) -> Option<TClassLikeStringKind> {
+    let name = name.strip_prefix(b"\\").unwrap_or(name);
+
+    Some(match codebase.get_class_like(name)?.kind {
+        SymbolKind::Class => TClassLikeStringKind::Class,
+        SymbolKind::Interface => TClassLikeStringKind::Interface,
+        SymbolKind::Enum => TClassLikeStringKind::Enum,
+        SymbolKind::Trait => TClassLikeStringKind::Trait,
+    })
 }
 
 fn class_name_object(codebase: &CodebaseMetadata, name: Word) -> TAtomic {

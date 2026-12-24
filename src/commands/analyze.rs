@@ -36,6 +36,7 @@
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
 use std::time::Instant;
@@ -62,6 +63,7 @@ use mago_reporting::CompiledIgnoreSet;
 
 use crate::commands::args::baseline_reporting::BaselineReportingArgs;
 use crate::commands::args::substitution::SubstitutionArgs;
+use crate::commands::args::substitution::rename_substituted_files;
 use crate::commands::outcome::CommandOutcome;
 use crate::commands::stdin_input;
 use crate::config::Configuration;
@@ -302,6 +304,7 @@ impl AnalyzeCommand {
         let external_analyzer = start_external_analyzer(
             &configuration.extension_hosts,
             configuration.php_version,
+            configuration.analyzer.strict_arithmetic,
             configuration.threads,
             &configuration.analyzer.plugins,
             configuration.analyzer.disable_default_plugins,
@@ -332,6 +335,7 @@ impl AnalyzeCommand {
         drop(loading);
         let Prelude { database: prelude_database, metadata, symbol_references } = prelude;
         let mut database = database?;
+        rename_substituted_files(&mut database, &configuration.source.workspace, &substitutions);
         database.merge_base(prelude_database);
         let load_inputs_duration = load_inputs_start.map(|s| s.elapsed());
 
@@ -342,11 +346,13 @@ impl AnalyzeCommand {
         }
 
         let service_run_start = trace_enabled.then(Instant::now);
-        let service = orchestrator.get_analysis_service(database.read_only(), metadata, symbol_references);
+        let ignore_set = Arc::new(self.compile_ignore_set(&configuration));
+        let service = orchestrator
+            .get_analysis_service(database.read_only(), metadata, symbol_references)
+            .with_ignore_set(Arc::clone(&ignore_set));
         let mut issues = service.run_issues()?;
         let service_run_duration = service_run_start.map(|s| s.elapsed());
         let report_start = trace_enabled.then(Instant::now);
-        let ignore_set = self.compile_ignore_set(&configuration);
 
         issues.filter_out_ignored(&ignore_set, |file_id| {
             database.get_ref(&file_id).ok().map(|f| String::from_utf8_lossy(&f.name).into_owned())
@@ -422,6 +428,7 @@ impl AnalyzeCommand {
             if let Some(external_analyzer) = initialize_external_analyzer(
                 &configuration.extension_hosts,
                 configuration.php_version,
+                configuration.analyzer.strict_arithmetic,
                 configuration.threads,
                 &configuration.analyzer.plugins,
                 configuration.analyzer.disable_default_plugins,

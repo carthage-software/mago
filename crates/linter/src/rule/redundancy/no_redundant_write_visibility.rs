@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -25,30 +24,13 @@ pub struct NoRedundantWriteVisibilityRule {
     cfg: NoRedundantWriteVisibilityConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoRedundantWriteVisibilityConfig {
-    pub level: Level,
-}
-
-impl Default for NoRedundantWriteVisibilityConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for NoRedundantWriteVisibilityConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoRedundantWriteVisibilityConfig, Level::Help);
 
 impl LintRule for NoRedundantWriteVisibilityRule {
     type Config = NoRedundantWriteVisibilityConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Write Visibility",
             code: "no-redundant-write-visibility",
             description: indoc! {"
@@ -73,15 +55,11 @@ impl LintRule for NoRedundantWriteVisibilityRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Property];
-
-        TARGETS
+        &[NodeKind::Property]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -39,8 +39,4 @@ pub struct For<'arena> {
     pub end_close_tag: Span,
 }
 
-impl HasSpan for For<'_> {
-    fn span(&self) -> Span {
-        self.open_tag.join(self.end_close_tag)
-    }
-}
+mago_span::span_of_fields!(For<'_>, open_tag, end_close_tag);

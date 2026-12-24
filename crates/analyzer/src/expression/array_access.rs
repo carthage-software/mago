@@ -1,9 +1,14 @@
 use mago_allocator::Arena;
 use std::rc::Rc;
 
+use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
+use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::get_arraykey;
 use mago_codex::ttype::get_mixed;
 use mago_span::HasSpan;
+use mago_syntax::cst::Access;
 use mago_syntax::cst::ArrayAccess;
 use mago_syntax::cst::Expression;
 use mago_word::concat_word;
@@ -13,7 +18,9 @@ use crate::artifacts::AnalysisArtifacts;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::binary::arithmetic::report_fractional_float_operand;
 use crate::utils::expression::array::get_array_target_type_given_index;
+use crate::utils::expression::expression_has_observable_side_effect;
 use crate::utils::expression::expression_is_nullsafe;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_index_id;
@@ -44,6 +51,14 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
             None
         };
 
+        let analyze_array_first = !is_delayed_fetch(self.array);
+        if analyze_array_first {
+            let was_inside_general_use = block_context.flags.inside_general_use();
+            block_context.flags.set_inside_general_use(true);
+            self.array.analyze(context, block_context, artifacts)?;
+            block_context.flags.set_inside_general_use(was_inside_general_use);
+        }
+
         let was_inside_isset = block_context.flags.inside_isset();
         let was_inside_general_use = block_context.flags.inside_general_use();
         let was_inside_unset = block_context.flags.inside_unset();
@@ -64,12 +79,37 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
         let index_type =
             artifacts.get_rc_expression_type(&self.index).cloned().unwrap_or_else(|| Rc::new(get_arraykey()));
 
-        let was_inside_general_use = block_context.flags.inside_general_use();
-        block_context.flags.set_inside_general_use(true);
-        self.array.analyze(context, block_context, artifacts)?;
-        block_context.flags.set_inside_general_use(was_inside_general_use);
+        if !analyze_array_first {
+            let was_inside_general_use = block_context.flags.inside_general_use();
+            block_context.flags.set_inside_general_use(true);
+            self.array.analyze(context, block_context, artifacts)?;
+            block_context.flags.set_inside_general_use(was_inside_general_use);
+        }
 
-        if let Some(keyed_array_var_id) = &keyed_array_var_id
+        if artifacts
+            .get_expression_type(self.array)
+            .is_some_and(|container| container.has_array() || container.has_string())
+        {
+            report_fractional_float_operand(context, self.index.span(), &index_type, "This array key");
+        }
+
+        let isset_on_unlisted_offset = was_inside_isset
+            && !block_context.flags.inside_coalesce()
+            && keyed_array_var_id.is_some_and(|id| memchr::memmem::find(id.as_bytes(), b"[$").is_none())
+            && artifacts.get_expression_type(self.array).is_some_and(|container| {
+                container.types.iter().all(|atomic| {
+                    matches!(
+                        atomic,
+                        TAtomic::Array(
+                            TArray::Keyed(TKeyedArray { known_items: None, .. })
+                                | TArray::List(TList { known_elements: None, .. })
+                        )
+                    )
+                })
+            });
+
+        if !isset_on_unlisted_offset
+            && let Some(keyed_array_var_id) = &keyed_array_var_id
             && block_context.has_variable_atom(*keyed_array_var_id)
             && let Some(array_access_type) = block_context.locals.get(keyed_array_var_id).cloned()
         {
@@ -94,19 +134,22 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
         let container_type = artifacts.get_rc_expression_type(&self.array).cloned();
 
         if let Some(container_type) = container_type {
-            let access_type = Rc::new(get_array_target_type_given_index(
-                context,
-                block_context,
-                self.span(),
-                self.array.span(),
-                Some(self.index.span()),
-                &container_type,
-                &index_type,
-                block_context.flags.inside_reference(),
-                extended_var_id,
-                None,
-                container_type.can_be_null() && expression_is_nullsafe(self.array),
-            ));
+            let access_type = Rc::new(
+                get_array_target_type_given_index(
+                    context,
+                    block_context,
+                    self.span(),
+                    self.array.span(),
+                    Some(self.index.span()),
+                    &container_type,
+                    &index_type,
+                    block_context.flags.inside_reference(),
+                    extended_var_id,
+                    None,
+                    container_type.can_be_null() && expression_is_nullsafe(self.array),
+                )
+                .with_from_docblock(container_type.from_docblock() || index_type.from_docblock()),
+            );
 
             if let Some(keyed_array_var_id) = &keyed_array_var_id {
                 let can_store_result = block_context.flags.inside_assignment() || !container_type.is_mixed();
@@ -126,6 +169,21 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
         }
 
         Ok(())
+    }
+}
+
+/// PHP fetches a variable, property or offset chain only after the offset it is indexed by, unless an offset inside
+/// the chain has side effects of its own, which run first.
+const fn is_delayed_fetch(expression: &Expression<'_>) -> bool {
+    match expression {
+        Expression::Parenthesized(parenthesized) => is_delayed_fetch(parenthesized.expression),
+        Expression::Variable(_) | Expression::Access(Access::StaticProperty(_) | Access::ClassConstant(_)) => true,
+        Expression::Access(Access::Property(access)) => is_delayed_fetch(access.object),
+        Expression::Access(Access::NullSafeProperty(access)) => is_delayed_fetch(access.object),
+        Expression::ArrayAccess(access) => {
+            is_delayed_fetch(access.array) && !expression_has_observable_side_effect(access.index)
+        }
+        _ => false,
     }
 }
 

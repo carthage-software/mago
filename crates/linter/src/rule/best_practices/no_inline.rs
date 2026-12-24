@@ -50,7 +50,7 @@ impl LintRule for NoInlineRule {
     type Config = NoInlineConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Inline",
             code: "no-inline",
             description: indoc! {"
@@ -82,15 +82,11 @@ impl LintRule for NoInlineRule {
             "#},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Inline];
-
-        TARGETS
+        &[NodeKind::Inline]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

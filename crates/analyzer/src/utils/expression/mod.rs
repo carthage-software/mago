@@ -14,12 +14,17 @@ use mago_names::ResolvedNames;
 use mago_span::HasSpan;
 use mago_syntax::cst::Access;
 use mago_syntax::cst::ArrayAccess;
+use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Call;
+use mago_syntax::cst::ClassConstantAccess;
 use mago_syntax::cst::ClassLikeConstantSelector;
 use mago_syntax::cst::ClassLikeMemberSelector;
+use mago_syntax::cst::Construct;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::FunctionCall;
+use mago_syntax::cst::IndirectVariable;
 use mago_syntax::cst::Literal;
+use mago_syntax::cst::LiteralString;
 use mago_syntax::cst::MethodCall;
 use mago_syntax::cst::NullSafeMethodCall;
 use mago_syntax::cst::NullSafePropertyAccess;
@@ -30,6 +35,7 @@ use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::UnaryPrefixOperator;
 use mago_syntax::cst::Variable;
 use mago_word::Word;
+use mago_word::WordMap;
 use mago_word::concat_word;
 use mago_word::empty_word;
 use mago_word::word;
@@ -42,9 +48,13 @@ use crate::utils::misc::unwrap_expression;
 pub mod array;
 pub mod variable;
 
-pub(crate) fn get_literal_array_key(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> Option<ArrayKey> {
-    let key_type = artifacts.get_expression_type(expression)?;
+use variable::may_reassign_variable;
 
+pub(crate) fn get_literal_array_key(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> Option<ArrayKey> {
+    get_array_key_from_type(artifacts.get_expression_type(expression)?)
+}
+
+fn get_array_key_from_type(key_type: &TUnion) -> Option<ArrayKey> {
     Some(if key_type.is_null() {
         ArrayKey::String(empty_word())
     } else if key_type.is_true() {
@@ -69,7 +79,21 @@ pub(crate) fn get_literal_array_key(expression: &Expression<'_>, artifacts: &Ana
 pub(crate) const fn expression_has_observable_side_effect(expression: &Expression<'_>) -> bool {
     match expression {
         Expression::Parenthesized(p) => expression_has_observable_side_effect(p.expression),
-        Expression::Assignment(_) | Expression::Throw(_) | Expression::Yield(_) | Expression::Clone(_) => true,
+        Expression::Assignment(_)
+        | Expression::Throw(_)
+        | Expression::Yield(_)
+        | Expression::Clone(_)
+        | Expression::Instantiation(_)
+        | Expression::Construct(
+            Construct::Exit(_)
+            | Construct::Die(_)
+            | Construct::Print(_)
+            | Construct::Eval(_)
+            | Construct::Include(_)
+            | Construct::IncludeOnce(_)
+            | Construct::Require(_)
+            | Construct::RequireOnce(_),
+        ) => true,
         Expression::UnaryPrefix(u) => {
             matches!(
                 u.operator,
@@ -83,6 +107,9 @@ pub(crate) const fn expression_has_observable_side_effect(expression: &Expressio
         }
         Expression::Binary(b) => {
             expression_has_observable_side_effect(b.lhs) || expression_has_observable_side_effect(b.rhs)
+        }
+        Expression::ArrayAccess(a) => {
+            expression_has_observable_side_effect(a.array) || expression_has_observable_side_effect(a.index)
         }
         Expression::Conditional(c) => {
             matches!(c.then, Some(then_expr) if expression_has_observable_side_effect(then_expr))
@@ -122,6 +149,7 @@ pub(crate) fn get_access_base_expressions<'ast, 'arena>(
     expression: &'ast Expression<'arena>,
     artifacts: &AnalysisArtifacts,
 ) -> Vec<&'ast Expression<'arena>> {
+    // A call argument that reassigns the chain's variable runs after the bases were read, so they say nothing after.
     let mut bases = vec![];
     let mut current = Some(unwrap_expression(expression));
     let mut can_narrow_ordinary_bases = true;
@@ -143,6 +171,13 @@ pub(crate) fn get_access_base_expressions<'ast, 'arena>(
             }
             Expression::Call(Call::NullSafeMethod(NullSafeMethodCall { object, method, argument_list, .. }))
             | Expression::Call(Call::Method(MethodCall { object, method, argument_list, .. })) => {
+                if may_reassign_access_chain(
+                    expression,
+                    argument_list.arguments.iter().map(|argument| argument.value()),
+                ) {
+                    return vec![];
+                }
+
                 can_narrow_ordinary_bases &= matches!(method, ClassLikeMemberSelector::Identifier(_))
                     && argument_list
                         .arguments
@@ -168,6 +203,54 @@ pub(crate) fn get_access_base_expressions<'ast, 'arena>(
     }
 
     bases
+}
+
+/// Whether one of `values` may write a variable the access chain `expression` reads: its root or an offset key.
+pub(crate) fn may_reassign_access_chain<'arena>(
+    expression: &Expression<'arena>,
+    mut values: impl Iterator<Item = &'arena Expression<'arena>>,
+) -> bool {
+    let root = get_access_chain_variable(expression);
+    let keys = get_access_chain_key_variables(expression);
+
+    values.any(|value| root.into_iter().chain(keys.iter().copied()).any(|name| may_reassign_variable(value, name)))
+}
+
+/// The variables an access chain uses as offset keys, such as `$i` in `$boxes[$i]->ok()`.
+fn get_access_chain_key_variables<'arena>(expression: &Expression<'arena>) -> Vec<&'arena [u8]> {
+    let mut keys = vec![];
+    let mut current = unwrap_expression(expression);
+    loop {
+        current = match current {
+            Expression::Access(Access::Property(PropertyAccess { object, .. }))
+            | Expression::Access(Access::NullSafeProperty(NullSafePropertyAccess { object, .. }))
+            | Expression::Call(Call::Method(MethodCall { object, .. }))
+            | Expression::Call(Call::NullSafeMethod(NullSafeMethodCall { object, .. })) => unwrap_expression(object),
+            Expression::ArrayAccess(access) => {
+                if let Expression::Variable(Variable::Direct(variable)) = unwrap_expression(access.index) {
+                    keys.push(variable.name);
+                }
+
+                unwrap_expression(access.array)
+            }
+            _ => return keys,
+        };
+    }
+}
+
+/// The name of the variable an access chain of properties, method calls and offsets starts from.
+fn get_access_chain_variable<'arena>(expression: &Expression<'arena>) -> Option<&'arena [u8]> {
+    match unwrap_expression(expression) {
+        Expression::Variable(Variable::Direct(variable)) => Some(variable.name),
+        Expression::Access(Access::Property(PropertyAccess { object, .. }))
+        | Expression::Access(Access::NullSafeProperty(NullSafePropertyAccess { object, .. }))
+        | Expression::Call(Call::Method(MethodCall { object, .. }))
+        | Expression::Call(Call::NullSafeMethod(NullSafeMethodCall { object, .. })) => {
+            get_access_chain_variable(object)
+        }
+        Expression::ArrayAccess(access) => get_access_chain_variable(access.array),
+        _ => None,
+    }
 }
 
 pub(crate) fn get_non_nullsafe_expression_id(id: Word) -> Option<Word> {
@@ -293,7 +376,13 @@ fn get_extended_expression_id<'ast, 'arena>(
     }
 
     Some(match expression {
-        Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Reference(_), operand }) => {
+        Expression::UnaryPrefix(UnaryPrefix {
+            operator:
+                UnaryPrefixOperator::Reference(_)
+                | UnaryPrefixOperator::PreIncrement(_)
+                | UnaryPrefixOperator::PreDecrement(_),
+            operand,
+        }) => {
             return get_expression_id(operand, this_class_name, resolved_names, codebase);
         }
         Expression::Variable(variable) => word(get_variable_id(variable)?),
@@ -363,20 +452,8 @@ fn get_extended_expression_id<'ast, 'arena>(
                 word(b"self")
             }
         }
-        Expression::Parent(_) if solve_identifiers => {
-            if let Some(class_name) = this_class_name {
-                class_name
-            } else {
-                word(b"parent")
-            }
-        }
-        Expression::Static(_) if solve_identifiers => {
-            if let Some(class_name) = this_class_name {
-                class_name
-            } else {
-                word(b"static")
-            }
-        }
+        Expression::Parent(_) if solve_identifiers => word(b"parent"),
+        Expression::Static(_) if solve_identifiers => word(b"static"),
         Expression::Identifier(identifier) if solve_identifiers => {
             let identifier_id = resolved_names.get(&identifier);
 
@@ -415,8 +492,40 @@ pub fn get_static_property_access_expression_id<'ast, 'arena>(
     resolved_names: &'ast ResolvedNames<'arena>,
     codebase: Option<&CodebaseMetadata>,
 ) -> Option<Word> {
-    let class = get_extended_expression_id(class_expr, this_class_name, resolved_names, codebase, true)?;
-    let property = get_variable_id(property)?;
+    let literal_name;
+    let property = match property {
+        Variable::Indirect(IndirectVariable {
+            expression: Expression::Literal(Literal::String(LiteralString { value: Some(name), .. })),
+            ..
+        }) => {
+            literal_name = concat_word!(b"$", name);
+            literal_name.as_bytes()
+        }
+        _ => get_variable_id(property)?,
+    };
+    let parent_class = match (class_expr, this_class_name, codebase) {
+        (Expression::Parent(_), Some(this_class_name), Some(codebase)) => codebase
+            .get_class_like(this_class_name.as_bytes())
+            .and_then(|metadata| metadata.direct_parent_class)
+            .and_then(|parent| codebase.get_class_like(parent.as_bytes()))
+            .map(|parent| parent.original_name),
+        _ => None,
+    };
+    let written_class = match parent_class {
+        Some(parent_class) => parent_class,
+        None => get_extended_expression_id(class_expr, this_class_name, resolved_names, codebase, true)?,
+    };
+    let class = codebase
+        .and_then(|codebase| {
+            let declaring_class =
+                codebase.get_class_like(written_class.as_bytes())?.declaring_property_ids.get(&word(property))?;
+            if declaring_class.as_bytes().eq_ignore_ascii_case(written_class.as_bytes()) {
+                return None;
+            }
+
+            Some(codebase.get_class_like(declaring_class.as_bytes())?.original_name)
+        })
+        .unwrap_or(written_class);
 
     Some(concat_word!(class.as_bytes(), b"::", property))
 }
@@ -450,6 +559,92 @@ pub fn get_root_expression_id(expression: &Expression<'_>) -> Option<Word> {
     }
 }
 
+/// The id of a string key, written single-quoted from its value so `"a"`, `'a'` and `"\x61"` name the same key.
+fn get_string_key_id(literal_string: &LiteralString<'_>) -> Word {
+    let Some(value) = literal_string.value else {
+        return word(literal_string.raw);
+    };
+
+    if literal_string.raw.first() == Some(&b'\'') && !literal_string.raw.contains(&b'\\') {
+        return word(literal_string.raw);
+    }
+
+    quote_key(value)
+}
+
+/// The id of a literal array key, spelled as `get_index_id` spells the same key written in code.
+pub(crate) fn get_array_key_id(key: ArrayKey) -> Word {
+    match key {
+        ArrayKey::String(value) => quote_key(value.as_bytes()),
+        key => key.id_word(),
+    }
+}
+
+fn quote_key(value: &[u8]) -> Word {
+    let mut id = Vec::with_capacity(value.len() + 2);
+    id.push(b'\'');
+    for &byte in value {
+        if matches!(byte, b'\'' | b'\\') {
+            id.push(b'\\');
+        }
+
+        id.push(byte);
+    }
+    id.push(b'\'');
+
+    word(&id)
+}
+
+/// The members (properties, elements, static members) of `before` that `after` lost while their root variable kept
+/// the same type: something that ran in between, such as a call, cleared their narrowing.
+pub fn get_cleared_members<V>(before: &WordMap<V>, after: &WordMap<V>) -> Vec<Word>
+where
+    V: PartialEq,
+{
+    before
+        .keys()
+        .filter(|id| {
+            if !id.may_be_access_path() {
+                return false;
+            }
+
+            let bytes = id.as_bytes();
+            let Some(root_end) =
+                [memchr::memmem::find(bytes, b"->"), memchr::memmem::find(bytes, b"::"), memchr::memchr(b'[', bytes)]
+                    .into_iter()
+                    .flatten()
+                    .min()
+            else {
+                return false;
+            };
+
+            let root = word(&bytes[..root_end]);
+
+            !after.contains_key(*id) && before.get(&root) == after.get(&root)
+        })
+        .copied()
+        .collect()
+}
+
+/// Whether an id such as `$a[$i]` or `$a[1 + $i]` reads `variable` (`$i`) inside an offset, so it names another
+/// element once `variable` changes.
+pub fn uses_variable_as_offset(id: &[u8], variable: &[u8]) -> bool {
+    variable.first() == Some(&b'$')
+        && memchr::memchr3_iter(b'[', b' ', b'(', id).any(|bracket| {
+            id[bracket + 1..]
+                .strip_prefix(variable)
+                .is_some_and(|rest| rest.first().is_none_or(|next| !(next.is_ascii_alphanumeric() || *next == b'_')))
+        })
+}
+
+/// Whether an id such as `$a[$h->pos]` reads a property of `variable` (`$h`) inside an offset, so it names another
+/// element once that property changes.
+pub fn uses_property_as_offset(id: &[u8], variable: &[u8]) -> bool {
+    memchr::memchr_iter(b'[', id).any(|bracket| {
+        id[bracket + 1..].strip_prefix(variable).is_some_and(|rest| rest.starts_with(b"->") || rest.starts_with(b"?->"))
+    })
+}
+
 pub fn get_index_id<'ast, 'arena>(
     expression: &'ast Expression<'arena>,
     this_class_name: Option<Word>,
@@ -457,13 +652,102 @@ pub fn get_index_id<'ast, 'arena>(
     codebase: Option<&CodebaseMetadata>,
 ) -> Option<Word> {
     Some(match expression {
-        Expression::Literal(Literal::String(literal_string)) => word(literal_string.raw),
+        Expression::Literal(Literal::String(literal_string)) => get_string_key_id(literal_string),
         Expression::Literal(Literal::Integer(literal_integer)) => word(literal_integer.raw),
         Expression::UnaryPostfix(unary_postfix) => {
             return get_index_id(unary_postfix.operand, this_class_name, resolved_names, codebase);
         }
+        Expression::Access(Access::ClassConstant(access)) => {
+            match get_class_constant_type(access, this_class_name, resolved_names, codebase)
+                .as_ref()
+                .and_then(get_array_key_from_type)
+            {
+                Some(key) => get_array_key_id(key),
+                None => return get_expression_id(expression, this_class_name, resolved_names, codebase),
+            }
+        }
+        Expression::Parenthesized(parenthesized) if is_arithmetic_offset(parenthesized.expression) => {
+            return get_index_id(parenthesized.expression, this_class_name, resolved_names, codebase);
+        }
+        Expression::UnaryPrefix(UnaryPrefix {
+            operator: UnaryPrefixOperator::IntCast(..) | UnaryPrefixOperator::IntegerCast(..),
+            operand,
+        }) if is_arithmetic_offset(operand) => {
+            let operand = operand.unparenthesized();
+            let operand_id = get_index_id(operand, this_class_name, resolved_names, codebase)?;
+
+            if matches!(operand, Expression::Binary(_)) {
+                concat_word!(b"(int) (", operand_id.as_bytes(), b")")
+            } else {
+                concat_word!(b"(int) ", operand_id.as_bytes())
+            }
+        }
+        Expression::Binary(binary) if is_arithmetic_offset(expression) => {
+            let operand_id = |operand: &'ast Expression<'arena>| {
+                let operand = operand.unparenthesized();
+                let id = get_index_id(operand, this_class_name, resolved_names, codebase)?;
+
+                Some(if matches!(operand, Expression::Binary(_)) {
+                    concat_word!(b"(", id.as_bytes(), b")")
+                } else {
+                    id
+                })
+            };
+
+            let lhs = operand_id(binary.lhs)?;
+            let rhs = operand_id(binary.rhs)?;
+            let operator: &[u8] = match binary.operator {
+                BinaryOperator::Addition(_) => b" + ",
+                BinaryOperator::Subtraction(_) => b" - ",
+                BinaryOperator::Multiplication(_) => b" * ",
+                BinaryOperator::Division(_) => b" / ",
+                BinaryOperator::Modulo(_) => b" % ",
+                _ => b" ** ",
+            };
+
+            concat_word!(lhs.as_bytes(), operator, rhs.as_bytes())
+        }
         _ => return get_expression_id(expression, this_class_name, resolved_names, codebase),
     })
+}
+
+/// Whether an offset is arithmetic over plain variables and int literals (`$i + 1`, `($i + 1) * 2`).
+fn is_arithmetic_offset(expression: &Expression<'_>) -> bool {
+    match expression.unparenthesized() {
+        Expression::Variable(Variable::Direct(_)) | Expression::Literal(Literal::Integer(_)) => true,
+        Expression::Binary(binary) => {
+            matches!(
+                binary.operator,
+                BinaryOperator::Addition(_)
+                    | BinaryOperator::Subtraction(_)
+                    | BinaryOperator::Multiplication(_)
+                    | BinaryOperator::Division(_)
+                    | BinaryOperator::Modulo(_)
+                    | BinaryOperator::Exponentiation(_)
+            ) && is_arithmetic_offset(binary.lhs)
+                && is_arithmetic_offset(binary.rhs)
+        }
+        _ => false,
+    }
+}
+
+fn get_class_constant_type(
+    access: &ClassConstantAccess<'_>,
+    this_class_name: Option<Word>,
+    resolved_names: &ResolvedNames<'_>,
+    codebase: Option<&CodebaseMetadata>,
+) -> Option<TUnion> {
+    let ClassLikeConstantSelector::Identifier(constant) = &access.constant else {
+        return None;
+    };
+
+    let class = match unwrap_expression(access.class) {
+        Expression::Self_(_) => this_class_name?,
+        Expression::Identifier(identifier) => word(resolved_names.get(&identifier)),
+        _ => return None,
+    };
+
+    codebase?.get_class_constant_type(class.as_bytes(), constant.value).map(std::borrow::Cow::into_owned)
 }
 
 pub fn get_function_like_id_from_call<'ast, 'arena>(
@@ -539,7 +823,60 @@ pub fn get_method_id_from_call(
 ///   or if `derived_path` is identical to `base_path`).
 #[inline]
 pub fn is_derived_access_path(derived_path: Word, base_path: Word) -> bool {
+    if !derived_path.may_be_access_path() {
+        return false;
+    }
+
     let derived = derived_path.as_bytes();
     let base = base_path.as_bytes();
     derived.starts_with(base) && derived.get(base.len()).is_some_and(|&b| b == b':' || b == b'-' || b == b'[')
+}
+
+/// Returns `true` when `node` contains an assignment.
+pub(crate) fn has_assignment(node: mago_syntax::cst::Node<'_, '_>) -> bool {
+    if matches!(node, mago_syntax::cst::Node::Assignment(_)) {
+        return true;
+    }
+
+    let mut found = false;
+    node.visit_children(|child| found = found || has_assignment(child));
+    found
+}
+
+/// Merges the locals of code that may not have run into `block_context`: a changed variable
+/// combines its old and new types, and a new variable becomes possibly undefined.
+pub(crate) fn merge_conditional_locals<A>(
+    context: &crate::context::Context<'_, '_, A>,
+    block_context: &mut crate::context::block::BlockContext<'_>,
+    previous_locals: &mago_word::WordMap<std::rc::Rc<TUnion>>,
+) where
+    A: mago_allocator::Arena,
+{
+    let mut conditional_paths = vec![];
+    for (variable_id, current_type) in &mut block_context.locals {
+        match previous_locals.get(variable_id) {
+            Some(previous_type) if previous_type != current_type => {
+                *current_type = std::rc::Rc::new(mago_codex::ttype::combine_union_types(
+                    previous_type,
+                    current_type,
+                    context.codebase,
+                    context.settings.combiner_options(),
+                ));
+            }
+            Some(_) => {}
+            None if variable_id.is_access_path() => {
+                conditional_paths.push(*variable_id);
+            }
+            None => {
+                let mut possibly_undefined = (**current_type).clone();
+                possibly_undefined.set_possibly_undefined(true, None);
+                *current_type = std::rc::Rc::new(possibly_undefined);
+                block_context.possibly_undefined_variable_ids.insert(*variable_id);
+            }
+        }
+    }
+
+    for variable_id in conditional_paths {
+        block_context.locals.remove(&variable_id);
+    }
 }

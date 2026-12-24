@@ -4,7 +4,6 @@ use serde::Serialize;
 use mago_allocator::Arena;
 use mago_allocator::copy::CopyInto;
 use mago_allocator::copy::copy_ref_into;
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::ir::name::Name;
@@ -168,32 +167,12 @@ impl CopyInto for SelfOutAnnotation<'_> {
     }
 }
 
-impl HasSpan for ThrowsAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ThrowsAnnotation<'_>, span);
 
-impl HasSpan for AssertAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(AssertAnnotation<'_>, span);
 
-impl HasSpan for SelfOutAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(SelfOutAnnotation<'_>, span);
 
-impl HasSpan for AssertAnnotationPattern<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(AssertAnnotationPattern<'_>, span);
 
-impl HasSpan for AssertAnnotationTarget<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(AssertAnnotationTarget<'_>, span);

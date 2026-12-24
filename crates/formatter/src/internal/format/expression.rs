@@ -132,6 +132,7 @@ use crate::internal::format::string::print_uppercase_keyword;
 use crate::internal::utils;
 use crate::internal::utils::could_expand_value;
 use crate::internal::utils::unwrap_parenthesized;
+use crate::internal::utils::will_break;
 use crate::settings::BraceStyle;
 use crate::wrap;
 
@@ -636,20 +637,6 @@ where
     ]))
 }
 
-fn print_keyword_indented_value<'arena, A>(
-    f: &mut FormatterState<'_, 'arena, A>,
-    keyword: Document<'arena, A>,
-    value: Document<'arena, A>,
-) -> Document<'arena, A>
-where
-    A: Arena,
-{
-    Document::Group(Group::new(vec_in![f.arena;
-        keyword,
-        Document::Indent(vec_in![f.arena; Document::Line(Line::default()), value]),
-    ]))
-}
-
 impl<'arena, A> Format<'arena, A> for EmptyConstruct<'arena>
 where
     A: Arena,
@@ -684,10 +671,7 @@ where
 {
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
         wrap!(f, self, IncludeConstruct, {
-            let keyword = self.include.format(f);
-            let value = self.value.format(f);
-
-            print_keyword_indented_value(f, keyword, value)
+            Document::Group(Group::new(misc::print_keyword_values(f, &self.include, std::slice::from_ref(&self.value))))
         })
     }
 }
@@ -698,10 +682,11 @@ where
 {
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
         wrap!(f, self, IncludeOnceConstruct, {
-            let keyword = self.include_once.format(f);
-            let value = self.value.format(f);
-
-            print_keyword_indented_value(f, keyword, value)
+            Document::Group(Group::new(misc::print_keyword_values(
+                f,
+                &self.include_once,
+                std::slice::from_ref(&self.value),
+            )))
         })
     }
 }
@@ -712,10 +697,7 @@ where
 {
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
         wrap!(f, self, RequireConstruct, {
-            let keyword = self.require.format(f);
-            let value = self.value.format(f);
-
-            print_keyword_indented_value(f, keyword, value)
+            Document::Group(Group::new(misc::print_keyword_values(f, &self.require, std::slice::from_ref(&self.value))))
         })
     }
 }
@@ -726,10 +708,11 @@ where
 {
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
         wrap!(f, self, RequireOnceConstruct, {
-            let keyword = self.require_once.format(f);
-            let value = self.value.format(f);
-
-            print_keyword_indented_value(f, keyword, value)
+            Document::Group(Group::new(misc::print_keyword_values(
+                f,
+                &self.require_once,
+                std::slice::from_ref(&self.value),
+            )))
         })
     }
 }
@@ -740,10 +723,7 @@ where
 {
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
         wrap!(f, self, PrintConstruct, {
-            let keyword = self.print.format(f);
-            let value = self.value.format(f);
-
-            print_keyword_indented_value(f, keyword, value)
+            Document::Group(Group::new(misc::print_keyword_values(f, &self.print, std::slice::from_ref(&self.value))))
         })
     }
 }
@@ -1388,13 +1368,24 @@ where
                     let colon_doc = format_token_with_only_leading_comments(f, self.colon, b": ");
                     let else_doc = self.r#else.format(f);
 
-                    let branches = Document::Indent(vec_in![f.arena;
-                        Document::Line(Line::default()),
-                        question_doc,
-                        Document::Group(Group::new(vec_in![f.arena; then_doc]).with_id(then_id)),
-                        colon_transition,
-                        colon_doc,
-                        else_doc,
+                    let then_doc = Document::Group(Group::new(vec_in![f.arena; then_doc]).with_id(then_id));
+
+                    // A binary chain relies on this indent, and can break after a hard line even if the ternary is flat.
+                    let indent_then = then.is_binary() && will_break(&condition_doc);
+                    let indent_else = self.r#else.is_binary() && will_break(&then_doc);
+                    let indent = |always: bool, contents| {
+                        if always {
+                            Document::Indent(contents)
+                        } else {
+                            Document::IndentIfBreak(IndentIfBreak::new(conditional_id, contents))
+                        }
+                    };
+
+                    let branches = Document::Array(vec_in![f.arena;
+                        indent(false, vec_in![f.arena; Document::Line(Line::default()), question_doc]),
+                        indent(indent_then, vec_in![f.arena; then_doc]),
+                        indent(false, vec_in![f.arena; colon_transition, colon_doc]),
+                        indent(indent_else, vec_in![f.arena; else_doc]),
                     ]);
 
                     let has_outer_indent_context = f.grandparent_node().is_some_and(|n| {
@@ -1695,6 +1686,9 @@ where
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
         wrap!(f, self, YieldValue, {
             match &self.value {
+                Some(v) if f.is_heredoc_after_same_line_comment(v.start_offset()) => Document::Group(Group::new(
+                    vec_in![f.arena; self.r#yield.format(f), Document::Indent(vec_in![f.arena; Document::Line(Line::hard()), v.format(f)])],
+                )),
                 Some(v) => Document::Group(Group::new(
                     vec_in![f.arena; self.r#yield.format(f), Document::space(), v.format(f)],
                 )),

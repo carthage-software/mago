@@ -1,6 +1,5 @@
 use strum::Display;
 
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::cst::argument::PartialArgumentList;
@@ -59,30 +58,10 @@ impl<'arena> PartialApplication<'arena> {
     }
 }
 
-impl HasSpan for PartialApplication<'_> {
-    fn span(&self) -> Span {
-        match self {
-            PartialApplication::Function(f) => f.span(),
-            PartialApplication::Method(m) => m.span(),
-            PartialApplication::StaticMethod(s) => s.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(PartialApplication<'_>, Function, Method, StaticMethod);
 
-impl HasSpan for FunctionPartialApplication<'_> {
-    fn span(&self) -> Span {
-        self.function.span().join(self.argument_list.span())
-    }
-}
+mago_span::span_of_fields!(FunctionPartialApplication<'_>, function, argument_list);
 
-impl HasSpan for MethodPartialApplication<'_> {
-    fn span(&self) -> Span {
-        self.object.span().join(self.argument_list.span())
-    }
-}
+mago_span::span_of_fields!(MethodPartialApplication<'_>, object, argument_list);
 
-impl HasSpan for StaticMethodPartialApplication<'_> {
-    fn span(&self) -> Span {
-        self.class.span().join(self.argument_list.span())
-    }
-}
+mago_span::span_of_fields!(StaticMethodPartialApplication<'_>, class, argument_list);

@@ -54,7 +54,7 @@ impl ScopeAttachmentWalker {
             };
 
             if is_applicable {
-                pragma.scope_span = Some(*node_span);
+                pragma.scope_span = Some(pragma.trivia_span.join(*node_span));
             }
         }
     }

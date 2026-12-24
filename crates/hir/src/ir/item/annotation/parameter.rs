@@ -74,8 +74,4 @@ impl<I, S, E> HasSpan for ParameterAnnotation<'_, I, S, E> {
     }
 }
 
-impl HasSpan for ParameterOutAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ParameterOutAnnotation<'_>, span);

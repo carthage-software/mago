@@ -5,6 +5,7 @@ use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::AnonymousClass;
+use mago_syntax::cst::AttributeList;
 use mago_syntax::cst::Class;
 use mago_syntax::cst::ClassLikeMember;
 use mago_syntax::cst::Enum;
@@ -22,9 +23,13 @@ use mago_syntax::cst::Sequence;
 use mago_syntax::cst::Trait;
 use mago_syntax::cst::TraitUseAliasAdaptation;
 
+use crate::internal::checker::MAY_BE_CALLABLE;
+use crate::internal::checker::argument;
+use crate::internal::checker::hint_type_mask;
 use crate::internal::checker::partial_application;
 use crate::internal::consts::ANONYMOUS_CLASS_NAME;
 use crate::internal::consts::CONSTRUCTOR_MAGIC_METHOD;
+use crate::internal::consts::DEBUG_INFO_MAGIC_METHOD;
 use crate::internal::consts::ENUM_FORBIDDEN_MAGIC_METHODS;
 use crate::internal::consts::RESERVED_KEYWORDS;
 use crate::internal::consts::SOFT_RESERVED_KEYWORDS_MINUS_SYMBOL_ALLOWED;
@@ -38,7 +43,7 @@ pub use property::*;
 mod constant;
 mod inheritance;
 mod method;
-mod property;
+pub(crate) mod property;
 
 #[inline]
 pub fn check_trait_use_alias_adaptation<'ast, 'arena>(
@@ -77,11 +82,17 @@ pub fn check_class<'ast, 'arena>(class: &'ast Class<'arena>, context: &mut Conte
     let class_fqcn_bytes: &[u8] = context.get_name(class.name.span.start);
     let class_name = BytesDisplay(class_name_bytes);
     let class_fqcn = BytesDisplay(class_fqcn_bytes);
+    if class.extends.is_none() {
+        check_parent_type_hints(&class.members, context);
+    }
+
+    check_deprecated_attribute(&class.attribute_lists, class.span(), "class", class_fqcn_bytes, context);
 
     if RESERVED_KEYWORDS.iter().any(|keyword| keyword.eq_ignore_ascii_case(class_name_bytes))
         || SOFT_RESERVED_KEYWORDS_MINUS_SYMBOL_ALLOWED
             .iter()
             .any(|keyword| keyword.eq_ignore_ascii_case(class_name_bytes))
+        || (class_name_bytes.eq_ignore_ascii_case(b"never") && context.version.is_supported(Feature::NeverTypeHint))
     {
         context.report(
             Issue::error(format!("Class `{class_name}` name cannot be a reserved keyword."))
@@ -237,6 +248,17 @@ pub fn check_class<'ast, 'arena>(class: &'ast Class<'arena>, context: &mut Conte
         context.report(issue);
     }
 
+    if last_readonly.is_some() {
+        check_allow_dynamic_properties_attribute(
+            &class.attribute_lists,
+            class.span(),
+            "readonly class",
+            class_fqcn_bytes,
+            Feature::AllowDynamicPropertiesAttribute,
+            context,
+        );
+    }
+
     if let Some(extends) = &class.extends {
         check_extends(extends, class.span(), "class", class_name_bytes, class_fqcn_bytes, true, context);
     }
@@ -284,7 +306,9 @@ pub fn check_class<'ast, 'arena>(class: &'ast Class<'arena>, context: &mut Conte
 
                 if last_readonly.is_some() && method_name_bytes.eq_ignore_ascii_case(b"__construct") {
                     for parameter in &method.parameter_list.parameters {
-                        if let Some(hooks) = &parameter.hooks {
+                        if let Some(hooks) = &parameter.hooks
+                            && parameter.modifiers.get_readonly().is_none()
+                        {
                             let param_name = BytesDisplay(parameter.variable.name);
                             context.report(
                                 Issue::error(format!(
@@ -318,6 +342,8 @@ pub fn check_class<'ast, 'arena>(class: &'ast Class<'arena>, context: &mut Conte
                     class_fqcn_bytes,
                     "class",
                     false,
+                    false,
+                    last_readonly.is_some() && context.version.is_supported(Feature::ReadonlyClasses),
                     context,
                 );
             }
@@ -330,7 +356,8 @@ pub fn check_class<'ast, 'arena>(class: &'ast Class<'arena>, context: &mut Conte
                     class_fqcn_bytes,
                     false,
                     class.modifiers.contains_abstract(),
-                    last_readonly.is_some(),
+                    last_readonly.is_some() && context.version.is_supported(Feature::ReadonlyClasses),
+                    class.extends.is_some(),
                     context,
                 );
             }
@@ -348,11 +375,30 @@ pub fn check_interface<'ast, 'arena>(interface: &'ast Interface<'arena>, context
     let interface_fqcn_bytes: &[u8] = context.get_name(interface.name.span.start);
     let interface_name = BytesDisplay(interface_name_bytes);
     let interface_fqcn = BytesDisplay(interface_fqcn_bytes);
+    check_parent_type_hints(&interface.members, context);
+
+    check_deprecated_attribute(
+        &interface.attribute_lists,
+        interface.span(),
+        "interface",
+        interface_fqcn_bytes,
+        context,
+    );
+
+    check_allow_dynamic_properties_attribute(
+        &interface.attribute_lists,
+        interface.span(),
+        "interface",
+        interface_fqcn_bytes,
+        Feature::AllowDynamicPropertiesAttribute,
+        context,
+    );
 
     if RESERVED_KEYWORDS.iter().any(|keyword| keyword.eq_ignore_ascii_case(interface_name_bytes))
         || SOFT_RESERVED_KEYWORDS_MINUS_SYMBOL_ALLOWED
             .iter()
             .any(|keyword| keyword.eq_ignore_ascii_case(interface_name_bytes))
+        || (interface_name_bytes.eq_ignore_ascii_case(b"never") && context.version.is_supported(Feature::NeverTypeHint))
     {
         context.report(
             Issue::error(format!("Interface `{interface_name}` name cannot be a reserved keyword."))
@@ -492,6 +538,8 @@ pub fn check_interface<'ast, 'arena>(interface: &'ast Interface<'arena>, context
                     interface_fqcn_bytes,
                     "interface",
                     true,
+                    false,
+                    false,
                     context,
                 );
             }
@@ -519,7 +567,6 @@ pub fn check_interface<'ast, 'arena>(interface: &'ast Interface<'arena>, context
 
                         let mut found_public = false;
                         let mut non_public_read_visibilities = vec![];
-                        let mut write_visibilities = vec![];
                         for modifier in &hooked_property.modifiers {
                             if matches!(modifier, Modifier::Public(_)) {
                                 found_public = true;
@@ -528,31 +575,6 @@ pub fn check_interface<'ast, 'arena>(interface: &'ast Interface<'arena>, context
                             if matches!(modifier, Modifier::Private(_) | Modifier::Protected(_)) {
                                 non_public_read_visibilities.push(modifier);
                             }
-
-                            if matches!(modifier, Modifier::PrivateSet(_)) {
-                                write_visibilities.push(modifier);
-                            }
-                        }
-
-                        for visibility in write_visibilities {
-                            let visibility_name = BytesDisplay(visibility.get_keyword().value);
-
-                            context.report(
-                                        Issue::error(format!(
-                                            "Interface virtual property `{interface_name}::{property_name}` must not specify asymmetric visibility.",
-                                        ))
-                                        .with_annotation(
-                                            Annotation::primary(visibility.span())
-                                                .with_message(format!("Asymmetric visibility modifier `{visibility_name}` applied here.")),
-                                        )
-                                        .with_annotation(
-                                            Annotation::secondary(interface.span())
-                                                .with_message(format!("Interface `{interface_fqcn}` defined here.")),
-                                        )
-                                        .with_help(format!(
-                                            "Remove the `{visibility_name}` modifier from the property to make it compatible with interface constraints."
-                                        )),
-                                    );
                         }
 
                         for visibility in non_public_read_visibilities {
@@ -671,6 +693,7 @@ pub fn check_interface<'ast, 'arena>(interface: &'ast Interface<'arena>, context
                     true,
                     false,
                     false,
+                    false,
                     context,
                 );
             }
@@ -722,10 +745,21 @@ pub fn check_trait<'ast, 'arena>(r#trait: &'ast Trait<'arena>, context: &mut Con
     let class_like_name = BytesDisplay(class_like_name_bytes);
     let class_like_fqcn = BytesDisplay(class_like_fqcn_bytes);
 
+    check_allow_dynamic_properties_attribute(
+        &r#trait.attribute_lists,
+        r#trait.span(),
+        "trait",
+        class_like_fqcn_bytes,
+        Feature::AllowDynamicPropertiesAttribute,
+        context,
+    );
+
     if RESERVED_KEYWORDS.iter().any(|keyword| keyword.eq_ignore_ascii_case(class_like_name_bytes))
         || SOFT_RESERVED_KEYWORDS_MINUS_SYMBOL_ALLOWED
             .iter()
             .any(|keyword| keyword.eq_ignore_ascii_case(class_like_name_bytes))
+        || (class_like_name_bytes.eq_ignore_ascii_case(b"never")
+            && context.version.is_supported(Feature::NeverTypeHint))
     {
         context.report(
             Issue::error(format!("Trait `{class_like_name}` name cannot be a reserved keyword."))
@@ -765,6 +799,8 @@ pub fn check_trait<'ast, 'arena>(r#trait: &'ast Trait<'arena>, context: &mut Con
                     class_like_fqcn_bytes,
                     "trait",
                     false,
+                    true,
+                    false,
                     context,
                 );
             }
@@ -775,6 +811,7 @@ pub fn check_trait<'ast, 'arena>(r#trait: &'ast Trait<'arena>, context: &mut Con
                     "trait",
                     class_like_name_bytes,
                     class_like_fqcn_bytes,
+                    false,
                     false,
                     false,
                     false,
@@ -825,12 +862,25 @@ pub fn check_enum<'ast, 'arena>(r#enum: &'ast Enum<'arena>, context: &mut Contex
     let enum_fqcn_bytes: &[u8] = context.get_name(r#enum.name.span.start);
     let enum_name = BytesDisplay(enum_name_bytes);
     let enum_fqcn = BytesDisplay(enum_fqcn_bytes);
+    check_parent_type_hints(&r#enum.members, context);
+
     let enum_is_backed = r#enum.backing_type_hint.is_some();
+
+    check_deprecated_attribute(&r#enum.attribute_lists, r#enum.span(), "enum", enum_fqcn_bytes, context);
+    check_allow_dynamic_properties_attribute(
+        &r#enum.attribute_lists,
+        r#enum.span(),
+        "enum",
+        enum_fqcn_bytes,
+        Feature::AllowDynamicPropertiesRejectsEnums,
+        context,
+    );
 
     if RESERVED_KEYWORDS.iter().any(|keyword| keyword.eq_ignore_ascii_case(enum_name_bytes))
         || SOFT_RESERVED_KEYWORDS_MINUS_SYMBOL_ALLOWED
             .iter()
             .any(|keyword| keyword.eq_ignore_ascii_case(enum_name_bytes))
+        || enum_name_bytes.eq_ignore_ascii_case(b"never")
     {
         context.report(
             Issue::error(format!("Enum `{enum_name}` name cannot be a reserved keyword."))
@@ -869,6 +919,8 @@ pub fn check_enum<'ast, 'arena>(r#enum: &'ast Enum<'arena>, context: &mut Contex
     }
 
     check_members(&r#enum.members, r#enum.span(), "enum", enum_name_bytes, enum_fqcn_bytes, context);
+
+    let debug_info_supported = context.version.is_supported(Feature::EnumDebugInfoMagicMethod);
 
     for member in &r#enum.members {
         match &member {
@@ -924,10 +976,10 @@ pub fn check_enum<'ast, 'arena>(r#enum: &'ast Enum<'arena>, context: &mut Contex
                 let method_name_bytes: &[u8] = method.name.value;
                 let method_name = BytesDisplay(method_name_bytes);
 
-                if let Some(magic_method) = ENUM_FORBIDDEN_MAGIC_METHODS
-                    .iter()
-                    .find(|magic_method| magic_method.eq_ignore_ascii_case(method_name_bytes))
-                {
+                if let Some(magic_method) = ENUM_FORBIDDEN_MAGIC_METHODS.iter().find(|magic_method| {
+                    magic_method.eq_ignore_ascii_case(method_name_bytes)
+                        && !(debug_info_supported && magic_method.eq_ignore_ascii_case(DEBUG_INFO_MAGIC_METHOD))
+                }) {
                     let magic_method = BytesDisplay(magic_method);
                     context.report(
                         Issue::error(format!("Enum `{enum_name}` cannot contain magic method `{magic_method}`."))
@@ -940,6 +992,28 @@ pub fn check_enum<'ast, 'arena>(r#enum: &'ast Enum<'arena>, context: &mut Contex
                                     .with_message(format!("Enum `{enum_fqcn}` declared here.")),
                             )
                             .with_help(format!("Remove the magic method `{method_name}` from the enum `{enum_name}`.")),
+                    );
+                }
+
+                if method_name_bytes.eq_ignore_ascii_case(b"cases")
+                    || (enum_is_backed
+                        && (method_name_bytes.eq_ignore_ascii_case(b"from")
+                            || method_name_bytes.eq_ignore_ascii_case(b"tryFrom")))
+                {
+                    context.report(
+                        Issue::error(format!("Cannot redeclare enum method `{enum_name}::{method_name}()`."))
+                            .with_annotation(
+                                Annotation::primary(method.name.span)
+                                    .with_message(format!("Method `{method_name}` declared here.")),
+                            )
+                            .with_annotation(
+                                Annotation::secondary(r#enum.name.span())
+                                    .with_message(format!("Enum `{enum_fqcn}` declared here.")),
+                            )
+                            .with_note(
+                                "PHP adds `cases()` to every enum, and `from()` and `tryFrom()` to every backed enum.",
+                            )
+                            .with_help(format!("Rename the method `{method_name}` in the enum `{enum_name}`.")),
                     );
                 }
 
@@ -970,6 +1044,8 @@ pub fn check_enum<'ast, 'arena>(r#enum: &'ast Enum<'arena>, context: &mut Contex
                     enum_fqcn_bytes,
                     "enum",
                     false,
+                    false,
+                    false,
                     context,
                 );
             }
@@ -990,6 +1066,7 @@ pub fn check_enum<'ast, 'arena>(r#enum: &'ast Enum<'arena>, context: &mut Contex
                     "enum",
                     enum_name_bytes,
                     enum_fqcn_bytes,
+                    false,
                     false,
                     false,
                     false,
@@ -1017,6 +1094,18 @@ pub fn check_anonymous_class<'ast, 'arena>(
     context: &mut Context<'_, 'ast, 'arena>,
 ) {
     let anonymous_class_name = BytesDisplay(ANONYMOUS_CLASS_NAME);
+    if anonymous_class.extends.is_none() {
+        check_parent_type_hints(&anonymous_class.members, context);
+    }
+
+    check_deprecated_attribute(
+        &anonymous_class.attribute_lists,
+        anonymous_class.span(),
+        "class",
+        ANONYMOUS_CLASS_NAME,
+        context,
+    );
+
     let mut last_final = None;
     let mut last_readonly = None;
 
@@ -1105,6 +1194,17 @@ pub fn check_anonymous_class<'ast, 'arena>(
         }
     }
 
+    if last_readonly.is_some() {
+        check_allow_dynamic_properties_attribute(
+            &anonymous_class.attribute_lists,
+            anonymous_class.span(),
+            "readonly class",
+            ANONYMOUS_CLASS_NAME,
+            Feature::ReadonlyAnonymousClasses,
+            context,
+        );
+    }
+
     if let Some(extends) = &anonymous_class.extends {
         check_extends(
             extends,
@@ -1130,6 +1230,8 @@ pub fn check_anonymous_class<'ast, 'arena>(
     }
 
     if let Some(argument_list) = &anonymous_class.argument_list {
+        argument::check_partial_argument_list(argument_list, context);
+
         for argument in &argument_list.arguments {
             partial_application::report_disallowed_partial_argument(
                 argument,
@@ -1192,6 +1294,8 @@ pub fn check_anonymous_class<'ast, 'arena>(
                     ANONYMOUS_CLASS_NAME,
                     "class",
                     false,
+                    false,
+                    last_readonly.is_some() && context.version.is_supported(Feature::ReadonlyAnonymousClasses),
                     context,
                 );
             }
@@ -1204,7 +1308,8 @@ pub fn check_anonymous_class<'ast, 'arena>(
                     ANONYMOUS_CLASS_NAME,
                     false,
                     false,
-                    last_readonly.is_some(),
+                    last_readonly.is_some() && context.version.is_supported(Feature::ReadonlyAnonymousClasses),
+                    anonymous_class.extends.is_some(),
                     context,
                 );
             }
@@ -1366,6 +1471,31 @@ pub fn check_members<'ast, 'arena>(
                             } else {
                                 property_names.push((true, item_name_bytes, parameter.variable.span()));
                             }
+
+                            if let Some(hint) = &parameter.hint
+                                && hint_type_mask(hint).0 & MAY_BE_CALLABLE != 0
+                            {
+                                let hint_name = BytesDisplay(context.get_code_snippet(hint));
+
+                                context.report(
+                                    Issue::error(format!(
+                                        "Property `{class_like_name}::{item_name}` cannot have type `{hint_name}`."
+                                    ))
+                                    .with_annotation(
+                                        Annotation::primary(hint.span())
+                                            .with_message(format!("Type `{hint_name}` is not allowed on properties.")),
+                                    )
+                                    .with_annotation(
+                                        Annotation::secondary(parameter.variable.span())
+                                            .with_message(format!("Property `{item_name}` declared here.")),
+                                    )
+                                    .with_annotation(
+                                        Annotation::secondary(class_like_span).with_message(format!(
+                                            "{class_like_kind} `{class_like_fqcn}` defined here."
+                                        )),
+                                    ),
+                                );
+                            }
                         }
                     }
                 }
@@ -1453,5 +1583,134 @@ pub fn check_members<'ast, 'arena>(
             }
             _ => {}
         }
+    }
+}
+
+#[inline]
+fn check_deprecated_attribute(
+    attribute_lists: &Sequence<'_, AttributeList<'_>>,
+    class_like_span: Span,
+    class_like_kind: &str,
+    class_like_fqcn: &[u8],
+    context: &mut Context<'_, '_, '_>,
+) {
+    if !context.version.is_supported(Feature::DeprecatedAttribute) {
+        return;
+    }
+
+    if context.version.is_supported(Feature::NoDiscardAttribute)
+        && attribute_lists.iter().flat_map(|attribute_list| attribute_list.attributes.iter()).any(|attribute| {
+            context.get_name(attribute.name.span().start).eq_ignore_ascii_case(b"DelayedTargetValidation")
+        })
+    {
+        return;
+    }
+
+    let class_like_fqcn = BytesDisplay(class_like_fqcn);
+
+    for attribute in attribute_lists.iter().flat_map(|attribute_list| attribute_list.attributes.iter()) {
+        if !context.get_name(attribute.name.span().start).eq_ignore_ascii_case(b"Deprecated") {
+            continue;
+        }
+
+        context.report(
+            Issue::error(format!("Cannot apply `#[\\Deprecated]` to {class_like_kind} `{class_like_fqcn}`."))
+                .with_annotation(Annotation::primary(attribute.span()).with_message("`#[\\Deprecated]` applied here."))
+                .with_annotation(
+                    Annotation::secondary(class_like_span)
+                        .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+                )
+                .with_help(format!(
+                    "Remove the attribute, or mark the {class_like_kind} with a `@deprecated` docblock tag."
+                )),
+        );
+    }
+}
+
+fn check_parent_type_hints<'ast, 'arena>(
+    members: &'ast Sequence<ClassLikeMember<'arena>>,
+    context: &mut Context<'_, 'ast, 'arena>,
+) {
+    for member in members {
+        let hints: Vec<&Hint<'arena>> = match member {
+            ClassLikeMember::Method(method) => method
+                .parameter_list
+                .parameters
+                .iter()
+                .filter_map(|parameter| parameter.hint.as_ref())
+                .chain(method.return_type_hint.as_ref().map(|return_type| &return_type.hint))
+                .collect(),
+            ClassLikeMember::Property(Property::Plain(property)) => property.hint.iter().collect(),
+            ClassLikeMember::Property(Property::Hooked(property)) => property.hint.iter().collect(),
+            _ => continue,
+        };
+
+        for span in hints.into_iter().filter_map(parent_hint_span) {
+            context.report(
+                Issue::error("Cannot use `parent` as a type when the current class scope has no parent.")
+                    .with_annotation(Annotation::primary(span).with_message("`parent` used here."))
+                    .with_help("Add an `extends` clause, or use another type."),
+            );
+        }
+    }
+}
+
+fn parent_hint_span(hint: &Hint<'_>) -> Option<Span> {
+    match hint {
+        Hint::Parent(keyword) => Some(keyword.span),
+        Hint::Nullable(nullable) => parent_hint_span(nullable.hint),
+        Hint::Parenthesized(parenthesized) => parent_hint_span(parenthesized.hint),
+        Hint::Union(union) => parent_hint_span(union.left).or_else(|| parent_hint_span(union.right)),
+        Hint::Intersection(intersection) => {
+            parent_hint_span(intersection.left).or_else(|| parent_hint_span(intersection.right))
+        }
+        _ => None,
+    }
+}
+
+#[inline]
+fn check_allow_dynamic_properties_attribute(
+    attribute_lists: &Sequence<'_, AttributeList<'_>>,
+    class_like_span: Span,
+    class_like_kind: &str,
+    class_like_fqcn: &[u8],
+    feature: Feature,
+    context: &mut Context<'_, '_, '_>,
+) {
+    if !context.version.is_supported(feature) {
+        return;
+    }
+
+    let class_like_fqcn = BytesDisplay(class_like_fqcn);
+
+    for attribute in attribute_lists.iter().flat_map(|attribute_list| attribute_list.attributes.iter()) {
+        if (!context.allow_dynamic_properties_aliased
+            && !attribute.name.last_segment().eq_ignore_ascii_case(b"AllowDynamicProperties"))
+            || !context.get_name(attribute.name.span().start).eq_ignore_ascii_case(b"AllowDynamicProperties")
+        {
+            continue;
+        }
+
+        if context.version.is_supported(Feature::NoDiscardAttribute)
+            && attribute_lists.iter().flat_map(|attribute_list| attribute_list.attributes.iter()).any(|attribute| {
+                context.get_name(attribute.name.span().start).eq_ignore_ascii_case(b"DelayedTargetValidation")
+            })
+        {
+            return;
+        }
+
+        context.report(
+            Issue::error(format!(
+                "Cannot apply `#[\\AllowDynamicProperties]` to {class_like_kind} `{class_like_fqcn}`."
+            ))
+            .with_annotation(
+                Annotation::primary(attribute.span()).with_message("`#[\\AllowDynamicProperties]` applied here."),
+            )
+            .with_annotation(
+                Annotation::secondary(class_like_span)
+                    .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+            )
+            .with_help("Remove the attribute."),
+        );
     }
 }

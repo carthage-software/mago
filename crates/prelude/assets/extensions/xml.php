@@ -1,6 +1,9 @@
 <?php
 
-final class XMLParser {}
+final class XMLParser
+{
+    private function __construct() {}
+}
 
 /**
  * @pure
@@ -41,7 +44,11 @@ function xml_set_end_namespace_decl_handler(XMLParser $parser, callable|string|n
 
 function xml_parse(XMLParser $parser, string $data, bool $is_final = false): int {}
 
-function xml_parse_into_struct(XMLParser $parser, string $data, array &$values, array &$index = null): int {}
+/**
+ * @param-out array $values
+ * @param-out array $index
+ */
+function xml_parse_into_struct(XMLParser $parser, string $data, &$values, &$index = null): int|false {}
 
 /**
  * @pure
@@ -130,6 +137,7 @@ const XML_OPTION_SKIP_TAGSTART = 3;
 
 const XML_OPTION_SKIP_WHITE = 4;
 
+#[Mago\AvailableSince(80400)]
 const XML_OPTION_PARSE_HUGE = 5;
 
 const XML_SAX_IMPL = 'libxml';

@@ -23,6 +23,7 @@ use crate::context::block::ReferenceConstraintSource;
 use crate::context::scope::case_scope::CaseScope;
 use crate::context::scope::loop_scope::LoopScope;
 use crate::readonly::PendingReadonlyPropertyWrite;
+use crate::statement::r#loop::memo::LoopMemo;
 
 pub(crate) use self::expression_types::CheckpointAction;
 pub(crate) use self::expression_types::ExpressionTypeCheckpoints;
@@ -69,6 +70,7 @@ pub struct AnalysisArtifacts {
     pub true_branch_only_assertions: HashMap<(u32, u32), WordMap<AssertionSet>>,
     pub(crate) short_circuit_assignment_types: HashMap<(u32, u32), ShortCircuitAssignmentTypes>,
     pub inferred_return_types: Vec<Rc<TUnion>>,
+    pub has_bare_return: bool,
     pub inferred_yield_key_types: Vec<TUnion>,
     pub inferred_yield_value_types: Vec<TUnion>,
     pub symbol_references: SymbolReferences,
@@ -76,10 +78,17 @@ pub struct AnalysisArtifacts {
     pub case_scopes: Vec<CaseScope>,
     pub fully_matched_switch_offsets: HashSet<u32>,
     pub inferred_parameter_types: Option<HashMap<usize, TUnion>>,
+    pub inferred_return_type: Option<TUnion>,
+    /// Signature hints for closures in a branch of an argument (`$c ? fn($x) => … : …`), by closure span.
+    pub closure_signature_hints: HashMap<Span, (HashMap<usize, TUnion>, Option<TUnion>)>,
+    pub expected_return_type: Option<TUnion>,
     pub method_initialized_properties: HashMap<(Word, Word), WordSet>,
     pub method_calls_this_methods: HashMap<(Word, Word), HashSet<Word>>,
     pub method_calls_parent_constructor: HashMap<(Word, Word), bool>,
     pub method_calls_parent_initializer: HashMap<(Word, Word), Word>,
+    /// Early returns from a class's constructor, with the properties initialized and the `$this` methods called
+    /// before each.
+    pub constructor_returns: HashMap<(Word, Span), (WordSet, HashSet<Word>)>,
     pub closure_bind_scope: Option<ClosureBindScope>,
     pub resolved_method_calls: Vec<ResolvedMethodCall>,
     pub(crate) editor: Option<EditorArtifacts>,
@@ -89,6 +98,8 @@ pub struct AnalysisArtifacts {
     pub(crate) static_local_types: Option<WordMap<Rc<TUnion>>>,
     expression_type_checkpoints: ExpressionTypeCheckpoints,
     retain_completed_expression_types: bool,
+    pub(crate) assignment_target_log: Option<WordSet>,
+    pub(crate) loop_memos: HashMap<(u32, u32), LoopMemo>,
 }
 
 impl Default for AnalysisArtifacts {
@@ -103,6 +114,7 @@ impl AnalysisArtifacts {
         Self {
             expression_types: HashMap::default(),
             inferred_return_types: Vec::new(),
+            has_bare_return: false,
             inferred_yield_key_types: Vec::new(),
             inferred_yield_value_types: Vec::new(),
             if_true_assertions: HashMap::default(),
@@ -114,10 +126,14 @@ impl AnalysisArtifacts {
             loop_scope: None,
             fully_matched_switch_offsets: HashSet::default(),
             inferred_parameter_types: None,
+            inferred_return_type: None,
+            closure_signature_hints: HashMap::default(),
+            expected_return_type: None,
             method_initialized_properties: HashMap::default(),
             method_calls_this_methods: HashMap::default(),
             method_calls_parent_constructor: HashMap::default(),
             method_calls_parent_initializer: HashMap::default(),
+            constructor_returns: HashMap::default(),
             closure_bind_scope: None,
             resolved_method_calls: Vec::new(),
             editor: None,
@@ -127,6 +143,8 @@ impl AnalysisArtifacts {
             static_local_types: None,
             expression_type_checkpoints: ExpressionTypeCheckpoints::default(),
             retain_completed_expression_types: true,
+            assignment_target_log: None,
+            loop_memos: HashMap::default(),
         }
     }
 
@@ -136,7 +154,7 @@ impl AnalysisArtifacts {
     }
 
     pub(crate) fn should_retain_completed_expression_types(&self) -> bool {
-        self.retain_completed_expression_types || !self.expression_type_checkpoints.is_empty()
+        self.retain_completed_expression_types || self.expression_type_checkpoints.has_visible_checkpoints()
     }
 
     pub(crate) fn retains_completed_expression_types(&self) -> bool {
@@ -253,6 +271,10 @@ impl AnalysisArtifacts {
     }
 
     pub(crate) fn record_loop_assignment_target(&mut self, target: Word) {
+        if let Some(log) = &mut self.assignment_target_log {
+            log.insert(target);
+        }
+
         let mut loop_scope = self.loop_scope.as_mut();
         while let Some(scope) = loop_scope {
             if scope.tracks_assignment_targets {
@@ -316,8 +338,20 @@ impl AnalysisArtifacts {
         self.expression_type_checkpoints.finish_recording(&self.expression_types)
     }
 
-    pub(crate) fn expression_type_checkpoint_matches(&self, same: impl Fn(&TUnion, &TUnion) -> bool) -> bool {
-        self.expression_type_checkpoints.checkpoint_matches(&self.expression_types, same)
+    pub(crate) fn begin_silent_expression_type_recording(&mut self) {
+        self.expression_type_checkpoints.begin_silent_recording();
+    }
+
+    pub(crate) fn finish_silent_expression_type_recording(&mut self) -> Vec<((u32, u32), Rc<TUnion>)> {
+        self.expression_type_checkpoints.finish_silent_recording(&self.expression_types)
+    }
+
+    pub(crate) fn expression_type_checkpoint_matches(
+        &self,
+        same: impl Fn(&TUnion, &TUnion) -> bool,
+        cleaned: Option<(u32, u32)>,
+    ) -> bool {
+        self.expression_type_checkpoints.checkpoint_matches(&self.expression_types, same, cleaned)
     }
 
     pub(crate) fn finish_expression_type_checkpoint(&mut self, action: CheckpointAction) {

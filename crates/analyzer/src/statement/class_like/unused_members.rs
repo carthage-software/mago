@@ -83,6 +83,46 @@ where
     unused_members
 }
 
+/// Whether code from another file calls the method on `$this` or `static`, as after `method_exists($this, ...)`: a
+/// trait the class uses, which runs as the class, or, for a protected method, a parent class or a trait one uses.
+/// The analysis of this file sees no references from other files, while code in the same file leaves references,
+/// which only count the calls it can prove.
+fn is_called_from_another_file(
+    class_like_metadata: &ClassLikeMetadata,
+    method_name: Word,
+    is_protected: bool,
+    codebase: &CodebaseMetadata,
+) -> bool {
+    let file_id = class_like_metadata.span.file_id;
+    let calls = |caller: &ClassLikeMetadata| {
+        caller.span.file_id != file_id && caller.methods_called_on_this.contains(&method_name)
+    };
+    let traits_call = |user: &ClassLikeMetadata| {
+        user.direct_trait_names().filter_map(|used_trait| codebase.get_class_like(used_trait.as_bytes())).any(calls)
+    };
+
+    traits_call(class_like_metadata)
+        || (is_protected
+            && class_like_metadata
+                .all_parent_classes
+                .iter()
+                .filter_map(|parent| codebase.get_class_like(parent.as_bytes()))
+                .any(|parent| calls(parent) || traits_call(parent)))
+}
+
+/// Whether a trait the class uses accesses the property on `$this`, `self` or `static`: trait code runs as the
+/// class, while its analysis sees the trait, which does not declare the property.
+fn is_accessed_by_used_trait(
+    class_like_metadata: &ClassLikeMetadata,
+    property_name: Word,
+    codebase: &CodebaseMetadata,
+) -> bool {
+    class_like_metadata
+        .direct_trait_names()
+        .filter_map(|used_trait| codebase.get_class_like(used_trait.as_bytes()))
+        .any(|used_trait| used_trait.properties_accessed_on_this.contains(&property_name))
+}
+
 fn collect_checkable_members(
     class_name: Word,
     class_like_metadata: &ClassLikeMetadata,
@@ -140,6 +180,10 @@ fn collect_checkable_members(
             continue;
         }
 
+        if is_accessed_by_used_trait(class_like_metadata, *property_name, codebase) {
+            continue;
+        }
+
         if let Some(property_span) = property.name_span.or(property.span) {
             checkable_members.push(CheckableMember {
                 symbol_id: (class_name, *property_name),
@@ -170,6 +214,15 @@ fn collect_checkable_members(
         }
 
         if method_meta.visibility.is_protected() && !is_final {
+            continue;
+        }
+
+        if is_called_from_another_file(
+            class_like_metadata,
+            *method_name,
+            method_meta.visibility.is_protected(),
+            codebase,
+        ) {
             continue;
         }
 
@@ -428,6 +481,10 @@ pub fn check_write_only_properties<A>(
 
         let symbol_id: SymbolIdentifier = (class_name, *property_name);
         if unused_members.contains(&symbol_id) {
+            continue;
+        }
+
+        if is_accessed_by_used_trait(class_like_metadata, *property_name, context.codebase) {
             continue;
         }
 

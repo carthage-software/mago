@@ -67,7 +67,11 @@ test_case!(opening_tag_on_own_line);
 test_case!(opening_tag_on_own_line_disabled);
 test_case!(combine_opening_tag_and_declare);
 test_case!(combine_opening_tag_and_declare_with_comment);
+test_case!(opening_tag_with_namespace_and_trailing_close_tag);
+test_case!(opening_tag_with_namespace_and_trailing_close_tag_without_newline);
+test_case!(opening_tag_with_close_tag_ending_statement);
 test_case!(callee_needs_parens);
+test_case!(binary_before_static_access);
 test_case!(php83_instantiation_with_member_access_parentheses, PHPVersion::PHP83);
 test_case!(php84_instantiation_with_member_access_parentheses, PHPVersion::PHP84);
 test_case!(php83_instantiation_with_member_access_parentheses_disabled, PHPVersion::PHP83);
@@ -142,6 +146,7 @@ test_case!(inline_php);
 test_case!(inline_html_alignment);
 test_case!(inline_echo);
 test_case!(inline_php_closing_tag_idempotency);
+test_case!(inline_php_alignment_after_broken_tag_line);
 test_case!(broken_concatenation_chain_is_indented);
 test_case!(statement_terminator_stays_on_last_line);
 test_case!(parameter_attributes);
@@ -156,6 +161,8 @@ test_case!(echo_single_expanding_value);
 test_case!(closing_tag_removed);
 test_case!(closing_tag_preserved);
 test_case!(inline_comment_before_closing_tag);
+test_case!(comment_before_removed_closing_tag);
+test_case!(comment_before_preserved_closing_tag);
 test_case!(single_quote_string);
 test_case!(double_quote_string);
 test_case!(uppercase_literal_keyword);
@@ -172,6 +179,12 @@ test_case!(switch_case_comments);
 test_case!(try_catch_trailing_comment);
 test_case!(html_template);
 test_case!(complex_html_template);
+test_case!(template_indentation_matches_use_tabs);
+test_case!(template_indentation_matches_use_spaces);
+test_case!(template_indentation_zero_tab_width);
+test_case!(template_indentation_between_tab_stops);
+test_case!(template_indentation_between_tab_stops_indented_heredoc);
+test_case!(template_indentation_heredoc);
 test_case!(attributes);
 test_case!(keyword_as_method_name);
 test_case!(parens_around_closure);
@@ -255,6 +268,7 @@ test_case!(indent_binary_expression_continuation);
 test_case!(preserve_breaking_parameter_list_promoted_properties);
 test_case!(hooks_always_break);
 test_case!(inline_abstract_property_hooks);
+test_case!(inline_abstract_property_hooks_with_comments);
 test_case!(do_not_inline_abstract_property_hooks);
 test_case!(comments_are_preserved);
 test_case!(array_comment);
@@ -337,6 +351,8 @@ test_case!(class_member_format_ignore_next_hooked_property);
 test_case!(class_member_format_ignore_next_interface_constant);
 test_case!(class_member_format_ignore_next_backed_enum);
 test_case!(class_member_format_ignore_in_nested_anonymous_class);
+test_case!(format_ignore_keeps_preceding_comments);
+test_case!(format_ignore_keeps_preceding_comments_sorted);
 test_case!(align_assignment_like);
 test_case!(align_statement_like);
 test_case!(align_array_like);
@@ -368,6 +384,8 @@ test_case!(null_type_hint_question_reorders_null_last);
 test_case!(comment_placement_binary);
 test_case!(comment_placement_conditional);
 test_case!(comment_placement_conditional_preserve);
+test_case!(comment_placement_elvis_chain);
+test_case!(comment_placement_nested_left_chain);
 test_case!(unary_prefix_block_comment);
 test_case!(comment_placement_grouping_parens, PHPVersion::PHP85);
 test_case!(fits_line_suffix);
@@ -536,6 +554,7 @@ test_case!(idempotency_arrow_fn_returns_keyed_array_with_call);
 test_case!(idempotency_anon_class_with_leading_docblock);
 test_case!(idempotency_null_coalesce_chain_new_expr);
 test_case!(idempotency_comment_before_call_args);
+test_case!(idempotency_comment_before_braceless_body);
 test_case!(idempotency_mixed_breaking_logical_chain);
 test_case!(idempotency_negated_logical_group, PHPVersion::PHP85);
 test_case!(idempotency_preserved_logical_groups);
@@ -557,11 +576,14 @@ test_case!(issue_2524_binary_expression);
 test_case!(issue_2584);
 test_case!(issue_2587);
 test_case!(issue_2588);
+test_case!(issue_2604);
 test_case!(issue_2634);
 test_case!(issue_2643);
 test_case!(issue_2645);
 test_case!(issue_2646);
+test_case!(issue_2665);
 test_case!(issue_2668);
+test_case!(issue_2783);
 test_case!(idempotency_docblock_before_parameter);
 test_case!(idempotency_html_echo_ternary_break);
 test_case!(idempotency_inline_echo_mid_line_call);
@@ -590,6 +612,42 @@ test_case!(idempotency_operator_at_line_end);
 test_case!(idempotency_pint_preset);
 test_case!(idempotency_preserved_chain_first_method);
 test_case!(idempotency_sort_class_methods);
+test_case!(issue_2806);
+test_case!(issue_3169);
+test_case!(issue_3206);
+test_case!(issue_3206_concatenation);
+test_case!(double_unary_sign);
+test_case!(low_precedence_operand_of_yield_and_print);
+test_case!(pipe_and_assignment_operand_parentheses);
+test_case!(open_ended_operand_before_operator);
+test_case!(clone_number_before_concatenation);
+test_case!(instanceof_number_after_concatenation);
+test_case!(number_as_accessed_or_called_expression);
+test_case!(issue_3209);
+test_case!(issue_2916);
+
+#[test]
+fn trailing_closing_tag_as_braceless_body() {
+    let cases: &[(&[u8], &[u8])] = &[
+        (b"<?php\n\nif ($a) ?>\n", b"<?php\n\nif ($a)\n    ?>\n"),
+        (b"<?php\n\nif ($a) echo 1; elseif ($b) ?>\n", b"<?php\n\nif ($a)\n    echo 1;\nelseif ($b)\n    ?>\n"),
+        (b"<?php\n\nif ($a) echo 1; else ?>\n", b"<?php\n\nif ($a)\n    echo 1;\nelse\n    ?>\n"),
+        (b"<?php\n\nwhile ($a) ?>\n", b"<?php\n\nwhile ($a)\n    ?>\n"),
+        (b"<?php\n\nfor (;;) ?>\n", b"<?php\n\nfor (;;)\n    ?>\n"),
+        (b"<?php\n\nforeach ($items as $item) ?>\n", b"<?php\n\nforeach ($items as $item)\n    ?>\n"),
+        (b"<?php\n\ndeclare(ticks=1) ?>\n", b"<?php\n\ndeclare(ticks=1)\n    ?>\n"),
+    ];
+
+    for &(code, expected) in cases {
+        let arena = LocalArena::new();
+        let formatter = Formatter::new(&arena, PHPVersion::PHP84, FormatSettings::default());
+        let first = formatter.format_code(Cow::Borrowed(b"code.php"), Cow::Borrowed(code)).unwrap();
+        assert_code_eq(expected, first, "Formatted code does not match expected");
+
+        let second = formatter.format_code(Cow::Borrowed(b"code.php"), Cow::Owned(first.to_vec())).unwrap();
+        assert_code_eq(first, second, "Formatted code is not idempotent");
+    }
+}
 
 #[test]
 fn issue_2475_2491_and_2524_settings() {

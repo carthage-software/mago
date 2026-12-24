@@ -105,7 +105,14 @@ impl<'arena> Expression<'arena> {
                     && operation.rhs.is_constant(version, initialization)
             }
             Self::UnaryPrefix(operation) => {
-                operation.operator.is_constant() && operation.operand.is_constant(version, initialization)
+                (operation.operator.is_constant()
+                    || (operation.operator.is_cast()
+                        && !matches!(
+                            operation.operator,
+                            UnaryPrefixOperator::VoidCast(..) | UnaryPrefixOperator::UnsetCast(..)
+                        )
+                        && version.is_supported(Feature::CastInConstantExpressions)))
+                    && operation.operand.is_constant(version, initialization)
             }
             Self::UnaryPostfix(operation) => {
                 operation.operator.is_constant() && operation.operand.is_constant(version, initialization)
@@ -120,8 +127,15 @@ impl<'arena> Expression<'arena> {
             Self::Parenthesized(expression) => expression.expression.is_constant(version, initialization),
             Self::Access(access) => match access {
                 Access::ClassConstant(ClassConstantAccess { class, constant, .. }) => {
-                    matches!(constant, ClassLikeConstantSelector::Identifier(_))
-                        && class.is_constant(version, initialization)
+                    class.is_constant(version, initialization)
+                        && match constant {
+                            ClassLikeConstantSelector::Identifier(_) => true,
+                            ClassLikeConstantSelector::Expression(selector) => {
+                                version.is_supported(Feature::DynamicClassConstantAccess)
+                                    && selector.expression.is_constant(version, initialization)
+                            }
+                            ClassLikeConstantSelector::Missing(_) => false,
+                        }
                 }
                 Access::Property(PropertyAccess { object, property, .. }) => {
                     matches!(property, ClassLikeMemberSelector::Identifier(_))
@@ -383,9 +397,23 @@ impl<'arena> Expression<'arena> {
         match self {
             Expression::Variable(_) => true,
             Expression::ArrayAccess(array_access) => array_access.array.is_referenceable(include_calls),
-            Expression::Access(Access::Property(_) | Access::StaticProperty(_)) => true,
+            Expression::Access(Access::Property(_) | Access::StaticProperty(_)) => !self.is_nullsafe_chain(),
             Expression::Pipe(_) if include_calls => true,
-            Expression::Call(call) if include_calls && !call.is_null_safe() => true,
+            Expression::Call(_) if include_calls => !self.is_nullsafe_chain(),
+            _ => false,
+        }
+    }
+
+    /// Whether this access or call short-circuits through a `?->` somewhere down its chain.
+    #[must_use]
+    pub fn is_nullsafe_chain(&self) -> bool {
+        match self {
+            Expression::Access(Access::NullSafeProperty(_)) | Expression::Call(Call::NullSafeMethod(_)) => true,
+            Expression::Access(Access::Property(access)) => access.object.is_nullsafe_chain(),
+            Expression::Access(Access::StaticProperty(access)) => access.class.is_nullsafe_chain(),
+            Expression::Call(Call::Method(call)) => call.object.is_nullsafe_chain(),
+            Expression::Call(Call::StaticMethod(call)) => call.class.is_nullsafe_chain(),
+            Expression::ArrayAccess(array_access) => array_access.array.is_nullsafe_chain(),
             _ => false,
         }
     }
@@ -454,11 +482,7 @@ impl<'arena> Expression<'arena> {
     }
 }
 
-impl HasSpan for Parenthesized<'_> {
-    fn span(&self) -> Span {
-        self.left_parenthesis.join(self.right_parenthesis)
-    }
-}
+mago_span::span_of_fields!(Parenthesized<'_>, left_parenthesis, right_parenthesis);
 
 impl HasSpan for Expression<'_> {
     fn span(&self) -> Span {

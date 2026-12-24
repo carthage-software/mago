@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -23,30 +22,13 @@ pub struct NoEvalRule {
     cfg: NoEvalConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoEvalConfig {
-    pub level: Level,
-}
-
-impl Default for NoEvalConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for NoEvalConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoEvalConfig, Level::Error);
 
 impl LintRule for NoEvalRule {
     type Config = NoEvalConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Eval",
             code: "no-eval",
             description: indoc! {"
@@ -67,15 +49,11 @@ impl LintRule for NoEvalRule {
             category: Category::Safety,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::EvalConstruct];
-
-        TARGETS
+        &[NodeKind::EvalConstruct]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

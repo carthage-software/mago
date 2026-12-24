@@ -1,22 +1,29 @@
 use foldhash::HashSet;
+use std::rc::Rc;
 
 use mago_allocator::Arena;
 use mago_bytes::BytesDisplay;
 use mago_codex::context::ScopeContext;
 use mago_span::HasSpan;
 use mago_syntax::cst::ArrowFunction;
+use mago_syntax::cst::Node;
 use mago_word::word;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
 use crate::context::Context;
 use crate::context::block::BlockContext;
+use crate::context::utils::inherit_too_wide_thrown_exceptions;
 use crate::error::AnalysisError;
+use crate::statement::attributes::AttributeTarget;
+use crate::statement::attributes::analyze_attributes;
 use crate::statement::function_like::FunctionLikeBody;
 use crate::statement::function_like::analyze_function_like;
 use crate::statement::function_like::resolve_closure_like_type;
 use crate::statement::function_like::unused_parameter;
 use crate::utils::expression::variable::get_variables_referenced_in_expression;
+use crate::utils::expression::variable::get_variables_with_mutated_objects;
+use crate::utils::expression::variable::is_readonly_property_chain;
 use crate::utils::missing_type_hints;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
@@ -29,6 +36,14 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
     where
         A: Arena,
     {
+        analyze_attributes(
+            context,
+            block_context,
+            artifacts,
+            self.attribute_lists.as_slice(),
+            AttributeTarget::Function,
+        )?;
+
         let s = self.span();
 
         let Some(function_metadata) = context.codebase.get_closure_at(context.source_file, s) else {
@@ -58,9 +73,43 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
         }
 
         let mut inner_block_context = BlockContext::new(scope, context.settings.register_super_globals);
+        inner_block_context.known_functions.clone_from(&block_context.known_functions);
+        inner_block_context.known_constants.clone_from(&block_context.known_constants);
+        inner_block_context.flags.set_has_extracted_variables(block_context.flags.has_extracted_variables());
+
+        if !inner_block_context.scope.is_static()
+            && artifacts.closure_bind_scope.as_ref().is_none_or(|bind_scope| bind_scope.class_name.is_none())
+            && let Some(this_type) = block_context.locals.get(&word(b"$this"))
+        {
+            inner_block_context.locals.insert(word(b"$this"), Rc::clone(this_type));
+        }
 
         let variables = get_variables_referenced_in_expression(self.expression, true);
         let params = self.parameter_list.parameters.iter().map(|param| param.variable.name).collect::<HashSet<_>>();
+
+        let (mutated_objects, writes_static_property) =
+            get_variables_with_mutated_objects(Node::Expression(self.expression));
+        block_context.closure_writes_static_properties |= writes_static_property;
+        if self.r#static.is_none() && mutated_objects.contains(b"$this".as_slice()) {
+            block_context.closure_captured_variables.insert(word(b"$this"));
+        }
+
+        let captured = variables
+            .iter()
+            .map(|(variable, _)| *variable)
+            .filter(|variable| *variable != b"$this" && !params.contains(variable))
+            .collect::<HashSet<_>>();
+
+        for (variable_id, variable_type) in &block_context.locals {
+            let bytes = variable_id.as_bytes();
+            if let Some(bracket) = memchr::memchr(b'[', bytes)
+                && captured.contains(&bytes[..bracket])
+                && memchr::memmem::find(bytes, b"->").is_none()
+                && offset_keys_are_captured(&bytes[bracket..], &captured)
+            {
+                inner_block_context.locals.insert(*variable_id, Rc::clone(variable_type));
+            }
+        }
 
         for (variable, _) in variables {
             if variable == b"$this" || params.contains(&variable) {
@@ -74,12 +123,27 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
             }
 
             block_context.add_conditionally_referenced_variable(variable);
+            if mutated_objects.contains(variable) {
+                block_context.closure_captured_variables.insert(variable_atom);
+            }
 
             if let Some(existing_type) = block_context.locals.get(&variable_atom).cloned() {
                 inner_block_context.locals.insert(variable_atom, existing_type);
+
+                if block_context.possibly_undefined_variable_ids.contains(&variable_atom) {
+                    inner_block_context.possibly_undefined_variable_ids.insert(variable_atom);
+                }
             }
 
             inner_block_context.variables_possibly_in_scope.insert(variable_atom);
+        }
+
+        for (variable_id, variable_type) in &block_context.locals {
+            if variable_id.as_bytes().windows(2).any(|window| window == b"->")
+                && is_readonly_property_chain(context.codebase, &block_context.locals, variable_id.as_bytes())
+            {
+                inner_block_context.locals.insert(*variable_id, Rc::clone(variable_type));
+            }
         }
 
         if !context.settings.allow_implicit_pipe_callable_types || !block_context.flags.inside_pipe_callable() {
@@ -114,7 +178,11 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
             self.return_type_hint.as_ref(),
         );
 
-        let inferred_parameter_types = artifacts.inferred_parameter_types.take();
+        let (inferred_parameter_types, inferred_return_type) =
+            match artifacts.closure_signature_hints.remove(&self.span()) {
+                Some((parameter_types, return_type)) => (Some(parameter_types), return_type),
+                None => (artifacts.inferred_parameter_types.take(), artifacts.inferred_return_type.take()),
+            };
         let inner_artifacts = analyze_function_like(
             context,
             artifacts,
@@ -123,7 +191,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
             &self.parameter_list,
             FunctionLikeBody::Expression(self.expression),
             inferred_parameter_types,
+            inferred_return_type,
         )?;
+
+        if block_context.flags.inside_call() {
+            inherit_too_wide_thrown_exceptions(context, block_context, &inner_block_context);
+        }
 
         let resulting_closure = resolve_closure_like_type(
             context,
@@ -132,6 +205,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
             &inner_block_context.scope,
             inner_block_context.flags.has_returned(),
             inner_artifacts,
+            false,
         );
 
         artifacts.set_expression_type(self, resulting_closure);
@@ -147,6 +221,19 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrowFunction<'arena> {
 
         Ok(())
     }
+}
+
+/// Whether every variable an offset path reads as a key, as in `[$k]`, is captured too.
+fn offset_keys_are_captured(path: &[u8], captured: &HashSet<&[u8]>) -> bool {
+    memchr::memmem::find_iter(path, b"[$").all(|start| {
+        let name = &path[start + 1..];
+        let end = name[1..]
+            .iter()
+            .position(|byte| !(byte.is_ascii_alphanumeric() || *byte == b'_'))
+            .map_or(name.len(), |length| length + 1);
+
+        captured.contains(&name[..end])
+    })
 }
 
 #[cfg(test)]

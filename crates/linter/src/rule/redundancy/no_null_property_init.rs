@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -28,34 +27,13 @@ pub struct NoNullPropertyInitRule {
     cfg: NoNullPropertyInitConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoNullPropertyInitConfig {
-    pub level: Level,
-}
-
-impl Default for NoNullPropertyInitConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for NoNullPropertyInitConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoNullPropertyInitConfig, Level::Help, disabled);
 
 impl LintRule for NoNullPropertyInitRule {
     type Config = NoNullPropertyInitConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Null Property Initialization",
             code: "no-null-property-init",
             description: indoc! {"
@@ -80,15 +58,11 @@ impl LintRule for NoNullPropertyInitRule {
             "},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::PlainProperty];
-
-        TARGETS
+        &[NodeKind::PlainProperty]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

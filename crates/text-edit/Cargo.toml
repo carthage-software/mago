@@ -20,4 +20,3 @@ default = []
 serde = ["dep:serde"]
 
 [dev-dependencies]
-pretty_assertions = { workspace = true }

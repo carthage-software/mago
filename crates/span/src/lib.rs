@@ -12,6 +12,41 @@ use std::ops::RangeBounds;
 use mago_database::file::FileId;
 use mago_database::file::HasFileId;
 
+/// Implements [`HasSpan`] for a struct from the span of one field, or from the first field's start to the last's end.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! span_of_fields {
+    ($type:ty, $field:tt) => {
+        impl $crate::HasSpan for $type {
+            fn span(&self) -> $crate::Span {
+                self.$field.span()
+            }
+        }
+    };
+    ($type:ty, $first:tt, $last:tt) => {
+        impl $crate::HasSpan for $type {
+            fn span(&self) -> $crate::Span {
+                self.$first.span().join(self.$last.span())
+            }
+        }
+    };
+}
+
+/// Implements [`HasSpan`] for an enum whose variants each wrap a value with a span.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! span_of_variants {
+    ($type:ty, $($variant:ident),+) => {
+        impl $crate::HasSpan for $type {
+            fn span(&self) -> $crate::Span {
+                match self {
+                    $(Self::$variant(inner) => inner.span(),)+
+                }
+            }
+        }
+    };
+}
+
 /// Represents a specific byte offset within a single source file.
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

@@ -40,6 +40,9 @@ pub struct PropertyHookMetadata {
     /// Return type from @return docblock (for get hooks).
     pub return_type_metadata: Option<TypeMetadata>,
 
+    /// Exception types from `@throws` docblock tags.
+    pub thrown_types: Vec<TypeMetadata>,
+
     /// Whether this hook has a docblock comment.
     pub has_docblock: bool,
 

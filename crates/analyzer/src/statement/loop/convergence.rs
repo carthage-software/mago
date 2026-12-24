@@ -28,11 +28,17 @@ use crate::context::scope::loop_scope::LoopScope;
 #[cfg(test)]
 thread_local! {
     static SKIPPED_PASSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static BODY_PASSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
 pub(super) fn record_skipped_passes(count: usize) {
     SKIPPED_PASSES.with(|skipped| skipped.set(skipped.get() + count));
+}
+
+#[cfg(test)]
+pub(super) fn record_body_pass() {
+    BODY_PASSES.with(|passes| passes.set(passes.get() + 1));
 }
 
 pub(super) fn supports_context<'ctx, A>(
@@ -150,6 +156,7 @@ impl<'ctx> Snapshot<'ctx> {
         scope: &LoopScope,
         artifacts: &AnalysisArtifacts,
         issues_empty: bool,
+        cleaned: Option<(u32, u32)>,
     ) -> bool
     where
         A: Arena,
@@ -165,11 +172,11 @@ impl<'ctx> Snapshot<'ctx> {
             && same_block(&self.pre_loop, pre_loop)
             && same_scope(&self.loop_scope, scope)
             && same_artifact_inputs(&self.artifacts, artifacts)
-            && artifacts.expression_type_checkpoint_matches(same_union)
+            && artifacts.expression_type_checkpoint_matches(same_union, cleaned)
     }
 }
 
-fn output_lengths(artifacts: &AnalysisArtifacts) -> [usize; 6] {
+pub(super) fn output_lengths(artifacts: &AnalysisArtifacts) -> [usize; 6] {
     [
         artifacts.inferred_return_types.len(),
         artifacts.inferred_yield_key_types.len(),
@@ -282,7 +289,7 @@ fn same_clauses(left: &[Rc<Clause>], right: &[Rc<Clause>]) -> bool {
         })
 }
 
-fn same_block(left: &BlockContext<'_>, right: &BlockContext<'_>) -> bool {
+pub(super) fn same_block(left: &BlockContext<'_>, right: &BlockContext<'_>) -> bool {
     same_types(&left.locals, &right.locals)
         && same_references(left, right)
         && same_flow(left, right)
@@ -313,7 +320,7 @@ fn same_types(left: &WordMap<Rc<TUnion>>, right: &WordMap<Rc<TUnion>>) -> bool {
         && left.iter().all(|(variable, left)| right.get(variable).is_some_and(|right| same_union(left, right)))
 }
 
-fn same_union(left: &TUnion, right: &TUnion) -> bool {
+pub(super) fn same_union(left: &TUnion, right: &TUnion) -> bool {
     std::ptr::eq(left, right)
         || (left.flags == right.flags && std::ptr::eq(left.types.as_ref(), right.types.as_ref()))
         || (left.cmp(right).is_eq() && same_child_exceptions(left, right))
@@ -391,6 +398,7 @@ fn same_flow(left: &BlockContext<'_>, right: &BlockContext<'_>) -> bool {
         && left.possibly_assigned_variable_ids == right.possibly_assigned_variable_ids
         && left.derived_local_sources == right.derived_local_sources
         && left.class_string_sources == right.class_string_sources
+        && left.object_alias_sources == right.object_alias_sources
         && left.possibly_undefined_variable_ids == right.possibly_undefined_variable_ids
         && same_clauses(&left.clauses, &right.clauses)
         && same_clauses(&left.reconciled_expression_clauses, &right.reconciled_expression_clauses)
@@ -401,6 +409,9 @@ fn same_flow(left: &BlockContext<'_>, right: &BlockContext<'_>) -> bool {
         && left.parent_conflicting_clause_variables == right.parent_conflicting_clause_variables
         && left.control_actions == right.control_actions
         && left.possibly_thrown_exceptions == right.possibly_thrown_exceptions
+        && left.possibly_thrown_generic_exceptions == right.possibly_thrown_generic_exceptions
+        && left.possibly_thrown_exceptions_for_too_wide == right.possibly_thrown_exceptions_for_too_wide
+        && left.possibly_thrown_generic_exceptions_for_too_wide == right.possibly_thrown_generic_exceptions_for_too_wide
         && left.definitely_initialized_properties == right.definitely_initialized_properties
         && left.possibly_initialized_properties == right.possibly_initialized_properties
         && left.definitely_uninitialized_property_ids == right.definitely_uninitialized_property_ids
@@ -424,7 +435,7 @@ fn same_scope(left: &LoopScope, right: &LoopScope) -> bool {
         && same_types(&left.possibly_redefined_loop_variables, &right.possibly_redefined_loop_variables)
         && same_types(&left.possibly_redefined_loop_parent_variables, &right.possibly_redefined_loop_parent_variables)
         && same_types(&left.possibly_defined_loop_parent_variables, &right.possibly_defined_loop_parent_variables)
-        && same_types(&left.by_reference_loop_mutations, &right.by_reference_loop_mutations)
+        && same_types(&left.possibly_defined_loop_variables, &right.possibly_defined_loop_variables)
         && left.assignment_targets == right.assignment_targets
         && left.tracks_assignment_targets == right.tracks_assignment_targets
         && left.variables_possibly_in_scope == right.variables_possibly_in_scope
@@ -543,6 +554,7 @@ mod tests {
                 .all(|(a, b)| same_union(a, b))
         );
         assert_eq!(original.resolved_method_calls, optimized.resolved_method_calls);
+        assert_eq!(original.constructor_returns, optimized.constructor_returns);
         assert_eq!(
             format!("{:?}", original.pending_readonly_property_writes),
             format!("{:?}", optimized.pending_readonly_property_writes)
@@ -571,6 +583,339 @@ mod tests {
             3,
         );
         assert!(skipped > 0, "the fixture must exercise the fixed-point path");
+    }
+
+    fn count_body_passes(source: &str) -> usize {
+        let arena = LocalArena::new();
+        let file = File::ephemeral(Cow::Borrowed(b"passes.php"), Cow::Owned(source.as_bytes().to_vec()));
+        let program = parse_file(&arena, &file);
+        let names = NameResolver::new(&arena).resolve(program);
+        let settings = Settings::default();
+        let mut codebase = scan_program(&arena, &file, program, &names, settings.version);
+        let mut references = SymbolReferences::new();
+        populate_codebase(&mut codebase, &mut references, WordSet::default(), HashSet::default());
+        let registry = PluginRegistry::with_library_providers();
+        let mut result = AnalysisResult::new(references);
+        BODY_PASSES.with(|passes| passes.set(0));
+        Analyzer::new(&arena, &file, &names, &codebase, &registry, settings)
+            .analyze(program, &mut result)
+            .unwrap_or_else(|error| panic!("{error}"));
+        assert!(!result.issues.is_empty(), "the fixture must record issues in the loop body");
+        BODY_PASSES.with(std::cell::Cell::get)
+    }
+
+    #[test]
+    fn a_variable_of_a_nested_loop_does_not_add_a_pass() {
+        let passes = count_body_passes(
+            "<?php
+            function nested(array $rows, array $columns): void {
+                foreach ($rows as $row) {
+                    foreach ($columns as $column) {
+                        echo $row . $column;
+                    }
+                }
+            }
+        ",
+        );
+        assert_eq!(passes, 1, "a nested loop's own variable must not force another pass of the outer loop");
+    }
+
+    #[test]
+    fn issue_2742() {
+        let skipped = assert_analysis_parity(
+            "<?php
+            /** @param list<array<string, string>> $rows */
+            function nested(array $rows): void {
+                foreach ($rows as $outer) {
+                    $first = $outer['k'] ?? null;
+                    if ($first === 'skip') {
+                        $skipped = 1;
+                        continue;
+                    }
+                    foreach ($rows as $inner) {
+                        $second = $inner['k'] ?? null;
+                        if ($second === null) {
+                            $items = [];
+                        }
+                        $items[] = $second;
+                    }
+                    echo $first, count($items);
+                }
+            }
+        ",
+            4,
+        );
+        assert!(skipped >= 2, "seeded loop variables must not delay convergence");
+    }
+
+    #[test]
+    fn accumulators_in_nested_loops_converge_after_one_pass() {
+        let skipped = assert_analysis_parity(
+            "<?php
+            /** @param list<array<string, string>> $rows */
+            function nested(array $rows): void {
+                $outer = [];
+                foreach ($rows as $row) {
+                    $first = $row['k'] ?? null;
+                    if ($first === 'skip') {
+                        $outer[] = $first;
+                        continue;
+                    }
+                    $inner = [];
+                    foreach ($rows as $other) {
+                        $second = $other['k'] ?? null;
+                        if ($second === 'skip') {
+                            $inner[] = $second;
+                            continue;
+                        }
+                        echo count($inner);
+                    }
+                    echo count($outer);
+                }
+            }
+        ",
+            4,
+        );
+        assert!(skipped >= 3, "a pass that only changes body expression types must not block convergence");
+    }
+
+    #[test]
+    fn replayed_nested_loops_preserve_diagnostics_and_artifacts() {
+        for source in [
+            "<?php
+            /** @param list<array<string, string>> $rows */
+            function carried(array $rows): void {
+                foreach ($rows as $first) {
+                    $a = $first['k'] ?? null;
+                    if ($a === null) { $out = []; }
+                    if ($a === 'skip') { $out[] = $a; $n = count($out); continue; }
+                    foreach ($rows as $second) {
+                        $b = $second['k'] ?? null;
+                        if ($b === null) { $inner = []; }
+                        if ($b === 'skip') { $inner[] = $b; continue; }
+                        foreach ($rows as $third) {
+                            $c = $third['k'] ?? null;
+                            if ($c === null) { $deep = []; }
+                            if ($c === 'skip') { $deep[] = $c; continue; }
+                            echo $deep ? 'y' : 'n';
+                        }
+                        echo $inner ? 'y' : 'n';
+                    }
+                    echo $out ? 'y' : 'n';
+                }
+            }",
+            "<?php
+            /** @param list<array<string, string>> $rows */
+            function initialized(array $rows): void {
+                $out = [];
+                foreach ($rows as $first) {
+                    $a = $first['k'] ?? null;
+                    if ($a === 'skip') { $out[] = $a; continue; }
+                    $inner = [];
+                    foreach ($rows as $second) {
+                        $b = $second['k'] ?? null;
+                        if ($b === 'skip') { $inner[] = $b; continue; }
+                        $deep = [];
+                        foreach ($rows as $third) {
+                            $c = $third['k'] ?? null;
+                            if ($c === 'skip') { $deep[] = $c; continue; }
+                            echo count($deep);
+                        }
+                        echo count($inner);
+                    }
+                    echo count($out);
+                }
+            }",
+            "<?php
+            /** @param list<list<int>> $rows */
+            function broken(array $rows): int {
+                foreach ($rows as $row) {
+                    if ($row === []) { break; }
+                    foreach ($row as $cell) {
+                        $last = $cell;
+                        foreach ($row as $other) { $sum = $other + $cell; }
+                    }
+                }
+                return $last + $sum;
+            }",
+        ] {
+            assert_analysis_parity(source, 4);
+        }
+    }
+
+    #[test]
+    fn replayed_nested_loops_suggest_variables_of_later_passes() {
+        assert_analysis_parity(
+            "<?php
+            function next_row(): int|false { return 1; }
+
+            /** @param list<int> $rows */
+            function report(array $rows): void {
+                foreach ($rows as $row) {
+                    while ($line = next_row()) {
+                        while (next_row()) {
+                            echo $cont;
+                        }
+                        $line = $count;
+                    }
+                    $count = $row;
+                }
+            }",
+            4,
+        );
+    }
+
+    #[test]
+    fn a_nested_loop_keeps_the_type_of_its_inline_var_docblock() {
+        assert_analysis_parity(
+            "<?php
+            /** @param list<int> $rows */
+            function scan(array $rows, mixed $mode): void {
+                foreach ($rows as $row) {
+                    switch ($mode) {
+                        case 1:
+                            do {
+                            } while ($last_text);
+                            break;
+                        default:
+                            while ($more) {
+                                /** @var string $last_text */
+                                $more = 1;
+                            }
+                    }
+                }
+                if ($last_text) {
+                    echo $last_text;
+                }
+            }",
+            4,
+        );
+    }
+
+    #[test]
+    fn nested_loops_reuse_the_results_of_all_earlier_passes() {
+        let source = "<?php
+            function nested(array $rows): void {
+                foreach ($rows as $first) {
+                    $a = 0;
+                    foreach ($rows as $second) {
+                        $b = 0;
+                        foreach ($rows as $third) {
+                            $c = 0;
+                            foreach ($rows as $fourth) {
+                                $d = 0;
+                                foreach ($rows as $fifth) {
+                                    $a++;
+                                    $b++;
+                                    $c++;
+                                    $d++;
+                                    echo $fifth;
+                                }
+                                echo $d;
+                            }
+                            echo $c;
+                        }
+                        echo $b;
+                    }
+                    echo $a;
+                }
+            }";
+        assert_analysis_parity(source, 4);
+        assert_eq!(count_body_passes(source), 30, "a nested loop must not run again for a state it has already seen");
+    }
+
+    fn nested_loop_with(statement: &str) -> String {
+        format!(
+            "<?php
+            function nested(array $rows): void {{
+                $a = $b = $c = null;
+                foreach ($rows as $first) {{
+                    $c = $b;
+                    $b = $a;
+                    $a = $first;
+                    $count = 0;
+                    foreach ($rows as $second) {{
+                        $count++;
+                        {statement}
+                        echo $second;
+                    }}
+                    echo $count;
+                }}
+                echo $c;
+            }}"
+        )
+    }
+
+    #[test]
+    fn the_last_pass_reuses_the_results_of_a_nested_loop() {
+        let source = nested_loop_with("");
+        assert_analysis_parity(&source, 4);
+        assert_eq!(count_body_passes(&source), 6, "the last pass must not analyze a nested loop again");
+    }
+
+    #[test]
+    fn the_last_pass_analyzes_a_nested_loop_with_a_function_again() {
+        for statement in ["function () { return 1; };", "fn() => 1;", "function inner(): void {}"] {
+            assert_eq!(count_body_passes(&nested_loop_with(statement)), 8, "{statement}");
+        }
+    }
+
+    #[test]
+    fn nested_loops_that_always_run_reuse_their_results() {
+        let source = "<?php
+            function nested(array $rows, string $name): void {
+                $total = 0;
+                for ($first = 0; $first < 3; $first++) {
+                    $a = 0;
+                    for ($second = 0; $second < 3; $second++) {
+                        $b = 0;
+                        for ($third = 0; $third < 3; $third++) {
+                            $a++;
+                            $b++;
+                            $total += $third;
+                            echo $rows[$third];
+                        }
+                        echo $b;
+                    }
+                    echo $a;
+                }
+                echo $total;
+                unset($name);
+                echo $name;
+            }";
+        assert_analysis_parity(source, 4);
+        assert_eq!(
+            count_body_passes(source),
+            14,
+            "a nested loop that always runs must not run again for a state it has already seen"
+        );
+    }
+
+    #[test]
+    fn a_reused_loop_result_restores_its_constructor_returns() {
+        assert_analysis_parity(
+            "<?php
+            final class LastMatch {
+                public int $match;
+
+                /** @param list<int> $rows */
+                public function __construct(array $rows, int $tries) {
+                    foreach ($rows as $row) {
+                        while ($tries > 0) {
+                            foreach ($rows as $candidate) {
+                                $tries = $candidate;
+                                if ($candidate === $row) {
+                                    return;
+                                }
+                            }
+                            $this->match = $tries;
+                        }
+                    }
+                    $this->match = 0;
+                }
+            }",
+            4,
+        );
     }
 
     #[test]
@@ -772,9 +1117,9 @@ mod tests {
         artifacts.begin_expression_type_checkpoint();
         artifacts.begin_expression_type_checkpoint();
         artifacts.extend_expression_types([((0, 1), Rc::new(get_string()))]);
-        assert!(!artifacts.expression_type_checkpoint_matches(same_union));
+        assert!(!artifacts.expression_type_checkpoint_matches(same_union, None));
         artifacts.finish_expression_type_checkpoint(CheckpointAction::Keep);
-        assert!(!artifacts.expression_type_checkpoint_matches(same_union));
+        assert!(!artifacts.expression_type_checkpoint_matches(same_union, None));
         artifacts.finish_expression_type_checkpoint(CheckpointAction::Rollback);
         assert!(Rc::ptr_eq(&artifacts.expression_types[&(0, 1)], &original));
         assert!(artifacts.detach_expression_type_checkpoints().is_none());
@@ -788,5 +1133,32 @@ mod tests {
         after.possibly_undefined_variable_ids.insert(word("$a"));
         assert!(same_types(&before.locals, &after.locals));
         assert!(!same_flow(&before, &after));
+    }
+
+    #[test]
+    fn a_loop_inside_a_try_keeps_its_throws_for_the_catch() {
+        assert_analysis_parity(
+            "<?php
+            function f(array $xs, array $ys): void {
+                $a = 0;
+                foreach ($xs as $_) {
+                    try {
+                        foreach ($ys as $y) {
+                            $w = 1;
+                            if ($y) {
+                                throw new Exception();
+                            }
+                        }
+                        unset($w, $y);
+                    } catch (Exception) {
+                        echo $w;
+                    }
+                    $a = $a === 0 ? 'x' : 1.5;
+                }
+                echo $a;
+            }
+        ",
+            1,
+        );
     }
 }

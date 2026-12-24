@@ -1,7 +1,6 @@
 use indoc::indoc;
 use mago_allocator::Arena;
 use mago_text_edit::TextEdit;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -25,30 +24,13 @@ pub struct LowercaseKeywordRule {
     cfg: LowercaseKeywordConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct LowercaseKeywordConfig {
-    pub level: Level,
-}
-
-impl Default for LowercaseKeywordConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for LowercaseKeywordConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(LowercaseKeywordConfig, Level::Help);
 
 impl LintRule for LowercaseKeywordRule {
     type Config = LowercaseKeywordConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Lowercase Keyword",
             code: "lowercase-keyword",
             description: indoc! {"
@@ -56,7 +38,8 @@ impl LintRule for LowercaseKeywordRule {
                 in lowercase. Using uppercase or mixed case is discouraged for consistency and readability.
 
                 When the `drupal` integration is enabled, `TRUE`, `FALSE`, and `NULL` are exempted to
-                match Drupal's coding standards (and the `drupal` formatter preset).
+                match Drupal's coding standards (and the `drupal` formatter preset). Drupal projects
+                should use the official `drupal/mago` extension instead, which sets this rule up for them.
             "},
             good_example: indoc! {r#"
                 <?php
@@ -79,15 +62,11 @@ impl LintRule for LowercaseKeywordRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Keyword];
-
-        TARGETS
+        &[NodeKind::Keyword]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

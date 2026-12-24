@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_php_version::PHPVersion;
 use mago_php_version::PHPVersionRange;
@@ -28,24 +27,7 @@ pub struct SensitiveParameterRule {
     cfg: SensitiveParameterConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct SensitiveParameterConfig {
-    pub level: Level,
-}
-
-impl Default for SensitiveParameterConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for SensitiveParameterConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(SensitiveParameterConfig, Level::Error);
 
 impl LintRule for SensitiveParameterRule {
     type Config = SensitiveParameterConfig;
@@ -82,9 +64,7 @@ impl LintRule for SensitiveParameterRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionLikeParameter];
-
-        TARGETS
+        &[NodeKind::FunctionLikeParameter]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

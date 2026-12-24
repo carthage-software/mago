@@ -45,27 +45,27 @@ function test_filter_validate_regexp(mixed $value): false|string
     return filter_var($value, FILTER_VALIDATE_REGEXP, ['options' => ['regexp' => '/^[a-z]+$/']]);
 }
 
-function test_filter_sanitize_email(mixed $value): string
+function test_filter_sanitize_email(mixed $value): false|string
 {
     return filter_var($value, FILTER_SANITIZE_EMAIL);
 }
 
-function test_filter_sanitize_url(mixed $value): string
+function test_filter_sanitize_url(mixed $value): false|string
 {
     return filter_var($value, FILTER_SANITIZE_URL);
 }
 
-function test_filter_sanitize_number_int(mixed $value): string
+function test_filter_sanitize_number_int(mixed $value): false|string
 {
     return filter_var($value, FILTER_SANITIZE_NUMBER_INT);
 }
 
-function test_filter_sanitize_add_slashes(mixed $value): string
+function test_filter_sanitize_add_slashes(mixed $value): false|string
 {
     return filter_var($value, FILTER_SANITIZE_ADD_SLASHES);
 }
 
-function test_filter_default(mixed $value): string
+function test_filter_default(mixed $value): false|string
 {
     return filter_var($value, FILTER_DEFAULT);
 }
@@ -80,17 +80,17 @@ function test_filter_validate_bool_null_on_failure(mixed $value): ?bool
     return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
 }
 
-function test_filter_input_validate_int(): false|int
+function test_filter_input_validate_int(): false|int|null
 {
     return filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 }
 
-function test_filter_input_sanitize(): string
+function test_filter_input_sanitize(): false|string|null
 {
     return filter_input(INPUT_GET, 'search', FILTER_SANITIZE_SPECIAL_CHARS);
 }
 
-function test_filter_input_null_on_failure(): ?string
+function test_filter_input_null_on_failure(): false|string|null
 {
     return filter_input(INPUT_GET, 'search', FILTER_VALIDATE_EMAIL, FILTER_NULL_ON_FAILURE);
 }

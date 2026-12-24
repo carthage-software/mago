@@ -3,7 +3,6 @@ use ordered_float::OrderedFloat;
 use serde::Serialize;
 
 use mago_allocator::Arena;
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::ir::delimited::Delimited;
@@ -45,6 +44,7 @@ pub enum TypeAnnotationKind<'arena> {
     Resource(Option<bool>),
     Bool(Option<bool>),
     Float(Option<FloatLiteral>),
+    FloatSubset(FloatSubset),
     Int(Option<IntLiteral>),
     String(StringTypeAnnotation<'arena>),
     StringableObject,
@@ -113,6 +113,7 @@ pub enum MemberReferenceSelector<'arena> {
     Exact(Name<'arena>),
     StartsWith(Name<'arena>),
     EndsWith(Name<'arena>),
+    Contains(Name<'arena>),
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize))]
@@ -129,6 +130,17 @@ pub enum GlobalSelector<'arena> {
 pub enum IntLiteral {
     Specific(i64),
     Unspecified,
+}
+
+#[cfg_attr(feature = "serde", derive(Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "kind", content = "value"))]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
+pub enum FloatSubset {
+    Finite,
+    Infinite,
+    PositiveInfinite,
+    NegativeInfinite,
+    Nan,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize))]
@@ -312,6 +324,7 @@ impl CopyInto for TypeAnnotationKind<'_> {
             TypeAnnotationKind::Resource(value) => TypeAnnotationKind::Resource(value),
             TypeAnnotationKind::Bool(value) => TypeAnnotationKind::Bool(value),
             TypeAnnotationKind::Float(value) => TypeAnnotationKind::Float(value),
+            TypeAnnotationKind::FloatSubset(subset) => TypeAnnotationKind::FloatSubset(subset),
             TypeAnnotationKind::Int(value) => TypeAnnotationKind::Int(value),
             TypeAnnotationKind::String(string) => TypeAnnotationKind::String(string.copy_into(arena)),
             TypeAnnotationKind::StringableObject => TypeAnnotationKind::StringableObject,
@@ -418,6 +431,7 @@ impl CopyInto for MemberReferenceSelector<'_> {
             MemberReferenceSelector::Exact(name) => MemberReferenceSelector::Exact(name.copy_into(arena)),
             MemberReferenceSelector::StartsWith(name) => MemberReferenceSelector::StartsWith(name.copy_into(arena)),
             MemberReferenceSelector::EndsWith(name) => MemberReferenceSelector::EndsWith(name.copy_into(arena)),
+            MemberReferenceSelector::Contains(name) => MemberReferenceSelector::Contains(name.copy_into(arena)),
         }
     }
 }
@@ -664,68 +678,24 @@ impl<'arena> ReferenceKind<'arena> {
     }
 }
 
-impl HasSpan for TypeAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(TypeAnnotation<'_>, span);
 
-impl HasSpan for NamedTypeAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(NamedTypeAnnotation<'_>, span);
 
-impl HasSpan for GenericParameterTypeAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(GenericParameterTypeAnnotation<'_>, span);
 
-impl HasSpan for StringTypeAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(StringTypeAnnotation<'_>, span);
 
-impl HasSpan for CallableTypeAnnotationParameter<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(CallableTypeAnnotationParameter<'_>, span);
 
-impl HasSpan for CallableTypeAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(CallableTypeAnnotation<'_>, span);
 
-impl HasSpan for ConditionalTypeAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ConditionalTypeAnnotation<'_>, span);
 
-impl HasSpan for ShapeTypeAnnotationField<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ShapeTypeAnnotationField<'_>, span);
 
-impl HasSpan for ShapeTypeAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ShapeTypeAnnotation<'_>, span);
 
-impl HasSpan for ShapeTypeAnnotationAdditionalFields<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ShapeTypeAnnotationAdditionalFields<'_>, span);
 
-impl HasSpan for ObjectShapeTypeAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ObjectShapeTypeAnnotation<'_>, span);

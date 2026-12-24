@@ -3,6 +3,7 @@ use ordered_float::OrderedFloat;
 
 use mago_syntax_core::utils::parse_literal_float;
 use mago_syntax_core::utils::parse_literal_integer;
+use mago_syntax_core::utils::parse_literal_integer_as_float;
 
 use crate::cst::r#type::LiteralFloatType;
 use crate::cst::r#type::LiteralIntType;
@@ -21,11 +22,16 @@ where
         let token = self.stream.consume()?;
 
         let ty = match token.kind {
-            TokenKind::LiteralInteger => {
-                let value = parse_literal_integer(token.value).unwrap_or(0);
-
-                Type::LiteralInt(LiteralIntType { span: token.span_for(file_id), value, raw: token.value })
-            }
+            TokenKind::LiteralInteger => match parse_literal_integer(token.value).filter(|value| *value != u64::MAX) {
+                Some(value) => {
+                    Type::LiteralInt(LiteralIntType { span: token.span_for(file_id), value, raw: token.value })
+                }
+                None => Type::LiteralFloat(LiteralFloatType {
+                    span: token.span_for(file_id),
+                    value: OrderedFloat(parse_literal_integer_as_float(token.value).unwrap_or(f64::INFINITY)),
+                    raw: token.value,
+                }),
+            },
             TokenKind::LiteralFloat => {
                 let value = parse_literal_float(token.value).unwrap_or(0.0);
 

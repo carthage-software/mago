@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -25,30 +24,13 @@ pub struct PreferInterfaceRule {
     cfg: PreferInterfaceConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct PreferInterfaceConfig {
-    pub level: Level,
-}
-
-impl Default for PreferInterfaceConfig {
-    fn default() -> Self {
-        Self { level: Level::Note }
-    }
-}
-
-impl Config for PreferInterfaceConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(PreferInterfaceConfig, Level::Note);
 
 impl LintRule for PreferInterfaceRule {
     type Config = PreferInterfaceConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Interface",
             code: "prefer-interface",
             description: indoc! {"
@@ -83,15 +65,11 @@ impl LintRule for PreferInterfaceRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::Integration(Integration::Symfony),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Hint];
-
-        TARGETS
+        &[NodeKind::Hint]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

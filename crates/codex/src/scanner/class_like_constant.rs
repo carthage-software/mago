@@ -7,18 +7,20 @@ use mago_span::HasSpan;
 use mago_syntax::cst::ClassLikeConstant;
 use mago_syntax::cst::ModifierSequenceExt;
 use mago_word::Word;
+use mago_word::WordMap;
 use mago_word::word;
 
 use crate::issue::ScanningIssueKind;
 use crate::metadata::class_like::ClassLikeMetadata;
 use crate::metadata::class_like_constant::ClassLikeConstantMetadata;
+use crate::metadata::constant::ConstantMetadata;
 use crate::metadata::flags::MetadataFlags;
 use crate::scanner::Context;
 use crate::scanner::attribute::scan_attribute_lists;
 use crate::scanner::docblock::apply_common_metadata_flag;
 use crate::scanner::docblock::find_most_trusted_tag;
 use crate::scanner::docblock::parse_docblock;
-use crate::scanner::inference::infer;
+use crate::scanner::inference::infer_with_class_constants;
 use crate::scanner::ttype::get_type_metadata_from_hint;
 use crate::scanner::ttype::get_type_metadata_from_type;
 use crate::scanner::ttype::merge_type_preserving_nullability;
@@ -31,7 +33,7 @@ use crate::ttype::builder::reject_unresolvable_tag_variable;
 use crate::ttype::resolution::TypeResolutionContext;
 use crate::visibility::Visibility;
 
-use super::super::ttype::union::TUnion;
+use crate::ttype::get_never;
 
 #[inline]
 pub fn scan_class_like_constants<'arena, A>(
@@ -41,6 +43,7 @@ pub fn scan_class_like_constants<'arena, A>(
     type_context: &TypeResolutionContext,
     context: &mut Context<'_, 'arena, A>,
     scope: &NamespaceScope,
+    constants: Option<&WordMap<ConstantMetadata>>,
 ) -> Vec<ClassLikeConstantMetadata>
 where
     A: Arena,
@@ -85,16 +88,27 @@ where
             }
 
             meta.attributes.clone_from(&attributes);
-            meta.inferred_type = infer(context, scope, item.value, classname).map(TUnion::get_single_owned);
+            meta.inferred_type = infer_with_class_constants(
+                context,
+                scope,
+                item.value,
+                classname,
+                constants,
+                &class_like_metadata.constants,
+            );
 
-            if let Some(TAtomic::Reference(TReference::Member {
-                class_like_name,
-                member_selector: TReferenceMemberSelector::Identifier(member_name),
-            })) = meta.inferred_type.as_ref()
+            if let Some(
+                [
+                    TAtomic::Reference(TReference::Member {
+                        class_like_name,
+                        member_selector: TReferenceMemberSelector::Identifier(member_name),
+                    }),
+                ],
+            ) = meta.inferred_type.as_ref().map(|inferred_type| inferred_type.types.as_ref())
                 && classname.is_some_and(|c| c.as_bytes().eq_ignore_ascii_case(class_like_name.as_bytes()))
                 && member_name.as_bytes() == item.name.value
             {
-                meta.inferred_type = Some(TAtomic::Never);
+                meta.inferred_type = Some(get_never());
             }
 
             if let Some(document) = document.as_ref() {

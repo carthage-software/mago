@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -27,30 +26,13 @@ pub struct InvalidOpenTagRule {
     cfg: InvalidOpenTagConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct InvalidOpenTagConfig {
-    pub level: Level,
-}
-
-impl Default for InvalidOpenTagConfig {
-    fn default() -> Self {
-        Self { level: Level::Note }
-    }
-}
-
-impl Config for InvalidOpenTagConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(InvalidOpenTagConfig, Level::Note);
 
 impl LintRule for InvalidOpenTagRule {
     type Config = InvalidOpenTagConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Invalid Open Tag",
             code: "invalid-open-tag",
             description: indoc! {"
@@ -74,15 +56,11 @@ impl LintRule for InvalidOpenTagRule {
             category: Category::Correctness,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Inline];
-
-        TARGETS
+        &[NodeKind::Inline]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::Keyword;
@@ -14,8 +13,4 @@ pub struct Code<'arena> {
     pub right_bound: Span,
 }
 
-impl HasSpan for Code<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Code<'_>, span);

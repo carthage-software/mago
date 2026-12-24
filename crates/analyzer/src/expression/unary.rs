@@ -6,7 +6,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use mago_word::empty_word;
-use mago_word::f64_word;
 use mago_word::i64_word;
 use mago_word::word;
 
@@ -25,16 +24,19 @@ use mago_codex::ttype::atomic::mixed::TMixed;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::bool::TBool;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
+use mago_codex::ttype::atomic::scalar::string::TString;
+use mago_codex::ttype::atomic::scalar::string::TStringCasing;
 use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
+use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::combiner::combine;
 use mago_codex::ttype::get_arraykey;
 use mago_codex::ttype::get_bool;
 use mago_codex::ttype::get_false;
 use mago_codex::ttype::get_float;
 use mago_codex::ttype::get_int;
-use mago_codex::ttype::get_int_or_float;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_named_object;
 use mago_codex::ttype::get_never;
@@ -66,11 +68,16 @@ use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::assignment::PropertyWriteKind;
 use crate::expression::assignment::assign_to_expression;
+use crate::expression::assignment::report_string_offset_write;
+use crate::expression::binary::arithmetic::report_fractional_float_operand;
+use crate::expression::binary::concat::php_float_string;
 use crate::expression::call::method_call::analyze_implicit_method_call;
 use crate::expression::operator_overloading::report_overloaded_operator_on_operand;
+use crate::resolver::method::retain_narrowest_returns;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::php_emulation::str_increment_bytes;
 use crate::utils::php_emulation::str_is_numeric_bytes;
+use crate::utils::php_emulation::string_to_float;
 use crate::utils::php_emulation::string_to_int;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
@@ -126,6 +133,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
             }
             UnaryPrefixOperator::BitwiseNot(_) => {
                 if let Some(operand_type) = operand_type {
+                    report_fractional_float_operand(context, self.operand.span(), &operand_type, "Operand of `~`");
+
                     let is_class_without_bitwise_not = |atomic: &TAtomic| {
                         get_operator_overloading_class(atomic)
                             .is_some_and(|class| !class.overloads(OverloadedOperator::BitwiseNot))
@@ -140,7 +149,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                             OverloadedOperator::BitwiseNot,
                         );
 
-                        artifacts.set_rc_expression_type(self, operand_type);
+                        artifacts.set_expression_type(self, bitwise_not_result(&operand_type.types, context));
                     } else {
                         let (classes_without_bitwise_not, other_types): (Vec<&TAtomic>, Vec<&TAtomic>) =
                             operand_type.types.iter().partition(|atomic| is_class_without_bitwise_not(atomic));
@@ -157,7 +166,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                             if other_types.is_empty() {
                                 get_never()
                             } else {
-                                TUnion::from_vec(other_types.into_iter().cloned().collect())
+                                bitwise_not_result(
+                                    other_types.into_iter().cloned().collect::<Vec<_>>().as_slice(),
+                                    context,
+                                )
                             },
                         );
                     }
@@ -175,10 +187,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                         OverloadedOperator::Arithmetic,
                     );
 
-                    if operand_type.is_numeric() && !operand_type.is_int_or_float() {
-                        artifacts.set_expression_type(self, get_int_or_float());
-                    } else {
+                    if operand_type.is_int_or_float() {
                         artifacts.set_rc_expression_type(self, operand_type);
+                    } else {
+                        artifacts.set_expression_type(self, unary_plus_type(context, &operand_type));
                     }
                 } else {
                     artifacts.set_expression_type(self, get_mixed());
@@ -186,8 +198,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
             }
             UnaryPrefixOperator::Not(_) => {
                 let resulting_type = match operand_type {
-                    Some(t) if t.is_always_truthy() => get_false(),
-                    Some(t) if t.is_always_falsy() => get_true(),
+                    Some(t) if t.is_always_truthy() => get_false().with_from_docblock(t.from_docblock()),
+                    Some(t) if t.is_always_falsy() => get_true().with_from_docblock(t.from_docblock()),
                     _ => get_bool(),
                 };
 
@@ -198,7 +210,11 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                 let mut invalid_operand_messages: Vec<(String, Span)> = vec![];
                 let operand_span = self.operand.span();
 
-                for operand_part in operand_type.as_ref().map(|o| o.types.as_ref()).unwrap_or_default() {
+                let mut operand_parts: Vec<&TAtomic> =
+                    operand_type.as_ref().map(|o| o.types.iter().collect()).unwrap_or_default();
+                let mut part_index = 0;
+                while let Some(&operand_part) = operand_parts.get(part_index) {
+                    part_index += 1;
                     match operand_part {
                         TAtomic::Null | TAtomic::Void => {
                             // -null results in int(0).
@@ -218,26 +234,39 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                                 }
                             },
                             TScalar::Integer(integer) => {
-                                resulting_types.push(TAtomic::Scalar(TScalar::Integer(integer.negated())));
-                            }
-                            TScalar::Float(float) => match float {
-                                TFloat::Literal(value) => {
-                                    resulting_types.push(TAtomic::Scalar(TScalar::literal_float(-value.0)));
+                                let only_php_int_min = integer.get_maximum_value() == Some(i64::MIN);
+                                if !only_php_int_min {
+                                    resulting_types
+                                        .push(TAtomic::Scalar(TScalar::Integer(integer.negated().normalized())));
                                 }
-                                _ => {
+
+                                if only_php_int_min
+                                    || integer.get_minimum_value() == Some(i64::MIN)
+                                    || (context.settings.strict_arithmetic && integer.get_minimum_value().is_none())
+                                {
+                                    resulting_types.push(TAtomic::Scalar(TScalar::literal_float(-(i64::MIN as f64))));
+                                }
+                            }
+                            TScalar::Float(float) => match float.get_literal_value() {
+                                Some(value) => {
+                                    resulting_types.push(TAtomic::Scalar(TScalar::literal_float(-value)));
+                                }
+                                None if float.is_finite() => {
+                                    resulting_types.push(TAtomic::Scalar(TScalar::finite_float()));
+                                }
+                                None => {
                                     resulting_types.push(TAtomic::Scalar(TScalar::float()));
                                 }
                             },
                             TScalar::String(string) => {
-                                if string.is_numeric {
-                                    // numeric-string → valid, produces int|float
-                                    resulting_types.push(TAtomic::Scalar(TScalar::int()));
-                                    resulting_types.push(TAtomic::Scalar(TScalar::float()));
-                                } else if let Some(TStringLiteral::Value(value)) = &string.literal {
+                                if let Some(TStringLiteral::Value(value)) = &string.literal {
                                     // literal string with known value → check if numeric
                                     if str_is_numeric_bytes(value.as_bytes()) {
-                                        resulting_types.push(TAtomic::Scalar(TScalar::int()));
-                                        resulting_types.push(TAtomic::Scalar(TScalar::float()));
+                                        resulting_types.extend(
+                                            adjust_numeric_string(Some(value.as_bytes()), 0)
+                                                .into_iter()
+                                                .map(negate_literal_number),
+                                        );
                                     } else {
                                         // non-numeric literal string → FATAL in PHP
                                         invalid_operand_messages.push((
@@ -245,6 +274,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                                             operand_span,
                                         ));
                                     }
+                                } else if string.is_numeric {
+                                    // numeric-string → valid, produces int|float
+                                    resulting_types.push(TAtomic::Scalar(TScalar::int()));
+                                    resulting_types.push(TAtomic::Scalar(TScalar::float()));
                                 } else {
                                     // general string (could be numeric at runtime) → possibly invalid
                                     invalid_operand_messages.push((
@@ -264,19 +297,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                         TAtomic::GenericParameter(parameter) => {
                             if parameter.constraint.is_int_or_float() {
                                 resulting_types.push(TAtomic::GenericParameter(parameter.clone()));
-                            } else if parameter.constraint.is_numeric() {
-                                // numeric constraint includes numeric-string
-                                resulting_types.push(TAtomic::Scalar(TScalar::int()));
-                                resulting_types.push(TAtomic::Scalar(TScalar::float()));
                             } else {
-                                invalid_operand_messages.push((
-                                    format!(
-                                        "Cannot negate template parameter `{}` with constraint `{}`",
-                                        parameter.parameter_name,
-                                        parameter.constraint.get_id()
-                                    ),
-                                    operand_span,
-                                ));
+                                operand_parts.extend(parameter.constraint.types.iter());
                             }
                         }
                         TAtomic::Array(_) => {
@@ -284,7 +306,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                         }
                         TAtomic::Object(_) => {
                             if let Some(class) = get_class_overloading(operand_part, OverloadedOperator::Negation) {
-                                resulting_types.push(class.get_instance_atomic());
+                                resulting_types.extend(class.get_unary_result_atomics());
                             } else {
                                 let type_id = operand_part.get_id();
                                 invalid_operand_messages
@@ -380,6 +402,20 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
             UnaryPrefixOperator::IntCast(_, _) | UnaryPrefixOperator::IntegerCast(_, _) => {
                 let resulting_type = match operand_type {
                     Some(t) => {
+                        if has_array_in_cast_operand(&t) {
+                            context.collector.report_with_code(
+                                IssueCode::ArrayToIntCast,
+                                Issue::warning("Casting an array to int instead of counting its elements.")
+                                    .with_annotation(
+                                        Annotation::primary(self.span())
+                                            .with_message("Casting an array to int always returns 1 if the array is non-empty, regardless of the number of elements."),
+                                    )
+                                    .with_help("Use count() to get the number of elements in an array.")
+                                    .with_note("An empty array ([]) casts to 0.")
+                                    .with_note("Any non-empty array casts to 1, not its element count."),
+                            );
+                        }
+
                         // we intentionally do not report redundant casts here, as
                         // what we think is an integer, might be a float at runtime.
                         //
@@ -521,6 +557,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPostfix<'arena> {
         self.operand.analyze(context, block_context, artifacts)?;
         block_context.flags.set_inside_general_use(was_in_general_use);
 
+        let operand_type = artifacts.get_rc_expression_type(&self.operand).cloned();
+
         match self.operator {
             UnaryPostfixOperator::PostIncrement(span) => {
                 increment_operand(context, block_context, artifacts, self.operand, span)?;
@@ -530,7 +568,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPostfix<'arena> {
             }
         }
 
-        if let Some(operand_type) = artifacts.get_rc_expression_type(&self.operand).cloned() {
+        if let Some(operand_type) = operand_type {
             artifacts.set_rc_expression_type(self, operand_type);
         }
 
@@ -556,6 +594,16 @@ fn adjust_numeric_string(value: Option<&[u8]>, adjustment: i64) -> Vec<TAtomic> 
     }
 
     vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::float())]
+}
+
+fn negate_literal_number(number: TAtomic) -> TAtomic {
+    match (number.get_literal_int_value(), number.get_literal_float_value()) {
+        (Some(value), _) => TAtomic::Scalar(
+            value.checked_neg().map_or_else(|| TScalar::literal_float(-(value as f64)), TScalar::literal_int),
+        ),
+        (_, Some(value)) => TAtomic::Scalar(TScalar::literal_float(-value)),
+        _ => number,
+    }
 }
 
 fn report_deprecated_string_increment<A>(context: &mut Context<'_, '_, A>, operand_span: Span, value: &[u8])
@@ -669,6 +717,19 @@ fn report_ineffective_increment_or_decrement<A>(
 /// An `TUnion` representing the type of the operand *after* the increment operation.
 ///
 /// Returns `mixed|any` if the operand's type cannot be determined or if a fatal error occurs.
+fn with_generic_bounds(operand_type: &TUnion) -> Vec<TAtomic> {
+    operand_type
+        .types
+        .iter()
+        .flat_map(|atomic| match atomic {
+            TAtomic::GenericParameter(parameter) if !parameter.constraint.is_mixed() => {
+                parameter.constraint.types.to_vec()
+            }
+            _ => vec![atomic.clone()],
+        })
+        .collect()
+}
+
 fn increment_operand<'ctx, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,
@@ -679,19 +740,29 @@ fn increment_operand<'ctx, 'arena, A>(
 where
     A: Arena,
 {
+    report_string_offset_write(context, artifacts, operand, "increment");
+
     let Some(operand_type) = artifacts.get_expression_type(operand) else {
         return Ok(Rc::new(get_mixed()));
     };
 
     let mut possibilities = vec![];
     let mut reported_invalid = false;
-    for operand_atomic_type in operand_type.types.as_ref() {
+    for operand_atomic_type in &with_generic_bounds(operand_type) {
         match operand_atomic_type {
             TAtomic::Scalar(scalar) => match scalar {
+                TScalar::Integer(TInteger::Literal(i64::MAX)) => {
+                    possibilities.push(TAtomic::Scalar(TScalar::literal_float(i64::MAX as f64 + 1.0)));
+                }
                 TScalar::Integer(int_scalar) => {
                     let resulting_integer = int_scalar.add(TInteger::literal(1));
+                    if context.settings.strict_arithmetic && int_scalar.get_maximum_value().is_none() {
+                        possibilities.push(TAtomic::Scalar(TScalar::literal_float(i64::MAX as f64 + 1.0)));
+                    }
 
-                    if block_context.flags.inside_loop() {
+                    if block_context.flags.inside_loop()
+                        && !assigned_earlier_in_this_pass(operand, block_context, operation_span)
+                    {
                         possibilities.push(TAtomic::Scalar(TScalar::Integer(match resulting_integer {
                             TInteger::Literal(value) => TInteger::From(value),
                             integer => integer,
@@ -816,6 +887,9 @@ where
             TAtomic::Never => {
                 // never type is unreachable, don't produce mixed, just skip.
             }
+            TAtomic::Mixed(mixed) if mixed.is_isset_from_loop() => {
+                possibilities.push(TAtomic::Mixed(*mixed));
+            }
             TAtomic::Mixed(_) => {
                 context.collector.report_with_code(
                     IssueCode::MixedOperand,
@@ -836,7 +910,7 @@ where
             _ => {
                 if let Some(class) = get_class_overloading(operand_atomic_type, OverloadedOperator::IncrementDecrement)
                 {
-                    possibilities.push(class.get_instance_atomic());
+                    possibilities.extend(class.get_unary_result_atomics());
                     continue;
                 }
 
@@ -872,36 +946,17 @@ where
         OverloadedOperator::IncrementDecrement,
     );
 
-    let resulting_type_union = Rc::new(if possibilities.is_empty() {
-        if operand_type.is_never() { get_never() } else { get_mixed() }
-    } else {
-        TUnion::from_vec(combine(possibilities, context.codebase, context.settings.combiner_options()))
-    });
-
-    let operand_id = get_block_expression_id(operand, context, block_context);
-    let successful = assign_to_expression(
+    let operand_is_never = operand_type.is_never();
+    assign_stepped_operand(
         context,
         block_context,
         artifacts,
         operand,
-        operand_id,
-        None,
-        Rc::clone(&resulting_type_union),
-        false,
-        PropertyWriteKind::Mutation,
-    )?;
-
-    if !successful {
-        context.collector.report_with_code(
-            IssueCode::InvalidOperand,
-            Issue::error("Failed to assign incremented value to operand.")
-                .with_annotation(Annotation::primary(operation_span).with_message("Failed to assign incremented value"))
-                .with_note("The operand's type may not support assignment after incrementing.")
-                .with_help("Ensure the operand is a variable-like entity that can be assigned a new value."),
-        );
-    }
-
-    Ok(resulting_type_union)
+        operation_span,
+        possibilities,
+        operand_is_never,
+        "increment",
+    )
 }
 
 /// Decrements the given operand and returns its type after decrementing.
@@ -933,19 +988,29 @@ fn decrement_operand<'ctx, 'arena, A>(
 where
     A: Arena,
 {
-    // Changed return to Result for consistency
+    report_string_offset_write(context, artifacts, operand, "decrement");
+
     let Some(operand_type) = artifacts.get_expression_type(operand) else {
         return Ok(Rc::new(get_mixed()));
     };
 
     let mut possibilities = vec![];
 
-    for operand_atomic_type in operand_type.types.as_ref() {
+    for operand_atomic_type in &with_generic_bounds(operand_type) {
         match operand_atomic_type {
             TAtomic::Scalar(scalar) => {
                 match scalar {
+                    TScalar::Integer(TInteger::Literal(i64::MIN)) => {
+                        possibilities.push(TAtomic::Scalar(TScalar::literal_float(i64::MIN as f64 - 1.0)));
+                    }
                     TScalar::Integer(int_scalar) => {
-                        if block_context.flags.inside_loop() {
+                        if context.settings.strict_arithmetic && int_scalar.get_minimum_value().is_none() {
+                            possibilities.push(TAtomic::Scalar(TScalar::literal_float(i64::MIN as f64 - 1.0)));
+                        }
+
+                        if block_context.flags.inside_loop()
+                            && !assigned_earlier_in_this_pass(operand, block_context, operation_span)
+                        {
                             // Do not set literal value in loop context.
                             // TODO(azjez): we should set the type to a range here.
                             possibilities.push(TAtomic::Scalar(TScalar::int()));
@@ -1067,6 +1132,9 @@ where
             TAtomic::Never => {
                 // never type is unreachable, don't produce mixed, just skip.
             }
+            TAtomic::Mixed(mixed) if mixed.is_isset_from_loop() => {
+                possibilities.push(TAtomic::Mixed(*mixed));
+            }
             TAtomic::Mixed(_) => {
                 context.collector.report_with_code(
                     IssueCode::MixedOperand,
@@ -1087,7 +1155,7 @@ where
             _ => {
                 if let Some(class) = get_class_overloading(operand_atomic_type, OverloadedOperator::IncrementDecrement)
                 {
-                    possibilities.push(class.get_instance_atomic());
+                    possibilities.extend(class.get_unary_result_atomics());
                     continue;
                 }
 
@@ -1120,13 +1188,54 @@ where
         OverloadedOperator::IncrementDecrement,
     );
 
+    let operand_is_never = operand_type.is_never();
+    assign_stepped_operand(
+        context,
+        block_context,
+        artifacts,
+        operand,
+        operation_span,
+        possibilities,
+        operand_is_never,
+        "decrement",
+    )
+}
+
+/// Assigns the result of `++`/`--` back to the operand and returns it.
+#[allow(clippy::too_many_arguments)]
+fn assign_stepped_operand<'ctx, 'arena, A>(
+    context: &mut Context<'ctx, 'arena, A>,
+    block_context: &mut BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+    operand: &Expression<'arena>,
+    operation_span: Span,
+    possibilities: Vec<TAtomic>,
+    operand_is_never: bool,
+    verb: &str,
+) -> Result<Rc<TUnion>, AnalysisError>
+where
+    A: Arena,
+{
     let resulting_type_union = Rc::new(if possibilities.is_empty() {
-        if operand_type.is_never() { get_never() } else { get_mixed() }
+        if operand_is_never { get_never() } else { get_mixed() }
     } else {
         TUnion::from_vec(combine(possibilities, context.codebase, context.settings.combiner_options()))
     });
 
     let operand_id = get_block_expression_id(operand, context, block_context);
+    if let Some(operand_id) = operand_id {
+        block_context.assigned_variable_ids.insert(operand_id, operand.start_offset());
+        block_context.possibly_assigned_variable_ids.insert(operand_id);
+
+        if matches!(operand, Expression::ArrayAccess(_))
+            && let Some(existing_type) = block_context.locals.get(&operand_id).cloned()
+        {
+            block_context.remove_descendants(context, operand_id, &existing_type, Some(&resulting_type_union));
+        }
+    }
+
+    let was_target_analyzed = block_context.flags.target_operands_analyzed();
+    block_context.flags.set_target_operands_analyzed(true);
     let successful = assign_to_expression(
         context,
         block_context,
@@ -1137,14 +1246,18 @@ where
         Rc::clone(&resulting_type_union),
         false,
         PropertyWriteKind::Mutation,
-    )?;
+    );
+    block_context.flags.set_target_operands_analyzed(was_target_analyzed);
+    let successful = successful?;
 
     if !successful {
         context.collector.report_with_code(
             IssueCode::InvalidOperand,
-            Issue::error("Failed to assign decremented value to operand.")
-                .with_annotation(Annotation::primary(operation_span).with_message("Failed to assign decremented value"))
-                .with_note("The operand's type may not support assignment after decrementing.")
+            Issue::error(format!("Failed to assign {verb}ed value to operand."))
+                .with_annotation(
+                    Annotation::primary(operation_span).with_message(format!("Failed to assign {verb}ed value")),
+                )
+                .with_note(format!("The operand's type may not support assignment after {verb}ing."))
                 .with_help("Ensure the operand is a variable-like entity that can be assigned a new value."),
         );
     }
@@ -1189,16 +1302,6 @@ where
     A: Arena,
 {
     if operand_type.is_never() {
-        context.collector.report_with_code(
-            IssueCode::InvalidTypeCast,
-            Issue::error("Cannot cast type `never` to `array`.")
-                .with_annotation(
-                    Annotation::primary(cast_expression.span()).with_message("Invalid cast from `never` to `array`"),
-                )
-                .with_note("An expression of type `never` does not produce a value and thus cannot be cast.")
-                .with_help("Ensure the expression being cast can complete normally."),
-        );
-
         return get_never();
     }
 
@@ -1210,6 +1313,14 @@ where
             TAtomic::Array(arr) => {
                 // If it's already an array, it remains as is.
                 resulting_array_atomics.push(TAtomic::Array(arr.clone()));
+            }
+            TAtomic::GenericParameter(parameter) => {
+                if parameter.constraint.types.iter().all(|constraint| matches!(constraint, TAtomic::Array(_))) {
+                    resulting_array_atomics.push(atomic_type.clone());
+                } else {
+                    resulting_array_atomics
+                        .extend(cast_type_to_array(&parameter.constraint, context, cast_expression).types.into_owned());
+                }
             }
             TAtomic::Null | TAtomic::Void => {
                 // null or void cast to an empty array.
@@ -1382,6 +1493,7 @@ where
 
     let mut resulting_float_atomics = Vec::new();
     let mut reported_error_for_object = false;
+    let mut is_general_float = false;
 
     for atomic_type in operand_type.types.as_ref() {
         match atomic_type {
@@ -1403,32 +1515,23 @@ where
                     TScalar::Integer(i) => {
                         if let Some(val) = i.get_literal_value() {
                             resulting_float_atomics.push(TAtomic::Scalar(TScalar::literal_float(val as f64)));
+                        } else if operand_type
+                            .types
+                            .iter()
+                            .all(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Integer(_)) | TAtomic::Null))
+                        {
+                            resulting_float_atomics.push(TAtomic::Scalar(TScalar::finite_float()));
                         } else {
-                            return get_float();
+                            is_general_float = true;
                         }
                     }
                     TScalar::Float(f) => resulting_float_atomics.push(TAtomic::Scalar(TScalar::Float(*f))),
                     TScalar::String(s) => {
                         if let Some(TStringLiteral::Value(val)) = &s.literal {
-                            let val_bytes = val.as_bytes();
-                            let mut num_str = String::new();
-                            for &b in val_bytes {
-                                let ch = b as char;
-                                if ch.is_ascii_digit() || ch == '.' || (num_str.is_empty() && (ch == '+' || ch == '-'))
-                                {
-                                    num_str.push(ch);
-                                } else {
-                                    break;
-                                }
-                            }
+                            let value = string_to_float(val.as_bytes());
+                            resulting_float_atomics.push(TAtomic::Scalar(TScalar::literal_float(value.unwrap_or(0.0))));
 
-                            if let Ok(f_val) = num_str.parse::<f64>() {
-                                resulting_float_atomics.push(TAtomic::Scalar(TScalar::literal_float(f_val)));
-                            } else {
-                                resulting_float_atomics.push(TAtomic::Scalar(TScalar::literal_float(0.0)));
-                            }
-
-                            if !val.is_empty() && num_str.is_empty() && val_bytes != b"0" {
+                            if !val.is_empty() && value.is_none() {
                                 context.collector.report_with_code(
                                     IssueCode::InvalidTypeCast,
                                     Issue::warning(format!("String `{val}` implicitly cast to float `0.0`."))
@@ -1437,17 +1540,7 @@ where
                                 );
                             }
                         } else {
-                            if !s.is_numeric {
-                                context.collector.report_with_code(
-                                    IssueCode::InvalidTypeCast,
-                                    Issue::warning(format!("Non numeric string of type `{}` implicitly cast to `float`.", s.get_id()))
-                                        .with_annotation(Annotation::primary(cast_expression.operand.span()).with_message("String cast to float"))
-                                        .with_note("PHP will attempt to parse a leading numeric value; otherwise, it results in `0.0`. This can be error-prone.")
-                                        .with_help("Ensure the string is numeric or use explicit parsing if a specific float value is expected."),
-                                );
-                            }
-
-                            return get_float();
+                            is_general_float = true;
                         }
                     }
                     TScalar::ClassLikeString(_) => {
@@ -1463,9 +1556,7 @@ where
 
                         resulting_float_atomics.push(TAtomic::Scalar(TScalar::literal_float(0.0)));
                     }
-                    _ => {
-                        return get_float();
-                    }
+                    _ => is_general_float = true,
                 }
             }
             TAtomic::Array(arr) => {
@@ -1476,6 +1567,7 @@ where
                     resulting_float_atomics.push(TAtomic::Scalar(TScalar::literal_float(1.0)));
                 }
             }
+            TAtomic::Object(object) if casts_to_number(object, context) => return get_float(),
             TAtomic::Object(_) => {
                 if !reported_error_for_object {
                     context.collector.report_with_code(
@@ -1521,7 +1613,7 @@ where
         }
     }
 
-    if resulting_float_atomics.is_empty() {
+    if is_general_float || resulting_float_atomics.is_empty() {
         return get_float();
     }
 
@@ -1642,6 +1734,66 @@ impl NumericInterval {
     }
 }
 
+/// The type of `+$operand`, which PHP computes as `$operand * 1`.
+fn unary_plus_type<A>(context: &Context<'_, '_, A>, operand_type: &TUnion) -> TUnion
+where
+    A: Arena,
+{
+    let mut operand_parts: Vec<&TAtomic> = operand_type.types.iter().collect();
+    let mut resulting_types = vec![];
+    let mut part_index = 0;
+    while let Some(&operand_part) = operand_parts.get(part_index) {
+        part_index += 1;
+        match operand_part {
+            TAtomic::Null | TAtomic::Void | TAtomic::Scalar(TScalar::Bool(TBool { value: Some(false) })) => {
+                resulting_types.push(TAtomic::Scalar(TScalar::literal_int(0)));
+            }
+            TAtomic::Scalar(TScalar::Bool(TBool { value: Some(true) })) => {
+                resulting_types.push(TAtomic::Scalar(TScalar::literal_int(1)));
+            }
+            TAtomic::Scalar(TScalar::Bool(_)) => {
+                resulting_types.push(TAtomic::Scalar(TScalar::literal_int(0)));
+                resulting_types.push(TAtomic::Scalar(TScalar::literal_int(1)));
+            }
+            TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_)) => resulting_types.push(operand_part.clone()),
+            TAtomic::Scalar(_) => match operand_part.get_literal_string_value() {
+                Some(value) if str_is_numeric_bytes(value) => {
+                    resulting_types.extend(adjust_numeric_string(Some(value), 0));
+                }
+                _ => {
+                    resulting_types.push(TAtomic::Scalar(TScalar::int()));
+                    resulting_types.push(TAtomic::Scalar(TScalar::float()));
+                }
+            },
+            TAtomic::GenericParameter(parameter) if !parameter.constraint.is_int_or_float() => {
+                operand_parts.extend(parameter.constraint.types.iter());
+            }
+            _ => resulting_types.push(operand_part.clone()),
+        }
+    }
+
+    TUnion::from_vec(combine(resulting_types, context.codebase, context.settings.combiner_options()))
+}
+
+fn casts_to_number<A>(object: &TObject, context: &Context<'_, '_, A>) -> bool
+where
+    A: Arena,
+{
+    object.get_name().is_some_and(|name| {
+        context.codebase.is_instance_of(name.as_bytes(), b"SimpleXMLElement")
+            || context.codebase.is_instance_of(name.as_bytes(), b"GMP")
+            || context.codebase.is_instance_of(name.as_bytes(), b"MongoDB\\BSON\\Int64")
+    })
+}
+
+fn has_array_in_cast_operand(operand_type: &TUnion) -> bool {
+    operand_type.types.iter().any(|atomic| {
+        atomic.is_array()
+            || atomic.is_iterable()
+            || atomic.map_generic_parameter_constraint(has_array_in_cast_operand).unwrap_or(false)
+    })
+}
+
 fn cast_type_to_int<A>(
     operand_type: &TUnion,
     operand: &Expression<'_>,
@@ -1669,6 +1821,15 @@ where
 
                 TAtomic::Scalar(TScalar::literal_int(1))
             }
+            TAtomic::Object(object)
+                if casts_to_number(object, context)
+                    || object.get_name().is_some_and(|name| {
+                        name.as_bytes().eq_ignore_ascii_case(b"CurlHandle")
+                            || name.as_bytes().eq_ignore_ascii_case(b"CurlMultiHandle")
+                    }) =>
+            {
+                return get_int();
+            }
             TAtomic::Object(_) => TAtomic::Scalar(TScalar::literal_int(1)),
             TAtomic::Callable(callable)
                 if callable
@@ -1678,6 +1839,15 @@ where
                 TAtomic::Scalar(TScalar::literal_int(1))
             }
             TAtomic::Never => return get_never(),
+            TAtomic::GenericParameter(parameter)
+                if parameter
+                    .constraint
+                    .types
+                    .iter()
+                    .all(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Integer(_)))) =>
+            {
+                t.clone()
+            }
             TAtomic::Scalar(scalar) => match scalar {
                 TScalar::Numeric | TScalar::ArrayKey => {
                     return get_int();
@@ -1691,23 +1861,10 @@ where
                         TAtomic::Scalar(TScalar::literal_int(1))
                     }
                 },
-                TScalar::Integer(int_scalar) => match int_scalar.get_literal_value() {
-                    Some(i) => TAtomic::Scalar(TScalar::literal_int(i)),
-                    None => {
-                        return get_int();
-                    }
-                },
-                TScalar::Float(float_scalar) => match float_scalar {
-                    TFloat::Literal(f) => {
-                        if f.is_nan() {
-                            return get_int();
-                        }
-
-                        TAtomic::Scalar(TScalar::literal_int(f.0 as i64))
-                    }
-                    _ => {
-                        return get_int();
-                    }
+                TScalar::Integer(int_scalar) => TAtomic::Scalar(TScalar::Integer(*int_scalar)),
+                TScalar::Float(float_scalar) => match float_scalar.to_int() {
+                    TInteger::Unspecified => return get_int(),
+                    integer => TAtomic::Scalar(TScalar::Integer(integer)),
                 },
                 TScalar::String(string_scalar) => match &string_scalar.literal {
                     Some(TStringLiteral::Value(string_literal)) => {
@@ -1759,38 +1916,32 @@ where
                 return get_never();
             }
             TAtomic::Never => return get_never(),
-            TAtomic::Callable(callable)
-                if callable
-                    .get_signature()
-                    .is_none_or(mago_codex::ttype::atomic::callable::TCallableSignature::is_closure) =>
-            {
+            _ if t.is_object_type() => {
                 possibilities.push(t.clone());
             }
-            TAtomic::Object(_) => {
-                possibilities.push(t.clone());
-            }
-            TAtomic::Array(TArray::Keyed(keyed_array)) => {
+            TAtomic::Array(TArray::Keyed(keyed_array)) if keyed_array.known_items.is_some() => {
                 let mut known_properties = BTreeMap::new();
-                if let Some(known_items) = &keyed_array.known_items {
-                    for (key, item) in known_items.iter() {
-                        let property_name = key.to_atom();
-
-                        known_properties.insert(property_name, item.clone());
-                    }
-
-                    // Casting an array to an object produces a `stdClass` instance in PHP,
-                    // so intersect the shape with `stdClass` to preserve both the shape
-                    // information and the nominal `stdClass` type.
-                    let mut named = TNamedObject::new(word("stdClass"));
-                    named.intersection_types = Some(Box::new(vec![TAtomic::Object(TObject::new_with_properties(
-                        keyed_array.parameters.is_none(),
-                        known_properties,
-                    ))]));
-
-                    possibilities.push(TAtomic::Object(TObject::Named(named)));
+                for (key, item) in keyed_array.known_items.iter().flat_map(|items| items.iter()) {
+                    known_properties.insert(key.to_atom(), item.clone());
                 }
+
+                // Casting an array to an object produces a `stdClass` instance in PHP,
+                // so intersect the shape with `stdClass` to preserve both the shape
+                // information and the nominal `stdClass` type.
+                let mut named = TNamedObject::new(word("stdClass"));
+                named.intersection_types = Some(Box::new(vec![TAtomic::Object(TObject::new_with_properties(
+                    keyed_array.parameters.is_none(),
+                    known_properties,
+                ))]));
+
+                possibilities.push(TAtomic::Object(TObject::Named(named)));
             }
-            _ => {}
+            TAtomic::Scalar(_) | TAtomic::Array(_) | TAtomic::Null | TAtomic::Void => {
+                possibilities.push(TAtomic::Object(TObject::Named(TNamedObject::new(word("stdClass")))));
+            }
+            _ => {
+                possibilities.push(TAtomic::Object(TObject::Any));
+            }
         }
     }
 
@@ -1837,14 +1988,37 @@ where
                     if let Some(value) = integer.get_literal_value() {
                         possibilities.push(TAtomic::Scalar(TScalar::literal_string(i64_word(value))));
                     } else {
-                        possibilities.push(TAtomic::Scalar(TScalar::numeric_string()));
+                        possibilities.push(TAtomic::Scalar(TScalar::String(TString::general_with_props(
+                            true,
+                            integer.is_positive() || integer.is_negative(),
+                            true,
+                            false,
+                            TStringCasing::Lowercase,
+                        ))));
                     }
                 }
                 TScalar::Float(float) => {
                     if let Some(value) = float.get_literal_value() {
-                        possibilities.push(TAtomic::Scalar(TScalar::literal_string(f64_word(value))));
-                    } else {
+                        if value == 0.0 {
+                            possibilities.push(TAtomic::Scalar(TScalar::literal_string(word("-0"))));
+                            possibilities.push(TAtomic::Scalar(TScalar::literal_string(word("0"))));
+                        } else {
+                            possibilities.push(TAtomic::Scalar(TScalar::literal_string(php_float_string(value))));
+                        }
+                    } else if float.is_finite() {
                         possibilities.push(TAtomic::Scalar(TScalar::numeric_string()));
+                    } else {
+                        let finite = matches!(float, TFloat::Float).then(TScalar::numeric_string);
+                        let special: &[&str] = match float {
+                            TFloat::PositiveInfinite => &["INF"],
+                            TFloat::NegativeInfinite => &["-INF"],
+                            TFloat::Nan => &["NAN"],
+                            _ => &["INF", "-INF", "NAN"],
+                        };
+
+                        possibilities.extend(finite.into_iter().map(TAtomic::Scalar));
+                        possibilities
+                            .extend(special.iter().map(|value| TAtomic::Scalar(TScalar::literal_string(word(value)))));
                     }
                 }
                 TScalar::Numeric => possibilities.push(TAtomic::Scalar(TScalar::numeric_string())),
@@ -2121,48 +2295,79 @@ where
     let intersection_types = atomic.get_intersection_types()?;
     let to_string_id = word(b"__toString");
 
-    for intersection in intersection_types {
-        match intersection {
+    let mut has_to_string_assertion = false;
+    let mut candidates = Vec::new();
+    for part in std::iter::once(atomic).chain(intersection_types) {
+        match part {
             TAtomic::Object(TObject::HasMethod(has_method)) if has_method.has_method(to_string_id.as_bytes()) => {
-                return Some(Ok(get_string()));
+                has_to_string_assertion = true;
             }
-
             TAtomic::Object(TObject::Named(named)) => {
-                let intersection_name = named.get_name();
-                let Some(intersection_class) = context.codebase.get_class_like(intersection_name.as_bytes()) else {
+                let Some(class_metadata) = context.codebase.get_class_like(named.get_name().as_bytes()) else {
                     continue;
                 };
 
-                let intersection_method_id = context.codebase.get_declaring_method_identifier(&MethodIdentifier::new(
-                    intersection_class.original_name,
+                let method_identifier = context.codebase.get_declaring_method_identifier(&MethodIdentifier::new(
+                    class_metadata.original_name,
                     to_string_id,
                 ));
 
-                let Some(method) = context.codebase.get_method(
-                    intersection_method_id.get_class_name().as_bytes(),
-                    intersection_method_id.get_method_name().as_bytes(),
-                ) else {
-                    continue;
-                };
-
-                return Some(analyze_implicit_method_call(
-                    context,
-                    block_context,
-                    artifacts,
-                    &TObject::Named(named.clone()),
-                    operand_expression_id,
-                    intersection_method_id,
-                    intersection_class,
-                    method,
-                    None,
-                    expression_span,
-                ));
+                if context.codebase.get_method_by_id(&method_identifier).is_some() {
+                    candidates.push((named, class_metadata, method_identifier));
+                }
             }
             _ => {}
         }
     }
 
-    None
+    retain_narrowest_returns(context.codebase, &mut candidates, |(_, _, method_identifier)| method_identifier);
+
+    let Some((named, class_metadata, method_identifier)) = candidates.into_iter().next() else {
+        return has_to_string_assertion.then(|| Ok(get_string()));
+    };
+
+    let method = context.codebase.get_method_by_id(&method_identifier)?;
+
+    Some(analyze_implicit_method_call(
+        context,
+        block_context,
+        artifacts,
+        &TObject::Named(named.clone()),
+        operand_expression_id,
+        method_identifier,
+        class_metadata,
+        method,
+        None,
+        expression_span,
+    ))
+}
+
+/// `~` turns an int or float into an int and keeps a string a string.
+fn bitwise_not_result<A>(atomics: &[TAtomic], context: &Context<'_, '_, A>) -> TUnion
+where
+    A: Arena,
+{
+    let mut results = Vec::with_capacity(atomics.len());
+    mago_codex::ttype::bitwise_not_atomics(atomics, &mut results);
+
+    TUnion::from_vec(combine(results, context.codebase, CombinerOptions::default()))
+}
+
+/// Whether this pass of the loop assigned the variable on every path before the operation, so its value does not
+/// come from an earlier pass.
+fn assigned_earlier_in_this_pass(
+    operand: &Expression<'_>,
+    block_context: &BlockContext<'_>,
+    operation_span: Span,
+) -> bool {
+    let Expression::Variable(Variable::Direct(variable)) = operand else {
+        return false;
+    };
+
+    block_context
+        .assigned_variable_ids
+        .get(&word(variable.name))
+        .is_some_and(|offset| *offset >= block_context.loop_bounds.0 && *offset < operation_span.start.offset)
 }
 
 #[cfg(test)]

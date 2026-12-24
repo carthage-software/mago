@@ -41,6 +41,9 @@ class SessionHandler implements SessionHandlerInterface, SessionIdInterface
 
     public function read(string $id): string|false {}
 
+    #[Mago\AvailableSince(80600)]
+    public function validateId(string $id): bool {}
+
     public function write(string $id, string $data): bool {}
 }
 
@@ -110,6 +113,9 @@ function session_write_close(): bool {}
 
 function session_commit(): bool {}
 
+/**
+ * @return 0|1|2
+ */
 function session_status(): int {}
 
 function session_abort(): bool {}

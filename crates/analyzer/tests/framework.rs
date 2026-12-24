@@ -17,6 +17,7 @@ use mago_codex::populator::populate_codebase;
 use mago_codex::scanner::scan_program;
 use mago_database::DatabaseReader;
 use mago_database::file::File;
+use mago_database::file::FileType;
 use mago_names::resolver::NameResolver;
 use mago_prelude::Prelude;
 use mago_syntax::parser::parse_file;
@@ -31,9 +32,11 @@ static PLUGIN_REGISTRY: LazyLock<PluginRegistry> = LazyLock::new(PluginRegistry:
 pub struct TestCase<'src> {
     name: &'src str,
     content: &'src [u8],
+    vendored: Option<&'static [u8]>,
     settings: Option<Settings>,
     expected_property_reads: Vec<(&'src str, &'src str, usize)>,
     expected_symbol_references: Vec<(&'src str, &'src str, usize)>,
+    expected_issue_counts: Vec<(&'src str, usize)>,
 }
 
 impl<'src> TestCase<'src> {
@@ -42,10 +45,19 @@ impl<'src> TestCase<'src> {
         Self {
             name,
             content,
+            vendored: None,
             settings: None,
             expected_property_reads: Vec::new(),
             expected_symbol_references: Vec::new(),
+            expected_issue_counts: Vec::new(),
         }
+    }
+
+    /// Scans `content` as a vendored file before the case, without analyzing it.
+    #[must_use]
+    pub fn vendored(mut self, content: &'static [u8]) -> Self {
+        self.vendored = Some(content);
+        self
     }
 
     #[must_use]
@@ -66,6 +78,12 @@ impl<'src> TestCase<'src> {
         self
     }
 
+    #[must_use]
+    pub fn expect_issue_code_count(mut self, code: &'src str, count: usize) -> Self {
+        self.expected_issue_counts.push((code, count));
+        self
+    }
+
     pub fn run(self) {
         run_test_case_inner(self);
     }
@@ -76,6 +94,7 @@ pub fn default_test_settings() -> Settings {
     Settings {
         find_unused_expressions: true,
         find_unused_definitions: true,
+        find_overly_wide_throw_types: true,
         check_throws: true,
         check_throw_type_covariance: false,
         allow_possibly_undefined_array_keys: false,
@@ -127,6 +146,18 @@ pub fn check_missing_type_hints_settings() -> Settings {
 
 fn run_test_case_inner(config: TestCase) {
     let Prelude { mut database, mut metadata, mut symbol_references } = PRELUDE.clone();
+    let settings = config.settings.unwrap_or_else(default_test_settings);
+
+    if let Some(vendored) = config.vendored {
+        let file = File::new(Cow::Borrowed(b"vendor/library.php"), FileType::Vendored, None, Cow::Borrowed(vendored));
+        let file_id = database.add(file);
+        let vendored_file = database.get_ref(&file_id).expect("File just added should exist");
+        let arena = LocalArena::new();
+        let program = parse_file(&arena, vendored_file);
+        assert!(!program.has_errors(), "Parse failed: {:?}", program.errors);
+        let resolved_names = NameResolver::new(&arena).resolve(program);
+        metadata.extend(scan_program(&arena, vendored_file, program, &resolved_names, settings.version));
+    }
 
     let file = File::ephemeral(Cow::Owned(config.name.as_bytes().to_vec()), Cow::Owned(config.content.to_vec()));
     let file_id = database.add(file);
@@ -138,8 +169,6 @@ fn run_test_case_inner(config: TestCase) {
 
     let resolver = NameResolver::new(&arena);
     let resolved_names = resolver.resolve(program);
-
-    let settings = config.settings.unwrap_or_else(default_test_settings);
 
     metadata.extend(scan_program(&arena, source_file, program, &resolved_names, settings.version));
 
@@ -175,10 +204,15 @@ fn run_test_case_inner(config: TestCase) {
         );
     }
 
-    verify_reported_issues(config.name, analysis_result, metadata);
+    verify_reported_issues(config.name, analysis_result, metadata, config.expected_issue_counts);
 }
 
-fn verify_reported_issues(test_name: &str, mut analysis_result: AnalysisResult, mut codebase: CodebaseMetadata) {
+fn verify_reported_issues(
+    test_name: &str,
+    mut analysis_result: AnalysisResult,
+    mut codebase: CodebaseMetadata,
+    expected_issue_counts: Vec<(&str, usize)>,
+) {
     let mut actual_issues_collected = std::mem::take(&mut analysis_result.issues);
 
     actual_issues_collected.extend(codebase.take_issues(true));
@@ -192,13 +226,30 @@ fn verify_reported_issues(test_name: &str, mut analysis_result: AnalysisResult, 
         *actual_issue_counts.entry(issue_code).or_insert(0) += 1;
     }
 
-    if !actual_issue_counts.is_empty() {
+    let expected_issue_counts =
+        expected_issue_counts.into_iter().map(|(code, count)| (code.to_owned(), count)).collect::<BTreeMap<_, _>>();
+
+    if actual_issue_counts != expected_issue_counts {
         let mut discrepancies = Vec::new();
         for (actual_kind, &actual_count) in &actual_issue_counts {
-            discrepancies.push(format!("- Unexpected issue(s) `{}`: found {}.", actual_kind.as_str(), actual_count));
+            let expected_count = expected_issue_counts.get(actual_kind).copied().unwrap_or_default();
+            if actual_count != expected_count {
+                discrepancies.push(format!(
+                    "- Issue `{}`: expected {}, found {}.",
+                    actual_kind.as_str(),
+                    expected_count,
+                    actual_count
+                ));
+            }
         }
 
-        let mut panic_message = format!("Test '{test_name}' failed with issue discrepancies:\n");
+        for (expected_kind, &expected_count) in &expected_issue_counts {
+            if !actual_issue_counts.contains_key(expected_kind) {
+                discrepancies.push(format!("- Issue `{}`: expected {}, found 0.", expected_kind, expected_count));
+            }
+        }
+
+        let mut panic_message = format!("Test '{test_name}' failed with issue count discrepancies:\n");
         for d in discrepancies {
             let _ = writeln!(panic_message, "  {d}");
         }

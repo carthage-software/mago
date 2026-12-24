@@ -1,6 +1,7 @@
 #![allow(clippy::too_many_arguments)]
 
 use mago_bytes::BytesDisplay;
+use mago_php_version::feature::Feature;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -9,12 +10,22 @@ use mago_syntax::cst::Hint;
 use mago_syntax::cst::Method;
 use mago_syntax::cst::MethodBody;
 use mago_syntax::cst::Modifier;
+use mago_syntax::cst::ModifierSequenceExt;
 
 use crate::internal::checker::MAGIC_METHOD_SEMANTICS;
+use crate::internal::checker::MAGIC_METHOD_TYPES;
+use crate::internal::checker::MAY_BE_NEVER;
+use crate::internal::checker::MAY_BE_OBJECT;
+use crate::internal::checker::MAY_BE_STATIC;
 use crate::internal::checker::function_like::check_for_promoted_properties_outside_constructor;
+use crate::internal::checker::function_like::check_no_discard_return_type;
 use crate::internal::checker::function_like::check_parameter_list_trailing_comma;
+use crate::internal::checker::hint_type_mask;
 use crate::internal::checker::returns_generator;
 use crate::internal::context::Context;
+
+const NO_DISCARD_UNSUPPORTED_METHODS: [&[u8]; 7] =
+    [b"__construct", b"__destruct", b"__clone", b"__set", b"__unset", b"__unserialize", b"__wakeup"];
 
 #[inline]
 pub fn check_method<'ast, 'arena>(
@@ -25,14 +36,44 @@ pub fn check_method<'ast, 'arena>(
     class_like_fqcn: &[u8],
     class_like_kind: &str,
     class_like_is_interface: bool,
+    class_like_is_trait: bool,
+    class_like_is_readonly: bool,
     context: &mut Context<'_, 'ast, 'arena>,
 ) {
     check_parameter_list_trailing_comma(&method.parameter_list, context);
+    if !method_name.eq_ignore_ascii_case(b"__construct") {
+        check_for_promoted_properties_outside_constructor(&method.parameter_list, context);
+    }
+    check_no_discard_return_type(&method.attribute_lists, method.return_type_hint.as_ref(), "method", context);
 
     let method_name_bytes = method_name;
     let method_name = BytesDisplay(method_name);
     let class_like_name = BytesDisplay(class_like_name);
     let class_like_fqcn = BytesDisplay(class_like_fqcn);
+
+    if context.version.is_supported(Feature::NoDiscardAttribute)
+        && NO_DISCARD_UNSUPPORTED_METHODS.iter().any(|name| method_name_bytes.eq_ignore_ascii_case(name))
+        && !matches!(method.return_type_hint.as_ref().map(|hint| &hint.hint), Some(Hint::Void(_) | Hint::Never(_)))
+    {
+        for attribute in method.attribute_lists.iter().flat_map(|attribute_list| attribute_list.attributes.iter()) {
+            if !context.get_name(attribute.name.span().start).eq_ignore_ascii_case(b"NoDiscard") {
+                continue;
+            }
+
+            context.report(
+                Issue::error(format!("Method `{class_like_name}::{method_name}` cannot be marked `#[\\NoDiscard]`."))
+                    .with_annotation(
+                        Annotation::primary(attribute.span()).with_message("`#[\\NoDiscard]` applied here."),
+                    )
+                    .with_annotation(
+                        Annotation::secondary(method.name.span())
+                            .with_message(format!("Method `{method_name}` declared here.")),
+                    )
+                    .with_help("Remove the `#[\\NoDiscard]` attribute."),
+            );
+        }
+    }
+
     let mut last_static: Option<Span> = None;
     let mut last_final: Option<Span> = None;
     let mut last_abstract: Option<Span> = None;
@@ -211,42 +252,142 @@ pub fn check_method<'ast, 'arena>(
         }
     }
 
+    if !class_like_is_interface
+        && !class_like_is_trait
+        && let Some(abstract_modifier) = last_abstract
+        && let Some(private_modifier) = method.modifiers.get_private()
+    {
+        context.report(
+            Issue::error(format!("Abstract method `{class_like_name}::{method_name}` cannot be private."))
+                .with_annotation(Annotation::primary(private_modifier.span()).with_message("`private` modifier"))
+                .with_annotation(Annotation::primary(abstract_modifier).with_message("`abstract` modifier"))
+                .with_annotation(
+                    Annotation::secondary(method.span())
+                        .with_message(format!("Method `{class_like_name}::{method_name}` defined here.")),
+                )
+                .with_annotation(
+                    Annotation::secondary(class_like_span)
+                        .with_message(format!("{class_like_kind} `{class_like_fqcn}` is defined here.")),
+                )
+                .with_help("Make the method `protected` or `public`, or remove the `abstract` modifier."),
+        );
+    }
+
+    if method_name_bytes.eq_ignore_ascii_case(b"__construct") {
+        for parameter in &method.parameter_list.parameters {
+            if let Some(hooks) = &parameter.hooks
+                && let Some(readonly) = parameter.modifiers.get_readonly()
+            {
+                let parameter_name = BytesDisplay(parameter.variable.name);
+
+                context.report(
+                    Issue::error(format!("Hooked property `{class_like_name}::{parameter_name}` cannot be readonly."))
+                        .with_annotation(Annotation::primary(readonly.span()).with_message(format!(
+                            "Property `{class_like_name}::{parameter_name}` is marked as readonly here."
+                        )))
+                        .with_annotation(
+                            Annotation::secondary(hooks.span()).with_message("Property hooks are defined here."),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(parameter.variable.span())
+                                .with_message(format!("Promoted property `{parameter_name}` is declared here.")),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(class_like_span)
+                                .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+                        ),
+                );
+            }
+        }
+    }
+
+    if !class_like_is_interface
+        && last_abstract.is_none()
+        && matches!(method.body, MethodBody::Concrete(_))
+        && method_name_bytes.eq_ignore_ascii_case(b"__construct")
+    {
+        for parameter in &method.parameter_list.parameters {
+            if !parameter.is_promoted_property()
+                || parameter.hint.is_some()
+                || parameter.hooks.is_some()
+                || parameter.ellipsis.is_some()
+            {
+                continue;
+            }
+
+            let parameter_name = BytesDisplay(parameter.variable.name);
+            let message = format!("Readonly property `{class_like_name}::{parameter_name}` must have a type hint.");
+
+            if let Some(readonly) = parameter.modifiers.get_readonly()
+                && context.version.is_supported(Feature::ReadonlyProperties)
+            {
+                context.report(
+                    Issue::error(message)
+                        .with_annotation(
+                            Annotation::primary(readonly.span()).with_message("Property is marked as readonly here."),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(parameter.variable.span())
+                                .with_message(format!("Promoted property `{parameter_name}` declared here.")),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(class_like_span)
+                                .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+                        ),
+                );
+            } else if class_like_is_readonly {
+                context.report(
+                    Issue::error(message)
+                        .with_annotation(
+                            Annotation::primary(parameter.variable.span())
+                                .with_message(format!("Promoted property `{parameter_name}` declared here.")),
+                        )
+                        .with_annotation(Annotation::secondary(class_like_span).with_message(format!(
+                            "{class_like_kind} `{class_like_fqcn}` is readonly, making all properties implicitly readonly."
+                        ))),
+                );
+            }
+        }
+    }
+
     for (magic_method, parameter_count, must_be_public, must_be_static, can_have_return_type) in MAGIC_METHOD_SEMANTICS
     {
         if method_name_bytes.eq_ignore_ascii_case(magic_method) {
             if let Some(count) = parameter_count {
-                let mut found_count = 0;
-                let mut found_variadic = false;
-                for param in &method.parameter_list.parameters {
-                    found_count += 1;
+                let found_count =
+                    method.parameter_list.parameters.iter().filter(|param| param.ellipsis.is_none()).count();
 
-                    if param.ellipsis.is_some() {
-                        found_variadic = true;
-                    }
-                }
-
-                if found_variadic || found_count.ne(count) {
-                    let message = if found_variadic {
-                        format!(
-                            "Magic method `{class_like_name}::{method_name}` must have exactly {count} parameters, found more than {found_count} due to variadic parameter."
-                        )
-                    } else {
-                        format!(
-                            "Magic method `{class_like_name}::{method_name}` must have exactly {count} parameters, found {found_count}."
-                        )
-                    };
-
+                if found_count.ne(count) {
                     context.report(
-                        Issue::error(message)
-                            .with_annotation(Annotation::primary(method.parameter_list.span()))
-                            .with_annotation(
-                                Annotation::secondary(method.span())
-                                    .with_message(format!("Method `{class_like_name}::{method_name}` defined here.",)),
-                            )
-                            .with_annotation(
-                                Annotation::secondary(class_like_span)
-                                    .with_message(format!("{class_like_kind} `{class_like_fqcn}` is defined here.")),
-                            ),
+                        Issue::error(format!(
+                            "Magic method `{class_like_name}::{method_name}` must have exactly {count} parameters, found {found_count}."
+                        ))
+                        .with_annotation(Annotation::primary(method.parameter_list.span()))
+                        .with_annotation(
+                            Annotation::secondary(method.span())
+                                .with_message(format!("Method `{class_like_name}::{method_name}` defined here.",)),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(class_like_span)
+                                .with_message(format!("{class_like_kind} `{class_like_fqcn}` is defined here.")),
+                        ),
+                    );
+                } else if let Some(param) =
+                    method.parameter_list.parameters.iter().take(*count).find(|param| param.ampersand.is_some())
+                {
+                    context.report(
+                        Issue::error(format!(
+                            "Magic method `{class_like_name}::{method_name}` cannot take parameters by reference."
+                        ))
+                        .with_annotation(Annotation::primary(param.span()))
+                        .with_annotation(
+                            Annotation::secondary(method.span())
+                                .with_message(format!("Method `{class_like_name}::{method_name}` defined here.",)),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(class_like_span)
+                                .with_message(format!("{class_like_kind} `{class_like_fqcn}` is defined here.")),
+                        ),
                     );
                 }
             }
@@ -319,6 +460,98 @@ pub fn check_method<'ast, 'arena>(
                     ),
                 );
             }
+        }
+    }
+
+    for (magic_method, parameter_types, return_type) in MAGIC_METHOD_TYPES {
+        if !method_name_bytes.eq_ignore_ascii_case(magic_method) {
+            continue;
+        }
+
+        for (parameter, (parameter_type, type_name)) in method.parameter_list.parameters.iter().zip(*parameter_types) {
+            let Some(hint) = &parameter.hint else {
+                continue;
+            };
+
+            if hint_type_mask(hint).0 & parameter_type == 0 {
+                let parameter_name = BytesDisplay(parameter.variable.name);
+
+                context.report(
+                    Issue::error(format!(
+                        "Parameter `{parameter_name}` of magic method `{class_like_name}::{method_name}` must be of type `{type_name}`."
+                    ))
+                    .with_annotation(Annotation::primary(hint.span()))
+                    .with_annotation(
+                        Annotation::secondary(method.span())
+                            .with_message(format!("Method `{class_like_name}::{method_name}` defined here.",)),
+                    )
+                    .with_annotation(
+                        Annotation::secondary(class_like_span)
+                            .with_message(format!("{class_like_kind} `{class_like_fqcn}` is defined here.")),
+                    ),
+                );
+            }
+        }
+
+        if let Some((allowed_type, type_name)) = return_type
+            && let Some(hint) = &method.return_type_hint
+        {
+            let (mask, is_complex) = hint_type_mask(&hint.hint);
+            let extra_types = mask & !allowed_type & !MAY_BE_STATIC;
+            let is_complex = is_complex || mask & MAY_BE_STATIC != 0;
+
+            if mask & MAY_BE_NEVER == 0 && (extra_types != 0 || (is_complex && *allowed_type != MAY_BE_OBJECT)) {
+                context.report(
+                    Issue::error(format!(
+                        "Return type of magic method `{class_like_name}::{method_name}` must be `{type_name}`."
+                    ))
+                    .with_annotation(Annotation::primary(hint.span()))
+                    .with_annotation(
+                        Annotation::secondary(method.span())
+                            .with_message(format!("Method `{class_like_name}::{method_name}` defined here.",)),
+                    )
+                    .with_annotation(
+                        Annotation::secondary(class_like_span)
+                            .with_message(format!("{class_like_kind} `{class_like_fqcn}` is defined here.")),
+                    ),
+                );
+            }
+        }
+    }
+
+    if !class_like_is_interface
+        && last_abstract.is_none()
+        && matches!(method.body, MethodBody::Concrete(_))
+        && method_name_bytes.eq_ignore_ascii_case(b"__construct")
+        && context.version.is_supported(Feature::AsymmetricVisibility)
+    {
+        for parameter in &method.parameter_list.parameters {
+            if parameter.hint.is_some() || parameter.ellipsis.is_some() || parameter.modifiers.contains_readonly() {
+                continue;
+            }
+
+            let Some(write_visibility) = parameter.modifiers.get_first_write_visibility() else {
+                continue;
+            };
+
+            let parameter_name = BytesDisplay(parameter.variable.name);
+            context.report(
+                Issue::error(format!(
+                    "Property `{class_like_name}::{parameter_name}` with asymmetric visibility must have a type hint."
+                ))
+                .with_annotation(
+                    Annotation::primary(write_visibility.span()).with_message("Asymmetric visibility declared here."),
+                )
+                .with_annotation(
+                    Annotation::secondary(parameter.variable.span())
+                        .with_message(format!("Promoted property `{parameter_name}` declared here.")),
+                )
+                .with_annotation(
+                    Annotation::secondary(class_like_span)
+                        .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+                )
+                .with_help("Add a type hint to the property, or remove the set visibility."),
+            );
         }
     }
 
@@ -450,9 +683,7 @@ pub fn check_method<'ast, 'arena>(
         }
     }
 
-    if !method_name_bytes.eq_ignore_ascii_case(b"__construct") {
-        check_for_promoted_properties_outside_constructor(&method.parameter_list, context);
-    } else if is_abstract {
+    if is_abstract && method_name_bytes.eq_ignore_ascii_case(b"__construct") {
         for parameter in &method.parameter_list.parameters {
             if parameter.is_promoted_property() {
                 context.report(

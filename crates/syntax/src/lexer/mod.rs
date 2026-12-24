@@ -78,7 +78,7 @@ mod internal;
 /// The lexer is designed to be used in a streaming fashion, where it reads the input source code in chunks
 /// and produces tokens incrementally. This allows for efficient processing of large source files and
 /// minimizes memory usage.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Lexer<'input> {
     input: Input<'input>,
     settings: LexerSettings,
@@ -88,7 +88,7 @@ pub struct Lexer<'input> {
     var_offset_depth: u32,
     expect_string_varname: bool,
     interpolation_depth: u16,
-    /// Buffer for tokens during string interpolation.
+    object_operator_end: Option<u32>,
     buffer: VecDeque<Token<'input>>,
 }
 
@@ -117,6 +117,7 @@ impl<'input> Lexer<'input> {
             var_offset_depth: 0,
             expect_string_varname: false,
             interpolation_depth: 0,
+            object_operator_end: None,
             buffer: VecDeque::new(),
         }
     }
@@ -142,6 +143,7 @@ impl<'input> Lexer<'input> {
             var_offset_depth: 0,
             expect_string_varname: false,
             interpolation_depth: 0,
+            object_operator_end: None,
             buffer: VecDeque::new(),
         }
     }
@@ -376,7 +378,7 @@ impl<'input> Lexer<'input> {
                     if !is_binary_string_prefix {
                         let (token_kind, len) = self.scan_identifier_or_keyword_info();
 
-                        if token_kind == TokenKind::HaltCompiler {
+                        if token_kind == TokenKind::HaltCompiler && !self.follows_object_operator(start) {
                             self.mode = LexerMode::Halt(HaltStage::LookingForLeftParenthesis);
                         }
 
@@ -403,7 +405,10 @@ impl<'input> Lexer<'input> {
                 let (token_kind, len) = match self.input.read(3) {
                     [b'!', b'=', b'='] => (TokenKind::BangEqualEqual, 3),
                     [b'?', b'?', b'='] => (TokenKind::QuestionQuestionEqual, 3),
-                    [b'?', b'-', b'>'] => (TokenKind::QuestionMinusGreaterThan, 3),
+                    [b'?', b'-', b'>'] => {
+                        self.object_operator_end = Some(start.offset + 3);
+                        (TokenKind::QuestionMinusGreaterThan, 3)
+                    }
                     [b'=', b'=', b'='] => (TokenKind::EqualEqualEqual, 3),
                     [b'.', b'.', b'.'] => (TokenKind::DotDotDot, 3),
                     [b'<', b'=', b'>'] => (TokenKind::LessThanEqualGreaterThan, 3),
@@ -443,7 +448,10 @@ impl<'input> Lexer<'input> {
                     [b'+', b'=', ..] => (TokenKind::PlusEqual, 2),
                     [b'%', b'=', ..] => (TokenKind::PercentEqual, 2),
                     [b'-', b'-', ..] => (TokenKind::MinusMinus, 2),
-                    [b'-', b'>', ..] => (TokenKind::MinusGreaterThan, 2),
+                    [b'-', b'>', ..] => {
+                        self.object_operator_end = Some(start.offset + 2);
+                        (TokenKind::MinusGreaterThan, 2)
+                    }
                     [b'-', b'=', ..] => (TokenKind::MinusEqual, 2),
                     [b'<', b'<', ..] => (TokenKind::LeftShift, 2),
                     [b'<', b'=', ..] => (TokenKind::LessThanEqual, 2),
@@ -856,8 +864,16 @@ impl<'input> Lexer<'input> {
                     Interpolation::None => {
                         let start = self.input.current_position();
 
-                        if indent > 0 && document_body_at_line_start(&self.input) {
-                            let width = document_leading_indent_width(&self.input, indent);
+                        if !indent.is_empty() && document_body_at_line_start(&self.input) {
+                            if let Some(index) = document_indentation_error(&self.input, indent) {
+                                let byte = self.input.peek(index, 1)[0];
+                                let position = Position { offset: start.offset + index as u32 };
+                                self.input.consume(index + 1);
+
+                                return Some(Err(SyntaxError::UnexpectedToken(self.file_id(), byte, position)));
+                            }
+
+                            let width = document_leading_indent_width(&self.input, indent.len());
                             if width > 0 && !document_line_is_closing_marker(&self.input, width, label) {
                                 let buffer = self.input.consume(width);
                                 let end = self.input.current_position();
@@ -961,8 +977,16 @@ impl<'input> Lexer<'input> {
                 DocumentKind::Nowdoc => {
                     let start = self.input.current_position();
 
-                    if indent > 0 && document_body_at_line_start(&self.input) {
-                        let width = document_leading_indent_width(&self.input, indent);
+                    if !indent.is_empty() && document_body_at_line_start(&self.input) {
+                        if let Some(index) = document_indentation_error(&self.input, indent) {
+                            let byte = self.input.peek(index, 1)[0];
+                            let position = Position { offset: start.offset + index as u32 };
+                            self.input.consume(index + 1);
+
+                            return Some(Err(SyntaxError::UnexpectedToken(self.file_id(), byte, position)));
+                        }
+
+                        let width = document_leading_indent_width(&self.input, indent.len());
                         if width > 0 && !document_line_is_closing_marker(&self.input, width, label) {
                             let buffer = self.input.consume(width);
                             let end = self.input.current_position();
@@ -1050,6 +1074,13 @@ impl<'input> Lexer<'input> {
                     break 'halt Some(Ok(self.token(TokenKind::Whitespace, whitespaces, start, end)));
                 }
 
+                if let Some((kind, length)) = scan_comment(self.input.read_remaining()) {
+                    let buffer = self.input.consume(length);
+                    let end = self.input.current_position();
+
+                    break 'halt Some(Ok(self.token(kind, buffer, start, end)));
+                }
+
                 match &stage {
                     HaltStage::LookingForLeftParenthesis => {
                         if self.input.is_at(b"(", false) {
@@ -1113,6 +1144,14 @@ impl<'input> Lexer<'input> {
                 }
             }
         }
+    }
+
+    /// Reports whether only whitespace and comments lie between the last `->` or `?->` and `position`.
+    ///
+    /// PHP reads a name there as a member name, never as a keyword.
+    #[inline(never)]
+    fn follows_object_operator(&self, position: Position) -> bool {
+        self.object_operator_end.is_some_and(|end| is_trivia(self.input.slice_in_range(end, position.offset)))
     }
 
     /// Fast path for scanning identifiers and keywords.
@@ -1488,10 +1527,15 @@ fn read_literal_double_quote_string(input: &Input, prefix_len: usize) -> Option<
 
 /// Measures the indentation of a heredoc/nowdoc closing marker by scanning the
 /// body line by line, starting at `body_offset`, until the first line whose
-/// leading whitespace is followed by the closing `label`. The returned width is
-/// the number of leading space/tab bytes on that line; PHP 7.3 flexible
-/// heredoc/nowdoc strips up to that many columns from every body line.
-fn read_document_indentation(input: &Input, body_offset: usize, label: &[u8], interpolated: bool) -> usize {
+/// leading whitespace is followed by the closing `label`. The returned bytes are
+/// the leading spaces/tabs on that line; PHP 7.3 flexible heredoc/nowdoc strips
+/// up to that many columns from every body line.
+fn read_document_indentation<'src>(
+    input: &Input<'src>,
+    body_offset: usize,
+    label: &[u8],
+    interpolated: bool,
+) -> &'src [u8] {
     let total = input.len();
     let base = input.current_offset();
     let mut position = body_offset;
@@ -1503,7 +1547,7 @@ fn read_document_indentation(input: &Input, body_offset: usize, label: &[u8], in
         }
 
         if label_matches_at(input, position, label, total) {
-            return width;
+            return input.peek(position - width - base, width);
         }
 
         let mut last_was_slash = false;
@@ -1532,7 +1576,7 @@ fn read_document_indentation(input: &Input, body_offset: usize, label: &[u8], in
         }
 
         if position >= total {
-            return 0;
+            return &[];
         }
 
         if *input.read_at(position) == b'\r' && position + 1 < total && *input.read_at(position + 1) == b'\n' {
@@ -1579,6 +1623,18 @@ fn document_leading_indent_width(input: &Input, indent: usize) -> usize {
     }
 
     width
+}
+
+fn document_indentation_error(input: &Input, indentation: &[u8]) -> Option<usize> {
+    for index in 0..indentation.len() {
+        match input.peek(index, 1) {
+            [] | [b'\n' | b'\r'] => return None,
+            [byte] if *byte == indentation[0] => {}
+            _ => return Some(index),
+        }
+    }
+
+    None
 }
 
 /// Whether the current line, after `width` leading whitespace bytes, is the
@@ -1895,6 +1951,41 @@ fn read_until_end_of_brace_interpolation(input: &Input, from: usize) -> u32 {
     }
 
     offset as u32
+}
+
+/// Reports whether `bytes` hold nothing but whitespace and comments.
+fn is_trivia(mut bytes: &[u8]) -> bool {
+    loop {
+        bytes = match bytes {
+            [] => return true,
+            [b' ' | b'\t' | b'\n' | b'\r', rest @ ..] => rest,
+            _ => match scan_comment(bytes) {
+                Some((_, length)) => &bytes[length..],
+                None => return false,
+            },
+        };
+    }
+}
+
+/// Scans the comment that `bytes` start with, if any, and returns its kind and length.
+fn scan_comment(bytes: &[u8]) -> Option<(TokenKind, usize)> {
+    match bytes {
+        [b'/', b'/', rest @ ..] => Some((TokenKind::SingleLineComment, 2 + scan_single_line_comment(rest))),
+        [b'#', rest @ ..] if !rest.starts_with(b"[") => {
+            Some((TokenKind::HashComment, 1 + scan_single_line_comment(rest)))
+        }
+        [b'/', b'*', rest @ ..] => {
+            let length = scan_multi_line_comment(rest)?;
+            let kind = if rest.starts_with(b"*") && length > 2 {
+                TokenKind::DocBlockComment
+            } else {
+                TokenKind::MultiLineComment
+            };
+
+            Some((kind, 2 + length))
+        }
+        _ => None,
+    }
 }
 
 /// Scan a multi-line comment using SIMD-accelerated search.

@@ -92,7 +92,7 @@ function unbounded(Container $container): ?IntContainer
 /**
  * @param Cage<Cat> $cage
  *
- * @mago-expect analysis:impossible-condition
+ * @mago-expect analysis:docblock-type-contradiction
  */
 function incompatible_concrete(Cage $cage): void
 {

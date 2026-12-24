@@ -6,6 +6,45 @@ use foldhash::fast::FixedState;
 use mago_names::ResolvedNames;
 use mago_syntax::cst::Trivia;
 
+macro_rules! fingerprint_fields {
+    ($type:ty, $($tag:literal,)? $($field:ident),+) => {
+        impl $crate::Fingerprintable for $type {
+            #[inline]
+            fn fingerprint_with_hasher<H>(
+                &self,
+                hasher: &mut H,
+                names: &mago_names::ResolvedNames,
+                opts: &$crate::FingerprintOptions<'_>,
+            ) where
+                H: std::hash::Hasher,
+            {
+                $(std::hash::Hash::hash($tag, hasher);)?
+                $(self.$field.fingerprint_with_hasher(hasher, names, opts);)+
+            }
+        }
+    };
+}
+
+macro_rules! fingerprint_variants {
+    ($type:ty, $($variant:ident),+) => {
+        impl $crate::Fingerprintable for $type {
+            #[inline]
+            fn fingerprint_with_hasher<H>(
+                &self,
+                hasher: &mut H,
+                names: &mago_names::ResolvedNames,
+                opts: &$crate::FingerprintOptions<'_>,
+            ) where
+                H: std::hash::Hasher,
+            {
+                match self {
+                    $(Self::$variant(inner) => inner.fingerprint_with_hasher(hasher, names, opts),)+
+                }
+            }
+        }
+    };
+}
+
 pub mod access;
 pub mod argument;
 pub mod array;
@@ -75,33 +114,25 @@ where
 
 pub trait Fingerprintable {
     #[inline]
-    fn fingerprint(&self, resolved_names: &ResolvedNames, options: &FingerprintOptions<'_>) -> u64 {
+    fn fingerprint(&self, names: &ResolvedNames, opts: &FingerprintOptions<'_>) -> u64 {
         let mut hasher = FixedState::default().build_hasher();
-        self.fingerprint_with_hasher(&mut hasher, resolved_names, options);
+        self.fingerprint_with_hasher(&mut hasher, names, opts);
         hasher.finish()
     }
 
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
         H: std::hash::Hasher;
 }
 
 impl<T: Fingerprintable> Fingerprintable for Option<T> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         if let Some(value) = self {
-            value.fingerprint_with_hasher(hasher, resolved_names, options);
+            value.fingerprint_with_hasher(hasher, names, opts);
         }
     }
 }
@@ -111,15 +142,11 @@ where
     T: Fingerprintable,
 {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
-        (*self).fingerprint_with_hasher(hasher, resolved_names, options);
+        (*self).fingerprint_with_hasher(hasher, names, opts);
     }
 }
 
@@ -212,11 +239,11 @@ mod tests {
         let file = File::ephemeral(Cow::Borrowed(b"code.php"), Cow::Borrowed(code.as_bytes()));
         let program = parse_file(&arena, &file);
         assert!(!program.has_errors(), "Failed to parse code, errors: {:?}", program.errors);
-        let resolved_names = NameResolver::new(&arena).resolve(program);
-        let options = FingerprintOptions::default();
+        let names = NameResolver::new(&arena).resolve(program);
+        let opts = FingerprintOptions::default();
 
         let mut hasher = foldhash::fast::FixedState::default().build_hasher();
-        program.fingerprint_with_hasher(&mut hasher, &resolved_names, &options);
+        program.fingerprint_with_hasher(&mut hasher, &names, &opts);
         hasher.finish()
     }
 

@@ -525,96 +525,11 @@ where
     where
         F: Fn(T, &LocalArena, Arc<File>) -> Result<I, OrchestratorError> + Send + Sync,
     {
-        #[cfg(not(target_arch = "wasm32"))]
-        let trace_enabled = tracing::enabled!(tracing::Level::TRACE);
-        #[cfg(target_arch = "wasm32")]
-        let trace_enabled = false;
-
-        #[cfg(not(target_arch = "wasm32"))]
-        let pipeline_start = trace_enabled.then(Instant::now);
-        #[cfg(not(target_arch = "wasm32"))]
-        let slowest_files = trace_enabled.then(|| Arc::new(SlowestFiles::new()));
-
-        let mut host_discover_duration = Duration::ZERO;
-        let host_files: Vec<Arc<File>> = measure!(
-            trace_enabled,
-            host_discover_duration,
-            self.database.files().filter(|f| f.file_type == FileType::Host).collect()
-        );
-
-        if host_files.is_empty() {
-            return self.reducer.reduce(Vec::new());
-        }
-
-        #[cfg(not(target_arch = "wasm32"))]
-        let host_count = host_files.len();
-
-        let progress_bar = self
-            .should_use_progress_bar
-            .then(|| create_progress_bar(host_files.len(), self.task_name, ProgressBarTheme::Magenta));
-
-        #[cfg(not(target_arch = "wasm32"))]
-        let slowest_files_for_closure = slowest_files.as_ref().map(Arc::clone);
-
-        let mut map_duration = Duration::ZERO;
-        let results: Vec<I> = measure!(
-            trace_enabled,
-            map_duration,
-            host_files
-                .into_par_iter()
-                .map_init(LocalArena::new, |arena, file| {
-                    let context = self.shared_context.clone();
-
-                    #[cfg(not(target_arch = "wasm32"))]
-                    let file_for_record = trace_enabled.then(|| Arc::clone(&file));
-                    #[cfg(not(target_arch = "wasm32"))]
-                    let file_start = trace_enabled.then(Instant::now);
-
-                    let result = map_function(context, arena, file)?;
-
-                    #[cfg(not(target_arch = "wasm32"))]
-                    if let (Some(sink), Some(start), Some(recorded_file)) =
-                        (slowest_files_for_closure.as_ref(), file_start, file_for_record)
-                    {
-                        sink.record(start.elapsed(), recorded_file);
-                    }
-
-                    arena.reset();
-                    if let Some(bar) = &progress_bar {
-                        bar.inc(1);
-                    }
-
-                    Ok(result)
-                })
-                .collect::<Result<Vec<I>, OrchestratorError>>()?
-        );
-
-        if let Some(bar) = progress_bar {
-            remove_progress_bar(&bar);
-        }
-
-        let mut reduce_duration = Duration::ZERO;
-        let reduced = measure!(trace_enabled, reduce_duration, self.reducer.reduce(results));
-
-        #[cfg(not(target_arch = "wasm32"))]
-        #[allow(clippy::float_arithmetic)]
-        if let Some(start) = pipeline_start {
-            let per_file_us = map_duration.as_micros() as f64 / host_count as f64;
-
-            tracing::trace!("Discovered {host_count} host files in {host_discover_duration:?}.");
-            tracing::trace!(
-                "Processed {host_count} files in parallel in {map_duration:?} (average {per_file_us:.1} µs per file)."
-            );
-            tracing::trace!("Reduced results in {reduce_duration:?}.");
-            tracing::trace!("Pipeline finished in {:?}.", start.elapsed());
-
-            if let Some(slowest) = slowest_files.as_ref() {
-                let phase_label = format!("the {} phase", self.task_name);
-                slowest.emit_slowest(20, &phase_label);
-            }
-        }
-
-        reduced
+        self.run_over(
+            ("Discovered", "host files"),
+            || self.database.files().filter(|f| f.file_type == FileType::Host).collect(),
+            map_function,
+        )
     }
 
     /// Executes the pipeline with a given map function on specific files by ID.
@@ -632,6 +547,23 @@ where
         F: Fn(T, &LocalArena, Arc<File>) -> Result<I, OrchestratorError> + Send + Sync,
         Iter: IntoIterator<Item = FileId>,
     {
+        self.run_over(
+            ("Resolved", "files by id"),
+            || file_ids.into_iter().filter_map(|id| self.database.get(&id).ok()).collect(),
+            map_function,
+        )
+    }
+
+    fn run_over<G, F>(
+        &self,
+        #[cfg_attr(target_arch = "wasm32", allow(unused_variables))] found: (&str, &str),
+        gather: G,
+        map_function: F,
+    ) -> Result<R, OrchestratorError>
+    where
+        G: FnOnce() -> Vec<Arc<File>>,
+        F: Fn(T, &LocalArena, Arc<File>) -> Result<I, OrchestratorError> + Send + Sync,
+    {
         #[cfg(not(target_arch = "wasm32"))]
         let trace_enabled = tracing::enabled!(tracing::Level::TRACE);
         #[cfg(target_arch = "wasm32")]
@@ -642,12 +574,8 @@ where
         #[cfg(not(target_arch = "wasm32"))]
         let slowest_files = trace_enabled.then(|| Arc::new(SlowestFiles::new()));
 
-        let mut lookup_duration = Duration::ZERO;
-        let files: Vec<Arc<File>> = measure!(
-            trace_enabled,
-            lookup_duration,
-            file_ids.into_iter().filter_map(|id| self.database.get(&id).ok()).collect()
-        );
+        let mut gather_duration = Duration::ZERO;
+        let files: Vec<Arc<File>> = measure!(trace_enabled, gather_duration, gather());
 
         if files.is_empty() {
             return self.reducer.reduce(Vec::new());
@@ -708,7 +636,7 @@ where
         if let Some(start) = pipeline_start {
             let per_file_us = map_duration.as_micros() as f64 / file_count as f64;
 
-            tracing::trace!("Resolved {file_count} files by id in {lookup_duration:?}.");
+            tracing::trace!("{} {file_count} {} in {gather_duration:?}.", found.0, found.1);
             tracing::trace!(
                 "Processed {file_count} files in parallel in {map_duration:?} (average {per_file_us:.1} µs per file)."
             );
@@ -781,29 +709,34 @@ where
     let next = AtomicUsize::new(0);
     let cancelled = AtomicBool::new(false);
     let worker_count = items.len().min(rayon::current_num_threads());
-    let batches = (0..worker_count)
-        .into_par_iter()
-        .with_max_len(1)
-        .map(|_| {
-            let mut state = initialize();
-            let mut results = Vec::new();
-            while !cancelled.load(Ordering::Relaxed) {
-                let index = next.fetch_add(1, Ordering::Relaxed);
-                let Some(item) = items.get(index) else {
-                    break;
-                };
+    // With one worker, Rayon runs the range on the calling thread, not on the pool.
+    // The main thread doesn't have the configured stack size, so a deep file can overflow it.
+    // `rayon::scope()` always runs its closure on a pool thread.
+    let batches = rayon::scope(|_| {
+        (0..worker_count)
+            .into_par_iter()
+            .with_max_len(1)
+            .map(|_| {
+                let mut state = initialize();
+                let mut results = Vec::new();
+                while !cancelled.load(Ordering::Relaxed) {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(item) = items.get(index) else {
+                        break;
+                    };
 
-                match map(&mut state, item) {
-                    Ok(result) => results.push(result),
-                    Err(error) => {
-                        cancelled.store(true, Ordering::Relaxed);
-                        return Err(error);
+                    match map(&mut state, item) {
+                        Ok(result) => results.push(result),
+                        Err(error) => {
+                            cancelled.store(true, Ordering::Relaxed);
+                            return Err(error);
+                        }
                     }
                 }
-            }
-            Ok(results)
-        })
-        .collect::<Result<Vec<_>, E>>()?;
+                Ok(results)
+            })
+            .collect::<Result<Vec<_>, E>>()
+    })?;
 
     let mut results = Vec::with_capacity(batches.iter().map(Vec::len).sum());
     for batch in batches {
@@ -937,6 +870,13 @@ mod tests {
         assert!(visits.iter().all(|count| count.load(Ordering::Relaxed) == 1));
         results.sort_unstable();
         assert_eq!(results, (0..32).collect::<Vec<_>>());
+        Ok(())
+    }
+
+    #[test]
+    fn single_worker_runs_on_the_thread_pool() -> Result<(), std::convert::Infallible> {
+        let on_pool = map_with_priority_queue(&[0], || (), |(), _| Ok(rayon::current_thread_index().is_some()))?;
+        assert_eq!(on_pool, [true]);
         Ok(())
     }
 

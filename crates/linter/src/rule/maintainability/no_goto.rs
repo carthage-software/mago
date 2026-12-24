@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -12,7 +11,6 @@ use mago_syntax::cst::NodeKind;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule_meta::RuleMeta;
 use crate::settings::RuleSettings;
@@ -23,30 +21,13 @@ pub struct NoGotoRule {
     cfg: NoGotoConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoGotoConfig {
-    pub level: Level,
-}
-
-impl Default for NoGotoConfig {
-    fn default() -> Self {
-        Self { level: Level::Note }
-    }
-}
-
-impl Config for NoGotoConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoGotoConfig, Level::Note);
 
 impl LintRule for NoGotoRule {
     type Config = NoGotoConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Goto",
             code: "no-goto",
             description: indoc! {r#"
@@ -81,15 +62,11 @@ impl LintRule for NoGotoRule {
             category: Category::Maintainability,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Goto, NodeKind::Label];
-
-        TARGETS
+        &[NodeKind::Goto, NodeKind::Label]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

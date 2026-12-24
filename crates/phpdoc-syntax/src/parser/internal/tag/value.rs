@@ -4,6 +4,7 @@ use crate::cst::tag::SelfOutTagValue;
 use crate::cst::tag::TagValue;
 use crate::cst::tag::ThrowsTagValue;
 use crate::cst::tag::VarTagValue;
+use crate::cst::tag::YieldTagValue;
 use crate::error::ParseError;
 use crate::parser::PHPDocParser;
 use crate::token::TokenKind;
@@ -38,6 +39,15 @@ where
         let description = self.parse_optional_description(true)?;
 
         Ok(TagValue::Mixin(MixinTagValue { r#type, description }))
+    }
+
+    pub(crate) fn parse_yield_tag_value(&mut self) -> Result<TagValue<'arena>, ParseError> {
+        let r#type = self.parse_type()?;
+        self.reject_abutting_type_terminator(&r#type)?;
+        let r#type = self.alloc(r#type);
+        let description = self.parse_optional_description(true)?;
+
+        Ok(TagValue::Yield(YieldTagValue { r#type, description }))
     }
 
     pub(crate) fn parse_self_out_tag_value(&mut self) -> Result<TagValue<'arena>, ParseError> {

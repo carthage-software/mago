@@ -65,11 +65,14 @@ pub struct PerimeterRule {
 pub struct DependencyRestriction {
     /// The symbol, namespace, or pattern being restricted.
     pub dependency: SymbolSelector,
-    /// Source namespace patterns from which the dependency may be used.
+    /// Symbols, namespaces, or patterns excluded from `dependency`.
     #[cfg_attr(feature = "serde", serde(default))]
+    pub not_dependency: Vec<SymbolSelector>,
+    /// Source namespace patterns from which the dependency may be used.
+    #[cfg_attr(feature = "serde", serde(default, deserialize_with = "deserialize_patterns"))]
     pub allow_from: Vec<String>,
     /// Source namespace patterns from which the dependency may not be used.
-    #[cfg_attr(feature = "serde", serde(default))]
+    #[cfg_attr(feature = "serde", serde(default, deserialize_with = "deserialize_patterns"))]
     pub deny_from: Vec<String>,
     /// Optional dependency kinds to which this restriction applies. An empty list means all kinds.
     #[cfg_attr(feature = "serde", serde(default))]
@@ -111,14 +114,17 @@ pub struct StructuralSettings {
 #[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
 pub struct StructuralRule {
     /// The namespace pattern this rule applies to.
+    #[cfg_attr(feature = "serde", serde(deserialize_with = "deserialize_pattern"))]
     pub on: String,
     /// An optional exclusion pattern; if the namespace matches this, the rule is skipped.
+    #[cfg_attr(feature = "serde", serde(deserialize_with = "deserialize_optional_pattern"))]
     pub not_on: Option<String>,
     /// The kind of symbol this policy applies to (e.g., "class").
     pub target: Option<StructuralSymbolKind>,
     /// Restricts the namespace to only contain the specified symbol kinds.
     pub must_be: Option<Vec<StructuralSymbolKind>>,
     /// Optional naming pattern the symbol's name must match.
+    #[cfg_attr(feature = "serde", serde(deserialize_with = "deserialize_optional_pattern"))]
     pub must_be_named: Option<String>,
     /// If true, the symbol must be declared `final`.
     pub must_be_final: Option<bool>,
@@ -370,6 +376,79 @@ impl StructuralSettings {
 }
 
 impl Settings {
+    /// Returns every pattern of the settings, with `true` if the guard reads it as a namespace.
+    #[must_use]
+    pub(crate) fn patterns(&self) -> Vec<(&str, bool)> {
+        fn push_namespace<'settings>(patterns: &mut Vec<(&'settings str, bool)>, namespace: &'settings NamespacePath) {
+            if let NamespacePath::Specific(namespace) = namespace {
+                patterns.push((namespace, true));
+            }
+        }
+
+        fn push_selector<'settings>(patterns: &mut Vec<(&'settings str, bool)>, selector: &'settings SymbolSelector) {
+            match selector {
+                SymbolSelector::Namespace(namespace) => push_namespace(patterns, namespace),
+                SymbolSelector::Symbol(_) => {}
+                SymbolSelector::Pattern(pattern) => patterns.push((pattern, false)),
+            }
+        }
+
+        fn push_path<'settings>(patterns: &mut Vec<(&'settings str, bool)>, path: &'settings Path) {
+            if let Path::Selector(selector) = path {
+                push_selector(patterns, selector);
+            }
+        }
+
+        let mut patterns = Vec::new();
+        let perimeter = &self.perimeter;
+
+        for path in perimeter.layers.values().flatten() {
+            push_path(&mut patterns, path);
+        }
+
+        for namespace in &perimeter.layering {
+            push_namespace(&mut patterns, namespace);
+        }
+
+        for rule in &perimeter.rules {
+            push_namespace(&mut patterns, &rule.namespace);
+
+            for permitted in &rule.permit {
+                match permitted {
+                    PermittedDependency::Dependency(path) | PermittedDependency::DependencyOfKind { path, .. } => {
+                        push_path(&mut patterns, path);
+                    }
+                }
+            }
+        }
+
+        for restriction in &perimeter.restrictions {
+            push_selector(&mut patterns, &restriction.dependency);
+
+            for selector in &restriction.not_dependency {
+                push_selector(&mut patterns, selector);
+            }
+
+            for pattern in restriction.allow_from.iter().chain(&restriction.deny_from) {
+                patterns.push((pattern, true));
+            }
+        }
+
+        for rule in &self.structural.rules {
+            patterns.push((&rule.on, true));
+
+            if let Some(not_on) = &rule.not_on {
+                patterns.push((not_on, true));
+            }
+
+            if let Some(must_be_named) = &rule.must_be_named {
+                patterns.push((must_be_named, false));
+            }
+        }
+
+        patterns
+    }
+
     /// Returns true if perimeter guard has configuration.
     #[must_use]
     pub fn has_perimeter_config(&self) -> bool {
@@ -449,6 +528,59 @@ impl GuardMode {
     }
 }
 
+#[cfg(feature = "serde")]
+const UNCLOSED_BRACE_ERROR: &str = "Invalid pattern: every '{' must be closed by a '}'.";
+
+#[cfg(feature = "serde")]
+fn has_unclosed_brace(pattern: &str) -> bool {
+    let mut depth = 0usize;
+
+    for byte in pattern.bytes() {
+        match byte {
+            b'{' => depth += 1,
+            b'}' if depth > 0 => depth -= 1,
+            _ => {}
+        }
+    }
+
+    depth > 0
+}
+
+#[cfg(feature = "serde")]
+fn deserialize_pattern<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let pattern = String::deserialize(deserializer)?;
+    if has_unclosed_brace(&pattern) { Err(de::Error::custom(UNCLOSED_BRACE_ERROR)) } else { Ok(pattern) }
+}
+
+#[cfg(feature = "serde")]
+fn deserialize_optional_pattern<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let pattern = Option::<String>::deserialize(deserializer)?;
+    if pattern.as_deref().is_some_and(has_unclosed_brace) {
+        Err(de::Error::custom(UNCLOSED_BRACE_ERROR))
+    } else {
+        Ok(pattern)
+    }
+}
+
+#[cfg(feature = "serde")]
+fn deserialize_patterns<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let patterns = Vec::<String>::deserialize(deserializer)?;
+    if patterns.iter().any(|pattern| has_unclosed_brace(pattern)) {
+        Err(de::Error::custom(UNCLOSED_BRACE_ERROR))
+    } else {
+        Ok(patterns)
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -498,11 +630,53 @@ mod tests {
         );
     }
 
-    #[cfg_attr(feature = "serde", derive(serde::Deserialize))]
+    #[cfg(feature = "serde")]
+    #[test]
+    fn deserializes_dependency_restrictions_with_exclusions() {
+        let toml = r#"
+            [[perimeter.restrictions]]
+            dependency = "App\\Billing\\"
+            not-dependency = ["App\\Billing\\Application\\"]
+            allow-from = ["App\\Billing\\"]
+
+            [[perimeter.restrictions]]
+            dependency = "App\\Http\\Controllers\\Controller"
+            allow-from = ["App\\Http\\Controllers\\"]
+        "#;
+
+        let settings: Settings = toml::from_str(toml).unwrap();
+        assert_eq!(
+            settings.perimeter.restrictions[0].not_dependency,
+            [SymbolSelector::Namespace(NamespacePath::Specific("App\\Billing\\Application\\".to_string()))]
+        );
+        assert!(settings.perimeter.restrictions[1].not_dependency.is_empty());
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn rejects_unclosed_braces_in_patterns() {
+        for toml in [
+            "[[structural.rules]]\non = 'App\\{Foo'",
+            "[[structural.rules]]\non = 'App\\**'\nnot-on = 'App\\{Foo'",
+            "[[structural.rules]]\non = 'App\\**'\nmust-be-named = '{Foo'",
+            "[[perimeter.restrictions]]\ndependency = 'App\\Thing'\nallow-from = ['App\\{Http']",
+            "[[perimeter.restrictions]]\ndependency = 'App\\Thing'\ndeny-from = ['App\\Http\\', 'App\\{Http']",
+        ] {
+            let error = toml::from_str::<Settings>(toml).unwrap_err();
+            assert!(error.to_string().contains(UNCLOSED_BRACE_ERROR), "{toml}");
+        }
+
+        let toml = "[[structural.rules]]\non = 'App\\{Http,Domain}\\*'\nnot-on = 'App\\Foo}'\nmust-be-named = '{Foo,Bar}*'\n\n[[perimeter.restrictions]]\ndependency = 'App\\Thing'\nallow-from = ['App\\{Http,Console}\\']\ndeny-from = ['App\\{Domain}\\']";
+        toml::from_str::<Settings>(toml).unwrap();
+    }
+
+    #[cfg(feature = "serde")]
+    #[derive(serde::Deserialize)]
     struct Wrapper {
         constraint: StructuralInheritanceConstraint,
     }
 
+    #[cfg(feature = "serde")]
     #[test]
     fn it_deserializes_none_keyword() {
         let toml = r#"constraint = "@nothing""#;
@@ -510,6 +684,7 @@ mod tests {
         assert_eq!(wrapped.constraint, StructuralInheritanceConstraint::Nothing);
     }
 
+    #[cfg(feature = "serde")]
     #[test]
     fn it_deserializes_valid_single_string() {
         let toml = r#"constraint = "App\\Domain\\MyInterface""#;
@@ -517,6 +692,7 @@ mod tests {
         assert_eq!(wrapped.constraint, StructuralInheritanceConstraint::Single("App\\Domain\\MyInterface".to_string()));
     }
 
+    #[cfg(feature = "serde")]
     #[test]
     fn it_deserializes_valid_array_of_strings() {
         let toml = r#"constraint = ["App\\InterfaceA", "App\\InterfaceB"]"#;
@@ -527,6 +703,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "serde")]
     #[test]
     fn it_deserializes_valid_array_of_arrays() {
         let toml = r#"constraint = [["App\\A", "App\\B"], ["App\\C"]]"#;
@@ -540,18 +717,21 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "serde")]
     #[test]
     fn it_fails_on_invalid_identifier_in_single_string() {
         let toml = r#"constraint = "Invalid-Interface""#;
         assert!(toml::from_str::<Wrapper>(toml).is_err());
     }
 
+    #[cfg(feature = "serde")]
     #[test]
     fn it_fails_on_invalid_identifier_in_array() {
         let toml = r#"constraint = ["App\\InterfaceA", "Invalid-Interface"]"#;
         assert!(toml::from_str::<Wrapper>(toml).is_err());
     }
 
+    #[cfg(feature = "serde")]
     #[test]
     fn it_fails_on_invalid_identifier_in_nested_array() {
         let toml = r#"constraint = [["App\\A", "Invalid-B"], ["App\\C"]]"#;

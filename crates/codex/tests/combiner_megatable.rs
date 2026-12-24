@@ -108,7 +108,7 @@ fn string_megatable() {
     expect("non-empty∨'hi'", vec![t_non_empty_string(), t_lit_string("hi")], &["non-empty-string"]);
     expect("non-empty∨'0'", vec![t_non_empty_string(), t_lit_string("0")], &["non-empty-string"]);
     expect("non-empty∨''", vec![t_non_empty_string(), t_lit_string("")], &["non-empty-string", "string('')"]);
-    expect("''∨non-empty", vec![t_lit_string(""), t_non_empty_string()], &["string"]);
+    expect("''∨non-empty", vec![t_lit_string(""), t_non_empty_string()], &["non-empty-string", "string('')"]);
 
     expect("numeric∨'1'", vec![t_numeric_string(), t_lit_string("1")], &["numeric-string"]);
     expect("numeric∨'-5'", vec![t_numeric_string(), t_lit_string("-5")], &["numeric-string"]);
@@ -117,7 +117,7 @@ fn string_megatable() {
 
     expect("lower∨'abc'", vec![t_lower_string(), t_lit_string("abc")], &["lowercase-string"]);
     expect("lower∨'ABC'", vec![t_lower_string(), t_lit_string("ABC")], &["lowercase-string", "string('ABC')"]);
-    expect("lower∨''", vec![t_lower_string(), t_lit_string("")], &["string"]);
+    expect("lower∨''", vec![t_lower_string(), t_lit_string("")], &["lowercase-string"]);
 
     expect("upper∨'ABC'", vec![t_upper_string(), t_lit_string("ABC")], &["uppercase-string"]);
     expect("upper∨'abc'", vec![t_upper_string(), t_lit_string("abc")], &["string('abc')", "uppercase-string"]);

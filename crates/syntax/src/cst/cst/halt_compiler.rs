@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::cst::keyword::Keyword;
@@ -13,8 +12,4 @@ pub struct HaltCompiler<'arena> {
     pub terminator: Terminator<'arena>,
 }
 
-impl HasSpan for HaltCompiler<'_> {
-    fn span(&self) -> Span {
-        self.halt_compiler.span().join(self.terminator.span())
-    }
-}
+mago_span::span_of_fields!(HaltCompiler<'_>, halt_compiler, terminator);

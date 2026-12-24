@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_php_version::PHPVersion;
 use mago_php_version::PHPVersionRange;
@@ -25,24 +24,7 @@ pub struct DeprecatedShellExecuteStringRule {
     cfg: DeprecatedShellExecuteStringConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct DeprecatedShellExecuteStringConfig {
-    pub level: Level,
-}
-
-impl Default for DeprecatedShellExecuteStringConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for DeprecatedShellExecuteStringConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(DeprecatedShellExecuteStringConfig, Level::Error);
 
 impl LintRule for DeprecatedShellExecuteStringRule {
     type Config = DeprecatedShellExecuteStringConfig;
@@ -77,9 +59,7 @@ impl LintRule for DeprecatedShellExecuteStringRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::ShellExecuteString];
-
-        TARGETS
+        &[NodeKind::ShellExecuteString]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

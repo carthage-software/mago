@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use mago_allocator::prelude::*;
 
 use mago_collector::Collector;
@@ -30,6 +32,8 @@ where
     pub constant_expression_depth: usize,
     imports: ImportTracker,
     ancestors: Vec<'arena, Node<'ctx, 'arena>, A>,
+    /// Resolved names of the functions declared so far in this file.
+    declared_functions: HashSet<&'arena [u8]>,
 }
 
 impl<'ctx, 'arena, A> LintContext<'ctx, 'arena, A>
@@ -55,6 +59,7 @@ where
             constant_expression_depth: 0,
             imports: ImportTracker::new(),
             ancestors: Vec::with_capacity_in(32, arena),
+            declared_functions: HashSet::new(),
         }
     }
 
@@ -111,6 +116,11 @@ where
         self.resolved_names.is_imported(&position.position())
     }
 
+    /// Whether the function the name at `position` resolves to is declared earlier in this file.
+    pub fn declares_function(&self, position: &impl HasPosition) -> bool {
+        self.declared_functions.contains(self.resolved_names.get(&position.position()))
+    }
+
     /// Retrieves the name associated with a given position in the code.
     ///
     /// # Panics
@@ -125,6 +135,10 @@ where
     pub(crate) fn push_ancestor(&mut self, node: Node<'ctx, 'arena>) {
         self.ancestors.push(node);
         self.imports.enter_node(node);
+
+        if let Node::Function(function) = node {
+            self.declared_functions.insert(self.resolved_names.get(&function.name.position()));
+        }
     }
 
     /// Called by the walker on node exit. Rules must not call this.

@@ -224,150 +224,103 @@ use crate::cst::cst::YieldFrom;
 use crate::cst::cst::YieldPair;
 use crate::cst::cst::YieldValue;
 
-/// Helper macro to generate the core walk logic.
-macro_rules! define_walk_body {
-    ($walker:ident, $context:ident, $var_name:ident, $code:block) => {
-        paste::paste! {
-            $walker.[<walk_in_ $var_name>]($var_name, $context);
-            $code
-            $walker.[<walk_out_ $var_name>]($var_name, $context);
-        }
-    };
+/// One link of a fluent member chain (`$a->b()->c?->d`), recorded on the way down the receiver
+/// spine so its tail can be walked on the way back up.
+///
+/// Each variant keeps the enclosing expression and wrapper so the same `walk_out_*` hooks fire as
+/// the recursive walk would.
+#[derive(Clone, Copy)]
+enum ReceiverLink<'ast, 'arena> {
+    Method(&'ast Expression<'arena>, &'ast Call<'arena>, &'ast MethodCall<'arena>),
+    NullSafeMethod(&'ast Expression<'arena>, &'ast Call<'arena>, &'ast NullSafeMethodCall<'arena>),
+    Property(&'ast Expression<'arena>, &'ast Access<'arena>, &'ast PropertyAccess<'arena>),
+    NullSafeProperty(&'ast Expression<'arena>, &'ast Access<'arena>, &'ast NullSafePropertyAccess<'arena>),
 }
 
-/// Helper macro to generate trait methods for the mutable walker.
-macro_rules! gen_mut_trait_methods {
-    // This arm matches nodes that have an arena lifetime.
-    ('arena, $node_type:ty, $var_name:ident, $walker:ident, $context:ident, $ast:lifetime, $arena:lifetime, $code:block) => {
-        paste::paste! {
-            #[inline]
-            fn [<walk_in_ $var_name>](&mut self, $var_name: & $ast $node_type<$arena>, context: &mut C) {}
-            #[inline]
-            fn [<walk_ $var_name>](&mut self, $var_name: & $ast $node_type<$arena>, $context: &mut C) {
-                let $walker = self;
-                define_walk_body!($walker, $context, $var_name, $code);
-            }
-            #[inline]
-            fn [<walk_out_ $var_name>](&mut self, $var_name: & $ast $node_type<$arena>, context: &mut C) {}
+/// Walks the receiver `$object` of a member-chain node without recursing once per link.
+///
+/// Descends through `object` while it is another method call, null-safe method call, property
+/// access or null-safe property access, firing each link's `walk_in_*` hooks on the way down. Then
+/// walks the innermost receiver and unwinds, walking each link's selector and arguments and firing
+/// its `walk_out_*` hooks. The hook sequence matches the recursive walk; only the intermediate
+/// `walk_expression`/`walk_call`/`walk_access`/`walk_*_call`/`walk_*_access` calls are skipped.
+macro_rules! walk_receiver_chain {
+    ($walker:ident, $context:ident, $object:expr) => {{
+        let mut links: Vec<ReceiverLink<'_, '_>> = Vec::new();
+        let mut current = $object;
+        loop {
+            let link = match current {
+                Expression::Call(call @ Call::Method(inner)) => {
+                    $walker.walk_in_expression(current, $context);
+                    $walker.walk_in_call(call, $context);
+                    $walker.walk_in_method_call(inner, $context);
+                    ReceiverLink::Method(current, call, inner)
+                }
+                Expression::Call(call @ Call::NullSafeMethod(inner)) => {
+                    $walker.walk_in_expression(current, $context);
+                    $walker.walk_in_call(call, $context);
+                    $walker.walk_in_null_safe_method_call(inner, $context);
+                    ReceiverLink::NullSafeMethod(current, call, inner)
+                }
+                Expression::Access(access @ Access::Property(inner)) => {
+                    $walker.walk_in_expression(current, $context);
+                    $walker.walk_in_access(access, $context);
+                    $walker.walk_in_property_access(inner, $context);
+                    ReceiverLink::Property(current, access, inner)
+                }
+                Expression::Access(access @ Access::NullSafeProperty(inner)) => {
+                    $walker.walk_in_expression(current, $context);
+                    $walker.walk_in_access(access, $context);
+                    $walker.walk_in_null_safe_property_access(inner, $context);
+                    ReceiverLink::NullSafeProperty(current, access, inner)
+                }
+                _ => break,
+            };
+            links.push(link);
+            current = match link {
+                ReceiverLink::Method(_, _, inner) => inner.object,
+                ReceiverLink::NullSafeMethod(_, _, inner) => inner.object,
+                ReceiverLink::Property(_, _, inner) => inner.object,
+                ReceiverLink::NullSafeProperty(_, _, inner) => inner.object,
+            };
         }
-    };
-    // This arm matches simple/copy nodes that DO NOT have an arena lifetime.
-    (_, $node_type:ty, $var_name:ident, $walker:ident, $context:ident, $ast:lifetime, $arena:lifetime, $code:block) => {
-        paste::paste! {
-            #[inline]
-            fn [<walk_in_ $var_name>](&mut self, $var_name: & $ast $node_type, context: &mut C) {}
-            #[inline]
-            fn [<walk_ $var_name>](&mut self, $var_name: & $ast $node_type, $context: &mut C) {
-                let $walker = self;
-                define_walk_body!($walker, $context, $var_name, $code);
+
+        $walker.walk_expression(current, $context);
+
+        for link in links.into_iter().rev() {
+            match link {
+                ReceiverLink::Method(expression, call, inner) => {
+                    $walker.walk_class_like_member_selector(&inner.method, $context);
+                    $walker.walk_argument_list(&inner.argument_list, $context);
+                    $walker.walk_out_method_call(inner, $context);
+                    $walker.walk_out_call(call, $context);
+                    $walker.walk_out_expression(expression, $context);
+                }
+                ReceiverLink::NullSafeMethod(expression, call, inner) => {
+                    $walker.walk_class_like_member_selector(&inner.method, $context);
+                    $walker.walk_argument_list(&inner.argument_list, $context);
+                    $walker.walk_out_null_safe_method_call(inner, $context);
+                    $walker.walk_out_call(call, $context);
+                    $walker.walk_out_expression(expression, $context);
+                }
+                ReceiverLink::Property(expression, access, inner) => {
+                    $walker.walk_class_like_member_selector(&inner.property, $context);
+                    $walker.walk_out_property_access(inner, $context);
+                    $walker.walk_out_access(access, $context);
+                    $walker.walk_out_expression(expression, $context);
+                }
+                ReceiverLink::NullSafeProperty(expression, access, inner) => {
+                    $walker.walk_class_like_member_selector(&inner.property, $context);
+                    $walker.walk_out_null_safe_property_access(inner, $context);
+                    $walker.walk_out_access(access, $context);
+                    $walker.walk_out_expression(expression, $context);
+                }
             }
-            #[inline]
-            fn [<walk_out_ $var_name>](&mut self, $var_name: & $ast $node_type, context: &mut C) {}
         }
-    };
+    }};
 }
 
-/// Helper macro to generate trait methods for the immutable walker.
-macro_rules! gen_const_trait_methods {
-    // This arm matches nodes that have an arena lifetime.
-    ('arena, $node_type:ty, $var_name:ident, $walker:ident, $context:ident, $ast:lifetime, $arena:lifetime, $code:block) => {
-        paste::paste! {
-            #[inline]
-            fn [<walk_in_ $var_name>](&self, $var_name: & $ast $node_type<$arena>, context: &mut C) {}
-            #[inline]
-            fn [<walk_ $var_name>](&self, $var_name: & $ast $node_type<$arena>, $context: &mut C) {
-                let $walker = self;
-                define_walk_body!($walker, $context, $var_name, $code);
-            }
-            #[inline]
-            fn [<walk_out_ $var_name>](&self, $var_name: & $ast $node_type<$arena>, context: &mut C) {}
-        }
-    };
-    // This arm matches simple/copy nodes that DO NOT have an arena lifetime.
-    (_, $node_type:ty, $var_name:ident, $walker:ident, $context:ident, $ast:lifetime, $arena:lifetime, $code:block) => {
-        paste::paste! {
-            #[inline]
-            fn [<walk_in_ $var_name>](&self, $var_name: & $ast $node_type, context: &mut C) {}
-            #[inline]
-            fn [<walk_ $var_name>](&self, $var_name: & $ast $node_type, $context: &mut C) {
-                let $walker = self;
-                define_walk_body!($walker, $context, $var_name, $code);
-            }
-            #[inline]
-            fn [<walk_out_ $var_name>](&self, $var_name: & $ast $node_type, context: &mut C) {}
-        }
-    };
-}
-
-/// Helper macro to generate standalone walk functions.
-macro_rules! gen_standalone_funcs {
-    // This arm matches nodes that have an arena lifetime.
-    ('arena, $node_type:ty, $var_name:ident, $walker:ident, $context:ident, $ast:lifetime, $arena:lifetime, $code:block) => {
-        paste::paste! {
-            #[inline]
-            pub fn [<walk_ $var_name _mut>]<$ast, $arena, W, C>($walker: &mut W, $var_name: & $ast $node_type<$arena>, $context: &mut C)
-                where W: ?Sized + MutWalker<$ast, $arena, C>
-            {
-                define_walk_body!($walker, $context, $var_name, $code);
-            }
-
-            #[inline]
-            pub fn [<walk_ $var_name>]<$ast, $arena, W, C>($walker: &W, $var_name: & $ast $node_type<$arena>, $context: &mut C)
-                where W: ?Sized + Walker<$ast, $arena, C>
-            {
-                define_walk_body!($walker, $context, $var_name, $code);
-            }
-        }
-    };
-    // This arm matches simple/copy nodes that DO NOT have an arena lifetime.
-    (_, $node_type:ty, $var_name:ident, $walker:ident, $context:ident, $ast:lifetime, $arena:lifetime, $code:block) => {
-        paste::paste! {
-            #[inline]
-            pub fn [<walk_ $var_name _mut>]<$ast, $arena, W, C>($walker: &mut W, $var_name: & $ast $node_type, $context: &mut C)
-                where W: ?Sized + MutWalker<$ast, $arena, C>
-            {
-                define_walk_body!($walker, $context, $var_name, $code);
-            }
-
-            #[inline]
-            pub fn [<walk_ $var_name>]<$ast, $arena, W, C>($walker: &W, $var_name: & $ast $node_type, $context: &mut C)
-                where W: ?Sized + Walker<$ast, $arena, C>
-            {
-                define_walk_body!($walker, $context, $var_name, $code);
-            }
-        }
-    };
-}
-
-/// Macro for generating a walker trait and associated functions for traversing a CST.
-macro_rules! generate_ast_walker {
-    (
-        using($walker:ident, $context:ident, $ast:lifetime, $arena:lifetime):
-        $(
-            $prefix:tt $node_type:ty as $var_name:ident => $code:block
-        )*
-    ) => {
-        /// A trait that defines a mutable walker to traverse CST nodes.
-        pub trait MutWalker<$ast, $arena, C>: Sync + Send {
-            $(
-                gen_mut_trait_methods!($prefix, $node_type, $var_name, $walker, $context, $ast, $arena, $code);
-            )*
-        }
-
-        /// A trait that defines an immutable walker to traverse CST nodes.
-        pub trait Walker<$ast, $arena, C>: Sync + Send {
-            $(
-                gen_const_trait_methods!($prefix, $node_type, $var_name, $walker, $context, $ast, $arena, $code);
-            )*
-        }
-
-        $(
-            gen_standalone_funcs!($prefix, $node_type, $var_name, $walker, $context, $ast, $arena, $code);
-        )*
-    }
-}
-
-generate_ast_walker! {
+mago_syntax_core::generate_ast_walker! {
     using(walker, context, 'ast, 'arena):
 
     'arena Program as program => {
@@ -471,7 +424,7 @@ generate_ast_walker! {
             Terminator::ClosingTag(closing_tag) => {
                 walker.walk_closing_tag(closing_tag, context);
             }
-            Terminator::TagPair(closing_tag, opening_tag) => {
+            Terminator::TagPair(closing_tag, _, opening_tag) => {
                 walker.walk_closing_tag(closing_tag, context);
                 walker.walk_opening_tag(opening_tag, context);
             }
@@ -1638,7 +1591,26 @@ generate_ast_walker! {
     }
 
     'arena Binary as binary => {
-        walker.walk_expression(binary.lhs, context);
+        // Left-associative chains nest down `lhs`; walk that spine in a loop rather than
+        // recursing once per operator, firing the same hooks in the same order.
+        let mut spine: Vec<(&Expression<'_>, &Binary<'_>)> = Vec::new();
+        let mut current = binary.lhs;
+        while let Expression::Binary(inner) = current {
+            walker.walk_in_expression(current, context);
+            walker.walk_in_binary(inner, context);
+            spine.push((current, inner));
+            current = inner.lhs;
+        }
+
+        walker.walk_expression(current, context);
+
+        for (expression, inner) in spine.into_iter().rev() {
+            walker.walk_binary_operator(&inner.operator, context);
+            walker.walk_expression(inner.rhs, context);
+            walker.walk_out_binary(inner, context);
+            walker.walk_out_expression(expression, context);
+        }
+
         walker.walk_binary_operator(&binary.operator, context);
         walker.walk_expression(binary.rhs, context);
     }
@@ -2154,13 +2126,13 @@ generate_ast_walker! {
     }
 
     'arena MethodCall as method_call => {
-        walker.walk_expression(method_call.object, context);
+        walk_receiver_chain!(walker, context, method_call.object);
         walker.walk_class_like_member_selector(&method_call.method, context);
         walker.walk_argument_list(&method_call.argument_list, context);
     }
 
     'arena NullSafeMethodCall as null_safe_method_call => {
-        walker.walk_expression(null_safe_method_call.object, context);
+        walk_receiver_chain!(walker, context, null_safe_method_call.object);
         walker.walk_class_like_member_selector(&null_safe_method_call.method, context);
         walker.walk_argument_list(&null_safe_method_call.argument_list, context);
     }
@@ -2249,12 +2221,12 @@ generate_ast_walker! {
     }
 
     'arena PropertyAccess as property_access => {
-        walker.walk_expression(property_access.object, context);
+        walk_receiver_chain!(walker, context, property_access.object);
         walker.walk_class_like_member_selector(&property_access.property, context);
     }
 
     'arena NullSafePropertyAccess as null_safe_property_access => {
-        walker.walk_expression(null_safe_property_access.object, context);
+        walk_receiver_chain!(walker, context, null_safe_property_access.object);
         walker.walk_class_like_member_selector(&null_safe_property_access.property, context);
     }
 

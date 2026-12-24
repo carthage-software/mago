@@ -9,7 +9,7 @@ function to_numeric_string(mixed $value): null|string
         return $value;
     }
 
-    if (is_numeric($value)) {
+    if (is_int($value) || is_float($value) && is_finite($value)) {
         return (string) $value;
     }
 

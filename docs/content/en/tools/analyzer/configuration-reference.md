@@ -93,18 +93,20 @@ These flags toggle individual analyses. Defaults are tuned for everyday use; fli
 | `find-unused-expressions` | `true` | Report expressions whose result is discarded, like `$a + $b;`. |
 | `find-unused-definitions` | `true` | Report private definitions that are never referenced. |
 | `find-overly-wide-return-types` | `false` | Warn when a declared return type contains a branch the body never produces, like `: string\|false` on a function that always returns a string. Available since 1.20.0. |
+| `find-overly-wide-throw-types` | `false` | Warn when a documented `@throws` type cannot escape the function or method. |
 | `analyze-dead-code` | `false` | Analyse code that appears unreachable. |
 | `memoize-properties` | `true` | Track literal property values for sharper inference, at the cost of some memory. |
 | `allow-possibly-undefined-array-keys` | `true` | **Deprecated.** Allow accessing keys that may be missing without flagging it. Setting this to `false` warns on `array<K, V>` reads with a single literal key but does not widen the type to `T\|null`. Use `strict-array-index-existence` instead. |
 | `check-throws` | `false` | Report unhandled exceptions that are not caught or documented with `@throws`. |
 | `check-dead-catch` | `false` | Report catch clauses that match no known exception from their `try` block. Requires `check-throws`; undocumented code may still throw exceptions the analyzer cannot see. |
 | `check-throw-type-covariance` | `false` | Enforce covariant `@throws` contracts on overrides and implementations. A missing tag means `Throwable`; use `@throws void` for no exceptions. |
+| `strict-arithmetic` | `false` | Type int arithmetic that may overflow as possibly producing a float, as PHP does: `$int + 1` is `int\|finite-float` because `PHP_INT_MAX + 1` is a float. Results that cannot overflow stay `int`: `int<0, 100> + 1`, `$i + 1` after `$i < $n`, and `count($array) + 1`, since arrays and strings have a size limit. |
 | `check-missing-override` | `false` | Report missing `#[Override]` attributes on overriding methods (PHP 8.3+). |
 | `find-unused-parameters` | `false` | Report parameters that are never read. |
 | `strict-list-index-checks` | `false` | Require any integer used as a list index to be provably non-negative. |
 | `strict-array-index-existence` | `false` | Treat array/list reads whose key is not provably present as `T\|null` and emit a `possibly-undefined-{int,string}-array-index` warning. Replaces `allow-possibly-undefined-array-keys = false`. |
 | `allow-array-truthy-operand` | `false` | Accept arrays as operands of `&&`, `\|\|`, and `xor` without `invalid-operand`. Standalone `if ($array)` is unaffected and never warns. |
-| `allow-operator-overloading` | `false` | Accept operators that `BcMath\Number` and `GMP` overload (arithmetic, bitwise, shifts, `-`, `+`, `~`, `++`, `--`) without `invalid-operand`. The result type is inferred either way; comparisons are unaffected. |
+| `allow-operator-overloading` | `false` | Accept operators that `BcMath\Number`, `GMP` and `MongoDB\BSON\Int64` overload (arithmetic, bitwise, shifts, `-`, `+`, `~`, `++`, `--`) without `invalid-operand`. The result type is inferred either way; comparisons are unaffected. |
 | `no-boolean-literal-comparison` | `false` | Disallow direct comparisons to boolean literals like `$a === true`. |
 | `check-missing-type-hints` | `false` | Report missing type hints on parameters, properties, and return types. |
 | `check-closure-missing-type-hints` | `false` | Extend the type-hint check to closures (requires `check-missing-type-hints`). |
@@ -164,7 +166,7 @@ A bare entry like `boot` accepts a matching method on any class, while `PHPUnit\
 
 ## Exception filtering
 
-When `check-throws` is enabled, two options let you skip specific exceptions.
+When `check-throws` or `find-overly-wide-throw-types` is enabled, two options let you skip specific exceptions.
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -287,6 +289,7 @@ The analyzer runs at a moderate strictness by default. Crank it up by enabling m
 find-unused-expressions = true
 find-unused-definitions = true
 find-overly-wide-return-types = true
+find-overly-wide-throw-types = true
 analyze-dead-code = true
 check-throws = true
 check-dead-catch = true
@@ -347,7 +350,7 @@ Turn it off and the call requires an explicit type guarantee instead.
 
 `allow-array-truthy-operand` controls whether arrays are accepted as operands of `&&`, `||`, and `xor`. PHP coerces empty arrays to `false` and non-empty arrays to `true` — the same truthiness used by a standalone `if ($array)`. By default the analyzer flags array operands of logical operators with `invalid-operand` to call out the implicit `bool` coercion; turning the option on suppresses that warning so codebases that rely on the coercion can keep their style. Standalone `if ($array)` is never affected.
 
-`allow-operator-overloading` controls whether operators are accepted on classes that overload them, such as `BcMath\Number` and `GMP`. PHP runs `$a + $b` on these objects through the class rather than as plain arithmetic, which a reader cannot tell from the expression alone. By default the analyzer reports these operations with `invalid-operand`, while still inferring the result as an instance of the class so no follow-on `mixed` issues appear; turning the option on accepts them. Comparisons and `<=>` are not affected by this option, and operands the class rejects at runtime are reported either way.
+`allow-operator-overloading` controls whether operators are accepted on classes that overload them, such as `BcMath\Number`, `GMP` and `MongoDB\BSON\Int64`. PHP runs `$a + $b` on these objects through the class rather than as plain arithmetic, which a reader cannot tell from the expression alone. By default the analyzer reports these operations with `invalid-operand`, while still inferring the result (an instance of the class, or a `float` where an `Int64` result overflows) so no follow-on `mixed` issues appear; turning the option on accepts them. Comparisons and `<=>` are not affected by this option, and operands the class rejects at runtime are reported either way.
 
 ## Performance tuning
 
@@ -363,7 +366,7 @@ The analyzer uses internal thresholds to balance depth against speed. Settings l
 | `string-combination-threshold` | `u16` | `128` | Maximum literal strings tracked before generalising to `string`. |
 | `integer-combination-threshold` | `u16` | `128` | Maximum literal integers tracked before generalising to `int`. |
 | `array-combination-threshold` | `u16` | `32` | Maximum sealed keyed-array shapes tracked individually before merging. |
-| `loop-assignment-depth-threshold` | `u8` | `1` | Maximum loop fixed-point iteration depth. `0` disables re-iteration. |
+| `loop-assignment-depth-threshold` | `u8` | `2` | Maximum loop fixed-point iteration depth. `0` disables re-iteration. |
 | `slow-file-warning-threshold-ms` | `u16` | `5000` | Warn when analysis of a source file takes longer than this many milliseconds. |
 
 `string-concat-combination-threshold` is still accepted as an alias for `string-combination-threshold`.
@@ -383,7 +386,7 @@ The analyzer turns type constraints into Conjunctive Normal Form (CNF) logical f
 - Formula size is the overall complexity ceiling before the analyzer falls back to simpler inference.
 - String / integer combination caps how many literal values are tracked before the analyzer widens to `string` or `int`. Without these, very large arrays or switch statements would push combine cost to O(n²).
 - Array combination caps how many distinct sealed keyed-array shapes are kept separate during type combination. When procedural code accumulates many slightly different shapes for the same variable across branches, the combiner keeps each one until this threshold is hit and merges them into a generalised shape. Increase it for code that depends on very precise per-key narrowing.
-- Loop assignment depth caps how many fixed-point iterations the loop analyzer runs over each loop body. With a chain of `N` loop-carried dependencies, up to `N` extra passes may be needed for types at the end of the chain to fully stabilise; each pass re-analyses the whole body. The default of `1` is enough for almost all real code. Raise it to `2` or `3` for codebases that need very precise narrowing of deep loop-carried chains. `0` disables re-iteration entirely, which is the fastest setting but may leave some self-dependent types wider than necessary.
+- Loop assignment depth caps how many fixed-point iterations the loop analyzer runs over each loop body. With a chain of `N` loop-carried dependencies, up to `N` extra passes may be needed for types at the end of the chain to fully stabilise; each pass re-analyses the whole body. The default of `2` is enough for almost all real code. Raise it to `3` or `4` for codebases that need very precise narrowing of deep loop-carried chains. A loop that holds or sits inside another loop gets one pass fewer, but never fewer than one, since passes multiply across nested loops. `0` disables re-iteration entirely, which is the fastest setting but may leave some self-dependent types wider than necessary.
 
 ### Examples
 

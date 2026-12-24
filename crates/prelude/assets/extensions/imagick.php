@@ -686,6 +686,7 @@ class Imagick implements Iterator, Countable
 
     public function clutImageWithInterpolate(Imagick $lookup_table, int $pixel_interpolate_method): bool {} // PixelInterpolateMethod
 
+    /** @return ($include_values is false ? list<string> : array<string, string>) */
     public function getImageProperties(string $pattern = '*', bool $include_values = true): array {}
 
     public function getImageProfiles(string $pattern = '*', bool $include_values = true): array {}
@@ -802,6 +803,7 @@ class Imagick implements Iterator, Countable
 
     public function houghLineImage(int $width, int $height, float $threshold): bool {}
 
+    /** @return list<int|float> */
     public function exportImagePixels(int $x, int $y, int $width, int $height, string $map, int $pixelstorage): array {} // e.g. "RGB" // PIXELSTORAGE
 
     public function getImageChannelKurtosis(int $channel = Imagick::CHANNEL_DEFAULT): array {}
@@ -914,6 +916,7 @@ class Imagick implements Iterator, Countable
 
     public function labelImage(string $label): bool {}
 
+    /** @return array{width: int, height: int} */
     public function getImageGeometry(): array {}
 
     public function drawImage(ImagickDraw $drawing): bool {}
@@ -1058,6 +1061,7 @@ class Imagick implements Iterator, Countable
 
     public function stripImage(): bool {}
 
+    /** @return list<string> */
     public static function queryFormats(string $pattern = '*'): array {}
 
     public static function queryFonts(string $pattern = '*'): array {}
@@ -1136,8 +1140,10 @@ class Imagick implements Iterator, Countable
         ?bool $legacy = false,
     ): bool {}
 
+    /** @return array{0: Imagick, 1: float} */
     public function compareImageChannels(Imagick $reference, int $channel, int $metric): array {}
 
+    /** @return array{0: Imagick, 1: float} */
     public function compareImages(Imagick $reference, int $metric): array {}
 
     public function contrastImage(bool $sharpen): bool {}
@@ -1202,6 +1208,7 @@ class Imagick implements Iterator, Countable
 
     public function getImageBackgroundColor(): ImagickPixel {}
 
+    /** @return array{x: float, y: float} */
     public function getImageBluePrimary(): array {}
 
     public function getImageBorderColor(): ImagickPixel {}
@@ -1236,10 +1243,12 @@ class Imagick implements Iterator, Countable
 
     public function getImageGamma(): float {}
 
+    /** @return array{x: float, y: float} */
     public function getImageGreenPrimary(): array {}
 
     public function getImageHeight(): int {}
 
+    /** @return list<ImagickPixel> */
     public function getImageHistogram(): array {}
 
     public function getImageInterlaceScheme(): int {}
@@ -1249,6 +1258,7 @@ class Imagick implements Iterator, Countable
     /** @deprecated */
     public function getImageMatteColor(): ImagickPixel {}
 
+    /** @return array{width: int, height: int, x: int, y: int} */
     public function getImagePage(): array {}
 
     public function getImagePixelColor(int $x, int $y): ImagickPixel {}
@@ -1257,10 +1267,12 @@ class Imagick implements Iterator, Countable
 
     public function getImageProfile(string $name): string {}
 
+    /** @return array{x: float, y: float} */
     public function getImageRedPrimary(): array {}
 
     public function getImageRenderingIntent(): int {}
 
+    /** @return array{x: float, y: float} */
     public function getImageResolution(): array {}
 
     public function getImageScene(): int {}
@@ -1275,6 +1287,7 @@ class Imagick implements Iterator, Countable
 
     public function getImageVirtualPixelMethod(): int {}
 
+    /** @return array{x: float, y: float} */
     public function getImageWhitePoint(): array {}
 
     public function getImageWidth(): int {}
@@ -1484,10 +1497,13 @@ class Imagick implements Iterator, Countable
 
     public static function getResourceLimit(int $type): float {}
 
+    /** @return list<float> */
     public function getSamplingFactors(): array {}
 
+    /** @return array{columns: int, rows: int} */
     public function getSize(): array {}
 
+    /** @return array{versionNumber: int, versionString: string} */
     public static function getVersion(): array {}
 
     public function setBackgroundColor(ImagickPixel|string $background_color): bool {}

@@ -57,7 +57,7 @@ where
             let token = self.stream.consume()?;
             let value = token.value.get(1..token.value.len().saturating_sub(1)).unwrap_or(&[]);
 
-            return Ok(ShapeKey::String { value, span: token.span_for(self.file_id()) });
+            return Ok(ShapeKey::String { value, raw: token.value, span: token.span_for(self.file_id()) });
         }
 
         if self.stream.is_at(TokenKind::LiteralInteger) {
@@ -71,7 +71,7 @@ where
         if self.stream.is_at(TokenKind::LiteralFloat) {
             let token = self.stream.consume()?;
 
-            return Ok(ShapeKey::String { value: token.value, span: token.span_for(self.file_id()) });
+            return Ok(ShapeKey::String { value: token.value, raw: token.value, span: token.span_for(self.file_id()) });
         }
 
         if (self.stream.is_at(TokenKind::Minus) || self.stream.is_at(TokenKind::Plus))
@@ -94,7 +94,9 @@ where
                 return Ok(ShapeKey::Integer { value, span });
             }
 
-            return Ok(ShapeKey::String { value: self.stream.raw_between(sign_token.start, end), span });
+            let value = self.stream.raw_between(sign_token.start, end);
+
+            return Ok(ShapeKey::String { value, raw: value, span });
         }
 
         if self.stream.is_at(TokenKind::Identifier)
@@ -113,6 +115,6 @@ where
 
         let token = self.stream.eat(TokenKind::Identifier)?;
 
-        Ok(ShapeKey::String { value: token.value, span: token.span_for(self.file_id()) })
+        Ok(ShapeKey::String { value: token.value, raw: token.value, span: token.span_for(self.file_id()) })
     }
 }

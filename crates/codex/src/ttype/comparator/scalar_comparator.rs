@@ -28,7 +28,9 @@ pub fn is_contained_by(
         (TAtomic::Scalar(TScalar::Integer(ci)), TAtomic::Scalar(TScalar::Integer(ii))) if ci.contains(*ii) => {
             return true;
         }
-        (TAtomic::Scalar(TScalar::Float(TFloat::Float)), TAtomic::Scalar(TScalar::Integer(_))) if !inside_assertion => {
+        (TAtomic::Scalar(TScalar::Float(TFloat::Float | TFloat::Finite)), TAtomic::Scalar(TScalar::Integer(_)))
+            if !inside_assertion =>
+        {
             return true;
         }
         (TAtomic::Scalar(TScalar::Float(container_float)), TAtomic::Scalar(TScalar::Float(input_float)))
@@ -46,15 +48,8 @@ pub fn is_contained_by(
         }
         (TAtomic::Scalar(TScalar::String(c)), TAtomic::Scalar(TScalar::String(i))) => {
             if c.is_callable {
-                let is_input_callable = i.is_callable || {
-                    if let Some(literal) = i.get_known_literal_value() {
-                        // if it contains `::` - thats enough, no need to check class/method further
-                        // unless we need to at some point..
-                        memchr::memmem::find(literal, b"::").is_some() || codebase.function_exists(literal)
-                    } else {
-                        false
-                    }
-                };
+                let is_input_callable = i.is_callable
+                    || i.get_known_literal_value().is_some_and(|literal| is_callable_literal(codebase, literal));
 
                 if !is_input_callable {
                     return false;
@@ -107,10 +102,23 @@ pub fn is_contained_by(
                     }
             });
         }
-        (TAtomic::Scalar(TScalar::String(c)), TAtomic::Scalar(TScalar::ClassLikeString(_)))
+        (TAtomic::Scalar(TScalar::String(c)), TAtomic::Scalar(TScalar::ClassLikeString(i)))
+            if c.get_known_literal_value().is_some() =>
+        {
+            return i.literal_value().is_some_and(|value| Some(value.as_bytes()) == c.get_known_literal_value());
+        }
+        (TAtomic::Scalar(TScalar::String(c)), TAtomic::Scalar(TScalar::ClassLikeString(i)))
             if !c.is_literal_origin() && !c.is_numeric =>
         {
-            return true;
+            return match c.casing {
+                TStringCasing::Lowercase => i
+                    .literal_value()
+                    .is_some_and(|value| value.as_bytes().iter().all(|byte| !byte.is_ascii_uppercase())),
+                TStringCasing::Uppercase => i
+                    .literal_value()
+                    .is_some_and(|value| value.as_bytes().iter().all(|byte| !byte.is_ascii_lowercase())),
+                TStringCasing::Unspecified => true,
+            };
         }
         (TAtomic::Scalar(TScalar::ClassLikeString(container_class_string)), TAtomic::Scalar(input_scalar)) => {
             return class_string_comparator::is_contained_by(
@@ -138,6 +146,21 @@ pub fn is_contained_by(
     }
 
     false
+}
+
+/// Whether `is_callable()` holds for a literal string: a function name, or a
+/// `Class::method` pair naming an existing method, either with a leading `\`.
+fn is_callable_literal(codebase: &CodebaseMetadata, literal: &[u8]) -> bool {
+    let literal = literal.strip_prefix(b"\\").unwrap_or(literal);
+    let Some(separator) = memchr::memmem::find(literal, b"::") else {
+        return codebase.function_exists(literal);
+    };
+
+    let (class, method) = (&literal[..separator], &literal[separator + 2..]);
+
+    [b"self".as_slice(), b"parent", b"static"].iter().any(|keyword| class.eq_ignore_ascii_case(keyword))
+        || codebase.method_exists(class, method)
+        || codebase.method_exists(class, b"__callStatic")
 }
 
 #[cfg(test)]

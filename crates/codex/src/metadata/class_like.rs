@@ -93,6 +93,14 @@ pub struct ClassLikeMetadata {
     pub methods: WordSet,
     pub pseudo_methods: WordSet,
     pub static_pseudo_methods: WordSet,
+    /// Lowercase names of methods the class-like calls on `$this` or `static` without declaring them, which a
+    /// descendant may declare (as after a `method_exists($this, ...)` check).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub methods_called_on_this: WordSet,
+    /// Names of properties a trait accesses on `$this`, `self` or `static` without declaring them, which the
+    /// classes that use it may declare.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub properties_accessed_on_this: WordSet,
     pub declaring_method_ids: WordMap<MethodIdentifier>,
     pub appearing_method_ids: WordMap<MethodIdentifier>,
     pub inheritable_method_ids: WordMap<MethodIdentifier>,
@@ -116,6 +124,7 @@ pub struct ClassLikeMetadata {
     pub inheritable_property_ids: WordMap<Word>,
     pub overridden_property_ids: WordMap<WordSet>,
     pub initialized_properties: WordSet,
+    pub constructor_assigned_inherited_properties: WordSet,
     pub constants: WordMap<ClassLikeConstantMetadata>,
     #[cfg_attr(feature = "serde", serde(default))]
     declared_constants: Option<Box<[Word]>>,
@@ -140,6 +149,8 @@ pub struct ClassLikeMetadata {
     pub mixins: Vec<TypeMetadata>,
     #[cfg_attr(feature = "serde", serde(default))]
     declared_mixin_count: Option<usize>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub yield_type: Option<TypeMetadata>,
     pub version_constraint: VersionConstraint,
 }
 
@@ -205,12 +216,15 @@ impl ClassLikeMetadata {
             enum_type: None,
             inheritable_property_ids: WordMap::default(),
             initialized_properties: WordSet::default(),
+            constructor_assigned_inherited_properties: WordSet::default(),
             invalid_dependencies: WordSet::default(),
             span,
             name_span,
             methods: WordSet::default(),
             pseudo_methods: WordSet::default(),
             static_pseudo_methods: WordSet::default(),
+            methods_called_on_this: WordSet::default(),
+            properties_accessed_on_this: WordSet::default(),
             overridden_method_ids: WordMap::default(),
             overridden_property_ids: WordMap::default(),
             properties: WordMap::default(),
@@ -244,6 +258,7 @@ impl ClassLikeMetadata {
             imported_type_aliases: WordMap::default(),
             mixins: Vec::default(),
             declared_mixin_count: None,
+            yield_type: None,
             version_constraint: VersionConstraint::unconstrained(),
         }
     }
@@ -1117,6 +1132,7 @@ impl ClassLikeMetadata {
         self.magic_properties.shrink_to_fit();
         self.magic_property_ids.shrink_to_fit();
         self.initialized_properties.shrink_to_fit();
+        self.constructor_assigned_inherited_properties.shrink_to_fit();
         self.appearing_property_ids.shrink_to_fit();
         self.declaring_property_ids.shrink_to_fit();
         self.inheritable_property_ids.shrink_to_fit();

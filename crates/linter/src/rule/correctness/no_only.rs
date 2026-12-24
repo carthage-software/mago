@@ -1,7 +1,6 @@
 use indoc::indoc;
 use mago_allocator::Arena;
 use mago_text_edit::TextEdit;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -31,30 +30,13 @@ pub struct NoOnlyRule {
     cfg: NoOnlyConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoOnlyConfig {
-    pub level: Level,
-}
-
-impl Default for NoOnlyConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for NoOnlyConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoOnlyConfig, Level::Error);
 
 impl LintRule for NoOnlyRule {
     type Config = NoOnlyConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Only",
             code: "no-only",
             description: indoc! {"
@@ -87,15 +69,11 @@ impl LintRule for NoOnlyRule {
             "#},
             category: Category::Correctness,
             requirements: RuleRequirements::Integration(Integration::Pest),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::MethodCall];
-
-        TARGETS
+        &[NodeKind::MethodCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

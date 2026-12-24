@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_php_version::PHPVersion;
 use mago_php_version::PHPVersionRange;
@@ -19,7 +18,6 @@ use mago_syntax::cst::Variable;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule::utils::call::function_call_matches;
 use crate::rule_meta::RuleMeta;
@@ -35,24 +33,7 @@ pub struct InstanceofStringableRule {
     cfg: InstanceofStringableConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct InstanceofStringableConfig {
-    pub level: Level,
-}
-
-impl Default for InstanceofStringableConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for InstanceofStringableConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(InstanceofStringableConfig, Level::Warning);
 
 impl LintRule for InstanceofStringableRule {
     type Config = InstanceofStringableConfig;
@@ -97,9 +78,7 @@ impl LintRule for InstanceofStringableRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Binary];
-
-        TARGETS
+        &[NodeKind::Binary]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

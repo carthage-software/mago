@@ -59,7 +59,7 @@ impl LintRule for PreferEarlyReturnRule {
     type Config = PreferEarlyReturnConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Early Return",
             code: "prefer-early-return",
             description: indoc! {"
@@ -88,13 +88,11 @@ impl LintRule for PreferEarlyReturnRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::None,
-        };
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Function, NodeKind::Method, NodeKind::Closure];
-        TARGETS
+        &[NodeKind::Function, NodeKind::Method, NodeKind::Closure]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {
@@ -126,6 +124,7 @@ impl LintRule for PreferEarlyReturnRule {
             if_stmt,
             function_span,
             self.cfg.max_allowed_statements,
+            false,
             &EarlyExitPattern {
                 keyword: "return",
                 code: self.meta.code,

@@ -8,5 +8,5 @@ function neArrayAM(array $a): int
     return count($a);
 }
 
-/** @mago-expect analysis:possibly-invalid-argument */
+/** @mago-expect analysis:invalid-argument */
 neArrayAM([]);

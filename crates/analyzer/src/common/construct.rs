@@ -2,6 +2,9 @@ use mago_allocator::Arena;
 use std::borrow::Cow;
 
 use mago_codex::ttype::TType;
+use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::get_mixed;
@@ -13,6 +16,7 @@ use mago_span::Span;
 use mago_syntax::cst::ArgumentList;
 use mago_syntax::cst::Expression;
 use mago_word::Word;
+use mago_word::word;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
@@ -34,6 +38,30 @@ pub enum ConstructInput<'ast, 'arena> {
 /// on the `ConstructInput` enum. It dispatches to the type verifier for each
 /// provided value and correctly sets the `is_argument` flag to ensure error
 /// messages use the appropriate terminology ("argument" vs. "value").
+pub(crate) fn with_stringable(mut union: TUnion) -> TUnion {
+    union.types.to_mut().push(TAtomic::Object(TObject::Named(TNamedObject::new(word("Stringable")))));
+    union
+}
+
+pub(crate) fn report_impure_construct<A>(context: &mut Context<'_, '_, A>, construct_kind: &str, span: Span)
+where
+    A: Arena,
+{
+    context.collector.report_with_code(
+        IssueCode::ImpureConstruct,
+        Issue::error(format!(
+            "Impure use of `{construct_kind}` in a pure context."
+        ))
+            .with_annotation(Annotation::primary(span).with_message("This operation has side effects"))
+            .with_note(format!(
+                "Constructs like `{construct_kind}` can cause side effects (e.g., producing output, changing state, or terminating the script), which are disallowed in contexts marked as `@pure` or `@mutation-free`."
+            ))
+            .with_help(format!(
+                "To resolve this, either remove the call to `{construct_kind}` from this function, or if the side effects are intended, remove the `@pure` or `@mutation-free` annotation from the surrounding scope."
+            )),
+    );
+}
+
 pub fn analyze_construct_inputs<'ctx, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,
@@ -50,19 +78,7 @@ where
     A: Arena,
 {
     if has_side_effects && block_context.scope.is_pure() {
-        context.collector.report_with_code(
-            IssueCode::ImpureConstruct,
-            Issue::error(format!(
-                "Impure use of `{construct_kind}` in a pure context."
-            ))
-                .with_annotation(Annotation::primary(construct_keyword).with_message("This operation has side effects"))
-                .with_note(format!(
-                    "Constructs like `{construct_kind}` can cause side effects (e.g., producing output, changing state, or terminating the script), which are disallowed in contexts marked as `@pure` or `@mutation-free`."
-                ))
-                .with_help(format!(
-                    "To resolve this, either remove the call to `{construct_kind}` from this function, or if the side effects are intended, remove the `@pure` or `@mutation-free` annotation from the surrounding scope."
-                )),
-        );
+        report_impure_construct(context, construct_kind, construct_keyword);
     }
 
     match inputs {
@@ -550,25 +566,24 @@ fn report_invalid_or_possibly_invalid_input<'arena, A>(
     let term = if is_argument { "argument" } else { "value" };
     let position = get_ordinal(offset);
 
-    let issue =
-        if union_comparator::can_expression_types_be_identical(context.codebase, in_type, param_type, false, false) {
-            Issue::error(format!("The {position} {term} for `{kind}` might have the wrong type."))
-                .with_code(IssueCode::PossiblyInvalidArgument)
-                .with_annotation(Annotation::primary(expr.span()).with_message(format!(
-                    "This is `{in_type_str}`, which only sometimes overlaps with `{param_type_str}`"
-                )))
-                .with_annotation(Annotation::secondary(keyword.span()).with_message(format!("`{kind}` called here")))
-                .with_help("Add a type check to ensure the value is what you expect.")
-        } else {
-            Issue::error(format!("Invalid type for the {position} {term}."))
-                .with_code(IssueCode::InvalidArgument)
-                .with_annotation(
-                    Annotation::primary(expr.span())
-                        .with_message(format!("This is type `{in_type_str}`, but expected `{param_type_str}`")),
-                )
-                .with_annotation(Annotation::secondary(keyword.span()).with_message(format!("`{kind}` called here")))
-                .with_help("Adjust the value to match the expected type.")
-        };
+    let issue = if union_comparator::can_be_identical(context.codebase, in_type, param_type) {
+        Issue::error(format!("The {position} {term} for `{kind}` might have the wrong type."))
+            .with_code(IssueCode::PossiblyInvalidArgument)
+            .with_annotation(Annotation::primary(expr.span()).with_message(format!(
+                "This is `{in_type_str}`, which only sometimes overlaps with `{param_type_str}`"
+            )))
+            .with_annotation(Annotation::secondary(keyword.span()).with_message(format!("`{kind}` called here")))
+            .with_help("Add a type check to ensure the value is what you expect.")
+    } else {
+        Issue::error(format!("Invalid type for the {position} {term}."))
+            .with_code(IssueCode::InvalidArgument)
+            .with_annotation(
+                Annotation::primary(expr.span())
+                    .with_message(format!("This is type `{in_type_str}`, but expected `{param_type_str}`")),
+            )
+            .with_annotation(Annotation::secondary(keyword.span()).with_message(format!("`{kind}` called here")))
+            .with_help("Adjust the value to match the expected type.")
+    };
 
     context.collector.report(issue);
 }

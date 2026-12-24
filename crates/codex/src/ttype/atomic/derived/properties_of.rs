@@ -13,9 +13,15 @@ use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::array::TArray;
 use crate::ttype::atomic::array::key::ArrayKey;
 use crate::ttype::atomic::array::keyed::TKeyedArray;
+use crate::ttype::atomic::derived::TDerived;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::object::r#enum::TEnum;
 use crate::ttype::atomic::scalar::TScalar;
+use crate::ttype::comparator::atomic_comparator::property_self_class;
+use crate::ttype::comparator::atomic_comparator::specialize_property_type;
+use crate::ttype::expander::StaticClassType;
+use crate::ttype::expander::TypeExpansionOptions;
+use crate::ttype::expander::expand_union;
 use crate::ttype::get_mixed;
 use crate::ttype::get_non_empty_string;
 use crate::ttype::union::TUnion;
@@ -94,6 +100,7 @@ impl TPropertiesOf {
         let mut known_items: BTreeMap<ArrayKey, (bool, TUnion)> = BTreeMap::new();
         // Track whether we need an unsealed array (for non-final classes)
         let mut needs_unsealed = false;
+        let mut resolved_any = false;
 
         for target in target_types {
             match target {
@@ -101,6 +108,8 @@ impl TPropertiesOf {
                     let Some(class_like_metadata) = codebase.get_class_like(named.name.as_bytes()) else {
                         continue;
                     };
+
+                    resolved_any = true;
 
                     // Non-final classes (not enums, interfaces, or traits) need unsealed arrays
                     // since subclasses may have additional properties
@@ -117,6 +126,10 @@ impl TPropertiesOf {
                             continue;
                         };
 
+                        if property_metadata.flags.is_static() {
+                            continue;
+                        }
+
                         // Filter by visibility if specified
                         if let Some(required_visibility) = visibility_filter
                             && property_metadata.read_visibility != required_visibility
@@ -124,26 +137,50 @@ impl TPropertiesOf {
                             continue;
                         }
 
-                        // Get the property type
-                        if let Some(type_metadata) = &property_metadata.type_metadata {
-                            // Property name without the leading '$'
-                            let name_str = prop_name.as_bytes();
-                            let stripped_name = name_str.trim_prefix(b"$");
-                            let key = ArrayKey::String(Word::from(stripped_name));
-                            let is_optional = false; // Class properties are not optional in the shape
+                        let property_type =
+                            property_metadata.type_metadata.as_ref().map_or_else(get_mixed, |type_metadata| {
+                                let mut property_type = specialize_property_type(
+                                    codebase,
+                                    &type_metadata.type_union,
+                                    class_like_metadata,
+                                    named.get_type_parameters(),
+                                )
+                                .into_owned();
 
-                            // Merge with existing entry if present (for union types)
-                            if let Some((_, existing_union)) = known_items.get_mut(&key) {
-                                for atomic in type_metadata.type_union.types.iter() {
-                                    if !existing_union.types.contains(atomic) {
-                                        let mut types = existing_union.types.to_vec();
-                                        types.push(atomic.clone());
-                                        *existing_union = TUnion::from_vec(types);
-                                    }
+                                if property_type.is_expandable()
+                                    && !property_type.get_all_child_nodes().into_iter().any(|node| {
+                                        matches!(node, TypeRef::Atomic(TAtomic::Derived(TDerived::PropertiesOf(_))))
+                                    })
+                                {
+                                    expand_union(
+                                        codebase,
+                                        &mut property_type,
+                                        &TypeExpansionOptions {
+                                            self_class: Some(property_self_class(
+                                                codebase,
+                                                class_like_metadata,
+                                                Some(*declaring_class),
+                                            )),
+                                            static_class_type: StaticClassType::Object(TObject::Named(named.clone())),
+                                            ..Default::default()
+                                        },
+                                    );
                                 }
-                            } else {
-                                known_items.insert(key, (is_optional, type_metadata.type_union.clone()));
+
+                                property_type
+                            });
+                        let key = ArrayKey::String(Word::from(prop_name.as_bytes().trim_prefix(b"$")));
+
+                        if let Some((_, existing_union)) = known_items.get_mut(&key) {
+                            for atomic in property_type.types.iter() {
+                                if !existing_union.types.contains(atomic) {
+                                    let mut types = existing_union.types.to_vec();
+                                    types.push(atomic.clone());
+                                    *existing_union = TUnion::from_vec(types);
+                                }
                             }
+                        } else {
+                            known_items.insert(key, (false, property_type));
                         }
                     }
                 }
@@ -155,6 +192,8 @@ impl TPropertiesOf {
                     let Some(class_like_metadata) = codebase.get_class_like(enum_name.as_bytes()) else {
                         continue;
                     };
+
+                    resolved_any = true;
 
                     // Collect case names (and values for backed enums)
                     let mut name_types = vec![];
@@ -203,13 +242,39 @@ impl TPropertiesOf {
                     }
                 }
                 TAtomic::GenericParameter(parameter) if parameter.get_constraint().is_objecty() => {
-                    needs_unsealed = true;
+                    let Some(TAtomic::Array(TArray::Keyed(bound))) = Self::get_properties_of_targets(
+                        parameter.get_constraint().types.as_ref(),
+                        codebase,
+                        visibility_filter,
+                        false,
+                    ) else {
+                        needs_unsealed = true;
+                        continue;
+                    };
+
+                    resolved_any = true;
+                    needs_unsealed |= bound.parameters.is_some();
+                    for (key, (optional, property_type)) in bound.known_items.iter().flat_map(|items| items.iter()) {
+                        if let Some((_, existing_union)) = known_items.get_mut(key) {
+                            let mut types = existing_union.types.to_vec();
+                            types.extend(
+                                property_type
+                                    .types
+                                    .iter()
+                                    .filter(|atomic| !existing_union.types.contains(atomic))
+                                    .cloned(),
+                            );
+                            *existing_union = TUnion::from_vec(types);
+                        } else {
+                            known_items.insert(*key, (*optional, property_type.clone()));
+                        }
+                    }
                 }
                 _ => {}
             }
         }
 
-        if known_items.is_empty() && !needs_unsealed {
+        if known_items.is_empty() && !needs_unsealed && !resolved_any {
             None
         } else {
             let has_known_items = !known_items.is_empty();

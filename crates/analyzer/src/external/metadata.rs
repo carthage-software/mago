@@ -841,12 +841,16 @@ fn write_assertion(writer: &mut PayloadWriter, assertion: &Assertion) -> Result<
         Assertion::NotCountable(_) => 44,
         Assertion::StringLengthLessThan(_) => 45,
         Assertion::StringLengthGreaterThanOrEqual(_) => 46,
+        Assertion::IsStrictSubclassOf(_) => 47,
+        Assertion::IsNotStrictSubclassOf(_) => 48,
     };
     writer.write_u8(kind);
 
     match assertion {
         Assertion::IsType(atomic)
         | Assertion::IsNotType(atomic)
+        | Assertion::IsStrictSubclassOf(atomic)
+        | Assertion::IsNotStrictSubclassOf(atomic)
         | Assertion::IsIdentical(atomic)
         | Assertion::IsNotIdentical(atomic)
         | Assertion::IsEqual(atomic)
@@ -982,7 +986,7 @@ fn write_class_constant(
     write_visibility(writer, metadata.visibility);
     write_optional_type_metadata(writer, metadata.type_declaration.as_ref(), session)?;
     write_optional_type_metadata(writer, metadata.type_metadata.as_ref(), session)?;
-    write_optional_atomic(writer, metadata.inferred_type.as_ref())?;
+    write_optional_union(writer, metadata.inferred_type.as_ref())?;
     write_attributes(writer, &metadata.attributes, session)?;
     writer.write_u64(metadata.flags.bits());
     write_version_constraint(writer, &metadata.version_constraint);

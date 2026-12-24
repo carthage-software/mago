@@ -17,15 +17,15 @@ use crate::bumpalloc::LeakyBumpAlloc;
 /// bytes follow immediately):
 ///
 /// ```text
-/// | hash: u64 | len: u32 | has_ascii_uppercase: u16 | _pad: u16 | bytes: [u8; len] |
-///   ^ Entry                                                       ^ Entry::bytes()
+/// | hash: u64 | len: u32 | has_ascii_uppercase: u16 | has_access_path: u16 | bytes: [u8; len] |
+///   ^ Entry                                                                  ^ Entry::bytes()
 /// ```
 #[repr(C)]
 pub(crate) struct Entry {
     pub(crate) hash: u64,
     pub(crate) len: u32,
     pub(crate) has_ascii_uppercase: u16,
-    _pad: u16,
+    pub(crate) has_access_path: u16,
 }
 
 impl Entry {
@@ -49,6 +49,12 @@ impl Entry {
             std::slice::from_raw_parts(data, len)
         }
     }
+}
+
+/// Whether `bytes` holds a `[`, `-`, `:`, `(`, space, or `$` after its first byte, which every access path does.
+pub(crate) fn may_be_access_path(bytes: &[u8]) -> bool {
+    bytes.iter().any(|byte| matches!(byte, b'[' | b'-' | b':' | b'(' | b' '))
+        || bytes.iter().skip(1).any(|byte| *byte == b'$')
 }
 
 /// Number of shards. Each shard owns its own mutex, table, and arena, so concurrent
@@ -146,7 +152,7 @@ impl Shard {
                     hash,
                     len: u32::try_from(bytes.len()).expect("word length exceeds u32::MAX"),
                     has_ascii_uppercase: u16::from(bytes.iter().any(u8::is_ascii_uppercase)),
-                    _pad: 0,
+                    has_access_path: u16::from(may_be_access_path(bytes)),
                 },
             );
 

@@ -1,6 +1,5 @@
 use strum::Display;
 
-use mago_span::HasSpan;
 use mago_span::Span;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord, Display)]
@@ -44,8 +43,4 @@ impl InlineKind {
     }
 }
 
-impl HasSpan for Inline<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Inline<'_>, span);

@@ -9,6 +9,8 @@ use mago_algebra::disjoin_clauses;
 use mago_algebra::negate_formula;
 use mago_codex::assertion::Assertion;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::union::TUnion;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::*;
@@ -18,6 +20,9 @@ use mago_word::word;
 
 use crate::artifacts::AnalysisArtifacts;
 use crate::assertion::OtherValuePosition;
+use crate::assertion::get_found_property_assertion;
+use crate::assertion::get_isset_array_id;
+use crate::assertion::get_isset_expression_id;
 use crate::assertion::has_null_variable;
 use crate::assertion::scrape_assertions;
 use crate::context::assertion::AssertionContext;
@@ -25,6 +30,7 @@ use crate::context::scope::var_has_root;
 use crate::reconciler::path_part_count;
 use crate::reconciler::resolve_literal_array_key;
 use crate::resolver::function::is_builtin_function_call;
+use crate::statement::r#loop::assignment_map_visitor::get_assigned_variable_ids;
 use crate::utils::expression::expression_has_observable_side_effect;
 use crate::utils::expression::expression_is_nullsafe;
 use crate::utils::expression::get_access_base_expressions;
@@ -97,18 +103,28 @@ where
         )]);
     }
 
-    let formula = get_base_formula(
+    // A comparison with the opposite literal is a negation, which has its own clauses, as for `!empty($a?->b)`.
+    let negated;
+    let conditional = if is_identical == literal_is_true {
+        other_side
+    } else {
+        negated = Expression::UnaryPrefix(UnaryPrefix {
+            operator: UnaryPrefixOperator::Not(other_side.span()),
+            operand: assertion_context.arena.alloc(other_side.clone()),
+        });
+
+        &negated
+    };
+
+    get_base_formula(
         conditional_object_id,
         creating_object_id,
-        other_side,
+        conditional,
         assertion_context,
         artifacts,
         algebra_thresholds,
         formula_size_threshold,
-    )?;
-
-    let should_negate = if is_identical { !literal_is_true } else { literal_is_true };
-    if should_negate { negate_formula(&formula, algebra_thresholds) } else { Some(formula) }
+    )
 }
 
 pub fn get_formula<A>(
@@ -161,8 +177,52 @@ where
 {
     let expression = unwrap_expression(conditional);
 
+    // `boolval($x)` is true exactly when `(bool) $x` is.
+    if let Expression::Call(Call::Function(call)) = expression
+        && let Expression::Identifier(name) = call.function
+        && let [Argument::Positional(argument)] = call.argument_list.arguments.as_slice()
+        && argument.ellipsis.is_none()
+        && {
+            let resolved_name = assertion_context.resolved_names.get(name);
+            resolved_name.eq_ignore_ascii_case(b"boolval")
+                || (name.is_local()
+                    && !assertion_context.resolved_names.is_imported(name)
+                    && name.value().eq_ignore_ascii_case(b"boolval")
+                    && assertion_context.codebase.get_function(resolved_name).is_none())
+        }
+    {
+        return get_base_formula(
+            conditional_object_id,
+            creating_object_id,
+            argument.value,
+            assertion_context,
+            artifacts,
+            algebra_thresholds,
+            formula_size_threshold,
+        );
+    }
+
+    if let Expression::UnaryPrefix(UnaryPrefix {
+        operator: UnaryPrefixOperator::BoolCast(..) | UnaryPrefixOperator::BooleanCast(..),
+        operand,
+    }) = expression
+    {
+        return get_base_formula(
+            conditional_object_id,
+            creating_object_id,
+            operand,
+            assertion_context,
+            artifacts,
+            algebra_thresholds,
+            formula_size_threshold,
+        );
+    }
+
     if let Expression::Binary(binary) = expression {
+        let against_boolean_literal =
+            binary.lhs.is_true() || binary.lhs.is_false() || binary.rhs.is_true() || binary.rhs.is_false();
         let equality_operator = match binary.operator {
+            _ if against_boolean_literal => None,
             BinaryOperator::NotIdentical(span) => Some(BinaryOperator::Identical(span)),
             BinaryOperator::NotEqual(span) | BinaryOperator::AngledNotEqual(span) => Some(BinaryOperator::Equal(span)),
             _ => None,
@@ -183,9 +243,36 @@ where
             return negate_formula(&clauses, algebra_thresholds);
         }
 
-        if binary.operator.is_null_coalesce()
-            && artifacts.get_expression_type(binary.rhs).is_some_and(|ty| ty.is_always_falsy())
-        {
+        if binary.operator.is_null_coalesce() && is_always_falsy_expression(binary.rhs, artifacts) {
+            if let Expression::ArrayAccess(_) = unwrap_expression(binary.lhs)
+                && artifacts
+                    .get_expression_type(binary.lhs)
+                    .is_none_or(|lhs_type| lhs_type.possibly_undefined() || lhs_type.can_be_null())
+                && let Some(value_id) = get_isset_expression_id(binary.lhs, artifacts, assertion_context)
+            {
+                let mut formula = negate_formula(
+                    &get_formula_from_assertions(
+                        binary.lhs.span(),
+                        binary.lhs.span(),
+                        binary.lhs,
+                        vec![WordMap::from_iter([(value_id, vec![vec![Assertion::IsNotIsset, Assertion::Falsy]])])],
+                        formula_size_threshold,
+                    )?,
+                    algebra_thresholds,
+                )?;
+
+                add_access_base_clauses(
+                    binary.lhs,
+                    &mut formula,
+                    binary.lhs.span(),
+                    binary.lhs.span(),
+                    assertion_context,
+                    artifacts,
+                );
+
+                return Some(formula);
+            }
+
             return get_base_formula(
                 binary.lhs.span(),
                 binary.lhs.span(),
@@ -193,6 +280,35 @@ where
                 assertion_context,
                 artifacts,
                 algebra_thresholds,
+                formula_size_threshold,
+            );
+        }
+
+        // `($x ?? D) === V` is `isset($x) && $x === V` when `D !== V`, and `!isset($x) || $x === V` when `D === V`.
+        if let BinaryOperator::Identical(_) = binary.operator
+            && let Some((coalesce, value)) =
+                [(binary.lhs, binary.rhs), (binary.rhs, binary.lhs)].into_iter().find_map(|(coalesce, value)| {
+                    match unwrap_expression(coalesce) {
+                        Expression::Binary(coalesce) if coalesce.operator.is_null_coalesce() => Some((coalesce, value)),
+                        _ => None,
+                    }
+                })
+            && let Some(default) = get_int_or_string_literal(coalesce.rhs, artifacts)
+            && let Some(value) = get_int_or_string_literal(value, artifacts)
+            && has_only_array_bases(coalesce.lhs, artifacts)
+            && let Some(value_id) = get_isset_expression_id(coalesce.lhs, artifacts, assertion_context)
+        {
+            let assertions = if default == value {
+                vec![vec![Assertion::IsNotIsset, Assertion::IsIdentical(value)]]
+            } else {
+                vec![vec![Assertion::IsIsset], vec![Assertion::IsIdentical(value)]]
+            };
+
+            return get_formula_from_assertions(
+                conditional_object_id,
+                creating_object_id,
+                expression,
+                vec![WordMap::from_iter([(value_id, assertions)])],
                 formula_size_threshold,
             );
         }
@@ -221,7 +337,43 @@ where
             );
         }
 
-        if let BinaryOperator::Identical(_) | BinaryOperator::NotIdentical(_) = binary.operator {
+        if matches!(binary.operator, BinaryOperator::LowXor(_)) {
+            let left = get_base_formula(
+                conditional_object_id,
+                binary.lhs.span(),
+                binary.lhs,
+                assertion_context,
+                artifacts,
+                algebra_thresholds,
+                formula_size_threshold,
+            )?;
+            let right = get_base_formula(
+                conditional_object_id,
+                binary.rhs.span(),
+                binary.rhs,
+                assertion_context,
+                artifacts,
+                algebra_thresholds,
+                formula_size_threshold,
+            )?;
+            let neither_false = disjoin_clauses(
+                negate_formula(&left, algebra_thresholds)?,
+                negate_formula(&right, algebra_thresholds)?,
+                conditional_object_id,
+                algebra_thresholds,
+            );
+            let mut clauses = disjoin_clauses(left, right, conditional_object_id, algebra_thresholds);
+            clauses.extend(neither_false);
+
+            return (clauses.len() <= usize::from(formula_size_threshold)).then_some(clauses);
+        }
+
+        if let BinaryOperator::Identical(_)
+        | BinaryOperator::NotIdentical(_)
+        | BinaryOperator::Equal(_)
+        | BinaryOperator::NotEqual(_)
+        | BinaryOperator::AngledNotEqual(_) = binary.operator
+        {
             let check_boolean = |expr: &Expression| -> (bool, bool) {
                 if expr.is_true() {
                     return (true, false);
@@ -242,7 +394,7 @@ where
                 })
             };
 
-            let is_identical = matches!(binary.operator, BinaryOperator::Identical(_));
+            let is_identical = matches!(binary.operator, BinaryOperator::Identical(_) | BinaryOperator::Equal(_));
             let (left_is_true, left_is_false) = check_boolean(binary.lhs);
             let (right_is_true, right_is_false) = check_boolean(binary.rhs);
 
@@ -373,7 +525,7 @@ where
         }
 
         let unary_operand_span = unary_prefix.operand.span();
-        let negated = negate_formula(
+        let mut negated = negate_formula(
             &get_base_formula(
                 conditional_object_id,
                 unary_operand_span,
@@ -386,12 +538,36 @@ where
             algebra_thresholds,
         )?;
 
+        if let Expression::Construct(Construct::Empty(empty)) = unwrap_expression(unary_prefix.operand) {
+            add_access_base_clauses(
+                empty.value,
+                &mut negated,
+                conditional_object_id,
+                creating_object_id,
+                assertion_context,
+                artifacts,
+            );
+
+            if let Some((object_id, assertion)) =
+                get_found_property_assertion(empty.value, artifacts, assertion_context)
+            {
+                negated.push(Clause::new(
+                    AssertionMap::from_iter([(object_id, AssertionMap::from_iter([(assertion.to_hash(), assertion)]))]),
+                    conditional_object_id,
+                    creating_object_id,
+                    None,
+                    None,
+                    None,
+                ));
+            }
+        }
+
         return if negated.len() > usize::from(formula_size_threshold) { None } else { Some(negated) };
     }
 
     if let Expression::Conditional(conditional_expr) = expression
         && let Some(then) = conditional_expr.then
-        && artifacts.get_expression_type(conditional_expr.r#else).is_some_and(|t| t.is_always_falsy())
+        && is_always_falsy_expression(conditional_expr.r#else, artifacts)
     {
         return handle_binary_and_operation(
             conditional_object_id,
@@ -402,6 +578,62 @@ where
             algebra_thresholds,
             formula_size_threshold,
         );
+    }
+
+    if let Expression::Conditional(conditional_expr) = expression
+        && conditional_expr.then.is_none()
+    {
+        return handle_binary_or_operation(
+            conditional_object_id,
+            conditional_expr.condition,
+            conditional_expr.r#else,
+            assertion_context,
+            artifacts,
+            algebra_thresholds,
+            formula_size_threshold,
+        );
+    }
+
+    // `$a ? $b : $c` is `($a && $b) || (!$a && $c)`, unless it assigns a variable the other operands test.
+    if let Expression::Conditional(conditional_expr) = expression
+        && let Some(then) = conditional_expr.then
+        && get_assigned_variable_ids(expression).is_empty()
+    {
+        let negated_condition = Expression::UnaryPrefix(UnaryPrefix {
+            operator: UnaryPrefixOperator::Not(conditional_expr.condition.span()),
+            operand: conditional_expr.condition,
+        });
+
+        let arm = |condition: &Expression, value: &Expression| {
+            if is_always_truthy_expression(value, artifacts) {
+                get_base_formula(
+                    conditional_object_id,
+                    condition.span(),
+                    condition,
+                    assertion_context,
+                    artifacts,
+                    algebra_thresholds,
+                    formula_size_threshold,
+                )
+            } else {
+                handle_binary_and_operation(
+                    conditional_object_id,
+                    condition,
+                    value,
+                    assertion_context,
+                    artifacts,
+                    algebra_thresholds,
+                    formula_size_threshold,
+                )
+            }
+        };
+
+        let when_true = arm(conditional_expr.condition, then)?;
+        let when_false = arm(&negated_condition, conditional_expr.r#else)?;
+
+        let clauses = disjoin_clauses(when_true, when_false, conditional_object_id, algebra_thresholds);
+
+        return if clauses.len() > usize::from(formula_size_threshold) { None } else { Some(clauses) };
     }
 
     let mut formula = get_formula_from_assertions(
@@ -437,7 +669,7 @@ fn add_access_condition_clauses<A>(
     match unwrap_expression(expression) {
         Expression::Binary(binary) if matches!(binary.operator, BinaryOperator::Instanceof(_)) => {
             add_access_base_clauses(
-                binary.lhs,
+                unwrap_coalesced_with_null(binary.lhs),
                 formula,
                 conditional_object_id,
                 creating_object_id,
@@ -474,17 +706,37 @@ fn add_access_condition_clauses<A>(
                 OtherValuePosition::Right => binary.lhs,
             };
 
+            let operand = match unwrap_expression(operand) {
+                Expression::Binary(Binary { lhs, operator: BinaryOperator::NullCoalesce(_), rhs })
+                    if expression_is_nullsafe(lhs)
+                        && matches!(unwrap_expression(rhs), Expression::Literal(Literal::Null(_))) =>
+                {
+                    lhs
+                }
+                _ => operand,
+            };
+
             add_null_equality_base_clauses(operand, formula, assertion_context, artifacts);
         }
         Expression::Binary(binary)
-            if matches!(binary.operator, BinaryOperator::Identical(_) | BinaryOperator::NotIdentical(_)) =>
+            if matches!(
+                binary.operator,
+                BinaryOperator::Identical(_)
+                    | BinaryOperator::NotIdentical(_)
+                    | BinaryOperator::Equal(_)
+                    | BinaryOperator::NotEqual(_)
+                    | BinaryOperator::AngledNotEqual(_)
+            ) =>
         {
+            let is_strict = matches!(binary.operator, BinaryOperator::Identical(_) | BinaryOperator::NotIdentical(_));
+            let never_equals_null = |ty: &TUnion| if is_strict { !ty.can_be_null() } else { ty.is_always_truthy() };
+
             let access_operand = if !get_access_base_expressions(binary.lhs, artifacts).is_empty()
-                && artifacts.get_expression_type(binary.rhs).is_some_and(|ty| !ty.can_be_null())
+                && artifacts.get_expression_type(binary.rhs).is_some_and(never_equals_null)
             {
                 Some(binary.lhs)
             } else if !get_access_base_expressions(binary.rhs, artifacts).is_empty()
-                && artifacts.get_expression_type(binary.lhs).is_some_and(|ty| !ty.can_be_null())
+                && artifacts.get_expression_type(binary.lhs).is_some_and(never_equals_null)
             {
                 Some(binary.rhs)
             } else {
@@ -492,7 +744,10 @@ fn add_access_condition_clauses<A>(
             };
 
             if let Some(operand) = access_operand {
-                if matches!(binary.operator, BinaryOperator::NotIdentical(_)) {
+                if matches!(
+                    binary.operator,
+                    BinaryOperator::NotIdentical(_) | BinaryOperator::NotEqual(_) | BinaryOperator::AngledNotEqual(_)
+                ) {
                     add_null_equality_base_clauses(operand, formula, assertion_context, artifacts);
                 } else {
                     add_access_base_clauses(
@@ -504,6 +759,57 @@ fn add_access_condition_clauses<A>(
                         artifacts,
                     );
                 }
+            }
+        }
+        Expression::Binary(binary)
+            if matches!(
+                binary.operator,
+                BinaryOperator::GreaterThan(_)
+                    | BinaryOperator::GreaterThanOrEqual(_)
+                    | BinaryOperator::LessThan(_)
+                    | BinaryOperator::LessThanOrEqual(_)
+            ) =>
+        {
+            let number_is_truthy = |expression: &Expression| {
+                artifacts.get_expression_type(expression).and_then(|number| {
+                    number
+                        .get_single_literal_int_value()
+                        .map(|value| value != 0)
+                        .or_else(|| number.get_single_literal_float_value().map(|value| value != 0.0))
+                })
+            };
+
+            let (operand, null_holds) = if let Some(truthy) = number_is_truthy(binary.rhs) {
+                let null_holds = match binary.operator {
+                    BinaryOperator::GreaterThan(_) => false,
+                    BinaryOperator::GreaterThanOrEqual(_) => !truthy,
+                    BinaryOperator::LessThan(_) => truthy,
+                    _ => true,
+                };
+
+                (binary.lhs, null_holds)
+            } else if let Some(truthy) = number_is_truthy(binary.lhs) {
+                let null_holds = match binary.operator {
+                    BinaryOperator::LessThan(_) => false,
+                    BinaryOperator::LessThanOrEqual(_) => !truthy,
+                    BinaryOperator::GreaterThan(_) => truthy,
+                    _ => true,
+                };
+
+                (binary.rhs, null_holds)
+            } else {
+                return;
+            };
+
+            if !null_holds && !get_access_base_expressions(operand, artifacts).is_empty() {
+                add_access_base_clauses(
+                    operand,
+                    formula,
+                    conditional_object_id,
+                    creating_object_id,
+                    assertion_context,
+                    artifacts,
+                );
             }
         }
         Expression::Construct(Construct::Isset(isset)) => {
@@ -520,6 +826,7 @@ fn add_access_condition_clauses<A>(
         }
         Expression::Call(Call::Function(call))
             if let Some(needle) = call.argument_list.arguments.first()
+                && !needle.is_unpacked()
                 && expression_is_nullsafe(needle.value())
                 && is_builtin_function_call(
                     call,
@@ -584,12 +891,36 @@ fn add_access_condition_clauses<A>(
             let resolved_name = assertion_context.resolved_names.get(name);
             let is_null = resolved_name.eq_ignore_ascii_case(b"is_null")
                 || (name.is_local()
+                    && !assertion_context.resolved_names.is_imported(name)
                     && name.value().eq_ignore_ascii_case(b"is_null")
                     && assertion_context.codebase.get_function(resolved_name).is_none());
 
-            if is_null && let Some(argument) = call.argument_list.arguments.first() {
+            let first_argument = call.argument_list.arguments.first().filter(|argument| !argument.is_unpacked());
+            if is_null && let Some(argument) = first_argument {
                 add_null_equality_base_clauses(argument.value(), formula, assertion_context, artifacts);
+            } else if let Some(argument) = first_argument
+                && is_non_null_type_check(resolved_name)
+                && !matches!(argument, mago_syntax::cst::Argument::Named(_))
+            {
+                add_access_base_clauses(
+                    unwrap_coalesced_with_null(argument.value()),
+                    formula,
+                    conditional_object_id,
+                    creating_object_id,
+                    assertion_context,
+                    artifacts,
+                );
             }
+        }
+        Expression::Assignment(assignment) if matches!(assignment.operator, AssignmentOperator::Assign(_)) => {
+            add_access_base_clauses(
+                assignment.rhs,
+                formula,
+                conditional_object_id,
+                creating_object_id,
+                assertion_context,
+                artifacts,
+            );
         }
         _ => add_access_base_clauses(
             expression,
@@ -600,6 +931,41 @@ fn add_access_condition_clauses<A>(
             artifacts,
         ),
     }
+}
+
+fn unwrap_coalesced_with_null<'ast, 'arena>(expression: &'ast Expression<'arena>) -> &'ast Expression<'arena> {
+    match unwrap_expression(expression) {
+        Expression::Binary(Binary { lhs, operator: BinaryOperator::NullCoalesce(_), rhs })
+            if matches!(unwrap_expression(rhs), Expression::Literal(Literal::Null(_))) =>
+        {
+            lhs
+        }
+        expression => expression,
+    }
+}
+
+/// The built-in type checks that are false for `null`, so a true one says the value was read.
+fn is_non_null_type_check(name: &[u8]) -> bool {
+    let name = name.strip_prefix(b"\\").unwrap_or(name);
+    [
+        b"is_int".as_slice(),
+        b"is_integer",
+        b"is_long",
+        b"is_string",
+        b"is_float",
+        b"is_double",
+        b"is_bool",
+        b"is_array",
+        b"is_object",
+        b"is_numeric",
+        b"is_scalar",
+        b"is_iterable",
+        b"is_countable",
+        b"is_callable",
+        b"is_resource",
+    ]
+    .iter()
+    .any(|candidate| name.eq_ignore_ascii_case(candidate))
 }
 
 fn argument_may_mutate(node: Node<'_, '_>) -> bool {
@@ -693,13 +1059,21 @@ fn collect_conditional_assertions_inner(
             formula_size_threshold,
         ),
         Expression::Assignment(assignment) if matches!(assignment.operator, AssignmentOperator::Assign(_)) => {
-            collect_conditional_assertions_inner(
+            let mut assertions = collect_conditional_assertions_inner(
                 assignment.rhs,
                 when_true,
                 artifacts,
                 include_non_equality,
                 formula_size_threshold,
-            )
+            );
+
+            // The right side speaks of the old value of what the assignment overwrites.
+            if let Expression::Variable(Variable::Direct(target)) = unwrap_expression(assignment.lhs) {
+                let target = word(target.name);
+                assertions.retain(|variable, _| !var_has_root(*variable, target));
+            }
+
+            assertions
         }
         Expression::Binary(binary)
             if matches!(
@@ -747,7 +1121,9 @@ fn collect_conditional_assertions_inner(
 
             if let Some(assigned_types) = assigned_types {
                 let branch_types = if when_true { &assigned_types.when_true } else { &assigned_types.when_false };
-                for (variable, ty) in branch_types {
+                for (variable, ty) in
+                    branch_types.iter().filter(|(_, ty)| !ty.is_vanilla_mixed() && !ty.possibly_undefined())
+                {
                     assertions
                         .entry(*variable)
                         .or_default()
@@ -862,6 +1238,40 @@ pub(crate) fn add_access_base_clauses<A>(
         push_not_null_clause(base, formula, conditional_object_id, creating_object_id, assertion_context);
     }
 
+    // A property read on `false` gives nothing, so an object-or-`false` holder of a read property is an object.
+    let mut current = unwrap_expression(expression);
+    while let Expression::Access(Access::Property(PropertyAccess { object, .. })) = current {
+        if artifacts
+            .get_expression_type(object)
+            .is_some_and(|object_type| object_type.has_object_type() && object_type.types.iter().any(TAtomic::is_false))
+            && let Some(object_id) = assertion_context.get_expression_id(object)
+        {
+            push_assertion_clause_for_id(
+                object_id,
+                Assertion::IsNotType(TAtomic::Scalar(TScalar::r#false())),
+                formula,
+                conditional_object_id,
+                creating_object_id,
+            );
+        }
+
+        current = unwrap_expression(object);
+    }
+
+    if get_isset_expression_id(expression, artifacts, assertion_context).is_none()
+        && let Some(array_id) = get_isset_array_id(expression, artifacts, assertion_context)
+    {
+        let assertion = Assertion::IsEqualIsset;
+        formula.push(Clause::new(
+            AssertionMap::from_iter([(array_id, AssertionMap::from_iter([(assertion.to_hash(), assertion)]))]),
+            conditional_object_id,
+            creating_object_id,
+            Some(false),
+            Some(true),
+            Some(true),
+        ));
+    }
+
     push_non_nullsafe_not_null_clause(
         expression,
         formula,
@@ -869,6 +1279,34 @@ pub(crate) fn add_access_base_clauses<A>(
         creating_object_id,
         assertion_context,
     );
+
+    let Some(expression_id) = assertion_context.get_expression_id(expression) else {
+        return;
+    };
+
+    let Some(non_nullsafe_id) = get_non_nullsafe_expression_id(expression_id) else {
+        return;
+    };
+
+    for clause in formula.iter_mut() {
+        if !clause.possibilities.contains_key(&expression_id) {
+            continue;
+        }
+
+        let mut possibilities = clause.possibilities.clone();
+        if let Some(assertions) = possibilities.shift_remove(&expression_id) {
+            possibilities.entry(non_nullsafe_id).or_default().extend(assertions);
+        }
+
+        *clause = Clause::new(
+            possibilities,
+            clause.condition_span,
+            clause.span,
+            Some(clause.wedge),
+            Some(clause.reconcilable),
+            Some(clause.generated),
+        );
+    }
 }
 
 fn add_null_equality_base_clauses<A>(
@@ -894,7 +1332,12 @@ fn add_null_equality_base_clauses<A>(
         && let Some(non_nullsafe_id) = get_non_nullsafe_expression_id(expression_id)
     {
         for clause in formula.iter_mut() {
-            let Some(expression_assertions) = clause.possibilities.get(&expression_id).cloned() else {
+            let Some(expression_assertions) = clause
+                .possibilities
+                .get(&expression_id)
+                .or_else(|| clause.possibilities.get(&non_nullsafe_id))
+                .cloned()
+            else {
                 continue;
             };
 
@@ -987,7 +1430,22 @@ fn push_not_null_clause_for_id(
     conditional_object_id: Span,
     creating_object_id: Span,
 ) {
-    let assertion = Assertion::IsNotType(TAtomic::Null);
+    push_assertion_clause_for_id(
+        base_id,
+        Assertion::IsNotType(TAtomic::Null),
+        formula,
+        conditional_object_id,
+        creating_object_id,
+    );
+}
+
+fn push_assertion_clause_for_id(
+    base_id: Word,
+    assertion: Assertion,
+    formula: &mut Vec<Clause>,
+    conditional_object_id: Span,
+    creating_object_id: Span,
+) {
     let assertion_hash = assertion.to_hash();
 
     if formula.iter().any(|clause| {
@@ -1050,7 +1508,12 @@ fn get_formula_from_assertions(
         }
     }
 
-    if !clauses.is_empty() {
+    // A condition known only through one-way bounds, like `$i < count($items)`, keeps its opaque clause too:
+    // negating drops one-way bounds, and `!($i < count($items) && $ok)` must not read as `!$ok`.
+    let exact = clauses
+        .iter()
+        .any(|clause| clause.possibilities.values().all(|assertions| assertions.values().all(Assertion::is_negatable)));
+    if exact {
         return if clauses.len() > usize::from(formula_size_threshold) { None } else { Some(clauses) };
     }
 
@@ -1058,7 +1521,7 @@ fn get_formula_from_assertions(
     let conditional_ref =
         Word::from(format!("*{}-{}", conditional_span.start.offset, conditional_span.end.offset).as_str());
 
-    Some(vec![Clause::new(
+    clauses.push(Clause::new(
         {
             let mut map = AssertionMap::default();
             map.insert(conditional_ref, AssertionMap::from_iter([(Assertion::Truthy.to_hash(), Assertion::Truthy)]));
@@ -1069,7 +1532,9 @@ fn get_formula_from_assertions(
         None,
         None,
         None,
-    )])
+    ));
+
+    if clauses.len() > usize::from(formula_size_threshold) { None } else { Some(clauses) }
 }
 
 pub fn negate_or_synthesize<A>(
@@ -1102,6 +1567,17 @@ where
     match negated_clauses {
         Some(mut negated_clauses) => {
             normalize_array_key_clauses(&mut negated_clauses);
+            if let Expression::Construct(Construct::Empty(empty)) = unwrap_expression(conditional) {
+                add_access_base_clauses(
+                    empty.value,
+                    &mut negated_clauses,
+                    conditional.span(),
+                    conditional.span(),
+                    assertion_context,
+                    artifacts,
+                );
+            }
+
             add_conditional_assertion_clauses(
                 conditional,
                 false,
@@ -1156,30 +1632,49 @@ fn handle_binary_or_operation<A>(
 where
     A: Arena,
 {
-    let mut left_clauses = get_base_formula(
+    let mut operands = vec![(left, right)];
+    let mut innermost = left;
+    while let Expression::Binary(binary) = unwrap_expression(innermost)
+        && matches!(binary.operator, BinaryOperator::Or(_) | BinaryOperator::LowOr(_))
+    {
+        operands.push((binary.lhs, binary.rhs));
+        innermost = binary.lhs;
+    }
+
+    let mut clauses = get_base_formula(
         conditional_object_id,
-        left.span(),
-        left,
+        innermost.span(),
+        innermost,
         assertion_context,
         artifacts,
         algebra_thresholds,
         formula_size_threshold,
     )?;
 
-    forget_overwritten_assertions(left, right, &mut left_clauses, artifacts);
+    for (left, right) in operands.into_iter().rev() {
+        if matches!(unwrap_expression(right), Expression::Literal(Literal::False(_) | Literal::Null(_))) {
+            continue;
+        }
 
-    let right_clauses = get_base_formula(
-        conditional_object_id,
-        right.span(),
-        right,
-        assertion_context,
-        artifacts,
-        algebra_thresholds,
-        formula_size_threshold,
-    )?;
-    let clauses = disjoin_clauses(left_clauses, right_clauses, conditional_object_id, algebra_thresholds);
+        forget_overwritten_assertions(left, right, &mut clauses, artifacts);
 
-    if clauses.len() > usize::from(formula_size_threshold) { None } else { Some(clauses) }
+        let right_clauses = get_base_formula(
+            conditional_object_id,
+            right.span(),
+            right,
+            assertion_context,
+            artifacts,
+            algebra_thresholds,
+            formula_size_threshold,
+        )?;
+
+        clauses = disjoin_clauses(clauses, right_clauses, conditional_object_id, algebra_thresholds);
+        if clauses.len() > usize::from(formula_size_threshold) {
+            return None;
+        }
+    }
+
+    Some(clauses)
 }
 
 fn normalize_array_key_clauses(clauses: &mut [Clause]) {
@@ -1316,6 +1811,37 @@ pub fn remove_clauses_with_mixed_variables(
             c
         })
         .collect::<Vec<Clause>>()
+}
+
+/// Whether every array access in `expression` reads from an array, so asserting on its value cannot narrow a
+/// base that is not one, as `5['k'] ?? ''` is `''`.
+fn has_only_array_bases(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> bool {
+    match unwrap_expression(expression) {
+        Expression::ArrayAccess(access) => {
+            artifacts.get_expression_type(access.array).is_some_and(TUnion::is_array)
+                && has_only_array_bases(access.array, artifacts)
+        }
+        _ => true,
+    }
+}
+
+fn get_int_or_string_literal(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> Option<TAtomic> {
+    let expression_type = artifacts.get_expression_type(expression)?;
+    let atomic = expression_type.is_single().then(|| expression_type.get_single())?;
+
+    matches!(atomic, TAtomic::Scalar(scalar) if scalar.is_literal_int() || scalar.is_known_literal_string())
+        .then(|| atomic.clone())
+}
+
+fn is_always_truthy_expression(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> bool {
+    artifacts.get_expression_type(expression).is_some_and(TUnion::is_always_truthy)
+}
+
+fn is_always_falsy_expression(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> bool {
+    match artifacts.get_expression_type(expression) {
+        Some(expression_type) => expression_type.is_always_falsy(),
+        None => matches!(unwrap_expression(expression), Expression::Literal(Literal::False(_) | Literal::Null(_))),
+    }
 }
 
 #[cfg(test)]

@@ -36,8 +36,4 @@ impl HasSpan for Constant<'_> {
     }
 }
 
-impl HasSpan for ConstantItem<'_> {
-    fn span(&self) -> Span {
-        self.name.span().join(self.value.span())
-    }
-}
+mago_span::span_of_fields!(ConstantItem<'_>, name, value);

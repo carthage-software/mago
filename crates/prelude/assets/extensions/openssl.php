@@ -33,13 +33,13 @@ function openssl_pkey_get_public(OpenSSLAsymmetricKey|OpenSSLCertificate|array|s
 
 /**
  * @return array{
- *  'bits'?: int,
- *  'key'?: string,
+ *  'bits': int,
+ *  'key': string,
  *  'rsa'?: array,
  *  'dsa'?: array,
  *  'dh'?: array,
  *  'ec'?: array,
- *  'type'?: int,
+ *  'type': int,
  * }|false
  */
 function openssl_pkey_get_details(OpenSSLAsymmetricKey $key): array|false {}
@@ -64,10 +64,10 @@ function openssl_spki_export_challenge(string $spki): string|false {}
 
 function openssl_spki_export(string $spki): string|false {}
 
-function openssl_x509_read(OpenSSLCertificate|false $certificate): OpenSSLCertificate|false {}
+function openssl_x509_read(OpenSSLCertificate|string $certificate): OpenSSLCertificate|false {}
 
 function openssl_x509_fingerprint(
-    OpenSSLCertificate|false $certificate,
+    OpenSSLCertificate|string $certificate,
     string $digest_algo = 'sha1',
     bool $binary = false,
 ): string|false {}
@@ -153,11 +153,13 @@ function openssl_pkcs12_export_to_file(
 function openssl_pkcs12_read(string $pkcs12, &$certificates, string $passphrase): bool {}
 
 /**
+ * @param-out OpenSSLAsymmetricKey $private_key
+ *
  * @return OpenSSLCertificateSigningRequest|resource|false the CSR.
  */
 function openssl_csr_new(
     array $distinguished_names,
-    OpenSSLAsymmetricKey $private_key,
+    &$private_key,
     ?array $options = null,
     ?array $extra_attributes = null,
 ): OpenSSLCertificateSigningRequest|bool {}
@@ -231,6 +233,7 @@ function openssl_sign(
     &$signature,
     OpenSSLAsymmetricKey|OpenSSLCertificate|array|string $private_key,
     string|int $algorithm = OPENSSL_ALGO_SHA1,
+    #[Mago\AvailableSince(80500)] int $padding = 0,
 ): bool {}
 
 function openssl_verify(
@@ -238,6 +241,7 @@ function openssl_verify(
     string $signature,
     OpenSSLAsymmetricKey|OpenSSLCertificate|array|string $public_key,
     string|int $algorithm = OPENSSL_ALGO_SHA1,
+    #[Mago\AvailableSince(80500)] int $padding = 0,
 ): int|false {}
 
 /**
@@ -297,7 +301,7 @@ function openssl_pkcs7_decrypt(
 function openssl_pkcs7_sign(
     string $input_filename,
     string $output_filename,
-    OpenSSLCertificate|false $certificate,
+    OpenSSLCertificate|string $certificate,
     OpenSSLAsymmetricKey|OpenSSLCertificate|array|string $private_key,
     ?array $headers,
     int $flags = PKCS7_DETACHED,
@@ -331,6 +335,7 @@ function openssl_private_decrypt(
     &$decrypted_data,
     OpenSSLAsymmetricKey|OpenSSLCertificate|array|string $private_key,
     int $padding = OPENSSL_PKCS1_PADDING,
+    #[Mago\AvailableSince(80500)] ?string $digest_algo = null,
 ): bool {}
 
 /**
@@ -341,6 +346,7 @@ function openssl_public_encrypt(
     &$encrypted_data,
     OpenSSLAsymmetricKey|OpenSSLCertificate|array|string $public_key,
     int $padding = OPENSSL_PKCS1_PADDING,
+    #[Mago\AvailableSince(80500)] ?string $digest_algo = null,
 ): bool {}
 
 /**
@@ -467,8 +473,10 @@ const X509_PURPOSE_CRL_SIGN = 6;
 
 const X509_PURPOSE_ANY = 7;
 
+#[Mago\AvailableSince(80400)]
 const X509_PURPOSE_OCSP_HELPER = 8;
 
+#[Mago\AvailableSince(80400)]
 const X509_PURPOSE_TIMESTAMP_SIGN = 9;
 
 const OPENSSL_ALGO_SHA1 = 1;
@@ -493,6 +501,18 @@ const OPENSSL_ALGO_RMD160 = 10;
 
 const PKCS7_DETACHED = 64;
 
+#[Mago\AvailableSince(80500)]
+const PKCS7_NOSMIMECAP = 512;
+
+#[Mago\AvailableSince(80500)]
+const PKCS7_CRLFEOL = 2048;
+
+#[Mago\AvailableSince(80500)]
+const PKCS7_NOCRL = 8192;
+
+#[Mago\AvailableSince(80500)]
+const PKCS7_NO_DUAL_CONTENT = 65536;
+
 const PKCS7_TEXT = 1;
 
 const PKCS7_NOINTERN = 16;
@@ -507,17 +527,30 @@ const PKCS7_NOATTR = 256;
 
 const PKCS7_BINARY = 128;
 
+#[Mago\AvailableSince(80300)]
 const PKCS7_NOOLDMIMETYPE = 1024;
 
 const PKCS7_NOSIGS = 4;
 
 const OPENSSL_PKCS1_PADDING = 1;
 
+#[Mago\AvailableSince(80500)]
+const OPENSSL_PKCS1_PSS_PADDING = 6;
+
+#[Mago\AvailableSince(80600)]
+const OPENSSL_RSA_PSS_SALTLEN_DIGEST = -1;
+
+#[Mago\AvailableSince(80600)]
+const OPENSSL_RSA_PSS_SALTLEN_AUTO = -2;
+
+#[Mago\AvailableSince(80600)]
+const OPENSSL_RSA_PSS_SALTLEN_MAX = -3;
+
 const OPENSSL_SSLV23_PADDING = 2;
 
 const OPENSSL_NO_PADDING = 3;
 
-#[Mago\AvailableSince(80400)]
+#[Mago\AvailableSince(80000)]
 const OPENSSL_PKCS1_OAEP_PADDING = 4;
 
 const OPENSSL_CIPHER_RC2_40 = 0;
@@ -534,7 +567,7 @@ const OPENSSL_KEYTYPE_RSA = 0;
 
 const OPENSSL_KEYTYPE_DSA = 1;
 
-#[Mago\AvailableSince(80400)]
+#[Mago\AvailableSince(80000)]
 const OPENSSL_KEYTYPE_DH = 2;
 
 const OPENSSL_KEYTYPE_EC = 3;
@@ -542,13 +575,13 @@ const OPENSSL_KEYTYPE_EC = 3;
 #[Mago\AvailableSince(80400)]
 const OPENSSL_KEYTYPE_X25519 = 4;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80400)]
 const OPENSSL_KEYTYPE_ED25519 = 5;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80400)]
 const OPENSSL_KEYTYPE_X448 = 6;
 
-#[Mago\AvailableSince(80100)]
+#[Mago\AvailableSince(80400)]
 const OPENSSL_KEYTYPE_ED448 = 7;
 
 const OPENSSL_TLSEXT_SERVER_NAME = 1;
@@ -598,7 +631,7 @@ const OPENSSL_ENCODING_SMIME = 1;
 #[Mago\AvailableSince(80000)]
 const OPENSSL_ENCODING_PEM = 2;
 
-#[Mago\AvailableSince(80200)]
+#[Mago\AvailableSince(80300)]
 const OPENSSL_CMS_OLDMIMETYPE = 1024;
 
 const OPENSSL_DEFAULT_STREAM_CIPHERS =

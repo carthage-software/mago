@@ -109,11 +109,7 @@ impl HasSpan for MethodTagValue<'_> {
     }
 }
 
-impl HasSpan for MethodTemplateParameterList<'_> {
-    fn span(&self) -> Span {
-        self.less_than.join(self.greater_than)
-    }
-}
+mago_span::span_of_fields!(MethodTemplateParameterList<'_>, less_than, greater_than);
 
 impl HasSpan for MethodTemplateParameter<'_> {
     fn span(&self) -> Span {
@@ -124,11 +120,7 @@ impl HasSpan for MethodTemplateParameter<'_> {
     }
 }
 
-impl HasSpan for MethodParameterList<'_> {
-    fn span(&self) -> Span {
-        self.left_parenthesis.join(self.right_parenthesis)
-    }
-}
+mago_span::span_of_fields!(MethodParameterList<'_>, left_parenthesis, right_parenthesis);
 
 impl HasSpan for MethodTagValueParameter<'_> {
     fn span(&self) -> Span {
@@ -144,8 +136,4 @@ impl HasSpan for MethodTagValueParameter<'_> {
     }
 }
 
-impl HasSpan for MethodTagValueParameterDefault<'_> {
-    fn span(&self) -> Span {
-        self.equals.join(self.value.span())
-    }
-}
+mago_span::span_of_fields!(MethodTagValueParameterDefault<'_>, equals, value);

@@ -1,7 +1,6 @@
 use indoc::indoc;
 use mago_allocator::Arena;
 use mago_phpdoc_syntax::PHPDocParser;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -25,30 +24,13 @@ pub struct ValidDocblockRule {
     cfg: ValidDocblockConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct ValidDocblockConfig {
-    pub level: Level,
-}
-
-impl Default for ValidDocblockConfig {
-    fn default() -> Self {
-        Self { level: Level::Note }
-    }
-}
-
-impl Config for ValidDocblockConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(ValidDocblockConfig, Level::Note);
 
 impl LintRule for ValidDocblockRule {
     type Config = ValidDocblockConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Valid Docblock",
             code: "valid-docblock",
             description: indoc! {"
@@ -87,15 +69,11 @@ impl LintRule for ValidDocblockRule {
             category: Category::Clarity,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

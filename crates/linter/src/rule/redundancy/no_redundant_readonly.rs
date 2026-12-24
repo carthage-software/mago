@@ -1,7 +1,6 @@
 use indoc::indoc;
 use mago_allocator::Arena;
 use mago_text_edit::TextEdit;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -27,30 +26,13 @@ pub struct NoRedundantReadonlyRule {
     cfg: NoRedundantReadonlyConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoRedundantReadonlyConfig {
-    pub level: Level,
-}
-
-impl Default for NoRedundantReadonlyConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for NoRedundantReadonlyConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoRedundantReadonlyConfig, Level::Help);
 
 impl LintRule for NoRedundantReadonlyRule {
     type Config = NoRedundantReadonlyConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Redundant Readonly",
             code: "no-redundant-readonly",
             description: indoc! {"
@@ -75,15 +57,11 @@ impl LintRule for NoRedundantReadonlyRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Class];
-
-        TARGETS
+        &[NodeKind::Class]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

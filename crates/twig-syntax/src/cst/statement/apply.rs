@@ -37,8 +37,4 @@ pub struct Apply<'arena> {
     pub end_close_tag: Span,
 }
 
-impl HasSpan for Apply<'_> {
-    fn span(&self) -> Span {
-        self.open_tag.join(self.end_close_tag)
-    }
-}
+mago_span::span_of_fields!(Apply<'_>, open_tag, end_close_tag);

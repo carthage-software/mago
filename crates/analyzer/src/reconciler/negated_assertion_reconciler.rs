@@ -9,6 +9,7 @@ use mago_word::Word;
 use mago_word::WordSet;
 use mago_word::word;
 
+use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
@@ -18,7 +19,8 @@ use mago_codex::ttype::atomic::object::r#enum::TEnum;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::bool::TBool;
-use mago_codex::ttype::atomic::scalar::string::TString;
+use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
+use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::combiner;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
@@ -35,8 +37,12 @@ use crate::reconciler::Context;
 use crate::reconciler::assertion_reconciler::can_iterate_as;
 use crate::reconciler::assertion_reconciler::intersect_atomic_with_atomic;
 use crate::reconciler::map_generic_constraint;
+use crate::reconciler::simple_assertion_reconciler::get_callable_array_shape;
 use crate::reconciler::simple_negated_assertion_reconciler;
+use crate::reconciler::simple_negated_assertion_reconciler::get_callable_object;
+use crate::reconciler::simple_negated_assertion_reconciler::get_callable_string;
 use crate::reconciler::trigger_issue_for_impossible;
+use crate::utils::php_emulation::strings_loosely_equal;
 
 pub(crate) fn reconcile<A>(
     context: &mut Context<'_, '_, A>,
@@ -133,6 +139,27 @@ fn subtract_complex_type<A>(
             continue;
         }
 
+        if let TAtomic::GenericParameter(parameter) = &existing_atomic
+            && !matches!(assertion_type, TAtomic::GenericParameter(_))
+            && parameter.constraint.types.len() > 1
+        {
+            let mut constraint = (*parameter.constraint).clone();
+            let mut constraint_can_be_disjunct = false;
+            subtract_complex_type(context, assertion_type, &mut constraint, &mut constraint_can_be_disjunct);
+
+            if constraint_can_be_disjunct {
+                *can_be_disjunct = true;
+            }
+
+            if !constraint.is_never() {
+                let mut narrowed_parameter = parameter.clone();
+                narrowed_parameter.constraint = Arc::new(constraint);
+                acceptable_types.push(TAtomic::GenericParameter(narrowed_parameter));
+            }
+
+            continue;
+        }
+
         if matches!(assertion_type, TAtomic::GenericParameter(_)) {
             if atomic_comparator::is_contained_by(
                 context.codebase,
@@ -144,6 +171,27 @@ fn subtract_complex_type<A>(
                 *can_be_disjunct = true;
             }
 
+            acceptable_types.push(existing_atomic);
+            continue;
+        }
+
+        if let (TAtomic::Object(TObject::Named(existing_object)), TAtomic::Object(TObject::Named(assertion_object))) =
+            (&existing_atomic, assertion_type)
+            && assertion_object.is_static
+            && !existing_object.is_static
+            && !context.codebase.is_enum_or_final_class(assertion_object.name.as_bytes())
+        {
+            *can_be_disjunct = true;
+            acceptable_types.push(existing_atomic);
+            continue;
+        }
+
+        if let (TAtomic::Scalar(TScalar::String(existing_string)), TAtomic::Scalar(TScalar::String(assertion_string))) =
+            (&existing_atomic, assertion_type)
+            && assertion_string.is_callable
+            && existing_string.get_known_literal_value().is_some()
+        {
+            *can_be_disjunct = true;
             acceptable_types.push(existing_atomic);
             continue;
         }
@@ -281,12 +329,13 @@ fn subtract_complex_type<A>(
                 ) {
                     *can_be_disjunct = true;
 
-                    acceptable_types.push(TAtomic::Object(TObject::Named(
-                        TNamedObject::new(word("Traversable")).with_type_parameters(Some(vec![
-                            (*iterable.key_type).clone(),
-                            (*iterable.value_type).clone(),
-                        ])),
-                    )));
+                    let mut traversable = TNamedObject::new(word("Traversable"))
+                        .with_type_parameters(Some(vec![(*iterable.key_type).clone(), (*iterable.value_type).clone()]));
+                    for intersection in iterable.get_intersection_types().into_iter().flatten() {
+                        traversable.add_intersection_type(intersection.clone());
+                    }
+
+                    acceptable_types.push(TAtomic::Object(TObject::Named(traversable)));
                 } else {
                     acceptable_types.push(existing_atomic);
                 }
@@ -297,6 +346,18 @@ fn subtract_complex_type<A>(
                 }
 
                 acceptable_types.push(existing_atomic);
+            }
+            (TAtomic::Callable(callable), TAtomic::Array(_))
+                if !callable.is_closure()
+                    && atomic_comparator::is_contained(
+                        context.codebase,
+                        &get_callable_array_shape(),
+                        assertion_type,
+                    ) =>
+            {
+                *can_be_disjunct = true;
+                acceptable_types.push(get_callable_string(&existing_atomic));
+                acceptable_types.push(get_callable_object(&existing_atomic));
             }
             (TAtomic::Scalar(TScalar::String(existing_string)), TAtomic::Callable(assertion_callable)) => {
                 if let TCallable::Alias(FunctionLikeIdentifier::Function(callable_name)) = assertion_callable
@@ -422,20 +483,24 @@ where
                 }
 
                 match (existing_literal_string, assertion_literal_string) {
-                    (Some(existing_value), Some(assertion_value)) if existing_value == assertion_value => {
+                    (Some(existing_value), Some(assertion_value))
+                        if existing_value == assertion_value
+                            || (matches!(assertion, Assertion::IsNotEqual(_))
+                                && strings_loosely_equal(existing_value, assertion_value) == Some(true)) =>
+                    {
                         did_remove_type = true;
                     }
                     (None, Some(assertion_value)) => {
                         did_remove_type = true;
 
                         if assertion_value.is_empty() {
-                            acceptable_types.push(TAtomic::Scalar(TScalar::String(TString::general_with_props(
-                                existing_string.is_numeric,
-                                existing_string.is_truthy,
-                                true,
-                                existing_string.is_callable,
-                                existing_string.casing,
-                            ))));
+                            let mut non_empty_string = *existing_string;
+                            non_empty_string.is_non_empty = true;
+                            acceptable_types.push(TAtomic::Scalar(TScalar::String(non_empty_string)));
+                        } else if assertion_value == b"0" && existing_string.is_non_empty {
+                            let mut truthy_string = *existing_string;
+                            truthy_string.is_truthy = true;
+                            acceptable_types.push(TAtomic::Scalar(TScalar::String(truthy_string)));
                         } else {
                             acceptable_types.push(existing_atomic_type);
                         }
@@ -473,9 +538,20 @@ where
                     (Some(existing_value), Some(assertion_value)) if existing_value == assertion_value => {
                         did_remove_type = true;
                     }
-                    (None, Some(_)) => {
+                    (None, Some(assertion_value)) => {
                         did_remove_type = true;
-                        acceptable_types.push(existing_atomic_type);
+                        if let TAtomic::Scalar(TScalar::Float(existing_float)) = &existing_atomic_type
+                            && assertion_value.is_infinite()
+                        {
+                            acceptable_types.extend(
+                                existing_float
+                                    .without(TFloat::literal(assertion_value))
+                                    .into_iter()
+                                    .map(|float| TAtomic::Scalar(TScalar::Float(float))),
+                            );
+                        } else {
+                            acceptable_types.push(existing_atomic_type);
+                        }
                     }
                     _ => {
                         acceptable_types.push(existing_atomic_type);
@@ -499,9 +575,11 @@ where
                     (Some(existing_value), Some(assertion_value)) if existing_value == assertion_value => {
                         did_remove_type = true;
                     }
-                    (None, Some(_)) => {
+                    (None, Some(assertion_value)) => {
                         did_remove_type = true;
-                        acceptable_types.push(existing_atomic_type);
+                        if !names_only_final_class(context, &existing_atomic_type, assertion_value) {
+                            acceptable_types.push(existing_atomic_type);
+                        }
                     }
                     _ => {
                         acceptable_types.push(existing_atomic_type);
@@ -527,6 +605,28 @@ where
 
     new_var_type.types = Cow::Owned(acceptable_types);
     new_var_type
+}
+
+/// Whether a `class-string<C>` can only hold `class`: `C` is that final class or enum.
+fn names_only_final_class<A>(context: &Context<'_, '_, A>, class_string: &TAtomic, class: Word) -> bool
+where
+    A: Arena,
+{
+    let TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. })) = class_string else {
+        return false;
+    };
+
+    let name = match constraint.as_ref() {
+        TAtomic::Object(TObject::Named(named)) if !named.has_intersection_types() => named.name,
+        TAtomic::Object(TObject::Enum(r#enum)) if r#enum.case.is_none() => r#enum.name,
+        _ => return false,
+    };
+
+    name.as_bytes().eq_ignore_ascii_case(class.as_bytes())
+        && context
+            .codebase
+            .get_class_like(name.as_bytes())
+            .is_some_and(|metadata| metadata.flags.is_final() || metadata.kind.is_enum())
 }
 
 /// Returns `true` when two PHP-falsy atomics are equal under PHP 8's loose `==` semantics.

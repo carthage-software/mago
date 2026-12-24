@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use mago_word::Word;
 use mago_word::word;
 
 use mago_codex::metadata::CodebaseMetadata;
@@ -45,12 +44,6 @@ pub fn combine_default(atomics: Vec<TAtomic>) -> Vec<TAtomic> {
     combine(atomics, &empty_codebase(), default_opts())
 }
 
-/// Combines `atomics` with overwrite_empty_array enabled.
-#[must_use]
-pub fn combine_overwrite(atomics: Vec<TAtomic>) -> Vec<TAtomic> {
-    combine(atomics, &empty_codebase(), default_opts().with_overwrite_empty_array())
-}
-
 /// Combines with a custom integer threshold (other thresholds use defaults).
 #[must_use]
 pub fn combine_with_int_threshold(atomics: Vec<TAtomic>, threshold: u16) -> Vec<TAtomic> {
@@ -76,11 +69,6 @@ pub fn assert_combines_to(input: Vec<TAtomic>, expected: Vec<TAtomic>) {
     assert_multiset_eq(&actual, &expected);
 }
 
-pub fn assert_combines_to_with(input: Vec<TAtomic>, opts: CombinerOptions, expected: Vec<TAtomic>) {
-    let actual = combine(input, &empty_codebase(), opts);
-    assert_multiset_eq(&actual, &expected);
-}
-
 /// Asserts that two atomic vectors are multiset-equal. Uses `TAtomic::Eq` directly,
 /// because two atomics with the same `get_id` are always semantically equal in the
 /// combiner's output (the combiner canonicalises before returning).
@@ -98,33 +86,12 @@ pub fn atomic_id_string(a: &TAtomic) -> String {
     a.get_id().to_string()
 }
 
-/// Asserts that the combined atomics produce exactly one element matching `predicate`.
-pub fn assert_single<F>(input: Vec<TAtomic>, predicate: F)
-where
-    F: Fn(&TAtomic) -> bool,
-{
-    let result = combine_default(input);
-    assert_eq!(result.len(), 1, "expected single atom, got: {result:#?}");
-    assert!(predicate(&result[0]), "predicate failed for: {:#?}", result[0]);
-}
-
 /// Asserts that combining a vector of `n` copies of `a` returns a single `a` (idempotency).
 pub fn assert_self_idempotent(a: TAtomic, n: usize) {
     let input: Vec<TAtomic> = std::iter::repeat_n(a.clone(), n).collect();
     let out = combine_default(input);
     assert_eq!(out.len(), 1, "self-combination should produce 1 atom for {a:?}, got {out:?}");
     assert_eq!(out[0].get_id(), a.get_id(), "self-combination should preserve id for {a:?}");
-}
-
-/// Asserts that `combine([a, b]) == combine([b, a])` (commutativity).
-pub fn assert_commutative(a: TAtomic, b: TAtomic) {
-    let ab = combine_default(vec![a.clone(), b.clone()]);
-    let ba = combine_default(vec![b.clone(), a.clone()]);
-    let mut a_keys: Vec<String> = ab.iter().map(atomic_id_string).collect();
-    let mut b_keys: Vec<String> = ba.iter().map(atomic_id_string).collect();
-    a_keys.sort();
-    b_keys.sort();
-    assert_eq!(a_keys, b_keys, "combine is not commutative for {a:?} ∨ {b:?}");
 }
 
 #[must_use]
@@ -396,9 +363,4 @@ pub fn ak_int(n: i64) -> ArrayKey {
 #[must_use]
 pub fn ak_str(s: &str) -> ArrayKey {
     ArrayKey::String(word(s))
-}
-
-#[must_use]
-pub fn name_atom(s: &str) -> Word {
-    word(s)
 }

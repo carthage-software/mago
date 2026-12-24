@@ -1,6 +1,7 @@
 use mago_allocator::Arena;
 use mago_names::scope::NamespaceScope;
 use mago_phpdoc_syntax::cst::AssertPattern;
+use mago_phpdoc_syntax::cst::AssertSubject;
 use mago_phpdoc_syntax::cst::AssertTagValue;
 use mago_phpdoc_syntax::cst::Element;
 use mago_phpdoc_syntax::cst::TagValue;
@@ -13,10 +14,12 @@ use mago_span::Span;
 use mago_syntax::cst::ArrowFunction;
 use mago_syntax::cst::Block;
 use mago_syntax::cst::Closure;
+use mago_syntax::cst::Expression;
 use mago_syntax::cst::ForBody;
 use mago_syntax::cst::ForeachBody;
 use mago_syntax::cst::Function;
 use mago_syntax::cst::IfBody;
+use mago_syntax::cst::Literal;
 use mago_syntax::cst::Method;
 use mago_syntax::cst::MethodBody;
 use mago_syntax::cst::ModifierSequenceExt;
@@ -30,6 +33,7 @@ use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::WordSet;
 use mago_word::ascii_lowercase_word;
+use mago_word::concat_word;
 use mago_word::word;
 
 use crate::assertion::Assertion;
@@ -40,29 +44,39 @@ use crate::metadata::flags::MetadataFlags;
 use crate::metadata::function_like::FunctionLikeKind;
 use crate::metadata::function_like::FunctionLikeMetadata;
 use crate::metadata::function_like::MethodMetadata;
+use crate::metadata::ttype::TypeMetadata;
 use crate::misc::GenericParent;
 use crate::scanner::Context;
 use crate::scanner::assertion_inference::infer_assertions_from_block_body;
 use crate::scanner::assertion_inference::infer_assertions_from_expression_body;
 use crate::scanner::attribute::scan_attribute_lists;
+use crate::scanner::bound_names_itself;
 use crate::scanner::docblock::apply_function_like_metadata_flag;
 use crate::scanner::docblock::assertion_subject_word;
 use crate::scanner::docblock::find_most_trusted_tag;
 use crate::scanner::docblock::for_each_tag_by_ascending_trust;
 use crate::scanner::docblock::parse_docblock;
+use crate::scanner::docblock::parse_docblock_trivia;
 use crate::scanner::parameter::scan_function_like_parameter;
 use crate::scanner::parameter::scan_function_like_parameter_with_constants;
 use crate::scanner::ttype::get_type_metadata_from_hint;
 use crate::scanner::ttype::get_type_metadata_from_type;
+use crate::scanner::ttype::merge_return_type_with_native;
 use crate::scanner::ttype::merge_type_preserving_nullability;
 use crate::scanner::typing_error_issue;
 use crate::scanner::version_claim::evaluate_version_attributes;
+use crate::ttype::atomic::TAtomic;
+use crate::ttype::atomic::mixed::TMixed;
+use crate::ttype::atomic::reference::TReference;
 use crate::ttype::builder;
 use crate::ttype::builder::reject_unresolvable_tag_variable;
+use crate::ttype::get_empty;
 use crate::ttype::get_mixed;
+use crate::ttype::get_string;
 use crate::ttype::resolution::TypeResolutionContext;
 use crate::ttype::template::GenericTemplate;
 use crate::visibility::Visibility;
+use mago_database::file::FileType;
 
 #[inline]
 pub fn scan_method<'arena, A>(
@@ -109,6 +123,8 @@ where
             Some(class_like_metadata.original_name),
             context,
         )));
+    } else if method.name.value.eq_ignore_ascii_case(b"__tostring") {
+        metadata.set_return_type_declaration_metadata(Some(TypeMetadata::new(get_string(), method.name.span)));
     }
 
     let method_name_str = method.name.value;
@@ -124,6 +140,7 @@ where
             Visibility::Public
         },
         where_constraints: WordMap::default(),
+        this_out_type: None,
     };
 
     if let MethodBody::Concrete(block) = &method.body {
@@ -371,8 +388,15 @@ fn scan_function_like_docblock<A>(
 ) where
     A: Arena,
 {
-    let Some(document) = parse_docblock(context, span) else {
+    let docblock = if matches!(metadata.kind, FunctionLikeKind::Closure | FunctionLikeKind::ArrowFunction) {
+        context.get_closure_docblock(span)
+    } else {
+        context.get_docblock(span)
+    };
+
+    let Some(document) = docblock.map(|docblock| parse_docblock_trivia(context, docblock)) else {
         metadata.has_docblock = false;
+        scan_parameter_docblocks(metadata, classname, context, scope);
 
         return;
     };
@@ -434,12 +458,49 @@ fn scan_function_like_docblock<A>(
     }
 
     let mut type_context = metadata.type_resolution_context.take().unwrap_or_default();
+    for resolve_bounds in [false, true] {
+        for tag in document.tags() {
+            let TagValue::Template(template) = &tag.value else {
+                continue;
+            };
+
+            let template_name = word(template.name.value);
+            let placeholder = if bound_names_itself(template) {
+                type_context.get_template_definitions_mut().remove(&template_name)
+            } else {
+                type_context.get_template_definitions_mut().get(&template_name).cloned()
+            };
+            let bound = match &template.bound {
+                Some(bound) if resolve_bounds => {
+                    builder::get_union_from_type(bound.r#type, scope, &type_context, classname).ok()
+                }
+                _ => None,
+            };
+
+            type_context = match bound {
+                Some(bound) => type_context.with_template_definition(
+                    template_name,
+                    vec![GenericTemplate::new(GenericParent::FunctionLike(functionlike_id), bound)],
+                ),
+                None => type_context.with_template_definition(
+                    template_name,
+                    placeholder.unwrap_or_else(|| {
+                        vec![GenericTemplate::new(GenericParent::FunctionLike(functionlike_id), get_mixed())]
+                    }),
+                ),
+            };
+        }
+    }
+
     for tag in document.tags() {
         let TagValue::Template(template) = &tag.value else {
             continue;
         };
 
         let template_name = word(template.name.value);
+        if bound_names_itself(template) {
+            type_context.get_template_definitions_mut().remove(&template_name);
+        }
         let template_as_type = if let Some(bound) = &template.bound {
             match builder::get_union_from_type(bound.r#type, scope, &type_context, classname) {
                 Ok(tunion) => tunion,
@@ -673,7 +734,11 @@ fn scan_function_like_docblock<A>(
                     return_type_signature
                 } else {
                     let real_type = metadata.return_type_declaration_metadata.as_ref();
-                    merge_type_preserving_nullability(return_type_signature, real_type)
+                    if matches!(context.file.file_type, FileType::Host | FileType::Vendored) {
+                        merge_return_type_with_native(return_type_signature, real_type)
+                    } else {
+                        merge_type_preserving_nullability(return_type_signature, real_type)
+                    }
                 };
                 metadata.set_return_type_metadata(Some(return_type_signature));
             }
@@ -738,6 +803,22 @@ fn scan_function_like_docblock<A>(
         }
     }
 
+    if let Some(method_metadata) = metadata.method_metadata.as_mut()
+        && let Some(this_out) = find_most_trusted_tag(&document, |tag| match &tag.value {
+            TagValue::SelfOut(this_out) => Some(*this_out),
+            _ => None,
+        })
+    {
+        match get_type_metadata_from_type(this_out.r#type, classname, &type_context, scope) {
+            Ok(this_out_type) => method_metadata.this_out_type = Some(this_out_type),
+            Err(typing_error) => metadata.issues.push(typing_error_issue(
+                "Invalid `@this-out` type string.",
+                ScanningIssueKind::InvalidThisOutTag,
+                &typing_error,
+            )),
+        }
+    }
+
     for tag in document.tags() {
         let TagValue::Throws(thrown) = &tag.value else {
             continue;
@@ -765,8 +846,40 @@ fn scan_function_like_docblock<A>(
             continue;
         };
 
+        if assertion_tag
+            .description
+            .is_some_and(|description| description.span.start.offset == assertion_tag.subject.span().end.offset)
+        {
+            continue;
+        }
+
+        let mut subject_root = &assertion_tag.subject;
+        while let AssertSubject::Method { object, .. } | AssertSubject::Property { object, .. } = subject_root {
+            subject_root = object;
+        }
+
+        if let AssertSubject::Parameter { variable } = subject_root
+            && (variable.value != b"$this" || matches!(metadata.kind, FunctionLikeKind::Function))
+            && metadata.get_parameter(word(variable.value)).is_none()
+        {
+            metadata.issues.push(
+                Issue::error("The assertion names an unknown parameter.")
+                    .with_code(ScanningIssueKind::InvalidAssertionTag)
+                    .with_annotation(
+                        Annotation::primary(assertion_tag.span())
+                            .with_message(format!("Parameter `{variable}` does not exist")),
+                    )
+                    .with_note("An assertion can only describe a parameter, a property or method of one, or `$this` in a method.")
+                    .with_help("Check for typos or ensure this parameter exists in the function signature."),
+            );
+
+            continue;
+        }
+
         let assertion_subject = assertion_subject_word(&assertion_tag.subject);
-        let assertions = parse_assertions_from_tag(assertion_tag, classname, &type_context, scope, metadata);
+        let conditional = matches!(tag.value, TagValue::AssertIfTrue(_) | TagValue::AssertIfFalse(_));
+        let assertions =
+            parse_assertions_from_tag(assertion_tag, conditional, classname, &type_context, scope, metadata);
 
         let bucket = match &tag.value {
             TagValue::AssertIfTrue(_) => &mut metadata.if_true_assertions,
@@ -780,6 +893,7 @@ fn scan_function_like_docblock<A>(
     }
 
     metadata.type_resolution_context = Some(type_context);
+    scan_parameter_docblocks(metadata, classname, context, scope);
 
     if ignore_nullable_return || ignore_falsable_return {
         if let Some(return_type) = &mut metadata.return_type_metadata {
@@ -794,8 +908,74 @@ fn scan_function_like_docblock<A>(
     }
 }
 
+fn scan_parameter_docblocks<A>(
+    metadata: &mut FunctionLikeMetadata,
+    classname: Option<Word>,
+    context: &Context<'_, '_, A>,
+    scope: &NamespaceScope,
+) where
+    A: Arena,
+{
+    let default_type_context = TypeResolutionContext::default();
+    let type_context = metadata.type_resolution_context.as_ref().unwrap_or(&default_type_context);
+
+    for parameter_metadata in &mut metadata.parameters {
+        if parameter_metadata.flags.is_promoted_property()
+            || parameter_metadata.type_metadata.as_ref().is_some_and(|type_metadata| type_metadata.from_docblock)
+        {
+            continue;
+        }
+
+        let Some(document) = parse_docblock(context, parameter_metadata.get_span()) else {
+            continue;
+        };
+
+        for parse_error in document.errors {
+            metadata.issues.push(
+                Issue::error("Failed to parse parameter docblock comment.")
+                    .with_code(ScanningIssueKind::MalformedDocblockComment)
+                    .with_annotation(Annotation::primary(parse_error.span()).with_message(parse_error.to_string()))
+                    .with_note(parse_error.note())
+                    .with_help(parse_error.help()),
+            );
+        }
+
+        let parameter_name = parameter_metadata.get_name().0;
+        let Some(var_type) = find_most_trusted_tag(&document, |tag| match &tag.value {
+            TagValue::Var(var)
+                if var.variable.as_ref().is_none_or(|variable| variable.value == parameter_name.as_bytes()) =>
+            {
+                Some(var.r#type)
+            }
+            _ => None,
+        }) else {
+            continue;
+        };
+
+        match reject_unresolvable_tag_variable(var_type, |_| false)
+            .and_then(|()| get_type_metadata_from_type(var_type, classname, type_context, scope))
+        {
+            Ok(provided_type) => {
+                let real_type = parameter_metadata.type_metadata.as_ref();
+                let resulting_type = merge_type_preserving_nullability(provided_type, real_type);
+
+                parameter_metadata.set_type_metadata(Some(resulting_type));
+                parameter_metadata.add_null_from_null_default();
+            }
+            Err(typing_error) => {
+                metadata.issues.push(typing_error_issue(
+                    "Could not resolve the type for the @var tag.",
+                    ScanningIssueKind::InvalidVarTag,
+                    &typing_error,
+                ));
+            }
+        }
+    }
+}
+
 fn parse_assertions_from_tag(
     assertion_tag: &AssertTagValue<'_>,
+    conditional: bool,
     classname: Option<Word>,
     type_context: &TypeResolutionContext,
     scope: &NamespaceScope,
@@ -804,7 +984,8 @@ fn parse_assertions_from_tag(
     let mut assertions = Vec::new();
 
     let is_negation = assertion_tag.is_negated();
-    let is_equal = assertion_tag.is_equality();
+    // `=` only keeps a conditional assertion from narrowing the other branch; a plain assertion has none.
+    let is_equal = conditional && assertion_tag.is_equality();
 
     let asserted_type = match &assertion_tag.pattern {
         AssertPattern::Truthy(_) => {
@@ -845,12 +1026,18 @@ fn parse_assertions_from_tag(
             }
             (false, true) => {
                 for atomic in type_metadata.type_union.types.into_owned() {
-                    assertions.push(Assertion::IsNotType(atomic));
+                    match truthiness_keyword(&atomic) {
+                        Some(keyword_types) => assertions.extend(keyword_types.into_iter().map(Assertion::IsNotType)),
+                        None => assertions.push(Assertion::IsNotType(atomic)),
+                    }
                 }
             }
             (false, false) => {
                 for atomic in type_metadata.type_union.types.into_owned() {
-                    assertions.push(Assertion::IsType(atomic));
+                    match truthiness_keyword(&atomic) {
+                        Some(keyword_types) => assertions.extend(keyword_types.into_iter().map(Assertion::IsType)),
+                        None => assertions.push(Assertion::IsType(atomic)),
+                    }
                 }
             }
         },
@@ -864,6 +1051,23 @@ fn parse_assertions_from_tag(
     }
 
     assertions
+}
+
+/// `truthy` and `falsy` inside an asserted union are the truthiness keywords, not class names.
+fn truthiness_keyword(atomic: &TAtomic) -> Option<Vec<TAtomic>> {
+    let TAtomic::Reference(TReference::Symbol { name, parameters: None, intersection_types: None, .. }) = atomic else {
+        return None;
+    };
+
+    let bytes = name.as_bytes();
+    let short_name = bytes.rsplit(|byte| *byte == b'\\').next().unwrap_or(bytes);
+    if short_name.eq_ignore_ascii_case(b"truthy") {
+        Some(vec![TAtomic::Mixed(TMixed::truthy())])
+    } else if short_name.eq_ignore_ascii_case(b"falsy") {
+        Some(get_empty().types.into_owned())
+    } else {
+        None
+    }
 }
 
 /// Collects every variable imported via `global $x;` anywhere in `block`, without
@@ -974,6 +1178,17 @@ fn collect_globals_from_statement(statement: &Statement, globals: &mut WordSet) 
                 for statement in &finally.block.statements {
                     collect_globals_from_statement(statement, globals);
                 }
+            }
+        }
+        Statement::Expression(statement) => {
+            if let Expression::Assignment(assignment) = statement.expression
+                && let Expression::ArrayAccess(access) = assignment.lhs
+                && let Expression::Variable(Variable::Direct(base)) = access.array
+                && base.name == b"$GLOBALS"
+                && let Expression::Literal(Literal::String(key)) = access.index
+                && let Some(name) = key.value
+            {
+                globals.insert(concat_word!(b"$", name));
             }
         }
         _ => {}

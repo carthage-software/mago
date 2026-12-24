@@ -107,7 +107,7 @@ impl LintRule for NoServiceStateMutationRule {
     type Config = NoServiceStateMutationConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Service State Mutation",
             code: "no-service-state-mutation",
             description: indoc! {r"
@@ -158,14 +158,11 @@ impl LintRule for NoServiceStateMutationRule {
             "},
             category: Category::Safety,
             requirements: RuleRequirements::Integration(Integration::Symfony),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Class, NodeKind::Trait];
-        TARGETS
+        &[NodeKind::Class, NodeKind::Trait]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

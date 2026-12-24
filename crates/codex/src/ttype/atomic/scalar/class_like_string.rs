@@ -68,7 +68,40 @@ impl TClassLikeStringKind {
     }
 }
 
+impl TClassLikeStringKind {
+    /// The kind of a name that is of both kinds: `class-string` names any class-like, the others one kind of it.
+    #[must_use]
+    pub fn intersect(self, other: Self) -> Option<Self> {
+        match (self, other) {
+            (Self::Class, kind) | (kind, Self::Class) => Some(kind),
+            (left, right) => (left == right).then_some(left),
+        }
+    }
+}
+
 impl TClassLikeString {
+    /// The intersection of two class-like strings when at most one of them has a bound.
+    #[must_use]
+    pub fn intersect(&self, other: &Self) -> Option<Self> {
+        let kind = self.kind()?.intersect(other.kind()?)?;
+
+        Some(match (self, other) {
+            (Self::Any { .. }, Self::Any { .. }) => Self::Any { kind },
+            (Self::Any { .. }, Self::OfType { constraint, .. })
+            | (Self::OfType { constraint, .. }, Self::Any { .. }) => {
+                Self::OfType { kind, constraint: Arc::clone(constraint) }
+            }
+            (Self::Any { .. }, Self::Generic { parameter_name, defining_entity, constraint, .. })
+            | (Self::Generic { parameter_name, defining_entity, constraint, .. }, Self::Any { .. }) => Self::Generic {
+                kind,
+                parameter_name: *parameter_name,
+                defining_entity: *defining_entity,
+                constraint: Arc::clone(constraint),
+            },
+            _ => return None,
+        })
+    }
+
     /// Creates a new `class-string` instance with a specific kind.
     #[inline]
     #[must_use]
@@ -271,4 +304,16 @@ impl std::fmt::Display for TClassLikeStringKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", mago_bytes::BytesDisplay(self.as_bytes()))
     }
+}
+
+/// Whether a string can name a class: identifiers joined by single backslashes, with at most one
+/// leading backslash.
+#[must_use]
+pub fn is_valid_class_name(name: &[u8]) -> bool {
+    name.strip_prefix(b"\\").unwrap_or(name).split(|byte| *byte == b'\\').all(|part| {
+        part.split_first().is_some_and(|(&first, rest)| {
+            (first == b'_' || first.is_ascii_alphabetic() || first >= 0x80)
+                && rest.iter().all(|byte| *byte == b'_' || byte.is_ascii_alphanumeric() || *byte >= 0x80)
+        })
+    })
 }

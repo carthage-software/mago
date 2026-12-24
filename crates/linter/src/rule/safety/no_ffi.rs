@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -25,30 +24,13 @@ pub struct NoFfiRule {
     cfg: NoFfiConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoFfiConfig {
-    pub level: Level,
-}
-
-impl Default for NoFfiConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for NoFfiConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoFfiConfig, Level::Error);
 
 impl LintRule for NoFfiRule {
     type Config = NoFfiConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No FFI",
             code: "no-ffi",
             description: indoc! {"
@@ -77,9 +59,7 @@ impl LintRule for NoFfiRule {
             category: Category::Safety,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {

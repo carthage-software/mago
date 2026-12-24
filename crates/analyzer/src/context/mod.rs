@@ -65,6 +65,7 @@ where
     pub(super) external_analysis_session: Option<&'ctx ExternalAnalysisSession>,
     pub(super) additional_symbol_references: Option<&'ctx SymbolReferences>,
     pub(super) property_types: HashMap<(Word, bool), PropertyTypes>,
+    pub(super) reconciling_docblock_type: bool,
     class_initializers: WordMap<WordSet>,
 }
 
@@ -100,6 +101,7 @@ where
             external_analysis_session,
             additional_symbol_references,
             property_types: HashMap::default(),
+            reconciling_docblock_type: false,
             class_initializers: WordMap::default(),
         }
     }
@@ -188,6 +190,8 @@ where
             codebase: self.codebase,
             this_class_name,
             trust_existence_checks: self.settings.trust_existence_checks,
+            strict_arithmetic: self.settings.strict_arithmetic,
+            loop_condition: false,
         }
     }
 

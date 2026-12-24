@@ -15,6 +15,8 @@ impl<'ast, 'arena> Walker<'ast, 'arena, AnalysisArtifacts> for TypeCleaningWalke
         let expression_id = (expression_span.start.offset, expression_span.end.offset);
 
         artifacts.remove_expression_type(&expression_id);
+        artifacts.if_true_assertions.remove(&expression_id);
+        artifacts.if_false_assertions.remove(&expression_id);
     }
 }
 
@@ -22,4 +24,8 @@ pub fn clean_nodes(stmts: &[Statement<'_>], artifacts: &mut AnalysisArtifacts) {
     for stmt in stmts {
         TypeCleaningWalker.walk_statement(stmt, artifacts);
     }
+}
+
+pub fn clean_expression(expression: &Expression<'_>, artifacts: &mut AnalysisArtifacts) {
+    TypeCleaningWalker.walk_expression(expression, artifacts);
 }

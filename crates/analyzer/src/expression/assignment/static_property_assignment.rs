@@ -9,6 +9,7 @@ use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_never;
+use mago_codex::ttype::store_ints_as_floats;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -31,6 +32,7 @@ pub(crate) fn analyze<'ctx, 'arena, A>(
     property_access: &StaticPropertyAccess<'arena>,
     assigned_value_type: &TUnion,
     property_access_id: Option<Word>,
+    in_place: bool,
 ) -> Result<(), AnalysisError>
 where
     A: Arena,
@@ -47,28 +49,56 @@ where
     let mut resolved_property_type = None;
     let mut matched_all_properties = true;
     let mut widened_assigned_type: Option<TUnion> = None;
+    let mut native_float_types = Vec::new();
+    let in_place_union_type = (in_place && property_resolution.properties.len() > 1)
+        .then(|| {
+            property_resolution.properties.iter().fold(None, |union: Option<TUnion>, property| {
+                Some(add_optional_union_type(property.property_type.clone(), union.as_ref(), context.codebase))
+            })
+        })
+        .flatten();
+    let mut in_place_mismatch_reported = false;
     for resolved_property in property_resolution.properties {
+        if let Some(native_type) = resolved_property.declaring_class_id.and_then(|class| {
+            context
+                .codebase
+                .get_declaring_property(class.as_bytes(), resolved_property.property_name.as_bytes())
+                .and_then(|property| property.type_declaration_metadata.as_ref())
+        }) {
+            native_float_types.push(&native_type.type_union);
+        }
+
         if let Some(declaring_class_id) = resolved_property.declaring_class_id {
             artifacts.symbol_references.add_reference_for_property_write(
                 &block_context.scope,
                 declaring_class_id,
                 resolved_property.property_name,
             );
+
+            if assigned_value_type.by_reference() {
+                artifacts.symbol_references.add_reference_for_property_read(
+                    &block_context.scope,
+                    declaring_class_id,
+                    resolved_property.property_name,
+                );
+            }
         }
 
         let mut union_comparison_result = ComparisonResult::new();
 
+        let expected_type = in_place_union_type.as_ref().unwrap_or(&resolved_property.property_type);
         let type_match_found = union_comparator::is_contained_by(
             context.codebase,
             assigned_value_type,
-            &resolved_property.property_type,
+            expected_type,
             assigned_value_type.ignore_nullable_issues(),
             assigned_value_type.ignore_falsable_issues(),
             false,
             &mut union_comparison_result,
         );
 
-        if !type_match_found && union_comparison_result.type_coerced.is_none() {
+        if !type_match_found && union_comparison_result.type_coerced.is_none() && !in_place_mismatch_reported {
+            in_place_mismatch_reported = in_place_union_type.is_some();
             let declaring_class_display: String = match resolved_property.declaring_class_id {
                 Some(w) => w.to_string(),
                 None => "<object>".to_string(),
@@ -78,12 +108,12 @@ where
                     "{}::{} with declared type {}, cannot be assigned type {}",
                     declaring_class_display,
                     resolved_property.property_name,
-                    resolved_property.property_type.get_id(),
+                    expected_type.get_id(),
                     assigned_value_type.get_id(),
                 )),
             );
 
-            if let Some(type_diff) = get_type_diff(context, &resolved_property.property_type, assigned_value_type) {
+            if let Some(type_diff) = get_type_diff(context, expected_type, assigned_value_type) {
                 issue = issue.with_note(type_diff);
             }
 
@@ -139,7 +169,12 @@ where
     }
 
     let mut resulting_type = if matched_all_properties && context.settings.memoize_properties {
-        Some(widened_assigned_type.unwrap_or_else(|| assigned_value_type.clone()))
+        let stored_type = widened_assigned_type.unwrap_or_else(|| assigned_value_type.clone());
+
+        Some(match native_float_types.as_slice() {
+            [native_type] => store_ints_as_floats(native_type, stored_type),
+            _ => stored_type,
+        })
     } else {
         resolved_property_type
     };
@@ -159,6 +194,18 @@ where
     }
 
     let resulting_type = Rc::new(resulting_type.unwrap_or_else(get_never));
+
+    if let Some(property_access_id) = property_access_id
+        && let Some(separator) = memchr::memmem::find(property_access_id.as_bytes(), b"::$")
+    {
+        let member = &property_access_id.as_bytes()[separator..];
+        block_context.locals.retain(|id, _| {
+            *id == property_access_id
+                || !memchr::memmem::find_iter(id.as_bytes(), member).any(|start| {
+                    id.as_bytes().get(start + member.len()).is_none_or(|next| matches!(next, b'-' | b'[' | b']'))
+                })
+        });
+    }
 
     if context.settings.memoize_properties
         && let Some(property_access_id) = property_access_id

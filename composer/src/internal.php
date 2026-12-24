@@ -762,7 +762,7 @@ function open_schema_process(string $executablePath): array
         return [null, null];
     }
 
-    $stdout = $pipes[1] ?? null;
+    $stdout = $pipes[1];
     if (!is_resource($stdout)) {
         proc_close($process);
 

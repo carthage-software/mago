@@ -7,6 +7,7 @@ use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::combine_union_types_rc;
 use mago_codex::ttype::get_mixed;
+use mago_codex::ttype::get_null;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -27,7 +28,7 @@ use crate::context::block::BlockContext;
 use crate::context::block::ReferenceConstraint;
 use crate::context::block::ReferenceConstraintSource;
 use crate::error::AnalysisError;
-use crate::expression::closure::widen_by_reference_type;
+use crate::expression::closure::widen_by_reference_arrays;
 use crate::statement::analyze_statements;
 use crate::utils::docblock::check_docblock_type_incompatibility;
 use crate::utils::docblock::get_type_from_var_docblock;
@@ -128,7 +129,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Static<'arena> {
                     .and_then(|types| types.get(&variable_name_atom))
                     .cloned()
                     .or(inferred_type)
-                    .unwrap_or_else(|| Rc::new(get_mixed())),
+                    .unwrap_or_else(|| Rc::new(if initial_value.is_some() { get_mixed() } else { get_null() })),
             };
 
             block_context.locals.insert(variable_name_atom, variable_type);
@@ -204,8 +205,9 @@ where
 /// Sets the types of the variables a closure captures by reference before its
 /// body is analyzed.
 ///
-/// These are the inferred types, widened because the enclosing scope can also
-/// write to the variables between two calls.
+/// The captured types are widened because the enclosing scope, or another
+/// closure, can write to the variables between two calls. The closure's own
+/// writes are known, so the inferred types are added after that.
 pub(super) fn add_captured_types<A>(
     context: &Context<'_, '_, A>,
     block_context: &mut BlockContext<'_>,
@@ -213,11 +215,17 @@ pub(super) fn add_captured_types<A>(
 ) where
     A: Arena,
 {
+    for variable in &block_context.static_locals {
+        if let Some(variable_type) = block_context.locals.get_mut(variable) {
+            Rc::make_mut(variable_type).widen_literal_values();
+        }
+    }
+
     add_inferred_captured_types(context, block_context, inferred_types);
 
     for variable in &block_context.static_locals {
         if let Some(variable_type) = block_context.locals.get_mut(variable) {
-            widen_by_reference_type(Rc::make_mut(variable_type));
+            widen_by_reference_arrays(Rc::make_mut(variable_type));
         }
     }
 }

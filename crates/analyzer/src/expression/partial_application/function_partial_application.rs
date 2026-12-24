@@ -27,6 +27,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::partial_application::create_closure_from_partial_application;
+use crate::expression::partial_application::report_deprecated_first_class_callable;
 use crate::invocation::Invocation;
 use crate::invocation::InvocationArgumentsSource;
 use crate::invocation::InvocationTarget;
@@ -165,6 +166,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionPartialApplication<'aren
             if closure_types.is_empty() { get_mixed_closure() } else { TUnion::from_vec(closure_types) }
         };
 
+        if self.argument_list.is_first_class_callable() {
+            report_deprecated_first_class_callable(context, block_context, &resulting_type, self.span());
+        }
+
         artifacts.set_expression_type(self, resulting_type);
 
         Ok(())
@@ -183,17 +188,18 @@ where
     if let Expression::Identifier(function_name) = expression {
         let name = word(context.resolved_names.get(function_name));
         let unqualified_name = word(function_name.value());
+        let may_fall_back = function_name.is_local() && !context.resolved_names.is_imported(function_name);
         artifacts.symbol_references.add_reference_to_symbol(&block_context.scope, name.to_ascii_lowercase(), false);
 
         let identifier = if context.codebase.function_exists(name.as_bytes()) {
             FunctionLikeIdentifier::Function(name)
-        } else if !function_name.is_fully_qualified()
+        } else if may_fall_back
             && unqualified_name != name
             && context.codebase.function_exists(unqualified_name.as_bytes())
         {
             FunctionLikeIdentifier::Function(unqualified_name)
         } else {
-            if !function_name.is_fully_qualified() && unqualified_name != name {
+            if may_fall_back && unqualified_name != name {
                 artifacts.symbol_references.add_reference_to_symbol(
                     &block_context.scope,
                     unqualified_name.to_ascii_lowercase(),
@@ -201,7 +207,7 @@ where
                 );
             }
 
-            let issue = if unqualified_name == name {
+            let issue = if !may_fall_back || unqualified_name == name {
                 Issue::error(format!("Function `{name}` could not be found.")).with_annotation(
                     Annotation::primary(expression.span())
                         .with_message(format!("Undefined function `{name}` called here")),

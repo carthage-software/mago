@@ -92,15 +92,7 @@ impl<'arena> ArrayLike<'arena> {
     }
 }
 
-impl HasSpan for ArrayLike<'_> {
-    fn span(&self) -> Span {
-        match self {
-            Self::Array(array) => array.span(),
-            Self::List(list) => list.span(),
-            Self::LegacyArray(array) => array.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(ArrayLike<'_>, Array, List, LegacyArray);
 
 pub(super) fn print_array_like<'arena, A>(
     f: &mut FormatterState<'_, 'arena, A>,

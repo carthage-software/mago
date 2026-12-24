@@ -94,6 +94,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Method<'arena> {
                 &self.parameter_list,
                 FunctionLikeBody::Statements(concrete_body.statements.as_slice(), concrete_body.span()),
                 None,
+                None,
             )?;
 
             let method_key = (class_like_metadata.name, lowercase_method_name);
@@ -125,7 +126,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Method<'arena> {
                 );
             }
         } else {
-            check_function_like_types(context, method_metadata);
+            check_function_like_types(context, method_metadata, Some(class_like_metadata.name));
         }
 
         check_unused_function_template_parameters(context, method_metadata, self.name.span(), "method", || {

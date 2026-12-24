@@ -1,5 +1,6 @@
 use std::cell::Cell;
 
+use foldhash::HashMap;
 use mago_allocator::Arena;
 use mago_allocator::CollectIn;
 use mago_allocator::vec::Vec as BumpVec;
@@ -9,6 +10,7 @@ use mago_database::file::FileId;
 use mago_database::file::HasFileId;
 use mago_php_version::PHPVersion;
 use mago_php_version::feature::Feature;
+use mago_span::Position;
 use mago_span::Span;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
@@ -28,7 +30,6 @@ pub mod comment;
 pub mod format;
 pub mod macros;
 pub mod parens;
-pub mod printer;
 pub mod utils;
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -148,6 +149,7 @@ where
     condition_group_id: Option<GroupIdentifier>,
     is_wrapped_in_parens: bool,
     is_in_inlined_binary_chain: bool,
+    left_chain_comments: HashMap<Span, bool>,
     halted_compilation: bool,
     alignment: Option<Alignment>,
     trailing_comment_limit: Option<u32>,
@@ -208,6 +210,7 @@ where
             condition_group_id: None,
             is_wrapped_in_parens: false,
             is_in_inlined_binary_chain: false,
+            left_chain_comments: HashMap::default(),
             halted_compilation: false,
             in_script_terminating_statement: false,
             alignment: None,
@@ -615,6 +618,16 @@ where
                 break;
             }
         }
+    }
+
+    /// Print the source between two offsets as is, after the comments before it that are not printed yet.
+    #[must_use]
+    pub(crate) fn print_preserved_source(&mut self, start: u32, end: u32) -> Document<'arena, A> {
+        let span = Span::new(self.file.id, Position::new(start), Position::new(end));
+        let leading_comments = self.print_leading_comments(span);
+        self.skip_comments_until(end);
+
+        self.print_comments(leading_comments, Document::String(self.get_source_slice(start, end)), None)
     }
 
     /// Checks if there's an ignore-next marker before this statement and consumes it.

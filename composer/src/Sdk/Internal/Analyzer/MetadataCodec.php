@@ -378,6 +378,8 @@ final class MetadataCodec
             44 => new CountabilityAssertion(CountabilityAssertionKind::NotCountable, $reader->readBoolean()),
             45 => new IntegerAssertion(IntegerAssertionKind::StringLengthLessThan, $reader->readI64()),
             46 => new IntegerAssertion(IntegerAssertionKind::StringLengthGreaterThanOrEqual, $reader->readI64()),
+            47 => new TypeAssertion(TypeAssertionKind::IsStrictSubclassOf, TypeCodec::readComplete($reader)),
+            48 => new TypeAssertion(TypeAssertionKind::IsNotStrictSubclassOf, TypeCodec::readComplete($reader)),
             default => throw new ProtocolException("Unknown function-like assertion kind {$kind}."),
         };
     }

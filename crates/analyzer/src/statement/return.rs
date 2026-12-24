@@ -2,11 +2,11 @@ use mago_allocator::Arena;
 use std::rc::Rc;
 
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
-use mago_codex::metadata::class_like::ClassLikeMetadata;
-use mago_codex::metadata::property::PropertyMetadata;
 use mago_codex::metadata::property_hook::PropertyHookMetadata;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
@@ -36,6 +36,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::context::scope::control_action::ControlAction;
 use crate::error::AnalysisError;
+use crate::statement::function_like::hint_returned_closure;
 use crate::utils::docblock::check_docblock_type_incompatibility;
 use crate::utils::docblock::get_type_from_var_docblock;
 use crate::utils::get_type_diff;
@@ -54,6 +55,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Return<'arena> {
     {
         let inferred_return_type = if let Some(return_value) = self.value.as_ref() {
             block_context.flags.set_inside_return(true);
+            hint_returned_closure(context, block_context, artifacts, return_value);
             return_value.analyze(context, block_context, artifacts)?;
             block_context.flags.set_inside_return(false);
 
@@ -145,10 +147,17 @@ pub fn handle_return_value<'ctx, A>(
             block_context.scope.get_function_like_identifier()
         && method_name.as_bytes().eq_ignore_ascii_case(b"__construct")
     {
-        check_constructor_early_return(context, block_context, return_span, class_name);
+        let state =
+            (block_context.definitely_initialized_properties.clone(), block_context.definitely_called_methods.clone());
+        match &block_context.finally_scope {
+            Some(finally_scope) => finally_scope.borrow_mut().constructor_returns.push((return_span, state.0, state.1)),
+            None => {
+                artifacts.constructor_returns.insert((class_name, return_span), state);
+            }
+        }
     }
 
-    let mut expansion_options = TypeExpansionOptions {
+    let expansion_options = TypeExpansionOptions {
         self_class: block_context.scope.get_class_like_name(),
         static_class_type: if let Some(calling_class) = block_context.scope.get_class_like_name() {
             StaticClassType::Name(calling_class)
@@ -178,12 +187,6 @@ pub fn handle_return_value<'ctx, A>(
     else {
         // Global return, no function context, exiting.
         return;
-    };
-
-    expansion_options.function_is_final = if let Some(method_metadata) = &function_like_metadata.method_metadata {
-        method_metadata.is_final
-    } else {
-        false
     };
 
     if inferred_return_type.is_expandable() {
@@ -235,16 +238,7 @@ pub fn handle_return_value<'ctx, A>(
                 &mut expected_type,
                 &TypeExpansionOptions {
                     self_class: block_context.scope.get_class_like_name(),
-                    static_class_type: if let Some(calling_class) = block_context.scope.get_class_like_name() {
-                        StaticClassType::Name(calling_class)
-                    } else {
-                        StaticClassType::None
-                    },
-                    function_is_final: if let Some(method_metadata) = &function_like_metadata.method_metadata {
-                        method_metadata.is_final
-                    } else {
-                        false
-                    },
+                    static_class_type: get_declared_static_class_type(block_context),
                     ..Default::default()
                 },
             );
@@ -303,10 +297,17 @@ pub fn handle_return_value<'ctx, A>(
 
     if return_value.is_some() {
         artifacts.inferred_return_types.push(Rc::clone(&inferred_return_type));
+    } else {
+        artifacts.has_bare_return = true;
     }
 
     if let Some(return_value) = return_value {
-        if expected_return_type.is_mixed() {
+        if expected_return_type.is_mixed()
+            && !expected_return_type
+                .types
+                .iter()
+                .any(|atomic| matches!(atomic, TAtomic::Mixed(mixed) if !mixed.is_vanilla()))
+        {
             return;
         }
 
@@ -334,7 +335,9 @@ pub fn handle_return_value<'ctx, A>(
             return;
         }
 
-        if inferred_return_type.is_mixed() && !returns_declared_parameter_variable(return_value, &expected_return_type)
+        if inferred_return_type.is_mixed()
+            && !expected_return_type.is_mixed()
+            && !returns_declared_parameter_variable(return_value, &expected_return_type)
         {
             context.collector.report_with_code(
                 IssueCode::MixedReturnStatement,
@@ -358,14 +361,16 @@ pub fn handle_return_value<'ctx, A>(
             return;
         }
 
+        let ignore_nullable = inferred_return_type.ignore_nullable_issues() && !inferred_return_type.is_null();
+        let ignore_falsable = inferred_return_type.ignore_falsable_issues() && !inferred_return_type.is_false();
         let mut union_comparison_result = ComparisonResult::new();
 
         let is_contained_by = is_contained_by(
             context.codebase,
             &inferred_return_type,
             &expected_return_type,
-            inferred_return_type.ignore_nullable_issues(),
-            inferred_return_type.ignore_falsable_issues(),
+            ignore_nullable,
+            ignore_falsable,
             false,
             &mut union_comparison_result,
         );
@@ -378,7 +383,7 @@ pub fn handle_return_value<'ctx, A>(
         let inferred_return_type_str = inferred_return_type.get_id();
 
         if inferred_return_type.is_nullable()
-            && !inferred_return_type.ignore_nullable_issues()
+            && !ignore_nullable
             && !expected_return_type.is_nullable()
             && !expected_return_type.has_template()
         {
@@ -406,8 +411,9 @@ pub fn handle_return_value<'ctx, A>(
         }
 
         if inferred_return_type.is_falsable()
-            && !inferred_return_type.ignore_falsable_issues()
+            && !ignore_falsable
             && !expected_return_type.is_falsable()
+            && !expected_return_type.types.iter().any(TAtomic::is_general_bool)
             && !expected_return_type.has_template()
         {
             context.collector.report_with_code(
@@ -608,13 +614,15 @@ fn handle_property_hook_return<'ctx, A>(
         return;
     }
 
+    let ignore_nullable = inferred_return_type.ignore_nullable_issues() && !inferred_return_type.is_null();
+    let ignore_falsable = inferred_return_type.ignore_falsable_issues() && !inferred_return_type.is_false();
     let mut comparison_result = ComparisonResult::new();
     if is_contained_by(
         context.codebase,
         &inferred_return_type,
         &expected_return_type,
-        inferred_return_type.ignore_nullable_issues(),
-        inferred_return_type.ignore_falsable_issues(),
+        ignore_nullable,
+        ignore_falsable,
         false,
         &mut comparison_result,
     ) {
@@ -625,7 +633,7 @@ fn handle_property_hook_return<'ctx, A>(
     let inferred_str = inferred_return_type.get_id();
 
     if inferred_return_type.is_nullable()
-        && !inferred_return_type.ignore_nullable_issues()
+        && !ignore_nullable
         && !expected_return_type.is_nullable()
         && !expected_return_type.has_template()
     {
@@ -644,8 +652,9 @@ fn handle_property_hook_return<'ctx, A>(
     }
 
     if inferred_return_type.is_falsable()
-        && !inferred_return_type.ignore_falsable_issues()
+        && !ignore_falsable
         && !expected_return_type.is_falsable()
+        && !expected_return_type.types.iter().any(TAtomic::is_general_bool)
         && !expected_return_type.has_template()
     {
         context.collector.report_with_code(
@@ -671,116 +680,6 @@ fn handle_property_hook_return<'ctx, A>(
         .with_note(format!("The get hook must return a value compatible with the property type `{expected_str}`."))
         .with_help("Change the returned expression to match the property type."),
     );
-}
-
-/// Check for uninitialized properties when returning early from a constructor.
-fn check_constructor_early_return<'ctx, A>(
-    context: &mut Context<'ctx, '_, A>,
-    block_context: &BlockContext<'ctx>,
-    return_span: Span,
-    class_name: Word,
-) where
-    A: Arena,
-{
-    let Some(class_like_metadata) = context.codebase.get_class_like(class_name.as_bytes()) else {
-        return;
-    };
-
-    // Skip abstract classes, interfaces, traits, enums
-    if class_like_metadata.flags.is_abstract()
-        || class_like_metadata.kind.is_interface()
-        || class_like_metadata.kind.is_trait()
-        || class_like_metadata.kind.is_enum()
-    {
-        return;
-    }
-
-    // Check each property that needs initialization
-    for (prop_name, declaring_class) in &class_like_metadata.declaring_property_ids {
-        // Get the property metadata from the declaring class
-        let Some(declaring_meta) = context.codebase.get_class_like(declaring_class.as_bytes()) else {
-            continue;
-        };
-        let Some(prop) = declaring_meta.properties.get(prop_name) else {
-            continue;
-        };
-
-        // Check if this property requires initialization
-        if !property_requires_constructor_initialization(prop, class_like_metadata, declaring_meta) {
-            continue;
-        }
-
-        // Check if property is initialized at this point
-        if block_context.definitely_initialized_properties.contains(prop_name) {
-            continue;
-        }
-
-        // Property not initialized - report error
-        let mut issue = Issue::error(format!(
-            "Property `{prop_name}` may not be initialized when returning from constructor of class `{}`.",
-            class_like_metadata.original_name
-        ))
-        .with_annotation(
-            Annotation::primary(return_span).with_message(format!("Returning without initializing `{prop_name}`")),
-        );
-
-        // Add secondary annotation if we have a span for the property
-        if let Some(prop_span) = prop.name_span.or(prop.span) {
-            issue = issue.with_annotation(Annotation::secondary(prop_span).with_message("Property declared here"));
-        }
-
-        issue = issue
-            .with_note(
-                "Typed properties without default values must be initialized in the constructor before returning.",
-            )
-            .with_help(format!("Initialize `{prop_name}` before this return statement, or provide a default value."));
-
-        context.collector.report_with_code(IssueCode::UninitializedProperty, issue);
-    }
-}
-
-/// Determines if a property requires initialization in the constructor.
-/// This is a simplified version of the check in initialization.rs, used for early return detection.
-fn property_requires_constructor_initialization(
-    property: &PropertyMetadata,
-    class_like_metadata: &ClassLikeMetadata,
-    declaring_class_metadata: &ClassLikeMetadata,
-) -> bool {
-    // Has default value - doesn't need initialization
-    if property.flags.has_default() {
-        return false;
-    }
-
-    // Promoted property - initialized via constructor parameter
-    if property.flags.is_promoted_property() {
-        return false;
-    }
-
-    // Static property - not initialized in constructor
-    if property.flags.is_static() {
-        return false;
-    }
-
-    // Virtual/hooked property - may not need backing storage
-    if property.flags.is_virtual_property() {
-        return false;
-    }
-
-    // No type declaration - PHP doesn't require initialization
-    if property.type_declaration_metadata.is_none() {
-        return false;
-    }
-
-    // If declared in a different class (inherited)
-    if declaring_class_metadata.name != class_like_metadata.name {
-        // If declaring class is a concrete class (not abstract and not a trait), it handles initialization.
-        // Traits and abstract classes don't handle initialization - the using class must do it.
-        if !declaring_class_metadata.flags.is_abstract() && !declaring_class_metadata.kind.is_trait() {
-            return false;
-        }
-    }
-
-    true
 }
 
 fn get_generator_return_type<A>(context: &Context<'_, '_, A>, return_type: &TUnion) -> Option<(TUnion, bool)>
@@ -822,6 +721,30 @@ where
         Some(generator_return) => Some((generator_return, true)),
         None => Some((get_mixed(), false)),
     }
+}
+
+fn get_declared_static_class_type(block_context: &BlockContext<'_>) -> StaticClassType {
+    let Some(class) = block_context.scope.get_class_like() else {
+        return StaticClassType::None;
+    };
+
+    if !class.template_types.values().any(|template| template.default.is_some()) {
+        return StaticClassType::Name(class.name);
+    }
+
+    let type_parameters = class
+        .template_types
+        .values()
+        .map(|template| {
+            let mut constraint = template.constraint.clone();
+            constraint.set_from_unspecified_template(true);
+            constraint
+        })
+        .collect();
+
+    StaticClassType::Object(TObject::Named(
+        TNamedObject::new_this(class.original_name).with_type_parameters(Some(type_parameters)),
+    ))
 }
 
 #[cfg(test)]
@@ -1374,9 +1297,5 @@ mod tests {
                 return new ScalarType();
             }
         "},
-        issues = [
-            // TypeInterface: T is only used in @assert annotation, not in property/param/return
-            IssueCode::UnusedTemplateParameter,
-        ]
     }
 }

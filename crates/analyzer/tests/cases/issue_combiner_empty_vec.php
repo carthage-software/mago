@@ -11,7 +11,7 @@
  * codes raised are incidental.
  *
  * @mago-expect analysis:mixed-assignment
- * @mago-expect analysis:invalid-array-access
+ * @mago-expect analysis:possibly-invalid-array-access
  */
 function reproducer(array $headers): void
 {

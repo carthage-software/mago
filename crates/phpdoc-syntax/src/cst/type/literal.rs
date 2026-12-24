@@ -1,6 +1,5 @@
 use ordered_float::OrderedFloat;
 
-use mago_span::HasSpan;
 use mago_span::Span;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
@@ -34,32 +33,13 @@ pub struct LiteralStringType<'arena> {
     pub raw: &'arena [u8],
 }
 
-impl HasSpan for LiteralFloatType<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(LiteralFloatType<'_>, span);
 
-impl HasSpan for LiteralIntType<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(LiteralIntType<'_>, span);
 
-impl HasSpan for LiteralIntOrFloatType<'_> {
-    fn span(&self) -> Span {
-        match self {
-            LiteralIntOrFloatType::Int(int) => int.span(),
-            LiteralIntOrFloatType::Float(float) => float.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(LiteralIntOrFloatType<'_>, Int, Float);
 
-impl HasSpan for LiteralStringType<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(LiteralStringType<'_>, span);
 
 impl std::fmt::Display for LiteralIntType<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

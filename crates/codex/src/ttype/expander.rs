@@ -14,6 +14,7 @@ use crate::identifier::method::MethodIdentifier;
 use crate::metadata::CodebaseMetadata;
 use crate::metadata::class_like::ClassLikeMetadata;
 use crate::metadata::function_like::FunctionLikeMetadata;
+use crate::ttype::GenericParent;
 use crate::ttype::TType;
 use crate::ttype::TypeRef;
 use crate::ttype::atomic::TAtomic;
@@ -23,6 +24,7 @@ use crate::ttype::atomic::array::key::ArrayKey;
 use crate::ttype::atomic::callable::TCallable;
 use crate::ttype::atomic::callable::TCallableSignature;
 use crate::ttype::atomic::callable::parameter::TCallableParameter;
+use crate::ttype::atomic::conditional::TConditional;
 use crate::ttype::atomic::derived::TDerived;
 use crate::ttype::atomic::derived::index_access::TIndexAccess;
 use crate::ttype::atomic::derived::int_mask::TIntMask;
@@ -36,6 +38,7 @@ use crate::ttype::atomic::derived::value_of::TValueOf;
 use crate::ttype::atomic::generic::TGenericParameter;
 use crate::ttype::atomic::mixed::TMixed;
 use crate::ttype::atomic::object::TObject;
+use crate::ttype::atomic::object::r#enum::TEnum;
 use crate::ttype::atomic::object::named::TNamedObject;
 use crate::ttype::atomic::reference::TGlobalReferenceSelector;
 use crate::ttype::atomic::reference::TReference;
@@ -45,7 +48,12 @@ use crate::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use crate::ttype::atomic::scalar::int::TInteger;
 use crate::ttype::atomic::scalar::string::TString;
 use crate::ttype::atomic::scalar::string::TStringLiteral;
+use crate::ttype::builder::open_shape_from_intersection;
 use crate::ttype::combiner;
+use crate::ttype::comparator::ComparisonResult;
+use crate::ttype::comparator::union_comparator;
+use crate::ttype::template::TemplateResult;
+use crate::ttype::template::inferred_type_replacer;
 use crate::ttype::union::TUnion;
 
 thread_local! {
@@ -60,6 +68,28 @@ thread_local! {
     /// being expanded. Used to break cycles like `const int b = self::b;` where the inferred
     /// type of a constant is a reference to itself.
     static EXPANDING_CONSTANTS: RefCell<HashSet<(Word, Word), FixedState>> = const { RefCell::new(HashSet::with_hasher(FixedState::with_seed(0))) };
+
+    /// Thread-local set for tracking `properties-of` types being expanded, so a property typed with the
+    /// `properties-of` of its own class does not expand forever.
+    static EXPANDING_PROPERTIES_OF: RefCell<HashSet<Word, FixedState>> = const { RefCell::new(HashSet::with_hasher(FixedState::with_seed(0))) };
+}
+
+/// RAII guard for `properties-of` expansion cycle detection.
+struct PropertiesOfExpansionGuard {
+    id: Word,
+}
+
+impl PropertiesOfExpansionGuard {
+    #[must_use]
+    fn try_new(id: Word) -> Option<Self> {
+        EXPANDING_PROPERTIES_OF.with(|set| set.borrow_mut().insert(id)).then_some(Self { id })
+    }
+}
+
+impl Drop for PropertiesOfExpansionGuard {
+    fn drop(&mut self) {
+        EXPANDING_PROPERTIES_OF.with(|set| set.borrow_mut().remove(&self.id));
+    }
 }
 
 /// RAII guard to ensure alias expansion state is properly cleaned up.
@@ -166,6 +196,8 @@ pub struct TypeExpansionOptions {
     pub allow_mixin_static_rebind: bool,
     /// Keep operators that depend on call arguments while binding their class-relative types.
     pub preserve_parameter_dependencies: bool,
+    /// Keep conditional types whose subject is a template, so they can be evaluated once it is bound.
+    pub preserve_template_conditionals: bool,
 }
 
 /// Expands a type union, resolving special types like `self`, `static`, `parent`,
@@ -320,6 +352,19 @@ pub(crate) fn expand_atomic(
             *skip_key = true;
             expand_global_reference(selector, codebase, options, new_return_type_parts);
         }
+        TAtomic::Reference(TReference::Symbol { name, parameters: None, intersection_types: None, .. }) => {
+            if codebase.get_class_like_by_name(*name).is_none()
+                && let Some(constant_name) = codebase.get_constant_name_of_type_reference(name.as_bytes())
+            {
+                *skip_key = true;
+                expand_global_reference(
+                    &TGlobalReferenceSelector::Identifier(constant_name),
+                    codebase,
+                    options,
+                    new_return_type_parts,
+                );
+            }
+        }
         TAtomic::Callable(TCallable::Alias(id)) => {
             if let Some(value) = get_atomic_of_function_like_identifier(id, codebase) {
                 *skip_key = true;
@@ -327,7 +372,9 @@ pub(crate) fn expand_atomic(
             }
         }
         TAtomic::Conditional(conditional) => {
-            if options.preserve_parameter_dependencies && contains_parameter_variable(conditional) {
+            if (options.preserve_parameter_dependencies && contains_parameter_variable(conditional))
+                || (options.preserve_template_conditionals && conditional.subject.has_template_types())
+            {
                 expand_shared_union(codebase, &mut conditional.subject, options);
                 expand_shared_union(codebase, &mut conditional.target, options);
                 expand_shared_union(codebase, &mut conditional.then, options);
@@ -337,14 +384,19 @@ pub(crate) fn expand_atomic(
 
             *skip_key = true;
 
-            let mut then = (*conditional.then).clone();
-            let mut otherwise = (*conditional.otherwise).clone();
+            let (holds, fails) = evaluate_conditional(conditional, codebase, options);
 
-            expand_union(codebase, &mut then, options);
-            expand_union(codebase, &mut otherwise, options);
+            if holds {
+                let mut then = (*conditional.then).clone();
+                expand_union(codebase, &mut then, options);
+                new_return_type_parts.extend(then.types.into_owned());
+            }
 
-            new_return_type_parts.extend(then.types.into_owned());
-            new_return_type_parts.extend(otherwise.types.into_owned());
+            if fails {
+                let mut otherwise = (*conditional.otherwise).clone();
+                expand_union(codebase, &mut otherwise, options);
+                new_return_type_parts.extend(otherwise.types.into_owned());
+            }
         }
         TAtomic::Alias(alias) => {
             *skip_key = true;
@@ -374,6 +426,35 @@ pub(crate) fn expand_atomic(
             expand_shared_union(codebase, &mut iterable.value_type, options);
         }
         _ => {}
+    }
+}
+
+fn evaluate_conditional(
+    conditional: &TConditional,
+    codebase: &CodebaseMetadata,
+    options: &TypeExpansionOptions,
+) -> (bool, bool) {
+    let is_unresolved = |union: &TUnion| union.has_template_types() || contains_parameter_variable(union);
+    if conditional.subject.is_never() || is_unresolved(&conditional.subject) {
+        return (true, true);
+    }
+
+    let mut subject = (*conditional.subject).clone();
+    let mut target = (*conditional.target).clone();
+    expand_union(codebase, &mut subject, options);
+    expand_union(codebase, &mut target, options);
+
+    if subject.is_never() || is_unresolved(&subject) || is_unresolved(&target) {
+        return (true, true);
+    }
+
+    if union_comparator::is_contained_by(codebase, &subject, &target, false, false, true, &mut ComparisonResult::new())
+    {
+        (!conditional.negated, conditional.negated)
+    } else if union_comparator::can_be_identical(codebase, &subject, &target) {
+        (true, true)
+    } else {
+        (conditional.negated, !conditional.negated)
     }
 }
 
@@ -430,10 +511,34 @@ fn expand_derived_intersection(
                     continue;
                 }
 
+                if let Some(open_shape) = open_shape_from_intersection(&base, additional) {
+                    next_results.push(open_shape);
+                    continue;
+                }
+
+                if let (TAtomic::Array(base_array), TAtomic::Array(additional_array)) = (&base, additional)
+                    && !base_array.has_known_shape()
+                    && !additional_array.has_known_shape()
+                {
+                    match crate::ttype::intersect_union_types(
+                        &TUnion::from_atomic(base.clone()),
+                        &TUnion::from_atomic(additional.clone()),
+                        codebase,
+                    ) {
+                        Some(intersection) => next_results.extend(intersection.types.into_owned()),
+                        None => next_results.push(TAtomic::Never),
+                    }
+                    continue;
+                }
+
                 let mut result = base.clone();
                 if !result.add_intersection_type(additional.clone()) {
-                    return vec![TAtomic::Derived(TDerived::Intersection(intersection.clone()))];
+                    result = additional.clone();
+                    if !result.add_intersection_type(base.clone()) {
+                        return vec![TAtomic::Derived(TDerived::Intersection(intersection.clone()))];
+                    }
                 }
+
                 next_results.push(result);
             }
         }
@@ -486,9 +591,9 @@ fn resolve_array_key(key: ArrayKey, codebase: &CodebaseMetadata, options: &TypeE
 
     // Try class constants first
     if let Some(constant) = class_like.constants.get(&constant_name)
-        && let Some(inferred) = &constant.inferred_type
+        && let Some(inferred) = constant.inferred_type.as_ref().filter(|inferred| inferred.is_single())
     {
-        match inferred {
+        match inferred.get_single() {
             TAtomic::Scalar(TScalar::Integer(TInteger::Literal(i))) => {
                 return ArrayKey::Integer(*i);
             }
@@ -518,6 +623,8 @@ fn resolve_array_key(key: ArrayKey, codebase: &CodebaseMetadata, options: &TypeE
     ArrayKey::ClassLikeConstant { class_like_name, constant_name }
 }
 
+const MAX_LATE_BOUND_DESCENDANTS: usize = 64;
+
 #[cold]
 fn expand_member_reference(
     class_like_name: Word,
@@ -526,6 +633,34 @@ fn expand_member_reference(
     options: &TypeExpansionOptions,
     new_return_type_parts: &mut Vec<TAtomic>,
 ) {
+    if class_like_name.as_bytes().eq_ignore_ascii_case(b"static") {
+        let (static_class, is_exact) = match &options.static_class_type {
+            StaticClassType::Exact(name) => (Some(*name), true),
+            StaticClassType::Name(name) => (Some(*name), false),
+            StaticClassType::Object(TObject::Named(named)) => (Some(named.name), false),
+            StaticClassType::Object(TObject::Enum(enumeration)) => (Some(enumeration.name), true),
+            _ => (options.self_class, false),
+        };
+
+        let Some(static_class) = static_class.and_then(|name| codebase.get_class_like_by_name(name)) else {
+            new_return_type_parts.push(TAtomic::Mixed(TMixed::new()));
+            return;
+        };
+
+        expand_member_reference(static_class.name, member_selector, codebase, options, new_return_type_parts);
+        if !is_exact
+            && !static_class.flags.is_final()
+            && let Some(descendants) = codebase.all_class_like_descendants.get(&static_class.name)
+            && descendants.len() <= MAX_LATE_BOUND_DESCENDANTS
+        {
+            for descendant in descendants {
+                expand_member_reference(*descendant, member_selector, codebase, options, new_return_type_parts);
+            }
+        }
+
+        return;
+    }
+
     let class_like_name = if class_like_name.as_bytes().eq_ignore_ascii_case(b"parent") {
         options
             .self_class
@@ -556,7 +691,7 @@ fn expand_member_reference(
     for (constant_name, constant) in
         constant.into_iter().chain(constants.into_iter().flat_map(|constants| constants.iter()))
     {
-        if !member_selector.matches(*constant_name) {
+        if !member_selector.matches(*constant_name) || class_like.enum_cases.contains_key(constant_name) {
             continue;
         }
 
@@ -566,12 +701,21 @@ fn expand_member_reference(
                 continue;
             };
 
-            let mut inferred_type = inferred_type.clone();
-            let mut skip_inferred_type = false;
-            expand_atomic(&mut inferred_type, codebase, options, &mut skip_inferred_type, new_return_type_parts);
+            let start = new_return_type_parts.len();
+            for inferred_atomic in inferred_type.types.iter() {
+                let mut inferred_atomic = inferred_atomic.clone();
+                let mut skip_inferred_type = false;
+                expand_atomic(&mut inferred_atomic, codebase, options, &mut skip_inferred_type, new_return_type_parts);
 
-            if !skip_inferred_type {
-                new_return_type_parts.push(inferred_type);
+                if !skip_inferred_type {
+                    new_return_type_parts.push(inferred_atomic);
+                }
+            }
+
+            if constant.type_declaration.is_some() && new_return_type_parts.len() > start {
+                let value = TUnion::from_vec(new_return_type_parts.split_off(start));
+                new_return_type_parts
+                    .extend(constant.narrow_to_native_type(value, class_like.name, codebase).types.into_owned());
             }
         } else if let Some(type_metadata) = constant.type_metadata.as_ref() {
             let mut constant_type = type_metadata.type_union.clone();
@@ -599,11 +743,13 @@ fn expand_member_reference(
     }
 
     if let TReferenceMemberSelector::Identifier(member_name) = member_selector
-        && let Some(type_alias) = class_like.type_aliases.get(member_name)
+        && class_like.type_aliases.contains_key(member_name)
     {
-        let mut alias_type = type_alias.type_union.clone();
-        expand_union(codebase, &mut alias_type, options);
-        new_return_type_parts.extend(alias_type.types.into_owned());
+        new_return_type_parts.extend(expand_alias(
+            &TAlias::new(class_like.original_name, *member_name),
+            codebase,
+            options,
+        ));
     }
 
     if new_return_type_parts.is_empty() {
@@ -637,9 +783,13 @@ fn expand_global_reference(
             continue;
         };
 
-        if let Some(inferred_type) = constant.inferred_type.as_ref() {
+        let inferred_type = constant.inferred_type.as_ref().map(|inferred_type| {
             let mut inferred_type = inferred_type.clone();
             expand_union(codebase, &mut inferred_type, options);
+            inferred_type
+        });
+
+        if let Some(inferred_type) = inferred_type.filter(|inferred_type| !inferred_type.is_mixed()) {
             new_return_type_parts.extend(inferred_type.types.into_owned());
         } else if let Some(type_metadata) = constant.type_metadata.as_ref() {
             let mut constant_type = type_metadata.type_union.clone();
@@ -658,11 +808,51 @@ fn expand_global_reference(
 fn expand_object(object: &mut TObject, codebase: &CodebaseMetadata, options: &TypeExpansionOptions) {
     resolve_special_class_names(object, codebase, options);
 
+    if let TObject::Named(named) = object
+        && let Some(intersection_types) = named.intersection_types.as_deref_mut()
+    {
+        for intersection_type in intersection_types {
+            if let TAtomic::Object(intersection_object) = intersection_type {
+                resolve_special_class_names(intersection_object, codebase, options);
+            }
+        }
+    }
+
     let TObject::Named(named) = object else {
         return;
     };
 
-    let class_metadata = codebase.get_class_like_by_name(named.name);
+    if named.type_parameters.is_some()
+        && !named.is_this
+        && !named.is_static
+        && let Some(index) = named.intersection_types.as_deref().and_then(|intersections| {
+            intersections.iter().position(|intersection| {
+                matches!(intersection, TAtomic::Object(TObject::Named(member))
+                    if member.type_parameters.is_none()
+                        && codebase.is_instance_of(member.name.as_bytes(), named.name.as_bytes())
+                        && !member.name.as_bytes().eq_ignore_ascii_case(named.name.as_bytes())
+                        && codebase.get_class_like_by_name(member.name).is_some_and(|metadata| !metadata.template_types.is_empty()))
+            })
+        })
+        && let Some(mut intersections) = named.intersection_types.take()
+        && let TAtomic::Object(TObject::Named(mut descendant)) = intersections.remove(index)
+    {
+        intersections.insert(0, TAtomic::Object(TObject::Named(std::mem::replace(named, TNamedObject::new(descendant.name)))));
+        descendant.intersection_types = Some(intersections);
+        *named = descendant;
+    }
+
+    let mut class_metadata = codebase.get_class_like_by_name(named.name);
+
+    // A trait is not a type: `self` in a trait method names the class using the trait.
+    if let Some(self_class) = options.self_class
+        && class_metadata.is_some_and(|metadata| metadata.kind.is_trait())
+        && codebase.class_uses_trait(self_class.as_bytes(), named.name.as_bytes())
+    {
+        named.name = self_class;
+        class_metadata = codebase.get_class_like_by_name(self_class);
+    }
+
     if named.intersection_types.is_none()
         && let Some(class_metadata) = class_metadata
         && class_metadata.kind.is_enum()
@@ -705,20 +895,37 @@ fn resolve_generic_static_type(
         return None;
     };
 
-    let special = classify_special_class_name(named.name.as_bytes());
-    if matches!(special, SpecialClassName::None) && !named.is_static && !named.is_this {
-        return None;
-    }
-
-    if matches!(special, SpecialClassName::None)
-        && !generic_parameter_can_resolve_static(parameter, named.name, codebase)
-    {
-        return None;
-    }
+    let resolves_to_parameter = |member: &TNamedObject| {
+        !matches!(classify_special_class_name(member.name.as_bytes()), SpecialClassName::None)
+            || ((member.is_static || member.is_this)
+                && generic_parameter_can_resolve_static(parameter, member.name, codebase))
+    };
 
     let mut parameter = parameter.clone();
-    for intersection in named.intersection_types.iter().flat_map(|types| types.iter()) {
-        parameter.add_intersection_type(intersection.clone());
+    if resolves_to_parameter(named) {
+        for intersection in named.intersection_types.iter().flat_map(|types| types.iter()) {
+            parameter.add_intersection_type(intersection.clone());
+        }
+
+        return Some(parameter);
+    }
+
+    let intersections = named.intersection_types.as_deref()?;
+    let static_index = intersections.iter().position(
+        |intersection| matches!(intersection, TAtomic::Object(TObject::Named(member)) if resolves_to_parameter(member)),
+    )?;
+
+    let root = TAtomic::Object(TObject::Named(TNamedObject { intersection_types: None, ..named.clone() }));
+    let others = intersections.iter().enumerate().filter(|(index, _)| *index != static_index).map(|(_, member)| member);
+    for member in std::iter::once(&root).chain(others) {
+        let implied = matches!(
+            member,
+            TAtomic::Object(TObject::Named(member)) if generic_parameter_can_resolve_static(&parameter, member.name, codebase)
+        );
+
+        if !implied {
+            parameter.add_intersection_type(member.clone());
+        }
     }
 
     Some(parameter)
@@ -732,6 +939,9 @@ fn generic_parameter_can_resolve_static(
     parameter.constraint.types.iter().any(|atomic| match atomic {
         TAtomic::Object(TObject::Named(object)) => {
             codebase.is_instance_of(object.name.as_bytes(), expected_class.as_bytes())
+                || object.intersection_types.iter().flat_map(|types| types.iter()).any(|intersection| {
+                    matches!(intersection, TAtomic::Object(TObject::Named(member)) if codebase.is_instance_of(member.name.as_bytes(), expected_class.as_bytes()))
+                })
         }
         TAtomic::Object(TObject::Enum(object)) => {
             codebase.is_instance_of(object.name.as_bytes(), expected_class.as_bytes())
@@ -857,9 +1067,12 @@ fn resolve_static_type(
 ) {
     match &options.static_class_type {
         StaticClassType::Exact(static_class)
-            if !check_compatibility || codebase.is_instance_of(static_class.as_bytes(), named.name.as_bytes()) =>
+            if !check_compatibility
+                || (!is_this_type && codebase.is_instance_of(static_class.as_bytes(), named.name.as_bytes())) =>
         {
-            named.name = *static_class;
+            use_own_template_bounds(named, *static_class, codebase);
+            named.name =
+                codebase.get_class_like_by_name(*static_class).map_or(*static_class, |meta| meta.original_name);
             named.is_static = false;
             named.is_this = false;
         }
@@ -894,23 +1107,67 @@ fn resolve_static_type(
                 || (static_obj.type_parameters.is_some() && should_use_static_type_params(named, static_obj, codebase))
             {
                 named.type_parameters.clone_from(&static_obj.type_parameters);
+            } else {
+                use_own_template_bounds(named, static_obj.name, codebase);
             }
 
             named.name = static_obj.name;
-            let effectively_final = is_effectively_final(&static_obj.name, codebase, options);
-            named.is_static = !effectively_final;
-            named.is_this = !effectively_final && is_this_type;
+            let effectively_final = is_effectively_final(codebase.get_class_like_by_name(static_obj.name), options);
+            named.is_static = !effectively_final && (static_obj.is_static || crosses_mixin);
+            named.is_this = named.is_static && is_this_type;
         }
         StaticClassType::Name(static_class)
             if (!check_compatibility || codebase.is_instance_of(static_class.as_bytes(), named.name.as_bytes())) =>
         {
-            named.name = *static_class;
-            let effectively_final = is_effectively_final(static_class, codebase, options);
+            use_own_template_bounds(named, *static_class, codebase);
+            let class_metadata = codebase.get_class_like_by_name(*static_class);
+            named.name = class_metadata.map_or(*static_class, |meta| meta.original_name);
+            let effectively_final = is_effectively_final(class_metadata, options);
             named.is_static = !effectively_final;
             named.is_this = !effectively_final && is_this_type;
         }
         _ => {}
     }
+}
+
+/// Replaces the type arguments of a class with the template bounds of the subclass `static` resolves to.
+fn use_own_template_bounds(named: &mut TNamedObject, static_class: Word, codebase: &CodebaseMetadata) {
+    if named.type_parameters.is_none() || named.name.as_bytes().eq_ignore_ascii_case(static_class.as_bytes()) {
+        return;
+    }
+
+    let written = codebase.get_class_like_by_name(named.name);
+    let arguments = named.type_parameters.take().unwrap_or_default();
+    named.type_parameters = codebase.get_class_like_by_name(static_class).and_then(|metadata| {
+        let bindings = written.and_then(|written| {
+            metadata.template_extended_parameters.get(&written.name).map(|bindings| (written, bindings))
+        });
+
+        (!metadata.template_types.is_empty()).then(|| {
+            metadata
+                .template_types
+                .iter()
+                .map(|(template_name, template)| {
+                    bindings
+                        .and_then(|(written, bindings)| {
+                            let index = written.template_types.keys().position(|written_template| {
+                                bindings.get(written_template).is_some_and(|binding| {
+                                    matches!(
+                                        binding.types.as_ref(),
+                                        [TAtomic::GenericParameter(parameter)]
+                                            if parameter.parameter_name == *template_name
+                                                && parameter.defining_entity == GenericParent::ClassLike(metadata.name)
+                                    )
+                                })
+                            })?;
+
+                            arguments.get(index).filter(|argument| !argument.from_template_fallback()).cloned()
+                        })
+                        .unwrap_or_else(|| template.constraint.clone())
+                })
+                .collect()
+        })
+    });
 }
 
 /// Checks whether a class is effectively final for the purpose of `$this`/`static` resolution.
@@ -920,12 +1177,8 @@ fn resolve_static_type(
 /// - The class is declared `final`
 /// - The class is anonymous
 /// - The method is declared `final`
-fn is_effectively_final(class_name: &Word, codebase: &CodebaseMetadata, options: &TypeExpansionOptions) -> bool {
-    if options.function_is_final {
-        return true;
-    }
-
-    codebase.get_class_like_by_name(*class_name).is_some_and(|meta| meta.name_span.is_none() || meta.flags.is_final())
+fn is_effectively_final(class_metadata: Option<&ClassLikeMetadata>, options: &TypeExpansionOptions) -> bool {
+    options.function_is_final || class_metadata.is_some_and(|meta| meta.name_span.is_none() || meta.flags.is_final())
 }
 
 /// Iterates the class names of an object's intersection types.
@@ -998,18 +1251,15 @@ fn should_use_static_type_params(named: &TNamedObject, static_obj: &TNamedObject
         return true;
     };
 
-    let Some(class_metadata) = codebase.get_class_like_by_name(static_obj.name) else {
+    let Some(class_metadata) =
+        codebase.get_class_like_by_name(named.name).or_else(|| codebase.get_class_like_by_name(static_obj.name))
+    else {
         return false;
     };
 
     let templates = &class_metadata.template_types;
 
-    current_params.len() == templates.len()
-        && current_params.iter().zip(templates.values()).all(|(current, template)| {
-            current.from_template_fallback()
-                || current == &template.constraint
-                || template.default.as_ref().is_some_and(|default| current == default)
-        })
+    current_params.len() == templates.len() && current_params.iter().all(TUnion::from_template_fallback)
 }
 
 /// Expands existing type parameters and fills omitted arguments.
@@ -1025,17 +1275,88 @@ fn expand_or_fill_type_parameters(
 
         if supplied_count < template_count {
             let mut params = named.type_parameters.take().unwrap_or_default().into_vec();
-            params.extend(class_metadata.template_types.values().skip(supplied_count).map(|template| {
-                if let Some(default) = &template.default {
-                    let mut default = default.clone();
-                    default.set_from_template_default(true);
-                    default
-                } else {
-                    let mut constraint = template.constraint.clone();
-                    constraint.set_from_unspecified_template(true);
-                    constraint
+            params.extend(
+                class_metadata
+                    .template_types
+                    .values()
+                    .skip(supplied_count)
+                    .map(|template| template.default.as_ref().unwrap_or(&template.constraint).clone()),
+            );
+
+            let mut bound_by_ancestor = vec![false; template_count];
+            for ancestor in named.intersection_types.iter().flat_map(|types| types.iter()) {
+                let TAtomic::Object(TObject::Named(ancestor)) = ancestor else {
+                    continue;
+                };
+
+                let (Some(ancestor_arguments), Some(ancestor_metadata)) =
+                    (ancestor.get_type_parameters(), codebase.get_class_like_by_name(ancestor.name))
+                else {
+                    continue;
+                };
+
+                let Some(extended) = class_metadata.template_extended_parameters.get(&ancestor_metadata.name) else {
+                    continue;
+                };
+
+                for ((ancestor_template, _), argument) in
+                    ancestor_metadata.template_types.iter().zip(ancestor_arguments)
+                {
+                    if let Some(bound) = extended.get(ancestor_template)
+                        && let [TAtomic::GenericParameter(parameter)] = bound.types.as_ref()
+                        && parameter.defining_entity == GenericParent::ClassLike(class_metadata.name)
+                        && let Some(index) = class_metadata.get_template_index_for_name(parameter.parameter_name)
+                        && index >= supplied_count
+                    {
+                        params[index] = argument.clone();
+                        bound_by_ancestor[index] = true;
+                    }
                 }
-            }));
+            }
+
+            // A default may name any template of the class, before or after it: resolve them against
+            // each other until they settle, one round per template at most.
+            for _ in 0..template_count {
+                if !params[supplied_count..].iter().any(TUnion::has_template_types) {
+                    break;
+                }
+
+                let mut arguments = TemplateResult::default();
+                for (parameter_name, argument) in class_metadata.template_types.keys().zip(&params) {
+                    arguments.add_lower_bound(
+                        *parameter_name,
+                        GenericParent::ClassLike(class_metadata.name),
+                        argument.clone(),
+                    );
+                }
+
+                let mut changed = false;
+                for filled in params[supplied_count..].iter_mut().filter(|filled| filled.has_template_types()) {
+                    let resolved = inferred_type_replacer::replace(filled, &arguments, codebase);
+                    if resolved != *filled {
+                        *filled = resolved;
+                        changed = true;
+                    }
+                }
+
+                if !changed {
+                    break;
+                }
+            }
+
+            for ((filled, template), _) in params[supplied_count..]
+                .iter_mut()
+                .zip(class_metadata.template_types.values().skip(supplied_count))
+                .zip(&bound_by_ancestor[supplied_count..])
+                .filter(|(_, bound)| !**bound)
+            {
+                if template.default.is_some() {
+                    filled.set_from_template_default(true);
+                } else {
+                    filled.set_from_unspecified_template(true);
+                }
+            }
+
             named.type_parameters = Some(params.into_boxed_slice());
         }
     }
@@ -1088,13 +1409,59 @@ fn get_signature_of_function_like_identifier_with_options(
         ),
     };
 
-    Some(get_signature_of_function_like_metadata_with_options(
+    let mut signature = get_signature_of_function_like_metadata_with_options(
         function_like_identifier,
         function_like_metadata,
         codebase,
         &options,
         preserve_parameter_dependencies,
-    ))
+    );
+
+    if let FunctionLikeIdentifier::Method(classlike_name, method_name) = function_like_identifier
+        && let declaring_class = codebase
+            .get_declaring_method_identifier(&MethodIdentifier::new(*classlike_name, *method_name))
+            .get_class_name()
+        && let Some(declaring_trait) =
+            codebase.get_class_like_by_name(declaring_class).filter(|metadata| metadata.kind.is_trait())
+    {
+        let mut candidate = codebase.get_class_like_by_name(*classlike_name);
+        while let Some(candidate_metadata) = candidate
+            && !candidate_metadata.direct_trait_names().any(|name| name == declaring_trait.name)
+        {
+            candidate =
+                candidate_metadata.direct_parent_class.and_then(|parent| codebase.get_class_like_by_name(parent));
+        }
+
+        if let Some(trait_user) = candidate {
+            let rename = |union: &mut TUnion| {
+                let mut renamed = false;
+                for atomic in union.types.to_mut() {
+                    if let TAtomic::Object(TObject::Named(named)) = atomic
+                        && named.name.as_bytes().eq_ignore_ascii_case(declaring_trait.name.as_bytes())
+                    {
+                        named.name = trait_user.original_name;
+                        renamed = true;
+                    }
+                }
+
+                if renamed {
+                    expand_union(codebase, union, &options);
+                }
+            };
+
+            for parameter in signature.get_parameters_mut() {
+                if let Some(parameter_type) = parameter.get_type_signature_mut() {
+                    rename(parameter_type);
+                }
+            }
+
+            if let Some(return_type) = signature.get_return_type_mut() {
+                rename(return_type);
+            }
+        }
+    }
+
+    Some(signature)
 }
 
 #[must_use]
@@ -1214,9 +1581,23 @@ fn expand_value_of(
     let mut target_type = return_type_value_of.get_target_type().clone();
     expand_union(codebase, &mut target_type, options);
 
-    let Some(new_return_types) = TValueOf::get_value_of_targets(&target_type.types, codebase, false) else {
+    let Some(mut new_return_types) = TValueOf::get_value_of_targets(&target_type.types, codebase, false) else {
         return vec![TAtomic::Derived(TDerived::ValueOf(return_type_value_of.clone()))];
     };
+
+    if new_return_types.is_expandable() {
+        let _guard = match target_type.types.as_ref() {
+            [TAtomic::Object(TObject::Enum(TEnum { name, case: Some(case) }))] => {
+                match ConstantExpansionGuard::try_new(*name, *case) {
+                    Some(guard) => Some(guard),
+                    None => return vec![TAtomic::Mixed(TMixed::new())],
+                }
+            }
+            _ => None,
+        };
+
+        expand_union(codebase, &mut new_return_types, options);
+    }
 
     new_return_types.types.into_owned()
 }
@@ -1318,6 +1699,22 @@ fn expand_int_mask_of(
 fn mask_combinations(literal_values: &[i64]) -> Vec<TAtomic> {
     let generalization_limit = usize::from(combiner::CombinerOptions::default().integer_combination_threshold) + 1;
     let mut combinations = TIntMask::calculate_smallest_mask_combinations(literal_values, generalization_limit);
+
+    // Too many combinations to list: give the range they span. With only non-negative flags that is from `0`
+    // to all of them set; negative flags are already listed in full.
+    if combinations.len() >= generalization_limit {
+        let (minimum, maximum) = if literal_values.iter().all(|value| *value >= 0) {
+            (0, literal_values.iter().fold(0, |mask, value| mask | value))
+        } else {
+            TIntMask::calculate_mask_combinations(literal_values)
+                .into_iter()
+                .chain(std::iter::once(0))
+                .fold((i64::MAX, i64::MIN), |(minimum, maximum), value| (minimum.min(value), maximum.max(value)))
+        };
+
+        return vec![TAtomic::Scalar(TScalar::Integer(TInteger::from_bounds(Some(minimum), Some(maximum))))];
+    }
+
     if !combinations.contains(&0) {
         combinations.push(0);
     }
@@ -1331,13 +1728,18 @@ fn expand_properties_of(
     codebase: &CodebaseMetadata,
     options: &TypeExpansionOptions,
 ) -> Vec<TAtomic> {
+    let unexpanded = TAtomic::Derived(TDerived::PropertiesOf(properties_of.clone()));
+    let Some(_guard) = PropertiesOfExpansionGuard::try_new(unexpanded.get_id()) else {
+        return vec![unexpanded];
+    };
+
     let mut target_type = properties_of.get_target_type().clone();
     expand_union(codebase, &mut target_type, options);
 
     let Some(mut keyed_array) =
         TPropertiesOf::get_properties_of_targets(&target_type.types, codebase, properties_of.visibility(), false)
     else {
-        return vec![TAtomic::Derived(TDerived::PropertiesOf(properties_of.clone()))];
+        return vec![unexpanded];
     };
 
     let mut skip_keyed_array = false;
@@ -1353,7 +1755,9 @@ fn expand_properties_of(
 
 #[cold]
 fn expand_alias(alias: &TAlias, codebase: &CodebaseMetadata, options: &TypeExpansionOptions) -> Vec<TAtomic> {
-    let class_name = alias.get_class_name();
+    let class_name = codebase
+        .get_class_like(alias.get_class_name().as_bytes())
+        .map_or(alias.get_class_name(), |class_like| class_like.original_name);
     let alias_name = alias.get_alias_name();
 
     // Check for cycle using the HashSet
@@ -1368,6 +1772,22 @@ fn expand_alias(alias: &TAlias, codebase: &CodebaseMetadata, options: &TypeExpan
     };
 
     let _guard = AliasExpansionGuard::new(class_name, alias_name);
+
+    // Outside the declaring class and its descendants, its templates mean nothing but their bounds.
+    if expanded_union.has_template_types()
+        && options
+            .self_class
+            .is_some_and(|self_class| !codebase.is_instance_of(self_class.as_bytes(), class_name.as_bytes()))
+        && let Some(declaring_class) = codebase.get_class_like(class_name.as_bytes())
+        && !declaring_class.template_types.is_empty()
+    {
+        let mut bounds = crate::ttype::template::TemplateResult::default();
+        for (name, template) in &declaring_class.template_types {
+            bounds.add_lower_bound(*name, template.defining_entity, template.constraint.clone());
+        }
+
+        expanded_union = crate::ttype::template::inferred_type_replacer::replace(&expanded_union, &bounds, codebase);
+    }
 
     expand_union(codebase, &mut expanded_union, options);
 
@@ -1781,11 +2201,7 @@ mod tests {
         expand_union(&codebase, &mut actual, &options);
 
         assert!(actual.types.iter().any(|t| {
-            if let TAtomic::Object(TObject::Named(named)) = t {
-                named.name == ascii_lowercase_word(b"foo")
-            } else {
-                false
-            }
+            if let TAtomic::Object(TObject::Named(named)) = t { named.name == word("Foo") } else { false }
         }));
     }
 
@@ -1802,7 +2218,7 @@ mod tests {
 
         assert!(actual.types.iter().any(|t| {
             if let TAtomic::Object(TObject::Named(named)) = t {
-                named.name == ascii_lowercase_word(b"foo") && named.is_static && !named.is_this
+                named.name == ascii_lowercase_word(b"foo") && !named.is_static && !named.is_this
             } else {
                 false
             }
@@ -1904,11 +2320,7 @@ mod tests {
         expand_union(&codebase, &mut actual, &options);
 
         assert!(actual.types.iter().any(|t| {
-            if let TAtomic::Object(TObject::Named(named)) = t {
-                named.name == ascii_lowercase_word(b"foo")
-            } else {
-                false
-            }
+            if let TAtomic::Object(TObject::Named(named)) = t { named.name == word("Foo") } else { false }
         }));
     }
 
@@ -1929,7 +2341,7 @@ mod tests {
 
         assert!(actual.types.iter().any(|t| {
             if let TAtomic::Object(TObject::Named(named)) = t {
-                named.name == ascii_lowercase_word(b"foo") && !named.is_this
+                named.name == word("Foo") && !named.is_this
             } else {
                 false
             }
@@ -2362,7 +2774,7 @@ mod tests {
         if let TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. })) = &actual.types[0]
             && let TAtomic::Object(TObject::Named(named)) = constraint.as_ref()
         {
-            assert_eq!(named.name, ascii_lowercase_word(b"foo"));
+            assert_eq!(named.name, word("Foo"));
         }
     }
 
@@ -3171,6 +3583,7 @@ mod tests {
             function_is_final: false,
             allow_mixin_static_rebind: false,
             preserve_parameter_dependencies: false,
+            preserve_template_conditionals: false,
         };
 
         let mut actual = input;
@@ -3246,49 +3659,17 @@ mod tests {
     }
 
     #[test]
-    fn bounded_mask_combinations_combine_like_all_combinations() {
-        use crate::ttype::atomic::mixed::truthiness::TMixedTruthiness;
+    fn too_many_mask_combinations_give_their_range() {
+        let range = |minimum, maximum| {
+            vec![TAtomic::Scalar(TScalar::Integer(TInteger::from_bounds(Some(minimum), Some(maximum))))]
+        };
 
-        let codebase = CodebaseMetadata::default();
-        let literal = |value| TAtomic::Scalar(TScalar::literal_int(value));
-        let neighbours: Vec<Vec<TAtomic>> = vec![
-            vec![],
-            vec![TAtomic::Mixed(TMixed::new())],
-            vec![TAtomic::Mixed(TMixed::truthy())],
-            vec![TAtomic::Mixed(TMixed::new().with_truthiness(TMixedTruthiness::Falsy))],
-            vec![TAtomic::Mixed(TMixed::new().with_is_non_null(true))],
-            vec![TAtomic::Mixed(TMixed::isset_from_loop())],
-            vec![TAtomic::Scalar(TScalar::int())],
-            vec![TAtomic::Scalar(TScalar::Integer(TInteger::positive()))],
-            vec![literal(3), literal(-7)],
-            (0..200)
-                .map(|value| TAtomic::Scalar(TScalar::Integer(TInteger::from_bounds(Some(value), Some(value + 10)))))
-                .collect(),
-            vec![TAtomic::Scalar(TScalar::string())],
-            vec![TAtomic::Scalar(TScalar::literal_string(word("a")))],
-            vec![TAtomic::Scalar(TScalar::ArrayKey)],
-            vec![TAtomic::Scalar(TScalar::Numeric)],
-            vec![TAtomic::Scalar(TScalar::Generic)],
-            vec![TAtomic::Scalar(TScalar::bool())],
-            vec![TAtomic::Null],
-            vec![TAtomic::Never],
-        ];
+        assert_eq!(mask_combinations(&[1, 2, 4, 8, 16, 32, 64, 128, 256]), range(0, 511));
 
-        for values in [&[1, 2, 4, 8, 16, 32, 64, 128, 256][..], &[-1024, -512, 1, 2, 4, 8, 16, 32, 64, 128]] {
-            let all: Vec<TAtomic> = TIntMask::calculate_mask_combinations(values).into_iter().map(literal).collect();
-            let bounded = mask_combinations(values);
-            assert!(bounded.len() < all.len());
-
-            for before in &neighbours {
-                for after in &neighbours {
-                    let combine = |mask: &[TAtomic]| {
-                        let types = before.iter().chain(mask).chain(after).cloned().collect();
-                        combiner::combine(types, &codebase, combiner::CombinerOptions::default())
-                    };
-
-                    assert_eq!(combine(&bounded), combine(&all), "{values:?} {before:?} {after:?}");
-                }
-            }
-        }
+        let negative = [-1024, -512, 1, 2, 4, 8, 16, 32, 64, 128];
+        let all = TIntMask::calculate_mask_combinations(&negative);
+        let minimum = all.iter().copied().chain([0]).min().unwrap_or(0);
+        let maximum = all.iter().copied().chain([0]).max().unwrap_or(0);
+        assert_eq!(mask_combinations(&negative), range(minimum, maximum));
     }
 }

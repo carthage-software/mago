@@ -2,12 +2,12 @@
 
 namespace {
     /**
-     * @var string
+     * @var non-empty-string
      */
     const PGSQL_LIBPQ_VERSION = UNKNOWN;
 
     /**
-     * @var string
+     * @var non-empty-string
      */
     #[Deprecated(since: '8.0', message: 'as it is the same as PGSQL_LIBPQ_VERSION')]
     const PGSQL_LIBPQ_VERSION_STR = UNKNOWN;
@@ -453,6 +453,7 @@ namespace {
     /**
      * @return array<string, string|null>
      */
+    #[Mago\AvailableSince(80300)]
     function pg_jit(?PgSql\Connection $connection = null): array {}
 
     function pg_service(?PgSql\Connection $connection = null): string {}
@@ -566,12 +567,12 @@ namespace {
     ): object|false {}
 
     /**
-     * @return array<int, array>
+     * @return list<array<int|string, string|null>>
      */
     function pg_fetch_all(PgSql\Result $result, int $mode = PGSQL_ASSOC): array {}
 
     /**
-     * @return array<int, string|null>
+     * @return list<string|null>
      */
     function pg_fetch_all_columns(PgSql\Result $result, int $field = 0): array {}
 
@@ -809,21 +810,12 @@ namespace {
      */
     function pg_socket(PgSql\Connection $connection) {}
 
-    #[Mago\AvailableSince(80100)]
-    function pg_socket_poll($socket, int $read, int $write, int $timeout = -1): int {}
-
     function pg_consume_input(PgSql\Connection $connection): bool {}
 
     function pg_flush(PgSql\Connection $connection): int|bool {}
 
     #[Mago\AvailableSince(80200)]
     function pg_result_memory_size(PgSql\Result $result): int {}
-
-    #[Mago\AvailableSince(80300)]
-    function pg_change_password(PgSql\Connection $connection, string $user, string $password): bool {}
-
-    #[Mago\AvailableSince(80300)]
-    function pg_jit(PgSql\Connection $connection): array|false {}
 
     /**
      * @return array<string, array>|false
@@ -870,9 +862,6 @@ namespace {
 
     function pg_set_error_context_visibility(PgSql\Connection $connection, int $visibility): int {}
 
-    #[Mago\AvailableSince(80200)]
-    function pg_result_memory_size(PgSql\Result $result): int {}
-
     #[Mago\AvailableSince(80300)]
     function pg_change_password(
         PgSql\Connection $connection,
@@ -897,9 +886,18 @@ namespace {
 }
 
 namespace PgSql {
-    final class Connection {}
+    final class Connection
+    {
+        private function __construct() {}
+    }
 
-    final class Result {}
+    final class Result
+    {
+        private function __construct() {}
+    }
 
-    final class Lob {}
+    final class Lob
+    {
+        private function __construct() {}
+    }
 }

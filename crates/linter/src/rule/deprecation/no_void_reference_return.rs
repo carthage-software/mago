@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_php_version::PHPVersion;
 use mago_php_version::PHPVersionRange;
@@ -27,24 +26,7 @@ pub struct NoVoidReferenceReturnRule {
     cfg: NoVoidReferenceReturnConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoVoidReferenceReturnConfig {
-    pub level: Level,
-}
-
-impl Default for NoVoidReferenceReturnConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for NoVoidReferenceReturnConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoVoidReferenceReturnConfig, Level::Warning);
 
 impl LintRule for NoVoidReferenceReturnRule {
     type Config = NoVoidReferenceReturnConfig;

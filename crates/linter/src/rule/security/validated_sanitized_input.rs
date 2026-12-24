@@ -152,7 +152,7 @@ impl LintRule for ValidatedSanitizedInputRule {
     type Config = ValidatedSanitizedInputConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Validated Sanitized Input",
             code: "validated-sanitized-input",
             description: indoc! {"
@@ -181,9 +181,7 @@ impl LintRule for ValidatedSanitizedInputRule {
             "},
             category: Category::Security,
             requirements: RuleRequirements::Integration(Integration::WordPress),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {

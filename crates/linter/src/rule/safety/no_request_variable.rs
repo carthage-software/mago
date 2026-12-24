@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -24,30 +23,13 @@ pub struct NoRequestVariableRule {
     cfg: NoRequestVariableConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoRequestVariableConfig {
-    pub level: Level,
-}
-
-impl Default for NoRequestVariableConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for NoRequestVariableConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoRequestVariableConfig, Level::Error);
 
 impl LintRule for NoRequestVariableRule {
     type Config = NoRequestVariableConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Request Variable",
             code: "no-request-variable",
             description: indoc! {"
@@ -68,15 +50,11 @@ impl LintRule for NoRequestVariableRule {
             category: Category::Safety,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::DirectVariable];
-
-        TARGETS
+        &[NodeKind::DirectVariable]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax_core::cst::Sequence;
 
@@ -62,8 +61,4 @@ impl<'arena> Document<'arena> {
     }
 }
 
-impl HasSpan for Document<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Document<'_>, span);

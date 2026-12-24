@@ -50,7 +50,7 @@ impl LintRule for InterfaceNameRule {
     type Config = InterfaceNameConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Interface Name",
             code: "interface-name",
             description: indoc! {"
@@ -73,15 +73,11 @@ impl LintRule for InterfaceNameRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Interface];
-
-        TARGETS
+        &[NodeKind::Interface]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

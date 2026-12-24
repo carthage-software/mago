@@ -1,4 +1,5 @@
 use mago_allocator::Arena;
+use mago_php_version::PHPVersion;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -16,6 +17,7 @@ use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::ClassConstantAccess;
 use mago_syntax::cst::ClassLikeConstantSelector;
 use mago_syntax::cst::ClassLikeMemberSelector;
+use mago_syntax::cst::Conditional;
 use mago_syntax::cst::Construct;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Identifier;
@@ -25,6 +27,7 @@ use mago_syntax::cst::MagicConstant;
 use mago_syntax::cst::StringPart;
 use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::UnaryPrefixOperator;
+use mago_syntax_core::utils::parse_literal_integer_as_float;
 use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::ascii_lowercase_constant_name_word;
@@ -36,13 +39,19 @@ use crate::identifier::function_like::FunctionLikeIdentifier;
 use crate::metadata::class_like_constant::ClassLikeConstantMetadata;
 use crate::metadata::constant::ConstantMetadata;
 use crate::scanner::Context;
+use crate::ttype::TType;
+use crate::ttype::TypeRef;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::array::TArray;
+use crate::ttype::atomic::array::key::ArrayKey;
 use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::array::list::TList;
 use crate::ttype::atomic::callable::TCallable;
 use crate::ttype::atomic::derived::TDerived;
+use crate::ttype::atomic::derived::index_access::TIndexAccess;
 use crate::ttype::atomic::derived::value_of::TValueOf;
+use crate::ttype::atomic::object::TObject;
+use crate::ttype::atomic::object::named::TNamedObject;
 use crate::ttype::atomic::reference::TGlobalReferenceSelector;
 use crate::ttype::atomic::reference::TReference;
 use crate::ttype::atomic::reference::TReferenceMemberSelector;
@@ -60,6 +69,8 @@ use crate::ttype::get_false;
 use crate::ttype::get_float;
 use crate::ttype::get_int;
 use crate::ttype::get_int_or_float;
+use crate::ttype::get_int_range;
+use crate::ttype::get_literal_float;
 use crate::ttype::get_literal_int;
 use crate::ttype::get_literal_string;
 use crate::ttype::get_mixed;
@@ -76,6 +87,7 @@ use crate::ttype::get_true;
 use crate::ttype::get_void;
 use crate::ttype::union::TUnion;
 use crate::ttype::wrap_atomic;
+use crate::utils::php_integer_power;
 use crate::utils::str_is_numeric;
 
 /// Returns the type for a predefined literal constant, if known.
@@ -126,7 +138,7 @@ pub(crate) fn is_null_literal(expression: &Expression<'_>) -> bool {
 /// These constants have values that vary across platforms (e.g. 32-bit vs 64-bit),
 /// so their types should be ranges or unions rather than host-specific literals.
 #[inline]
-pub fn get_platform_constant_type(name: &[u8]) -> Option<TUnion> {
+pub fn get_platform_constant_type(name: &[u8], php_version: PHPVersion) -> Option<TUnion> {
     static DIR_SEPARATOR_SLICE: LazyLock<[TAtomic; 2]> = LazyLock::new(|| {
         [
             TAtomic::Scalar(TScalar::String(TString {
@@ -161,7 +173,10 @@ pub fn get_platform_constant_type(name: &[u8]) -> Option<TUnion> {
     const PHP_MAJOR_VERSION_ATOMIC: &TAtomic = &TAtomic::Scalar(TScalar::Integer(TInteger::Range(8, 9)));
     const PHP_ZTS_ATOMIC: &TAtomic = &TAtomic::Scalar(TScalar::Integer(TInteger::Range(0, 1)));
     const PHP_DEBUG_ATOMIC: &TAtomic = &TAtomic::Scalar(TScalar::Integer(TInteger::Range(0, 1)));
-    const PHP_INT_SIZE_ATOMIC: &TAtomic = &TAtomic::Scalar(TScalar::Integer(TInteger::Range(4, 8)));
+    const PHP_INT_SIZE_SLICE: &[TAtomic] = &[
+        TAtomic::Scalar(TScalar::Integer(TInteger::Literal(4))),
+        TAtomic::Scalar(TScalar::Integer(TInteger::Literal(8))),
+    ];
     const PHP_WINDOWS_VERSION_MAJOR_ATOMIC: &TAtomic = &TAtomic::Scalar(TScalar::Integer(TInteger::Range(4, 6)));
     const PHP_WINDOWS_VERSION_MINOR_SLICE: &[TAtomic] = &[
         TAtomic::Scalar(TScalar::Integer(TInteger::Literal(0))),
@@ -200,17 +215,28 @@ pub fn get_platform_constant_type(name: &[u8]) -> Option<TUnion> {
         | b"PHP_VERSION"
         | b"PHP_SAPI"
         | b"PHP_SYSCONFDIR"
+        | b"PASSWORD_ARGON2_PROVIDER"
         | b"ICONV_IMPL"
         | b"LIBXML_DOTTED_VERSION"
+        | b"LIBXML_LOADED_VERSION"
+        | b"ICONV_VERSION"
+        | b"OPENSSL_VERSION_TEXT"
+        | b"GD_VERSION"
+        | b"INTL_ICU_VERSION"
+        | b"LIBZIP_VERSION"
+        | b"MB_ONIGURUMA_VERSION"
+        | b"SODIUM_LIBRARY_VERSION"
         | b"PCRE_VERSION" => Some(get_non_empty_string()),
         b"STDIN" | b"STDOUT" | b"STDERR" => Some(get_open_resource()),
-        b"NAN" | b"PHP_FLOAT_EPSILON" | b"INF" => Some(get_float()),
+        b"INF" => Some(get_literal_float(f64::INFINITY)),
+        b"NAN" => Some(get_literal_float(f64::NAN)),
         b"PHP_VERSION_ID" => Some(get_positive_int()),
         b"PHP_RELEASE_VERSION" | b"PHP_MINOR_VERSION" => Some(get_non_negative_int()),
         b"PHP_MAJOR_VERSION" => Some(TUnion::from_single(Cow::Borrowed(PHP_MAJOR_VERSION_ATOMIC))),
+        b"PHP_ZTS" | b"PHP_DEBUG" if php_version >= PHPVersion::PHP84 => Some(get_bool()),
         b"PHP_ZTS" => Some(TUnion::from_single(Cow::Borrowed(PHP_ZTS_ATOMIC))),
         b"PHP_DEBUG" => Some(TUnion::from_single(Cow::Borrowed(PHP_DEBUG_ATOMIC))),
-        b"PHP_INT_SIZE" => Some(TUnion::from_single(Cow::Borrowed(PHP_INT_SIZE_ATOMIC))),
+        b"PHP_INT_SIZE" => Some(TUnion::new(Cow::Borrowed(PHP_INT_SIZE_SLICE))),
         b"PHP_WINDOWS_VERSION_MAJOR" => Some(TUnion::from_single(Cow::Borrowed(PHP_WINDOWS_VERSION_MAJOR_ATOMIC))),
         b"DIRECTORY_SEPARATOR" => Some(TUnion::new(Cow::Borrowed(DIR_SEPARATOR_SLICE.as_slice()))),
         b"PHP_INT_MAX" => Some(TUnion::new(Cow::Borrowed(PHP_INT_MAX_SLICE))),
@@ -253,12 +279,13 @@ pub(super) fn infer_with_class_constants<'arena, A>(
     scope: &NamespaceScope,
     expression: &'arena Expression<'arena>,
     enclosing_class: Option<Word>,
+    constants: Option<&WordMap<ConstantMetadata>>,
     class_constants: &WordMap<ClassLikeConstantMetadata>,
 ) -> Option<TUnion>
 where
     A: Arena,
 {
-    infer_with_constant_sources(context, scope, expression, enclosing_class, None, Some(class_constants))
+    infer_with_constant_sources(context, scope, expression, enclosing_class, constants, Some(class_constants))
 }
 
 #[inline]
@@ -332,10 +359,17 @@ where
                 })
             }
             Literal::Integer(literal_integer) => Some(match literal_integer.value {
-                Some(value) => get_literal_int(value as i64),
+                Some(value) => match i64::try_from(value) {
+                    Ok(value) => get_literal_int(value),
+                    Err(_) => {
+                        get_literal_float(parse_literal_integer_as_float(literal_integer.raw).unwrap_or(value as f64))
+                    }
+                },
                 None => get_int_or_float(),
             }),
-            Literal::Float(_) => Some(get_float()),
+            Literal::Float(literal_float) => Some(TUnion::from_single(Cow::Owned(TAtomic::Scalar(TScalar::Float(
+                TFloat::literal(*literal_float.value),
+            ))))),
             Literal::True(_) => Some(get_true()),
             Literal::False(_) => Some(get_false()),
             Literal::Null(_) => Some(get_null()),
@@ -355,7 +389,8 @@ where
         }
         Expression::UnaryPrefix(UnaryPrefix { operator, operand }) => {
             let operand_type =
-                infer_with_constant_sources(context, scope, operand, enclosing_class, constants, class_constants)?;
+                infer_with_constant_sources(context, scope, operand, enclosing_class, constants, class_constants)
+                    .unwrap_or_else(get_mixed);
 
             match operator {
                 UnaryPrefixOperator::Plus(_) => {
@@ -371,17 +406,38 @@ where
                 }
                 UnaryPrefixOperator::Negation(_) => {
                     Some(if let Some(operand_value) = operand_type.get_single_literal_int_value() {
-                        get_literal_int(operand_value.wrapping_neg())
+                        operand_value
+                            .checked_neg()
+                            .map_or_else(|| get_literal_float(-(operand_value as f64)), get_literal_int)
                     } else if let Some(operand_value) = operand_type.get_single_literal_float_value() {
                         TUnion::from_single(Cow::Owned(TAtomic::Scalar(TScalar::Float(TFloat::literal(
                             -operand_value,
                         )))))
-                    } else if operand_type.is_numeric() {
-                        get_int_or_float()
                     } else {
-                        operand_type
+                        get_int_or_float()
                     })
                 }
+                UnaryPrefixOperator::BitwiseNot(_) => Some(
+                    if operand_type.types.iter().all(|atomic| {
+                        matches!(
+                            atomic,
+                            TAtomic::Scalar(
+                                TScalar::Integer(_)
+                                    | TScalar::Float(_)
+                                    | TScalar::String(_)
+                                    | TScalar::ClassLikeString(_)
+                                    | TScalar::Numeric
+                                    | TScalar::ArrayKey
+                            )
+                        )
+                    }) {
+                        let mut results = Vec::with_capacity(operand_type.types.len());
+                        crate::ttype::bitwise_not_atomics(&operand_type.types, &mut results);
+                        TUnion::from_vec(results)
+                    } else {
+                        get_int()
+                    },
+                ),
                 UnaryPrefixOperator::ArrayCast(_, _) => Some(get_mixed_keyed_array()),
                 UnaryPrefixOperator::BoolCast(_, _) => Some(get_bool()),
                 UnaryPrefixOperator::BooleanCast(_, _) => Some(get_bool()),
@@ -497,32 +553,217 @@ where
             let lhs = infer_with_constant_sources(context, scope, lhs, enclosing_class, constants, class_constants);
             let rhs = infer_with_constant_sources(context, scope, rhs, enclosing_class, constants, class_constants);
 
-            match (
-                lhs.and_then(|v| v.get_single_literal_int_value()),
-                rhs.and_then(|v| v.get_single_literal_int_value()),
-            ) {
-                (Some(lhs_val), Some(rhs_val)) => {
-                    let result = match operator {
-                        BinaryOperator::Addition(_) => lhs_val.checked_add(rhs_val),
-                        BinaryOperator::Subtraction(_) => lhs_val.checked_sub(rhs_val),
-                        BinaryOperator::Multiplication(_) => lhs_val.checked_mul(rhs_val),
-                        #[allow(clippy::modulo_arithmetic)]
-                        BinaryOperator::Modulo(_) if rhs_val != 0 => Some(lhs_val % rhs_val),
-                        BinaryOperator::Exponentiation(_) if rhs_val >= 0 => lhs_val.checked_pow(rhs_val as u32),
-                        BinaryOperator::Division(_) if rhs_val != 0 && lhs_val % rhs_val == 0 => {
-                            Some(lhs_val / rhs_val)
-                        }
-                        _ => None,
-                    };
-
-                    match result {
-                        Some(v) => Some(get_literal_int(v)),
-                        None => Some(get_int_or_float()),
-                    }
-                }
-                // Can't compute - return int|float
-                _ => Some(get_int_or_float()),
+            let is_array = |side: &Option<TUnion>| {
+                side.as_ref().is_some_and(|side| side.types.iter().all(|atomic| matches!(atomic, TAtomic::Array(_))))
+            };
+            if matches!(operator, BinaryOperator::Addition(_)) && (is_array(&lhs) || is_array(&rhs)) {
+                return Some(add_constant_arrays(lhs.as_ref(), rhs.as_ref()).unwrap_or_else(get_mixed_keyed_array));
             }
+
+            let literals = (
+                lhs.as_ref().and_then(TUnion::get_single_literal_int_value),
+                rhs.as_ref().and_then(TUnion::get_single_literal_int_value),
+            );
+            let literal_result = match literals {
+                (Some(lhs_val), Some(rhs_val)) => match operator {
+                    BinaryOperator::Addition(_) => lhs_val.checked_add(rhs_val),
+                    BinaryOperator::Subtraction(_) => lhs_val.checked_sub(rhs_val),
+                    BinaryOperator::Multiplication(_) => lhs_val.checked_mul(rhs_val),
+                    BinaryOperator::Modulo(_) if rhs_val != 0 => Some(lhs_val.wrapping_rem(rhs_val)),
+                    BinaryOperator::Exponentiation(_) if rhs_val >= 0 => {
+                        u32::try_from(rhs_val).ok().and_then(|exponent| lhs_val.checked_pow(exponent))
+                    }
+                    BinaryOperator::Division(_) if lhs_val.checked_rem(rhs_val) == Some(0) => {
+                        lhs_val.checked_div(rhs_val)
+                    }
+                    _ => None,
+                },
+                _ => None,
+            };
+
+            let both_int = lhs.as_ref().is_some_and(TUnion::is_int)
+                && rhs.as_ref().is_some_and(TUnion::is_int)
+                && !matches!(literals, (Some(_), Some(_)));
+
+            let number = |union: &Option<TUnion>| {
+                let union = union.as_ref()?;
+                union
+                    .get_single_literal_int_value()
+                    .map(|value| value as f64)
+                    .or_else(|| union.get_single_literal_float_value())
+            };
+
+            // A float operand, an inexact division or an int overflow gives the float PHP computes.
+            let integer_power = match (operator, literals) {
+                (BinaryOperator::Exponentiation(_), (Some(base), Some(exponent))) => {
+                    u64::try_from(exponent).ok().and_then(|exponent| php_integer_power(base, exponent).err())
+                }
+                _ => None,
+            };
+
+            let float_result = integer_power.or_else(|| {
+                number(&lhs).zip(number(&rhs)).and_then(|(lhs, rhs)| match operator {
+                    BinaryOperator::Addition(_) => Some(lhs + rhs),
+                    BinaryOperator::Subtraction(_) => Some(lhs - rhs),
+                    BinaryOperator::Multiplication(_) => Some(lhs * rhs),
+                    BinaryOperator::Division(_) if rhs != 0.0 => Some(lhs / rhs),
+                    BinaryOperator::Exponentiation(_) => Some(lhs.powf(rhs)),
+                    _ => None,
+                })
+            });
+
+            Some(match literal_result {
+                Some(value) => get_literal_int(value),
+                None if matches!(operator, BinaryOperator::Modulo(_)) => get_int(),
+                None if let Some(value) = float_result => {
+                    TUnion::from_single(Cow::Owned(TAtomic::Scalar(TScalar::Float(TFloat::literal(value)))))
+                }
+                None if both_int
+                    && matches!(
+                        operator,
+                        BinaryOperator::Addition(_)
+                            | BinaryOperator::Subtraction(_)
+                            | BinaryOperator::Multiplication(_)
+                    ) =>
+                {
+                    get_int()
+                }
+                None => get_int_or_float(),
+            })
+        }
+        Expression::ArrayAccess(array_access) => {
+            let array_type = infer_with_constant_sources(
+                context,
+                scope,
+                array_access.array,
+                enclosing_class,
+                constants,
+                class_constants,
+            )?;
+            let index_type = infer_with_constant_sources(
+                context,
+                scope,
+                array_access.index,
+                enclosing_class,
+                constants,
+                class_constants,
+            )?;
+
+            if array_type.types.iter().any(|atomic| matches!(atomic, TAtomic::Reference(_))) {
+                return Some(wrap_atomic(TAtomic::Derived(TDerived::IndexAccess(TIndexAccess::new(
+                    array_type, index_type,
+                )))));
+            }
+
+            let key = if let Some(index) = index_type.get_single_literal_int_value() {
+                ArrayKey::Integer(index)
+            } else {
+                ArrayKey::String(word(index_type.get_single_literal_string_value()?))
+            };
+
+            let (optional, element_type) = match (array_type.is_single().then(|| array_type.get_single())?, key) {
+                (TAtomic::Array(TArray::List(list)), ArrayKey::Integer(index)) => {
+                    list.known_elements.as_ref()?.get(&usize::try_from(index).ok()?)?
+                }
+                (TAtomic::Array(TArray::Keyed(keyed)), key) => keyed.known_items.as_ref()?.get(&key)?,
+                _ => return None,
+            };
+
+            (!optional).then(|| element_type.clone())
+        }
+        Expression::Parenthesized(parenthesized) => infer_with_constant_sources(
+            context,
+            scope,
+            parenthesized.expression,
+            enclosing_class,
+            constants,
+            class_constants,
+        ),
+        Expression::Binary(Binary { operator: BinaryOperator::Spaceship(_), lhs, rhs }) => {
+            let lhs = infer_with_constant_sources(context, scope, lhs, enclosing_class, constants, class_constants)
+                .and_then(|lhs| lhs.get_single_literal_int_value());
+            let rhs = infer_with_constant_sources(context, scope, rhs, enclosing_class, constants, class_constants)
+                .and_then(|rhs| rhs.get_single_literal_int_value());
+
+            Some(match (lhs, rhs) {
+                (Some(lhs), Some(rhs)) => get_literal_int(lhs.cmp(&rhs) as i64),
+                _ => get_int_range(Some(-1), Some(1)),
+            })
+        }
+        Expression::Binary(Binary { operator: BinaryOperator::NullCoalesce(_), lhs, rhs }) => {
+            let lhs = infer_with_constant_sources(context, scope, lhs, enclosing_class, constants, class_constants);
+            let mut types: Vec<TAtomic> = match lhs {
+                Some(lhs) if lhs.is_null() => vec![],
+                Some(lhs)
+                    if lhs.types.iter().all(|atomic| {
+                        matches!(
+                            atomic,
+                            TAtomic::Null
+                                | TAtomic::Scalar(_)
+                                | TAtomic::Array(_)
+                                | TAtomic::Object(_)
+                                | TAtomic::Reference(TReference::Member { .. })
+                        )
+                    }) =>
+                {
+                    let has_reference = lhs.types.iter().any(|atomic| matches!(atomic, TAtomic::Reference(_)));
+                    if !has_reference && !lhs.types.contains(&TAtomic::Null) {
+                        return Some(lhs);
+                    }
+
+                    lhs.types.iter().filter(|atomic| !atomic.is_null()).cloned().collect()
+                }
+                _ => return None,
+            };
+
+            let rhs = infer_with_constant_sources(context, scope, rhs, enclosing_class, constants, class_constants)?;
+            for atomic in rhs.types.iter() {
+                if !types.contains(atomic) {
+                    types.push(atomic.clone());
+                }
+            }
+
+            Some(TUnion::from_vec(types))
+        }
+        Expression::Binary(Binary { operator, .. }) if operator.is_comparison() || operator.is_logical() => {
+            Some(get_bool())
+        }
+        Expression::Conditional(Conditional { condition, then, r#else, .. }) => {
+            let condition_type =
+                infer_with_constant_sources(context, scope, condition, enclosing_class, constants, class_constants);
+            if condition_type.as_ref().is_some_and(TUnion::is_always_falsy) {
+                return infer_with_constant_sources(
+                    context,
+                    scope,
+                    r#else,
+                    enclosing_class,
+                    constants,
+                    class_constants,
+                );
+            }
+
+            let then_type = match then {
+                Some(then) => {
+                    infer_with_constant_sources(context, scope, then, enclosing_class, constants, class_constants)?
+                }
+                None => TUnion::from_vec(condition_type.as_ref()?.get_truthy_types()),
+            };
+
+            if condition_type.as_ref().is_some_and(TUnion::is_always_truthy) {
+                return Some(then_type);
+            }
+
+            let else_type =
+                infer_with_constant_sources(context, scope, r#else, enclosing_class, constants, class_constants)?;
+
+            let mut types = then_type.types.into_owned();
+            for atomic in else_type.types.iter() {
+                if !types.contains(atomic) {
+                    types.push(atomic.clone());
+                }
+            }
+
+            Some(TUnion::from_vec(types))
         }
         Expression::Construct(construct) => match construct {
             Construct::Isset(_) => Some(get_bool()),
@@ -530,7 +771,9 @@ where
             Construct::Print(_) => Some(get_literal_int(1)),
             _ => None,
         },
-        Expression::ConstantAccess(access) => infer_constant(context.resolved_names, &access.name, constants),
+        Expression::ConstantAccess(access) => {
+            infer_constant(context.resolved_names, &access.name, constants, context.php_version)
+        }
         Expression::Access(Access::ClassConstant(ClassConstantAccess {
             class,
             constant: ClassLikeConstantSelector::Identifier(identifier),
@@ -548,8 +791,12 @@ where
                 && enclosing_class.is_some_and(|class_name| class_name_str.eq_ignore_ascii_case(class_name.as_bytes()))
                 && let Some(constant) = class_constants.get(&word(identifier.value))
                 && let Some(inferred_type) = &constant.inferred_type
+                && !inferred_type
+                    .get_all_child_nodes()
+                    .iter()
+                    .any(|node| matches!(node, TypeRef::Atomic(TAtomic::Reference(_))))
             {
-                return Some(wrap_atomic(inferred_type.clone()));
+                return Some(inferred_type.clone());
             }
 
             Some(wrap_atomic(if identifier.value.eq_ignore_ascii_case(b"class") {
@@ -586,6 +833,15 @@ where
             let ClassLikeMemberSelector::Identifier(property_name) = &property_access.property else {
                 return None;
             };
+
+            if property_name.value == b"name"
+                && let Expression::Access(Access::ClassConstant(ClassConstantAccess {
+                    constant: ClassLikeConstantSelector::Identifier(case_name),
+                    ..
+                })) = property_access.object
+            {
+                return Some(get_literal_string(word(case_name.value)));
+            }
 
             if !property_name.value.eq_ignore_ascii_case(b"value") {
                 return None;
@@ -663,9 +919,117 @@ where
         {
             let mut known_items = BTreeMap::new();
             let mut unknown_key_values = Vec::new();
+            let mut next_free_key = (context.php_version < PHPVersion::PHP83).then_some(0i64);
+            let mut keys_lost = false;
+            let mut is_list = true;
+            let mut unknown_spread = false;
             for element in elements {
-                let ArrayElement::KeyValue(element) = element else {
-                    return None;
+                let element = match element {
+                    ArrayElement::KeyValue(element) => {
+                        is_list = false;
+                        element
+                    }
+                    ArrayElement::Variadic(element) => {
+                        let spread = infer_with_constant_sources(
+                            context,
+                            scope,
+                            element.value,
+                            enclosing_class,
+                            constants,
+                            class_constants,
+                        );
+
+                        match spread.as_ref().map(|spread| spread.types.as_ref()) {
+                            Some([TAtomic::Array(TArray::List(list))])
+                                if list.element_type.is_never()
+                                    && list
+                                        .known_elements
+                                        .as_ref()
+                                        .is_some_and(|elements| elements.values().all(|(optional, _)| !optional)) =>
+                            {
+                                for (_, value_type) in list.known_elements.iter().flat_map(|elements| elements.values())
+                                {
+                                    if keys_lost {
+                                        unknown_key_values.push(value_type.clone());
+                                    } else {
+                                        let key = next_free_key.unwrap_or(0);
+                                        known_items.insert(ArrayKey::Integer(key), (false, value_type.clone()));
+                                        next_free_key = Some(key.checked_add(1)?);
+                                    }
+                                }
+                            }
+                            Some([TAtomic::Array(TArray::Keyed(keyed))])
+                                if keyed.parameters.is_none()
+                                    && keyed.known_items.as_ref().is_some_and(|items| {
+                                        items
+                                            .iter()
+                                            .all(|(key, (optional, _))| !optional && matches!(key, ArrayKey::String(_)))
+                                    }) =>
+                            {
+                                is_list = false;
+                                for (key, item) in keyed.known_items.iter().flat_map(|items| items.iter()) {
+                                    known_items.insert(*key, item.clone());
+                                }
+                            }
+                            Some([TAtomic::Array(array)]) => {
+                                let (known, rest) = match array {
+                                    TArray::List(list) => (
+                                        list.known_elements
+                                            .iter()
+                                            .flat_map(|elements| elements.values())
+                                            .collect::<Vec<_>>(),
+                                        Some(list.element_type.as_ref()),
+                                    ),
+                                    TArray::Keyed(keyed) => (
+                                        keyed.known_items.iter().flat_map(|items| items.values()).collect(),
+                                        keyed.parameters.as_ref().map(|(_, value)| value.as_ref()),
+                                    ),
+                                };
+
+                                let values = known
+                                    .into_iter()
+                                    .map(|(_, value)| value)
+                                    .chain(rest.filter(|rest| !rest.is_never()))
+                                    .cloned()
+                                    .collect::<Vec<_>>();
+
+                                if !values.is_empty() {
+                                    is_list &= matches!(array, TArray::List(_));
+                                    unknown_spread = true;
+                                    unknown_key_values.extend(values);
+                                }
+                            }
+                            _ => {
+                                is_list = false;
+                                unknown_spread = true;
+                                unknown_key_values.push(get_mixed());
+                            }
+                        }
+
+                        continue;
+                    }
+                    ArrayElement::Value(element) => {
+                        let value_type = infer_with_constant_sources(
+                            context,
+                            scope,
+                            element.value,
+                            enclosing_class,
+                            constants,
+                            class_constants,
+                        )
+                        .unwrap_or_else(get_mixed);
+
+                        if keys_lost {
+                            unknown_key_values.push(value_type);
+                        } else {
+                            let key = next_free_key.unwrap_or(0);
+                            known_items.insert(ArrayKey::Integer(key), (false, value_type));
+                            next_free_key = Some(key.checked_add(1)?);
+                        }
+
+                        continue;
+                    }
+                    _ => return None,
                 };
 
                 let value_type = infer_with_constant_sources(
@@ -686,36 +1050,92 @@ where
                     constants,
                     class_constants,
                 )
-                .and_then(|v| v.get_single_array_key()) else {
+                .and_then(|v| {
+                    v.get_single_array_key().or_else(|| match v.types.as_ref() {
+                        [atomic] if atomic.is_true() => Some(ArrayKey::Integer(1)),
+                        [atomic] if atomic.is_false() => Some(ArrayKey::Integer(0)),
+                        [TAtomic::Null] => Some(ArrayKey::String(word(""))),
+                        [TAtomic::Scalar(TScalar::Float(float))] => float
+                            .get_literal_value()
+                            .filter(|value| value.is_finite() && value.abs() < 9.2e18)
+                            .map(|value| ArrayKey::Integer(value as i64)),
+                        [
+                            TAtomic::Reference(TReference::Member {
+                                class_like_name,
+                                member_selector: TReferenceMemberSelector::Identifier(constant_name),
+                            }),
+                        ] => Some(ArrayKey::ClassLikeConstant {
+                            class_like_name: *class_like_name,
+                            constant_name: *constant_name,
+                        }),
+                        _ => None,
+                    })
+                }) else {
                     unknown_key_values.push(value_type);
+                    keys_lost = true;
                     continue;
                 };
 
-                known_items.insert(key_type, (false, value_type));
-
-                if known_items.len() > 100 {
-                    return None;
+                match key_type {
+                    ArrayKey::Integer(key) if next_free_key.is_none_or(|next| key >= next) => {
+                        next_free_key = Some(key.checked_add(1)?);
+                    }
+                    ArrayKey::ClassLikeConstant { .. } => keys_lost = true,
+                    _ => {}
                 }
+
+                known_items.insert(key_type, (false, value_type));
+            }
+
+            let non_empty = !known_items.is_empty();
+            if unknown_spread {
+                unknown_key_values.extend(std::mem::take(&mut known_items).into_values().map(|(_, value)| value));
+            }
+
+            if is_list {
+                if !unknown_spread {
+                    let entries = known_items
+                        .into_iter()
+                        .filter_map(|(key, item)| match key {
+                            ArrayKey::Integer(index) => usize::try_from(index).ok().map(|index| (index, item)),
+                            _ => None,
+                        })
+                        .collect::<BTreeMap<_, _>>();
+
+                    return Some(wrap_atomic(TAtomic::Array(TArray::List(TList {
+                        known_count: Some(entries.len()),
+                        known_elements: Some(entries.into()),
+                        element_type: Arc::new(get_never()),
+                        non_empty,
+                    }))));
+                }
+
+                return Some(wrap_atomic(TAtomic::Array(TArray::List(TList {
+                    known_count: None,
+                    known_elements: None,
+                    element_type: Arc::new(union_of(unknown_key_values)),
+                    non_empty,
+                }))));
             }
 
             let mut keyed_array = TKeyedArray::new();
-            keyed_array.non_empty = !known_items.is_empty();
+            keyed_array.non_empty = non_empty;
             if !known_items.is_empty() {
                 keyed_array.known_items = Some(known_items.into());
             }
 
             if !unknown_key_values.is_empty() {
-                let mut value_parameter_types = vec![];
-                for value_type in unknown_key_values {
-                    value_parameter_types.extend(value_type.types.into_owned());
-                }
-
-                keyed_array.parameters =
-                    Some((Arc::new(get_arraykey()), Arc::new(TUnion::from_vec(value_parameter_types))))
+                keyed_array.parameters = Some((Arc::new(get_arraykey()), Arc::new(union_of(unknown_key_values))));
             }
 
             Some(TUnion::from_single(Cow::Owned(TAtomic::Array(TArray::Keyed(keyed_array)))))
         }
+        Expression::Instantiation(instantiation) => match instantiation.class {
+            Expression::Identifier(identifier) => Some(wrap_atomic(TAtomic::Object(TObject::Named(
+                TNamedObject::new(word(context.resolved_names.get(identifier))),
+            )))),
+            _ => None,
+        },
         Expression::Closure(closure) => Some(wrap_atomic(TAtomic::Callable(TCallable::Alias(
             FunctionLikeIdentifier::for_closure(context.file, closure.span()),
         )))),
@@ -731,6 +1151,7 @@ fn infer_constant<'ctx, 'arena>(
     names: &'ctx ResolvedNames<'arena>,
     constant: &'ctx Identifier<'arena>,
     constants_map: Option<&WordMap<ConstantMetadata>>,
+    php_version: PHPVersion,
 ) -> Option<TUnion> {
     let (short_name, fqn) = if names.is_imported(constant) {
         (names.get(constant), names.get(constant))
@@ -744,17 +1165,23 @@ fn infer_constant<'ctx, 'arena>(
         return Some(t);
     }
 
-    if let Some(t) = get_platform_constant_type(short_name) {
+    if fqn.trim_prefix(b"\\") == short_name
+        && let Some(t) = get_platform_constant_type(short_name, php_version)
+    {
         return Some(t);
     }
 
     if let Some(constants) = constants_map {
-        let normalized_name = ascii_lowercase_constant_name_word(fqn);
+        // An unqualified name in a namespace falls back to the global constant, as in PHP.
+        let global_fallback =
+            (constant.is_local() && !names.is_imported(constant) && fqn != constant.value()).then(|| constant.value());
 
-        if let Some(constant_metadata) = constants.get(&normalized_name)
-            && let Some(inferred_type) = &constant_metadata.inferred_type
-        {
-            return Some(inferred_type.clone());
+        for name in std::iter::once(fqn).chain(global_fallback) {
+            if let Some(constant_metadata) = constants.get(&ascii_lowercase_constant_name_word(name))
+                && let Some(inferred_type) = &constant_metadata.inferred_type
+            {
+                return Some(inferred_type.clone());
+            }
         }
     }
 
@@ -766,6 +1193,14 @@ fn infer_constant<'ctx, 'arena>(
     };
 
     Some(wrap_atomic(TAtomic::Reference(TReference::Global { selector })))
+}
+
+fn union_of(values: Vec<TUnion>) -> TUnion {
+    if values.iter().any(TUnion::is_mixed) {
+        return get_mixed();
+    }
+
+    TUnion::from_vec(values.into_iter().flat_map(|value| value.types.into_owned()).collect())
 }
 
 #[inline]
@@ -782,8 +1217,50 @@ fn is_list_array_expression(expression: &Expression) -> bool {
 fn is_keyed_array_expression(expression: &Expression) -> bool {
     match expression {
         Expression::Array(Array { elements, .. }) | Expression::LegacyArray(LegacyArray { elements, .. }) => {
-            elements.iter().all(|element| matches!(element, ArrayElement::KeyValue(_)))
+            elements.iter().all(|element| {
+                matches!(element, ArrayElement::KeyValue(_) | ArrayElement::Value(_) | ArrayElement::Variadic(_))
+            })
         }
         _ => false,
     }
+}
+
+/// The `+` of two arrays whose items are all known: the left array's items, then the right array's new keys.
+fn add_constant_arrays(lhs: Option<&TUnion>, rhs: Option<&TUnion>) -> Option<TUnion> {
+    let known_items = |side: Option<&TUnion>| -> Option<BTreeMap<ArrayKey, (bool, TUnion)>> {
+        let side = side?;
+        if side.types.len() != 1 {
+            return None;
+        }
+
+        match &side.types[0] {
+            TAtomic::Array(TArray::Keyed(TKeyedArray { known_items, parameters: None, .. })) => {
+                Some(known_items.as_deref().cloned().unwrap_or_default())
+            }
+            TAtomic::Array(TArray::List(TList { known_elements, element_type, .. })) if element_type.is_never() => {
+                Some(
+                    known_elements
+                        .as_deref()
+                        .into_iter()
+                        .flatten()
+                        .map(|(index, item)| (ArrayKey::Integer(*index as i64), item.clone()))
+                        .collect(),
+                )
+            }
+            _ => None,
+        }
+    };
+
+    let mut items = known_items(lhs)?;
+    for (key, item) in known_items(rhs)? {
+        items.entry(key).or_insert(item);
+    }
+
+    let non_empty = items.values().any(|(optional, _)| !optional);
+    Some(wrap_atomic(TAtomic::Array(TArray::Keyed(TKeyedArray {
+        known_items: (!items.is_empty()).then(|| Arc::new(items)),
+        parameters: None,
+        non_empty,
+        known_non_list: false,
+    }))))
 }

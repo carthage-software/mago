@@ -6,6 +6,7 @@ use crate::cst::Call;
 use crate::cst::ClassLikeConstantSelector;
 use crate::cst::ClassLikeMemberSelector;
 use crate::cst::Construct;
+use crate::cst::DeclareBody;
 use crate::cst::Expression;
 use crate::cst::ForBody;
 use crate::cst::ForeachBody;
@@ -119,11 +120,33 @@ pub fn statement_has_yield(statement: &Statement) -> bool {
 
             false
         }
-        Statement::Foreach(foreach) => match &foreach.body {
-            ForeachBody::Statement(statement) => statement_has_yield(statement),
-            ForeachBody::ColonDelimited(foreach_colon_delimited_body) => {
-                foreach_colon_delimited_body.statements.iter().any(statement_has_yield)
-            }
+        Statement::Foreach(foreach) => {
+            expression_has_yield(foreach.expression)
+                || match &foreach.body {
+                    ForeachBody::Statement(statement) => statement_has_yield(statement),
+                    ForeachBody::ColonDelimited(foreach_colon_delimited_body) => {
+                        foreach_colon_delimited_body.statements.iter().any(statement_has_yield)
+                    }
+                }
+        }
+        Statement::For(r#for)
+            if r#for
+                .initializations
+                .iter()
+                .chain(r#for.conditions.iter())
+                .chain(r#for.increments.iter())
+                .any(|expression| expression_has_yield(expression)) =>
+        {
+            true
+        }
+        Statement::While(r#while) if expression_has_yield(r#while.condition) => true,
+        Statement::DoWhile(do_while) if expression_has_yield(do_while.condition) => true,
+        Statement::Switch(switch) if expression_has_yield(switch.expression) => true,
+        Statement::If(r#if) if expression_has_yield(r#if.condition) => true,
+        Statement::Echo(echo) => echo.values.iter().any(|value| expression_has_yield(value)),
+        Statement::Declare(declare) => match &declare.body {
+            DeclareBody::Statement(statement) => statement_has_yield(statement),
+            DeclareBody::ColonDelimited(body) => body.statements.iter().any(statement_has_yield),
         },
         Statement::For(r#for) => match &r#for.body {
             ForBody::Statement(statement) => statement_has_yield(statement),
@@ -147,6 +170,10 @@ pub fn statement_has_yield(statement: &Statement) -> bool {
             for case in cases {
                 match &case {
                     SwitchCase::Expression(switch_expression_case) => {
+                        if expression_has_yield(switch_expression_case.expression) {
+                            return true;
+                        }
+
                         for statement in &switch_expression_case.statements {
                             if statement_has_yield(statement) {
                                 return true;
@@ -172,7 +199,7 @@ pub fn statement_has_yield(statement: &Statement) -> bool {
                 }
 
                 for else_if in &if_statement_body.else_if_clauses {
-                    if statement_has_yield(else_if.statement) {
+                    if expression_has_yield(else_if.condition) || statement_has_yield(else_if.statement) {
                         return true;
                     }
                 }
@@ -191,7 +218,7 @@ pub fn statement_has_yield(statement: &Statement) -> bool {
                 }
 
                 for else_if in &if_colon_delimited_body.else_if_clauses {
-                    if else_if.statements.iter().any(statement_has_yield) {
+                    if expression_has_yield(else_if.condition) || else_if.statements.iter().any(statement_has_yield) {
                         return true;
                     }
                 }

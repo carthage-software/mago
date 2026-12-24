@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use foldhash::HashMap;
 use foldhash::fast::RandomState;
 use indexmap::IndexMap;
@@ -13,7 +15,6 @@ use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
-use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::StaticClassType;
@@ -21,8 +22,7 @@ use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::template::GenericTemplate;
 use mago_codex::ttype::template::TemplateResult;
-use mago_codex::ttype::template::definition_type_replacer;
-use mago_codex::ttype::template::definition_type_replacer::DefinitionReplacementOptions;
+use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
 use mago_reporting::Annotation;
@@ -43,6 +43,29 @@ where
         match node {
             TypeRef::Union(union) => union.append_child_nodes(&mut nodes),
             TypeRef::Atomic(TAtomic::GenericParameter(_)) => {}
+            TypeRef::Atomic(TAtomic::Conditional(conditional))
+                if let [TAtomic::GenericParameter(parameter)] = conditional.subject.types.as_ref() =>
+            {
+                let (holds, fails) = if conditional.negated {
+                    (&conditional.otherwise, &conditional.then)
+                } else {
+                    (&conditional.then, &conditional.otherwise)
+                };
+
+                let mut bounds = TemplateResult::default();
+                bounds.add_lower_bound(
+                    parameter.parameter_name,
+                    parameter.defining_entity,
+                    wrap_atomic(TAtomic::GenericParameter(TGenericParameter {
+                        constraint: Arc::clone(&conditional.target),
+                        ..parameter.clone()
+                    })),
+                );
+
+                let holds = inferred_type_replacer::replace(holds, &bounds, context.codebase);
+                check_template_arguments(context, TypeRef::Union(&holds), span);
+                nodes.push(TypeRef::Union(fails));
+            }
             TypeRef::Atomic(atomic) => {
                 if let TAtomic::Object(TObject::Named(named)) = atomic {
                     check_named_template_arguments(context, named, span);
@@ -122,7 +145,11 @@ where
 
     let mut replacements = None;
     for (i, (argument, (template_name, template))) in arguments.iter().zip(&metadata.template_types).enumerate() {
+        let argument_is_the_template = matches!(argument.types.as_ref(), [TAtomic::GenericParameter(parameter)]
+            if parameter.parameter_name == *template_name && parameter.defining_entity == template.defining_entity);
+
         if template.constraint.is_mixed()
+            || argument_is_the_template
             || argument.from_template_fallback()
             || named.variances.as_ref().and_then(|variances| variances.get(i)).is_some_and(|v| v.is_bivariant())
         {
@@ -130,25 +157,22 @@ where
         }
 
         let mut constraint = if template.constraint.has_template_types() {
+            // The arguments go in as they are: a template argument (`Pair<T, Closure(T): void>`)
+            // stands for itself, not for its bound.
             let replacements = replacements.get_or_insert_with(|| {
-                let template_types = metadata
+                let lower_bounds = metadata
                     .template_types
                     .iter()
                     .zip(arguments)
                     .map(|((name, template), argument)| {
-                        (*name, vec![GenericTemplate::new(template.defining_entity, argument.clone())])
+                        (*name, HashMap::from_iter([(template.defining_entity, argument.clone())]))
                     })
                     .collect();
 
-                TemplateResult::new(template_types, HashMap::default())
+                TemplateResult::new(IndexMap::default(), lower_bounds)
             });
 
-            definition_type_replacer::replace(
-                &template.constraint,
-                replacements,
-                context.codebase,
-                DefinitionReplacementOptions::default(),
-            )
+            inferred_type_replacer::replace(&template.constraint, replacements, context.codebase)
         } else {
             template.constraint.clone()
         };
@@ -159,15 +183,7 @@ where
         let mut argument = argument.clone();
         expander::expand_union(context.codebase, &mut argument, &options);
 
-        if !union_comparator::is_contained_by(
-            context.codebase,
-            &argument,
-            &constraint,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::default(),
-        ) {
+        if !union_comparator::is_contained(context.codebase, &argument, &constraint) {
             context.collector.report_with_code(
                 IssueCode::InvalidTemplateParameter,
                 Issue::error(format!("Template argument for `{name}` does not satisfy its constraint."))
@@ -381,4 +397,23 @@ pub fn get_generic_parameter_for_offset(
     }
 
     None
+}
+
+/// The type a template argument stands for: each template in `union` replaced by its bound.
+pub(crate) fn with_template_bounds(union: &TUnion) -> std::borrow::Cow<'_, TUnion> {
+    if !union.types.iter().any(|atomic| matches!(atomic, TAtomic::GenericParameter(_))) {
+        return std::borrow::Cow::Borrowed(union);
+    }
+
+    let mut types = Vec::with_capacity(union.types.len());
+    for atomic in union.types.iter() {
+        match atomic {
+            TAtomic::GenericParameter(parameter) => {
+                types.extend(with_template_bounds(&parameter.constraint).types.iter().cloned());
+            }
+            atomic => types.push(atomic.clone()),
+        }
+    }
+
+    std::borrow::Cow::Owned(TUnion::from_vec(types))
 }

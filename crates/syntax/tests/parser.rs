@@ -573,6 +573,9 @@ mod parser {
     );
     test_expression!(complex_bitwise_not_and_instanceof, "~$a instanceof C", "((~ $a) instanceof C)");
     test_expression!(complex_unary_minus_and_instanceof, "-$a instanceof C", "((- $a) instanceof C)");
+    test_expression!(instanceof_before_pow, "$a instanceof B ** $c", "(($a instanceof B) ** $c)");
+    test_expression!(instanceof_chain, "$a instanceof B instanceof $c", "(($a instanceof B) instanceof $c)");
+    test_expression!(instanceof_dynamic_class_before_pow, "$a instanceof $b->c ** 2", "(($a instanceof ($b->c)) ** 2)");
     test_expression!(complex_clone_and_arrow, "$a = clone $b * $c", "($a = ((clone $b) * $c))");
     test_expression!(complex_clone_and_assignment, "clone $b = 1", "(clone ($b = 1))");
     test_expression!(complex_error_control_on_ternary, "$a = @$b ? $c : $d - $e", "($a = ( (@ $b) ? $c : ($d - $e) ))");
@@ -1356,6 +1359,66 @@ mod parser {
         "($a == (($b = (& $c)) > $d))"
     );
     smoke_test!(reference_assignment_comparison_chain, "<?php $a[] =& $a == $a =& $b > gc_collect_cycles();");
+
+    // `?>` consumes one directly following newline, so nothing sits between the switch and its first case.
+    smoke_test!(
+        issue_2806_switch_colon_close_tag_newline,
+        "<?php switch ($t): ?>\n<?php case 'a': ?>x<?php endswitch ?>"
+    );
+    smoke_test!(
+        issue_2806_switch_colon_close_tag_crlf,
+        "<?php switch ($t): ?>\r\n<?php case 'a': ?>x<?php endswitch ?>"
+    );
+    smoke_test!(issue_2806_switch_colon_close_tag_cr, "<?php switch ($t): ?>\r<?php case 'a': ?>x<?php endswitch ?>");
+    smoke_test!(issue_2806_switch_brace_close_tag_newline, "<?php switch ($t) { ?>\n<?php case 'a': ?>x<?php } ?>");
+    smoke_test!(issue_2806_switch_colon_close_tag_short_open_tag, "<?php switch ($t): ?>\n<? case 'a': endswitch;");
+    parse_error_test!(
+        issue_2806_switch_colon_close_tag_two_newlines,
+        "<?php switch ($t): ?>\n\n<?php case 'a': ?>x<?php endswitch ?>"
+    );
+    parse_error_test!(
+        issue_2806_switch_colon_close_tag_space_newline,
+        "<?php switch ($t): ?> \n<?php case 'a': ?>x<?php endswitch ?>"
+    );
+
+    // Legacy `{}` offset access (removed in PHP 8.0) still parses so PHP 7 code can be read;
+    // the semantics checker reports it for PHP 8.0 and later.
+    smoke_test!(brace_offset_on_variable, "<?php echo $s{0};");
+    smoke_test!(brace_offset_assignment, "<?php $s{0} = 'x';");
+    smoke_test!(brace_offset_chained_with_brackets, "<?php echo $a->b{0}[1]{2};");
+    smoke_test!(brace_offset_on_static_property, "<?php echo Foo::$bar{0};");
+    smoke_test!(brace_offset_on_call, "<?php echo foo(){0};");
+    smoke_test!(brace_offset_on_string_literal, "<?php echo 'abc'{0};");
+    smoke_test!(brace_offset_on_parenthesized, "<?php echo ($a . $b){$i + 1};");
+    smoke_test!(brace_offset_in_braced_interpolation, "<?php echo \"{$s{0}}\";");
+    smoke_test!(brace_offset_in_condition, "<?php while ($s{0}) {} if ($s{0}) {}");
+    smoke_test!(property_hook_after_string_default, "<?php class A { public string $x = 'abc' { get => 1; } }");
+    smoke_test!(property_hook_after_constant_default, "<?php class A { public string $x = FOO { get => 1; } }");
+    smoke_test!(
+        promoted_property_hook_after_default,
+        "<?php class A { public function __construct(public string $x = FOO { get => 1; }) {} }"
+    );
+    smoke_test!(
+        property_hook_with_block_body_after_default,
+        "<?php class A { public string $x = 'abc' { get { return $this->x; } } }"
+    );
+    smoke_test!(
+        property_hook_with_attribute_and_modifier_after_default,
+        "<?php class A { public string $x = 'abc' { #[A] final set(string $v) { $this->x = $v; } } }"
+    );
+    smoke_test!(
+        property_hook_by_reference_after_default,
+        "<?php class A { public array $x = [] { &get => $this->x; } }"
+    );
+    // PHP 7 accepts brace offsets in default values, including nested ones.
+    smoke_test!(brace_offset_in_property_default, "<?php class C { public $x = \"abc\"{1}; }");
+    smoke_test!(brace_offset_in_nested_property_default, "<?php class C { public $x = [\"abc\"{1}]; }");
+    smoke_test!(brace_offset_in_parameter_default, "<?php function f($x = \"abc\"{2}) {}");
+    parse_error_test!(brace_offset_requires_index, "<?php echo $s{};");
+    parse_error_test!(brace_offset_on_integer_literal, "<?php echo 1{0};");
+    // PHP 7 rejects brace offsets on constants and class constants.
+    parse_error_test!(brace_offset_on_constant, "<?php echo FOO{0};");
+    parse_error_test!(brace_offset_on_class_constant, "<?php echo K::B{1};");
 }
 
 mod semantics {
@@ -1363,8 +1426,12 @@ mod semantics {
 
     use mago_allocator::LocalArena;
     use mago_database::file::File;
+    use mago_span::Position;
+    use mago_span::Span;
     use mago_syntax::cst::*;
+    use mago_syntax::error::ParseError;
     use mago_syntax::parser::parse_file;
+    use mago_syntax::token::TokenKind;
 
     fn with_expression(code: &str, check: impl FnOnce(&Expression<'_>)) {
         let arena = LocalArena::new();
@@ -1506,6 +1573,36 @@ mod semantics {
     }
 
     #[test]
+    fn brace_offset_is_array_access_spanning_the_braces() {
+        with_expression("$s{1}{2}", |expression| {
+            let Expression::ArrayAccess(outer) = expression else {
+                panic!("expected an array access, got {expression:?}");
+            };
+            let Expression::ArrayAccess(inner) = outer.array else {
+                panic!("expected a nested array access, got {:?}", outer.array);
+            };
+
+            assert!(matches!(inner.array, Expression::Variable(_)), "expected $s, got {:?}", inner.array);
+            assert_eq!((inner.left_bracket.start.offset, inner.right_bracket.start.offset), (8, 10));
+            assert_eq!((outer.left_bracket.start.offset, outer.right_bracket.start.offset), (11, 13));
+        });
+    }
+
+    #[test]
+    fn brace_after_simple_interpolation_is_literal_text() {
+        with_expression(r#""$s{0}""#, |expression| {
+            let Expression::CompositeString(string) = expression else {
+                panic!("expected a composite string, got {expression:?}");
+            };
+
+            assert!(
+                string.parts().iter().all(|part| !matches!(part, StringPart::Expression(Expression::ArrayAccess(_)))),
+                "`{{0}}` after a simple interpolation must stay literal text: {string:?}"
+            );
+        });
+    }
+
+    #[test]
     fn dollar_brace_immediate_offset_form_is_identifier() {
         with_interpolated_indirect_variable(r#""${foo[0]}""#, |inner| {
             let Expression::ArrayAccess(access) = inner else {
@@ -1587,6 +1684,75 @@ mod semantics {
     #[test]
     fn interpolated_arithmetic_offset_is_a_parse_error() {
         assert_parse_error(r#""$a[1+2]""#);
+    }
+
+    fn parse_errors(code: &str, check: impl FnOnce(&[ParseError])) {
+        let arena = LocalArena::new();
+        let source = format!("<?php {code};");
+        let file = File::ephemeral(Cow::Borrowed(b"semantics".as_slice()), Cow::Owned(source.into_bytes()));
+        let program = parse_file(&arena, &file);
+
+        check(program.errors);
+    }
+
+    #[test]
+    fn block_after_missing_parenthesis_is_not_a_brace_offset() {
+        for code in ["if ($a { foreach ($b as $c) { d(); } }", "if ($a { if ($b) { d(); } }", "while ($a { return; }"] {
+            parse_errors(code, |errors| {
+                assert_eq!(errors.len(), 1, "`{code}`: {errors:?}");
+            });
+        }
+    }
+
+    #[test]
+    fn trait_body_after_constant_is_not_a_brace_offset() {
+        // php-src traits/bug55524: `Base {` must leave the `{` unconsumed, not read the body as `Base{...}`.
+        let code = "trait Foo extends Base { function f() { g(); } }";
+        parse_errors(code, |errors| {
+            assert!(
+                matches!(errors.last(), Some(ParseError::UnexpectedToken(_, TokenKind::LeftBrace, span)) if span.start.offset == 29),
+                "`{code}`: {errors:?}"
+            );
+        });
+    }
+
+    #[test]
+    fn interpolated_offset_outside_the_grammar_is_one_parse_error() {
+        for (code, kind, offset) in [
+            (r#""$a['k']""#, TokenKind::LiteralString, 10),
+            (r#""$a["k"]""#, TokenKind::LiteralString, 10),
+            (r#""x $a['k'] y""#, TokenKind::LiteralString, 12),
+            ("`$a['k']`", TokenKind::LiteralString, 10),
+            ("<<<EOT\n$a['k']\nEOT", TokenKind::LiteralString, 16),
+            (r#""$a[]""#, TokenKind::RightBracket, 10),
+            (r#""$a[$b[0]]""#, TokenKind::LeftBracket, 12),
+            (r#""$a[$b()]""#, TokenKind::LeftParenthesis, 12),
+            (r#""$a[-$b]""#, TokenKind::Variable, 11),
+            (r#""$a[$$b]""#, TokenKind::Dollar, 10),
+            (r#""$a[-k]""#, TokenKind::OffsetString, 11),
+        ] {
+            parse_errors(code, |errors| {
+                assert!(
+                    matches!(errors, [ParseError::UnexpectedToken(_, found, span)] if *found == kind && span.start.offset == offset),
+                    "`{code}`: {errors:?}"
+                );
+            });
+        }
+    }
+
+    #[test]
+    fn interpolated_offset_inside_the_grammar_has_no_parse_error() {
+        for code in [
+            r#""$a[k] $a[0] $a[-1] $a[0x1] $a[$b]""#,
+            r#""$a[k]['l'] $a->b['k'] $a[k](1)""#,
+            r#""{$a['k']} ${a['k']} ${$a['k']}""#,
+            r#""$a[$b]$c""#,
+            r#""$a $b" . $c['k']"#,
+            "<<<EOT\n$a[$b] $a[k]\nEOT",
+            "`$a[$b] $a[k]`",
+        ] {
+            parse_errors(code, |errors| assert!(errors.is_empty(), "`{code}`: {errors:?}"));
+        }
     }
 
     #[test]
@@ -1709,5 +1875,48 @@ mod semantics {
                 "the ` d` line should keep one leading space"
             );
         });
+    }
+
+    #[test]
+    fn issue_2806_switch_tag_pair_preserves_newline_span() {
+        let colon = "<?php switch ($t): ?>";
+        let brace = "<?php switch ($t) { ?>";
+        let endswitch = "<?php case 'a': ?>x<?php endswitch ?>";
+
+        for (prefix, newline, suffix) in [
+            (colon, "\n", endswitch),
+            (colon, "\r\n", endswitch),
+            (colon, "\r", endswitch),
+            (colon, "\n", "<? case 'a': endswitch;"),
+            (brace, "\n", "<?php case 'a': ?>x<?php } ?>"),
+            (colon, "", endswitch),
+        ] {
+            let arena = LocalArena::new();
+            let code = format!("{prefix}{newline}{suffix}");
+            let file = File::ephemeral(Cow::Borrowed(b"issue_2806".as_slice()), Cow::Owned(code.into_bytes()));
+            let program = parse_file(&arena, &file);
+
+            assert!(program.errors.is_empty(), "failed to parse with separator {newline:?}: {:?}", program.errors);
+
+            let Some(Statement::Switch(switch)) = program.statements.get(1) else {
+                panic!("expected a switch statement, got {:?}", program.statements.get(1));
+            };
+            let terminator = match &switch.body {
+                SwitchBody::ColonDelimited(body) => body.optional_terminator,
+                SwitchBody::BraceDelimited(body) => body.optional_terminator,
+            };
+            let Some(Terminator::TagPair(_, separator, _)) = terminator else {
+                panic!("expected a tag pair terminator, got {terminator:?}");
+            };
+
+            let expected = (!newline.is_empty()).then(|| {
+                Span::new(
+                    file.id,
+                    Position::new(prefix.len() as u32),
+                    Position::new((prefix.len() + newline.len()) as u32),
+                )
+            });
+            assert_eq!(separator, expected, "incorrect span for separator {newline:?}");
+        }
     }
 }

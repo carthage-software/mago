@@ -4,10 +4,13 @@ use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::Access;
+use mago_syntax::cst::ArrayAccess;
 use mago_syntax::cst::Call;
+use mago_syntax::cst::Conditional;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::FunctionCall;
 use mago_syntax::cst::Instantiation;
+use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::UnaryPrefixOperator;
 
 use crate::internal::context::Context;
@@ -114,6 +117,48 @@ pub fn check_for_clone_with(expr: &Expression, context: &mut Context<'_, '_, '_>
 }
 
 #[inline]
+pub fn is_void_cast(expression: &Expression<'_>) -> bool {
+    matches!(expression, Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::VoidCast(..), .. }))
+}
+
+#[inline]
+pub fn check_void_cast_position(expression: &Expression<'_>, context: &mut Context<'_, '_, '_>) {
+    let Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::VoidCast(span, _), .. }) = expression
+    else {
+        return;
+    };
+
+    if context.statement_void_casts.contains(&expression.span()) {
+        return;
+    }
+
+    context.report(
+        Issue::error("The `void` cast can only be used as a statement.")
+            .with_annotation(Annotation::primary(*span).with_message("Void cast used as a value here."))
+            .with_note("PHP compiles `(void)` only as a statement on its own or as an expression of a `for` loop.")
+            .with_help("Move the `(void)` cast to a statement of its own, or drop it."),
+    );
+}
+
+#[inline]
+pub fn check_array_access(array_access: &ArrayAccess<'_>, context: &mut Context<'_, '_, '_>) {
+    if context.version.is_supported(Feature::CurlyBraceOffsetAccess)
+        || context.get_code_snippet(array_access.left_bracket) != b"{"
+    {
+        return;
+    }
+
+    context.report(
+        Issue::error("Array and string offset access using curly braces is no longer supported in PHP 8.0 and later.")
+            .with_annotation(
+                Annotation::primary(array_access.left_bracket.join(array_access.right_bracket))
+                    .with_message("Curly brace offset access used here."),
+            )
+            .with_help("Use square brackets instead, e.g. `$value[0]`."),
+    );
+}
+
+#[inline]
 pub fn check_unary_prefix_operator(unary_prefix_operator: &UnaryPrefixOperator, context: &mut Context<'_, '_, '_>) {
     if !context.version.is_supported(Feature::UnsetCast)
         && let UnaryPrefixOperator::UnsetCast(span, _) = unary_prefix_operator
@@ -132,4 +177,33 @@ pub fn check_unary_prefix_operator(unary_prefix_operator: &UnaryPrefixOperator, 
                 .with_annotation(Annotation::primary(*span).with_message("Void cast used here.")),
         );
     }
+}
+
+#[inline]
+pub fn check_conditional(conditional: &Conditional, context: &mut Context<'_, '_, '_>) {
+    if context.version.is_supported(Feature::UnparenthesizedNestedTernary)
+        || matches!(context.constant_expressions.last(), Some(true))
+    {
+        return;
+    }
+
+    let Expression::Conditional(nested) = conditional.condition else {
+        return;
+    };
+
+    let (form, help) = match (nested.then.is_some(), conditional.then.is_some()) {
+        (true, true) => ("a ? b : c ? d : e", "Use either `(a ? b : c) ? d : e` or `a ? b : (c ? d : e)`."),
+        (true, false) => ("a ? b : c ?: d", "Use either `(a ? b : c) ?: d` or `a ? b : (c ?: d)`."),
+        (false, true) => ("a ?: b ? c : d", "Use either `(a ?: b) ? c : d` or `a ?: (b ? c : d)`."),
+        (false, false) => return,
+    };
+
+    context.report(
+        Issue::error(format!("Unparenthesized `{form}` is no longer supported in PHP 8.0 and later."))
+            .with_annotation(Annotation::primary(nested.span()).with_message("Nested ternary without parentheses."))
+            .with_annotation(
+                Annotation::secondary(conditional.question_mark).with_message("Outer ternary continues here."),
+            )
+            .with_help(help),
+    );
 }

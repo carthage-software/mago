@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -29,34 +28,13 @@ pub struct NoNegatedTernaryRule {
     cfg: NoNegatedTernaryConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoNegatedTernaryConfig {
-    pub level: Level,
-}
-
-impl Default for NoNegatedTernaryConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for NoNegatedTernaryConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoNegatedTernaryConfig, Level::Help, disabled);
 
 impl LintRule for NoNegatedTernaryRule {
     type Config = NoNegatedTernaryConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Negated Ternary",
             code: "no-negated-ternary",
             description: indoc! {"
@@ -82,15 +60,11 @@ impl LintRule for NoNegatedTernaryRule {
             "#},
             category: Category::Clarity,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Conditional];
-
-        TARGETS
+        &[NodeKind::Conditional]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

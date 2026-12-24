@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -37,24 +36,7 @@ pub struct UseSpecificExpectationsRule {
     cfg: UseSpecificExpectationsConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct UseSpecificExpectationsConfig {
-    pub level: Level,
-}
-
-impl Default for UseSpecificExpectationsConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for UseSpecificExpectationsConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(UseSpecificExpectationsConfig, Level::Warning);
 
 /// Represents the type of issue detected by this rule.
 enum IssueKind {
@@ -128,7 +110,7 @@ impl LintRule for UseSpecificExpectationsRule {
     type Config = UseSpecificExpectationsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Use Specific Expectations",
             code: "use-specific-expectations",
             description: indoc! {"
@@ -167,15 +149,11 @@ impl LintRule for UseSpecificExpectationsRule {
             "#},
             category: Category::Clarity,
             requirements: RuleRequirements::Integration(Integration::Pest),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::MethodCall];
-
-        TARGETS
+        &[NodeKind::MethodCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -1,6 +1,3 @@
-use mago_span::HasSpan;
-use mago_span::Span;
-
 use crate::cst::cst::expression::Expression;
 use crate::cst::cst::keyword::Keyword;
 
@@ -11,8 +8,4 @@ pub struct Throw<'arena> {
     pub exception: &'arena Expression<'arena>,
 }
 
-impl HasSpan for Throw<'_> {
-    fn span(&self) -> Span {
-        self.throw.span().join(self.exception.span())
-    }
-}
+mago_span::span_of_fields!(Throw<'_>, throw, exception);

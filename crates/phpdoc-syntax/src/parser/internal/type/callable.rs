@@ -32,7 +32,22 @@ where
 
         let mut entries = self.new_vec::<CallableTypeParameter<'arena>>();
         while !self.stream.is_at(TokenKind::RightParenthesis) {
-            let parameter_type = if self.stream.is_at(TokenKind::Ellipsis) { None } else { Some(self.parse_type()?) };
+            // A leading variable is the name of an untyped parameter only when
+            // the parameter ends right after it; otherwise it starts a type such
+            // as `$x is null ? int : string`.
+            let is_untyped_named = self.stream.is_at(TokenKind::Variable)
+                && matches!(
+                    self.stream.peek_kind(1),
+                    Some(TokenKind::Comma | TokenKind::RightParenthesis | TokenKind::Equals)
+                );
+            let parameter_type = if self.stream.is_at(TokenKind::Ellipsis)
+                || self.stream.is_at(TokenKind::Ampersand)
+                || is_untyped_named
+            {
+                None
+            } else {
+                Some(self.parse_type()?)
+            };
             let ampersand =
                 if self.stream.is_at(TokenKind::Ampersand) { Some(self.stream.consume_span()?) } else { None };
             let equals = if self.stream.is_at(TokenKind::Equals) { Some(self.stream.consume_span()?) } else { None };
@@ -43,9 +58,22 @@ where
             } else {
                 None
             };
+            let trailing_equals = if variable.is_some() && equals.is_none() && self.stream.is_at(TokenKind::Equals) {
+                Some(self.stream.consume_span()?)
+            } else {
+                None
+            };
             let comma = if self.stream.is_at(TokenKind::Comma) { Some(self.stream.consume_span()?) } else { None };
             let has_comma = comma.is_some();
-            entries.push(CallableTypeParameter { parameter_type, ampersand, equals, ellipsis, variable, comma });
+            entries.push(CallableTypeParameter {
+                parameter_type,
+                ampersand,
+                equals,
+                ellipsis,
+                variable,
+                trailing_equals,
+                comma,
+            });
 
             if !has_comma {
                 break;
@@ -58,7 +86,7 @@ where
 
         let return_type = if self.stream.is_at(TokenKind::Colon) {
             let colon = self.stream.consume_span()?;
-            let return_type = self.parse_type_with_precedence(TypePrecedence::Callable)?;
+            let return_type = self.parse_type_with_precedence(TypePrecedence::Postfix)?;
 
             Some(CallableTypeReturnType { colon, return_type: self.alloc(return_type) })
         } else {

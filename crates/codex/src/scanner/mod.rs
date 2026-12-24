@@ -10,10 +10,16 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_syntax::comments::docblock::get_docblock_before_position;
+use mago_syntax::cst::Access;
 use mago_syntax::cst::AnonymousClass;
 use mago_syntax::cst::ArrowFunction;
+use mago_syntax::cst::Assignment;
+use mago_syntax::cst::AssignmentOperator;
+use mago_syntax::cst::Binary;
+use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Call;
 use mago_syntax::cst::Class;
+use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::Closure;
 use mago_syntax::cst::Constant;
 use mago_syntax::cst::Enum;
@@ -24,15 +30,24 @@ use mago_syntax::cst::If;
 use mago_syntax::cst::IfBody;
 use mago_syntax::cst::Interface;
 use mago_syntax::cst::Method;
+use mago_syntax::cst::MethodCall;
+use mago_syntax::cst::MethodPartialApplication;
 use mago_syntax::cst::Namespace;
+use mago_syntax::cst::NullSafeMethodCall;
+use mago_syntax::cst::NullSafePropertyAccess;
 use mago_syntax::cst::Program;
+use mago_syntax::cst::PropertyAccess;
 use mago_syntax::cst::PropertyHookConcreteBody;
 use mago_syntax::cst::Return;
+use mago_syntax::cst::StaticMethodCall;
+use mago_syntax::cst::StaticMethodPartialApplication;
+use mago_syntax::cst::StaticPropertyAccess;
 use mago_syntax::cst::Trait;
 use mago_syntax::cst::Trivia;
 use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::UnaryPrefixOperator;
 use mago_syntax::cst::Use;
+use mago_syntax::cst::Variable;
 use mago_syntax::walker::MutWalker;
 use mago_syntax::walker::walk_anonymous_class_mut;
 use mago_syntax::walker::walk_class_mut;
@@ -43,7 +58,9 @@ use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::WordSet;
 use mago_word::ascii_lowercase_word;
+use mago_word::concat_word;
 use mago_word::empty_word;
+use mago_word::word;
 
 use crate::identifier::method::MethodIdentifier;
 use crate::metadata::CodebaseMetadata;
@@ -61,6 +78,12 @@ use crate::scanner::function_like::scan_closure;
 use crate::scanner::function_like::scan_function;
 use crate::scanner::function_like::scan_method;
 use crate::scanner::property::scan_promoted_property;
+use crate::ttype::atomic::TAtomic;
+use crate::ttype::atomic::scalar::TScalar;
+use crate::ttype::atomic::scalar::string::TString;
+use crate::ttype::atomic::scalar::string::TStringCasing;
+use crate::ttype::combine_union_types;
+use crate::ttype::combiner::CombinerOptions;
 use crate::ttype::resolution::TypeResolutionContext;
 use crate::ttype::template::GenericTemplate;
 
@@ -150,6 +173,24 @@ where
         self.get_docblock_before(node.span().start.offset)
     }
 
+    /// The docblock of a closure, or of the `$name = ` assignment it is the value of.
+    pub fn get_closure_docblock(&self, node: impl HasSpan) -> Option<&'arena Trivia<'arena>> {
+        let start = node.span().start.offset;
+        if let Some(docblock) = self.get_docblock_before(start) {
+            return Some(docblock);
+        }
+
+        let before = self.file.contents.get(..start as usize)?.trim_ascii_end().strip_suffix(b"=")?.trim_ascii_end();
+        let name_start =
+            before.iter().rposition(|byte| !(byte.is_ascii_alphanumeric() || *byte == b'_' || *byte >= 0x80))?;
+        if before[name_start] != b'$' || name_start + 1 == before.len() {
+            return None;
+        }
+
+        self.get_docblock_before(name_start as u32)
+            .filter(|docblock| memchr::memmem::find(docblock.value, b"@var").is_none())
+    }
+
     pub fn get_docblock_before(&self, start_offset: u32) -> Option<&'arena Trivia<'arena>> {
         get_docblock_before_position(self.program.trivia.as_slice(), start_offset)
     }
@@ -174,10 +215,18 @@ struct Scanner {
     codebase: CodebaseMetadata,
     stack: Vec<Word>,
     template_constraints: Vec<TemplateConstraintList>,
+    /// For each class-like being scanned, the first template frame it can see: a named class-like
+    /// cannot see the templates of the functions around it, an anonymous class can.
+    visible_template_starts: Vec<usize>,
+    /// For each class-like being scanned, the template frames it can see.
+    class_template_windows: Vec<(usize, usize)>,
+    /// For each named function being scanned, the class-like frames copied above the stack for it.
+    named_function_class_frames: Vec<usize>,
     scope: NamespaceScope,
     has_constructor: bool,
     file_type_aliases: WordSet,
     file_imported_aliases: WordMap<(Word, Word)>,
+    alias_scopes: Vec<(WordSet, WordMap<(Word, Word)>)>,
     polyfill_depth: u32,
     return_docblock_starts: Vec<Option<u32>>,
     function_like_stack: Vec<Option<(Word, Word)>>,
@@ -228,6 +277,26 @@ impl Scanner {
         Self::default()
     }
 
+    fn leave_alias_scope(&mut self) {
+        if let Some((type_aliases, imported_aliases)) = self.alias_scopes.pop() {
+            self.file_type_aliases = type_aliases;
+            self.file_imported_aliases = imported_aliases;
+        }
+    }
+
+    fn enter_class_like_templates(&mut self, visible_start: usize, templates: TemplateConstraintList) {
+        self.visible_template_starts.push(visible_start);
+        self.template_constraints.push(templates);
+        self.class_template_windows.push((visible_start, self.template_constraints.len()));
+    }
+
+    #[allow(clippy::expect_used)]
+    fn leave_class_like_templates(&mut self) {
+        self.template_constraints.pop().expect("Expected template stack to be non-empty");
+        self.visible_template_starts.pop();
+        self.class_template_windows.pop();
+    }
+
     fn get_current_type_resolution_context(&self) -> TypeResolutionContext {
         let mut context = TypeResolutionContext::new();
         context = context.with_type_aliases(self.file_type_aliases.clone());
@@ -236,7 +305,8 @@ impl Scanner {
             context = context.with_imported_type_alias(*local_name, *source_class, *original_name);
         }
 
-        for template_constraint_list in self.template_constraints.iter().rev() {
+        let visible_start = self.visible_template_starts.last().copied().unwrap_or(0);
+        for template_constraint_list in self.template_constraints[visible_start..].iter().rev() {
             for (name, constraint) in template_constraint_list {
                 if !context.has_template_definition(*name) {
                     context = context.with_template_definition(*name, vec![constraint.clone()]);
@@ -256,6 +326,32 @@ impl Scanner {
             metadata.flags |= MetadataFlags::POLYFILL;
         }
     }
+
+    /// Records a method the enclosing class-like calls on `$this` or `static`, which a descendant may declare.
+    fn record_call_on_this(&mut self, receiver_is_this: bool, method: &ClassLikeMemberSelector<'_>) {
+        if receiver_is_this
+            && let ClassLikeMemberSelector::Identifier(method) = method
+            && let Some(class_like_id) = self.stack.last()
+            && let Some(metadata) = self.codebase.class_likes.get_mut(class_like_id)
+        {
+            metadata.methods_called_on_this.insert(ascii_lowercase_word(method.value));
+        }
+    }
+
+    /// Records a property a trait accesses on `$this`, `self` or `static`, which the classes that use it may declare.
+    fn record_trait_property_access(&mut self, receiver_is_this: bool, property: Word) {
+        if receiver_is_this
+            && let Some(class_like_id) = self.stack.last()
+            && let Some(metadata) = self.codebase.class_likes.get_mut(class_like_id)
+            && metadata.kind.is_trait()
+        {
+            metadata.properties_accessed_on_this.insert(property);
+        }
+    }
+}
+
+fn is_this_variable(expression: &Expression<'_>) -> bool {
+    matches!(expression, Expression::Variable(Variable::Direct(variable)) if variable.name == b"$this")
 }
 
 #[allow(clippy::expect_used)]
@@ -279,6 +375,24 @@ where
     #[inline]
     fn walk_in_use(&mut self, r#use: &'arena Use<'arena>, _context: &mut Context<'ctx, 'arena, A>) {
         self.scope.populate_from_use(r#use);
+    }
+
+    fn walk_binary(&mut self, binary: &'arena Binary<'arena>, context: &mut Context<'ctx, 'arena, A>) {
+        self.walk_expression(binary.lhs, context);
+
+        let guarded = matches!(
+            (&binary.operator, classify_polyfill_guard(binary.lhs)),
+            (BinaryOperator::Or(_) | BinaryOperator::LowOr(_), PolyfillGuardBranch::Else)
+                | (BinaryOperator::And(_) | BinaryOperator::LowAnd(_), PolyfillGuardBranch::Then)
+        );
+
+        if guarded {
+            self.polyfill_depth = self.polyfill_depth.saturating_add(1);
+        }
+        self.walk_expression(binary.rhs, context);
+        if guarded {
+            self.polyfill_depth = self.polyfill_depth.saturating_sub(1);
+        }
     }
 
     fn walk_if(&mut self, r#if: &'arena If<'arena>, context: &mut Context<'ctx, 'arena, A>) {
@@ -348,6 +462,14 @@ where
 
     #[inline]
     fn walk_in_function(&mut self, function: &'arena Function<'arena>, context: &mut Context<'ctx, 'arena, A>) {
+        let class_frames = self
+            .class_template_windows
+            .last()
+            .map(|&(start, end)| self.template_constraints[start..end].to_vec())
+            .unwrap_or_default();
+        self.visible_template_starts.push(self.template_constraints.len());
+        self.named_function_class_frames.push(class_frames.len());
+        self.template_constraints.extend(class_frames);
         let type_context = self.get_current_type_resolution_context();
 
         let name = ascii_lowercase_word(context.resolved_names.get(&function.name));
@@ -382,6 +504,9 @@ where
     fn walk_out_function(&mut self, _function: &'arena Function<'arena>, _context: &mut Context<'ctx, 'arena, A>) {
         self.function_like_stack.pop();
         self.template_constraints.pop().expect("Expected template stack to be non-empty");
+        let class_frames = self.named_function_class_frames.pop().unwrap_or(0);
+        self.template_constraints.truncate(self.template_constraints.len() - class_frames);
+        self.visible_template_starts.pop();
     }
 
     #[inline]
@@ -462,7 +587,13 @@ where
 
     #[inline]
     fn walk_in_constant(&mut self, constant: &'arena Constant<'arena>, context: &mut Context<'ctx, 'arena, A>) {
-        let constants = scan_constant(constant, context, &self.get_current_type_resolution_context(), &self.scope);
+        let constants = scan_constant(
+            constant,
+            context,
+            &self.get_current_type_resolution_context(),
+            &self.scope,
+            &self.codebase.constants,
+        );
 
         for mut constant_metadata in constants {
             if self.polyfill_depth > 0 {
@@ -525,21 +656,171 @@ where
             return;
         }
 
-        if function_name != b"define" {
+        if !bare_name.eq_ignore_ascii_case(b"define") {
             return;
         }
 
-        let Some(mut constant_metadata) =
-            scan_defined_constant(function_call, context, &self.get_current_type_resolution_context(), &self.scope)
-        else {
+        let Some(mut constant_metadata) = scan_defined_constant(
+            function_call,
+            context,
+            &self.get_current_type_resolution_context(),
+            &self.scope,
+            &self.codebase.constants,
+        ) else {
             return;
         };
 
         if self.polyfill_depth > 0 {
             constant_metadata.flags |= MetadataFlags::POLYFILL;
+            if let Some(inferred_type) = constant_metadata.inferred_type.as_mut() {
+                for atomic in inferred_type.types.to_mut() {
+                    if let TAtomic::Scalar(TScalar::String(string)) = atomic
+                        && string.literal.is_some()
+                    {
+                        *string = TString::general_with_props(
+                            false,
+                            string.is_truthy,
+                            string.is_non_empty,
+                            false,
+                            TStringCasing::Unspecified,
+                        );
+                    }
+                }
+
+                inferred_type.widen_literals();
+            }
         }
 
-        self.codebase.constants.entry(constant_metadata.name).or_insert(constant_metadata);
+        let name = constant_metadata.name;
+        let Some(existing) = self.codebase.constants.get(&name) else {
+            self.codebase.constants.insert(name, constant_metadata);
+
+            return;
+        };
+
+        if let (Some(existing_type), Some(new_type)) = (&existing.inferred_type, &constant_metadata.inferred_type) {
+            let combined = combine_union_types(existing_type, new_type, &self.codebase, CombinerOptions::default());
+            if let Some(existing) = self.codebase.constants.get_mut(&name) {
+                existing.inferred_type = Some(combined);
+            }
+        }
+    }
+
+    #[inline]
+    fn walk_in_assignment(&mut self, assignment: &'arena Assignment<'arena>, _context: &mut Context<'ctx, 'arena, A>) {
+        if let Some(Some((class, method))) = self.function_like_stack.last()
+            && method.as_bytes() == b"__construct"
+            && let AssignmentOperator::Assign(_) | AssignmentOperator::Coalesce(_) = assignment.operator
+            && let Expression::Access(Access::Property(access)) = assignment.lhs
+            && let Expression::Variable(Variable::Direct(variable)) = access.object
+            && variable.name == b"$this"
+            && let ClassLikeMemberSelector::Identifier(property) = &access.property
+            && let Some(metadata) = self.codebase.class_likes.get_mut(class)
+        {
+            let property = concat_word!(b"$", property.value);
+            if !metadata.properties.contains_key(&property) {
+                metadata.constructor_assigned_inherited_properties.insert(property);
+            }
+        }
+    }
+
+    #[inline]
+    fn walk_in_property_access(
+        &mut self,
+        property_access: &'arena PropertyAccess<'arena>,
+        _context: &mut Context<'ctx, 'arena, A>,
+    ) {
+        if let ClassLikeMemberSelector::Identifier(property) = &property_access.property {
+            self.record_trait_property_access(
+                is_this_variable(property_access.object),
+                concat_word!(b"$", property.value),
+            );
+        }
+    }
+
+    #[inline]
+    fn walk_in_null_safe_property_access(
+        &mut self,
+        property_access: &'arena NullSafePropertyAccess<'arena>,
+        _context: &mut Context<'ctx, 'arena, A>,
+    ) {
+        if let ClassLikeMemberSelector::Identifier(property) = &property_access.property {
+            self.record_trait_property_access(
+                is_this_variable(property_access.object),
+                concat_word!(b"$", property.value),
+            );
+        }
+    }
+
+    #[inline]
+    fn walk_in_static_property_access(
+        &mut self,
+        property_access: &'arena StaticPropertyAccess<'arena>,
+        _context: &mut Context<'ctx, 'arena, A>,
+    ) {
+        if let Variable::Direct(property) = &property_access.property {
+            self.record_trait_property_access(
+                matches!(property_access.class, Expression::Static(_) | Expression::Self_(_)),
+                word(property.name),
+            );
+        }
+    }
+
+    #[inline]
+    fn walk_in_method_call(
+        &mut self,
+        method_call: &'arena MethodCall<'arena>,
+        _context: &mut Context<'ctx, 'arena, A>,
+    ) {
+        self.record_call_on_this(is_this_variable(method_call.object), &method_call.method);
+    }
+
+    #[inline]
+    fn walk_in_null_safe_method_call(
+        &mut self,
+        method_call: &'arena NullSafeMethodCall<'arena>,
+        _context: &mut Context<'ctx, 'arena, A>,
+    ) {
+        self.record_call_on_this(is_this_variable(method_call.object), &method_call.method);
+    }
+
+    #[inline]
+    fn walk_in_method_partial_application(
+        &mut self,
+        partial_application: &'arena MethodPartialApplication<'arena>,
+        _context: &mut Context<'ctx, 'arena, A>,
+    ) {
+        self.record_call_on_this(is_this_variable(partial_application.object), &partial_application.method);
+    }
+
+    #[inline]
+    fn walk_in_static_method_partial_application(
+        &mut self,
+        partial_application: &'arena StaticMethodPartialApplication<'arena>,
+        _context: &mut Context<'ctx, 'arena, A>,
+    ) {
+        self.record_call_on_this(
+            matches!(partial_application.class, Expression::Static(_)),
+            &partial_application.method,
+        );
+    }
+
+    #[inline]
+    fn walk_in_static_method_call(
+        &mut self,
+        static_method_call: &'arena StaticMethodCall<'arena>,
+        _context: &mut Context<'ctx, 'arena, A>,
+    ) {
+        self.record_call_on_this(matches!(static_method_call.class, Expression::Static(_)), &static_method_call.method);
+
+        if let Expression::Parent(_) = static_method_call.class
+            && let ClassLikeMemberSelector::Identifier(method) = &static_method_call.method
+            && method.value.eq_ignore_ascii_case(b"__construct")
+            && let Some(Some(enclosing)) = self.function_like_stack.last()
+            && let Some(metadata) = self.codebase.function_likes.get_mut(enclosing)
+        {
+            metadata.flags |= MetadataFlags::CALLS_PARENT_CONSTRUCTOR;
+        }
     }
 
     #[inline]
@@ -558,10 +839,14 @@ where
             register_anonymous_class(&mut self.codebase, anonymous_class, docblock_start, context, &self.scope)
         {
             self.apply_polyfill_flag_to_class_like(id);
+            self.alias_scopes.push((self.file_type_aliases.clone(), self.file_imported_aliases.clone()));
             self.file_type_aliases.extend(type_aliases);
             self.file_imported_aliases.extend(imported_aliases);
             self.stack.push(id);
-            self.template_constraints.push(template_definition);
+            self.enter_class_like_templates(
+                self.visible_template_starts.last().copied().unwrap_or(0),
+                template_definition,
+            );
 
             walk_anonymous_class_mut(self, anonymous_class, context);
         }
@@ -583,10 +868,11 @@ where
             register_class(&mut self.codebase, class, context, &self.scope)
         {
             self.apply_polyfill_flag_to_class_like(id);
+            self.alias_scopes.push((self.file_type_aliases.clone(), self.file_imported_aliases.clone()));
             self.file_type_aliases.extend(type_aliases);
             self.file_imported_aliases.extend(imported_aliases);
             self.stack.push(id);
-            self.template_constraints.push(templates);
+            self.enter_class_like_templates(self.template_constraints.len(), templates);
 
             walk_class_mut(self, class, context);
         }
@@ -598,10 +884,11 @@ where
             register_trait(&mut self.codebase, r#trait, context, &self.scope)
         {
             self.apply_polyfill_flag_to_class_like(id);
+            self.alias_scopes.push((self.file_type_aliases.clone(), self.file_imported_aliases.clone()));
             self.file_type_aliases.extend(type_aliases);
             self.file_imported_aliases.extend(imported_aliases);
             self.stack.push(id);
-            self.template_constraints.push(templates);
+            self.enter_class_like_templates(self.template_constraints.len(), templates);
 
             walk_trait_mut(self, r#trait, context);
         }
@@ -613,10 +900,11 @@ where
             register_enum(&mut self.codebase, r#enum, context, &self.scope)
         {
             self.apply_polyfill_flag_to_class_like(id);
+            self.alias_scopes.push((self.file_type_aliases.clone(), self.file_imported_aliases.clone()));
             self.file_type_aliases.extend(type_aliases);
             self.file_imported_aliases.extend(imported_aliases);
             self.stack.push(id);
-            self.template_constraints.push(templates);
+            self.enter_class_like_templates(self.template_constraints.len(), templates);
 
             walk_enum_mut(self, r#enum, context);
         }
@@ -628,10 +916,11 @@ where
             register_interface(&mut self.codebase, interface, context, &self.scope)
         {
             self.apply_polyfill_flag_to_class_like(id);
+            self.alias_scopes.push((self.file_type_aliases.clone(), self.file_imported_aliases.clone()));
             self.file_type_aliases.extend(type_aliases);
             self.file_imported_aliases.extend(imported_aliases);
             self.stack.push(id);
-            self.template_constraints.push(templates);
+            self.enter_class_like_templates(self.template_constraints.len(), templates);
 
             walk_interface_mut(self, interface, context);
         }
@@ -646,11 +935,36 @@ where
         let name = ascii_lowercase_word(method.name.value);
 
         if class_like_metadata.methods.contains(&name) {
-            if class_like_metadata.pseudo_methods.contains(&name)
-                && let Some(existing_method) = self.codebase.function_likes.get_mut(&(class_like_metadata.name, name))
-            {
-                class_like_metadata.pseudo_methods.remove(&name);
-                existing_method.flags.remove(MetadataFlags::MAGIC_METHOD);
+            if class_like_metadata.pseudo_methods.contains(&name) {
+                // The real method runs, so calls are checked against its parameters; the tag may still narrow the
+                // return type.
+                let mut type_resolution_context = self.get_current_type_resolution_context();
+                for alias_name in class_like_metadata.type_aliases.keys() {
+                    type_resolution_context = type_resolution_context.with_type_alias(*alias_name);
+                }
+
+                for (alias_name, (source_class, original_name, _span)) in &class_like_metadata.imported_type_aliases {
+                    type_resolution_context =
+                        type_resolution_context.with_imported_type_alias(*alias_name, *source_class, *original_name);
+                }
+
+                let real_parameters = scan_method(
+                    (class_like_metadata.name, name),
+                    method,
+                    &class_like_metadata,
+                    context,
+                    &self.scope,
+                    Some(type_resolution_context),
+                )
+                .map(|real_method| real_method.parameters);
+
+                if let Some(existing_method) = self.codebase.function_likes.get_mut(&(class_like_metadata.name, name)) {
+                    class_like_metadata.pseudo_methods.remove(&name);
+                    existing_method.flags.remove(MetadataFlags::MAGIC_METHOD);
+                    if let Some(real_parameters) = real_parameters {
+                        existing_method.parameters = real_parameters;
+                    }
+                }
             }
 
             self.codebase.class_likes.insert(current_class, class_like_metadata);
@@ -780,7 +1094,8 @@ where
         _context: &mut Context<'ctx, 'arena, A>,
     ) {
         self.stack.pop().expect("Expected class stack to be non-empty");
-        self.template_constraints.pop().expect("Expected template stack to be non-empty");
+        self.leave_class_like_templates();
+        self.leave_alias_scope();
     }
 
     #[inline]
@@ -813,7 +1128,16 @@ where
     scanner.has_constructor = false;
 
     let class_like_id = scanner.stack.pop().expect("Expected class stack to be non-empty");
-    scanner.template_constraints.pop().expect("Expected template stack to be non-empty");
+    scanner.leave_class_like_templates();
+    scanner.leave_alias_scope();
+
+    // Only the calls a descendant may answer are kept.
+    if let Some(metadata) = scanner.codebase.class_likes.get_mut(&class_like_id) {
+        let methods = &metadata.methods;
+        metadata.methods_called_on_this.retain(|name| !methods.contains(name));
+        let properties = &metadata.properties;
+        metadata.properties_accessed_on_this.retain(|name| !properties.contains_key(name));
+    }
 
     if has_constructor {
         return;
@@ -825,12 +1149,25 @@ where
 
     if class_like_metadata.flags.has_consistent_constructor()
         && !context.file.file_type.is_patch()
+        && class_like_metadata.direct_parent_class.is_none()
+        && class_like_metadata.used_traits.is_empty()
         && let Some(constructor) = class_like_metadata.add_implicit_constructor()
     {
         scanner.codebase.function_likes.insert((class_like_metadata.name, constructor.name), Box::new(constructor));
     }
 
     scanner.codebase.class_likes.insert(class_like_id, class_like_metadata);
+}
+
+/// Whether a `@template` bound is the template's own name (`@template Model of Model`), which
+/// names the class the template shadows; any other use of the name in its bound is the template.
+pub(crate) fn bound_names_itself(template: &mago_phpdoc_syntax::cst::TemplateTagValue<'_>) -> bool {
+    template.bound.as_ref().is_some_and(|bound| {
+        let bound = bound.r#type.to_string();
+        let name = String::from_utf8_lossy(template.name.value);
+
+        bound.trim_start_matches('\\').eq_ignore_ascii_case(&name)
+    })
 }
 
 #[cfg(test)]

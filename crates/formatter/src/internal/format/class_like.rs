@@ -19,6 +19,7 @@ use crate::document::IfBreak;
 use crate::document::Line;
 use crate::document::group::GroupIdentifier;
 use crate::internal::FormatterState;
+use crate::internal::IgnoreRegion;
 use crate::internal::format::Format;
 use crate::internal::format::alignment::Alignment;
 use crate::internal::format::alignment::has_attributes;
@@ -86,7 +87,7 @@ where
 
             // Conditionally sort members if sort_class_methods is enabled
             let (members_to_format, is_sorted) = if f.settings.sort_class_methods {
-                (sort_class_members(f.arena, f, class_like_members), true)
+                (sort_class_members(f.arena, f, left_brace, class_like_members, right_brace), true)
             } else {
                 // When not sorting, wrap members without comment tracking
                 let wrapped: Vec<'arena, SortedMember<'arena>, A> = class_like_members
@@ -107,29 +108,16 @@ where
                 let member_start = item.span().start.offset;
                 let member_end = item.span().end.offset;
 
-                if let Some(region) = f
-                    .get_ignore_region_for(member_start)
-                    .filter(|region| {
-                        region.start >= left_brace.end.offset
-                            && region.end <= right_brace.start.offset
-                            && member_end <= region.end
-                            && class_like_members.iter().all(|member| {
-                                let span = member.span();
+                if is_sorted {
+                    f.set_next_comment_index(sorted_member.comment_index);
+                }
 
-                                !(span.start.offset < region.start && region.start < span.end.offset
-                                    || span.start.offset < region.end && region.end < span.end.offset)
-                            })
-                    })
-                    .copied()
-                {
-                    let preserved = f.get_source_slice(region.start, region.end);
+                if let Some(region) = get_preserved_region(f, left_brace, class_like_members, right_brace, item) {
                     if formatted_count > 0 && !last_has_line_after {
                         members.push(Document::Line(Line::hard()));
                     }
 
-                    members.push(Document::String(preserved));
-
-                    f.skip_comments_until(region.end);
+                    members.push(f.print_preserved_source(region.start, region.end));
 
                     while i < length && members_to_format[i].member.span().end.offset <= region.end {
                         i += 1;
@@ -149,14 +137,11 @@ where
                 }
 
                 if let Some(marker_start) = f.consume_ignore_next_before(member_start) {
-                    let preserved = f.get_source_slice(marker_start, member_end);
                     if formatted_count > 0 && !last_has_line_after {
                         members.push(Document::Line(Line::hard()));
                     }
 
-                    members.push(Document::String(preserved));
-
-                    f.skip_comments_until(member_end);
+                    members.push(f.print_preserved_source(marker_start, member_end));
                     i += 1;
 
                     if i < length {
@@ -206,10 +191,6 @@ where
                     f.set_alignment(Some(table));
                 } else {
                     alignment = None;
-                }
-
-                if is_sorted {
-                    f.set_next_comment_index(sorted_member.comment_index);
                 }
 
                 members.push(item.format(f));
@@ -332,6 +313,34 @@ where
     }
 }
 
+/// Returns the ignore region to print as is for this member, unless the region crosses a brace or another member.
+fn get_preserved_region<'arena, A>(
+    f: &FormatterState<'_, 'arena, A>,
+    left_brace: &Span,
+    members: &Sequence<'arena, ClassLikeMember<'arena>>,
+    right_brace: &Span,
+    member: &ClassLikeMember<'arena>,
+) -> Option<IgnoreRegion>
+where
+    A: Arena,
+{
+    let member_span = member.span();
+
+    f.get_ignore_region_for(member_span.start.offset)
+        .filter(|region| {
+            region.start >= left_brace.end.offset
+                && region.end <= right_brace.start.offset
+                && member_span.end.offset <= region.end
+                && members.iter().all(|member| {
+                    let span = member.span();
+
+                    !(span.start.offset < region.start && region.start < span.end.offset
+                        || span.start.offset < region.end && region.end < span.end.offset)
+                })
+        })
+        .copied()
+}
+
 /// Sorts class members, specifically methods, according to a consistent ordering.
 /// Non-method members (constants, properties, trait uses, enum cases) maintain their original order.
 ///
@@ -340,7 +349,9 @@ where
 fn sort_class_members<'arena, A>(
     arena: &'arena A,
     f: &FormatterState<'_, 'arena, A>,
+    left_brace: &Span,
     members: &'arena Sequence<'arena, ClassLikeMember<'arena>>,
+    right_brace: &Span,
 ) -> Vec<'arena, SortedMember<'arena>, A>
 where
     A: Arena,
@@ -352,9 +363,12 @@ where
 
     for member in members.iter() {
         let member_comment_index = current_comment_index;
+        // The end marker of a region belongs to the region, not to the member after it.
+        let comments_end = get_preserved_region(f, left_brace, members, right_brace, member)
+            .map_or(member.span().end.offset, |region| region.end);
 
         while let Some(comment) = all_comments.get(current_comment_index) {
-            if comment.span.end.offset <= member.span().end.offset {
+            if comment.span.end.offset <= comments_end {
                 current_comment_index += 1;
             } else {
                 break;

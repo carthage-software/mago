@@ -7,6 +7,8 @@ use mago_span::Span;
 use mago_syntax::cst::FunctionLikeParameterList;
 use mago_syntax::cst::Modifier;
 
+use crate::internal::checker::check_this_variable;
+use crate::internal::checker::class_like::property::check_set_visibility_is_not_wider;
 use crate::internal::context::Context;
 
 #[inline]
@@ -24,6 +26,8 @@ pub fn check_parameter_list(
                 ),
             );
         }
+
+        check_this_variable(&parameter.variable, "Cannot use `$this` as a parameter.", context);
 
         let name_bytes = parameter.variable.name;
         let name = BytesDisplay(name_bytes);
@@ -43,6 +47,10 @@ pub fn check_parameter_list(
             );
         } else if !parameter.is_promoted_property() {
             parameters_seen.push((name_bytes, parameter.variable.span()));
+        }
+
+        if parameter.is_promoted_property() {
+            check_set_visibility_is_not_wider(&parameter.modifiers, &name.to_string(), context);
         }
 
         let mut last_readonly = None;
@@ -153,6 +161,16 @@ pub fn check_parameter_list(
                             .with_message(format!("Parameter `{name}` is variadic and marked with `...` here.")),
                     )
                     .with_help("Remove the default value from the variadic parameter."),
+                );
+            }
+
+            if parameter.is_promoted_property() {
+                context.report(
+                    Issue::error("Promoted properties cannot be variadic.")
+                        .with_annotation(
+                            Annotation::primary(parameter.span()).with_message("Variadic promoted property used here."),
+                        )
+                        .with_help("Remove the `...` from the parameter, or remove the promotion."),
                 );
             }
 

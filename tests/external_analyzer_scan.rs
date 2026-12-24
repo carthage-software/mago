@@ -86,7 +86,7 @@ fn filtered_first_parse_snapshots_refresh_every_worker_incrementally() {
         .with_environment("MAGO_SCAN_AUDIT_LOG", &audit_log);
     let pool = WorkerPool::spawn(command, NonZeroUsize::new(3).expect("three workers"), WorkerPoolOptions::default())
         .expect("scan worker pool should start");
-    let analyzer = ExternalAnalyzer::initialize([Arc::new(pool)], PHPVersion::PHP85, &[], false)
+    let analyzer = ExternalAnalyzer::initialize([Arc::new(pool)], PHPVersion::PHP85, false, &[], false)
         .expect("scan analyzer should initialize");
     let mut registry = PluginRegistry::with_library_providers();
     registry.set_external_analyzer(Arc::new(ExternalAnalyzerHandle::ready(analyzer)));

@@ -1,6 +1,3 @@
-use mago_span::HasSpan;
-use mago_span::Span;
-
 use crate::cst::code::Code;
 use crate::cst::tag::Tag;
 use crate::cst::text::Text;
@@ -14,12 +11,4 @@ pub enum Element<'arena> {
     Code(&'arena Code<'arena>),
 }
 
-impl HasSpan for Element<'_> {
-    fn span(&self) -> Span {
-        match self {
-            Element::Tag(tag) => tag.span(),
-            Element::Text(text) => text.span(),
-            Element::Code(code) => code.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(Element<'_>, Tag, Text, Code);

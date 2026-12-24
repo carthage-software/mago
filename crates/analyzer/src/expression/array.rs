@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use foldhash::HashSet;
 
+use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
@@ -15,8 +16,11 @@ use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::mixed::TMixed;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
+use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::combine_union_types;
+use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::combiner::combine;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
@@ -31,16 +35,19 @@ use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_never;
 use mago_codex::ttype::get_string;
 use mago_codex::ttype::union::TUnion;
+use mago_codex::ttype::widen_numeric_string_key;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::Access;
 use mago_syntax::cst::Array;
 use mago_syntax::cst::ArrayElement;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::LegacyArray;
 use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::UnaryPrefixOperator;
+use mago_syntax::cst::Variable;
 use mago_syntax::cst::VariadicArrayElement;
 use mago_word::WordSet;
 use mago_word::ascii_lowercase_word;
@@ -53,8 +60,16 @@ use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::assignment::PropertyWriteKind;
+use crate::expression::assignment::assign_to_expression;
+use crate::expression::binary::arithmetic::report_fractional_float_operand;
+use crate::resolver::method::collect_asserted_descendant_method_references;
+use crate::resolver::method::type_has_method_assertion;
+use crate::utils::expression::array::with_float_keys_as_ints;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::misc::unwrap_expression;
+use crate::utils::symbol_existence::is_late_static;
+use crate::utils::symbol_existence::is_static_method_proven;
 
 /// Analyzes array literals and their elements.
 ///
@@ -110,10 +125,27 @@ struct ArrayCreationInfo {
     can_create_objectlike: bool,
     array_keys: HashSet<ArrayKey>,
     int_offset: i64,
+    has_int_key: bool,
     is_list: bool,
     known_non_list: bool,
     can_be_empty: bool,
     known_int_offset: bool,
+    unkeyed_minimum_count: usize,
+    unknown_key_values: Vec<(TUnion, TUnion)>,
+    from_docblock: bool,
+}
+
+impl ArrayCreationInfo {
+    /// Records an item whose integer key the literal cannot pin down.
+    fn push_unkeyed_int(&mut self, value_type: &TUnion, optional: bool) {
+        self.known_int_offset = false;
+        self.can_create_objectlike = false;
+        self.item_key_atomic_types.push(TAtomic::Scalar(TScalar::int()));
+        self.item_value_atomic_types.extend(value_type.types.iter().cloned());
+        if !optional {
+            self.unkeyed_minimum_count += 1;
+        }
+    }
 }
 
 fn report_unpacked_int_key_overflow<A>(context: &mut Context<'_, '_, A>, element_span: Span)
@@ -154,23 +186,63 @@ where
         can_create_objectlike: true,
         array_keys: HashSet::default(),
         int_offset: -1,
+        has_int_key: false,
         is_list: true,
         known_non_list: false,
         can_be_empty: true,
         known_int_offset: true,
+        unkeyed_minimum_count: 0,
+        unknown_key_values: Vec::new(),
+        from_docblock: false,
     };
 
     for element in elements {
+        let mut value_analyzed = false;
         let (item_key_value, key_type, item_is_list_item, value) = match element {
             ArrayElement::KeyValue(key_value_array_element) => {
                 let was_inside_general_use = block_context.flags.inside_general_use();
                 block_context.flags.set_inside_general_use(true);
+                if let Expression::Variable(Variable::Direct(_)) = key_value_array_element.key {
+                    key_value_array_element.value.analyze(context, block_context, artifacts)?;
+                    value_analyzed = true;
+                }
                 key_value_array_element.key.analyze(context, block_context, artifacts)?;
                 block_context.flags.set_inside_general_use(was_inside_general_use);
 
                 let (item_key_value, key_type) = artifacts
                     .get_expression_type(key_value_array_element.key)
                     .map_or((None, get_mixed()), |item_key_type| {
+                        let drop_null = item_key_type.ignore_nullable_issues() && item_key_type.is_nullable();
+                        let drop_false = item_key_type.ignore_falsable_issues() && item_key_type.is_falsable();
+                        let item_key_type = if drop_null || drop_false {
+                            Cow::Owned(
+                                item_key_type.clone_with_types(
+                                    item_key_type
+                                        .types
+                                        .iter()
+                                        .filter(|atomic| {
+                                            !(drop_null && atomic.is_null() || drop_false && atomic.is_false())
+                                        })
+                                        .cloned()
+                                        .collect(),
+                                ),
+                            )
+                        } else {
+                            Cow::Borrowed(item_key_type)
+                        };
+
+                        report_fractional_float_operand(
+                            context,
+                            key_value_array_element.key.span(),
+                            &item_key_type,
+                            "This array key",
+                        );
+
+                        let item_key_type = match with_float_keys_as_ints(&item_key_type) {
+                            Cow::Owned(converted) => Cow::Owned(converted),
+                            Cow::Borrowed(_) => item_key_type,
+                        };
+
                         let key_type = if item_key_type.is_null() {
                             get_literal_string(empty_word())
                         } else if item_key_type.is_true() {
@@ -218,15 +290,19 @@ where
 
                             get_arraykey()
                         } else {
-                            item_key_type.clone()
+                            widen_numeric_string_key(&item_key_type).unwrap_or_else(|| item_key_type.into_owned())
                         };
 
                         let item_key_value =
                             if let Some(item_key_literal_type) = key_type.get_single_literal_string_value() {
                                 Some(ArrayKey::from_string(word(item_key_literal_type)))
                             } else if let Some(literal_integer) = key_type.get_single_literal_int_value() {
-                                // The most recent integer key becomes the next available integer key
-                                array_creation_info.int_offset = literal_integer;
+                                array_creation_info.int_offset = if array_creation_info.has_int_key {
+                                    array_creation_info.int_offset.max(literal_integer)
+                                } else {
+                                    literal_integer
+                                };
+                                array_creation_info.has_int_key = true;
 
                                 Some(ArrayKey::Integer(literal_integer))
                             } else if let Some(class_string) = key_type.get_single_class_string_value() {
@@ -270,6 +346,7 @@ where
 
                 if array_creation_info.known_int_offset {
                     array_creation_info.int_offset += 1;
+                    array_creation_info.has_int_key = true;
 
                     (
                         Some(ArrayKey::Integer(array_creation_info.int_offset)),
@@ -278,6 +355,8 @@ where
                         value_array_element.value,
                     )
                 } else {
+                    array_creation_info.unkeyed_minimum_count += 1;
+
                     (None, get_int(), true, value_array_element.value)
                 }
             }
@@ -323,10 +402,35 @@ where
             }
         };
 
-        let was_inside_general_use = block_context.flags.inside_general_use();
-        block_context.flags.set_inside_general_use(true);
-        value.analyze(context, block_context, artifacts)?;
-        block_context.flags.set_inside_general_use(was_inside_general_use);
+        if !value_analyzed {
+            let was_inside_general_use = block_context.flags.inside_general_use();
+            block_context.flags.set_inside_general_use(true);
+            value.analyze(context, block_context, artifacts)?;
+            block_context.flags.set_inside_general_use(was_inside_general_use);
+        }
+
+        // `[&$object->property]` binds a reference to the property, which PHP treats as a write, as for
+        // `$reference = &$object->property`.
+        if let Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Reference(_), operand }) = value
+            && let Expression::Access(Access::Property(property_access)) = operand
+            && artifacts
+                .get_expression_type(property_access.object)
+                .is_some_and(|object_type| object_type.types.iter().all(TAtomic::is_object_type))
+            && let Some(property_type) = artifacts.get_rc_expression_type(operand).cloned()
+        {
+            let property_id = get_block_expression_id(operand, context, block_context);
+            assign_to_expression(
+                context,
+                block_context,
+                artifacts,
+                operand,
+                property_id,
+                None,
+                property_type,
+                false,
+                PropertyWriteKind::Mutation,
+            )?;
+        }
 
         array_creation_info.can_be_empty = false;
         array_creation_info.is_list &= item_is_list_item;
@@ -369,7 +473,9 @@ where
             unwrap_expression(value)
         {
             let variable_id = get_block_expression_id(operand, context, block_context);
-            if let Some(variable_id) = variable_id {
+            if let Some(variable_id) = variable_id
+                && variable_id.as_bytes() != b"$this"
+            {
                 if let Some(existing_type) = block_context.locals.remove(&variable_id) {
                     block_context.remove_descendants(context, variable_id, &existing_type, None);
                 }
@@ -383,7 +489,46 @@ where
                 if let Some(item_key_value) = item_key_value {
                     array_creation_info.property_types.insert(item_key_value, (false, value_type.clone()));
                 } else {
+                    if !item_is_list_item {
+                        if key_type
+                            .types
+                            .iter()
+                            .any(|atomic| atomic.is_int() || atomic.is_array_key() || atomic.is_mixed())
+                        {
+                            array_creation_info.known_int_offset = false;
+                        }
+
+                        let key_may_be = |property_key_type: TUnion| {
+                            union_comparator::can_be_identical(context.codebase, &property_key_type, &key_type)
+                        };
+                        let string_key = |value| {
+                            TUnion::from_atomic(TAtomic::Scalar(TScalar::String(TString::known_literal(value))))
+                        };
+
+                        for (property_key, (_, property_type)) in &mut array_creation_info.property_types {
+                            // A string key such as `"5"` is cast to the integer key `5`.
+                            let may_overwrite = match property_key {
+                                ArrayKey::Integer(integer) => {
+                                    key_may_be(get_literal_int(*integer))
+                                        || key_may_be(string_key(word(integer.to_string().as_bytes())))
+                                }
+                                ArrayKey::String(string) => key_may_be(string_key(*string)),
+                                _ => continue,
+                            };
+
+                            if may_overwrite {
+                                *property_type = combine_union_types(
+                                    property_type,
+                                    value_type,
+                                    context.codebase,
+                                    context.settings.combiner_options(),
+                                );
+                            }
+                        }
+                    }
+
                     array_creation_info.can_create_objectlike = false;
+                    array_creation_info.unknown_key_values.push((key_type.clone(), value_type.clone()));
                     array_creation_info.item_key_atomic_types.extend(key_type.types.into_owned());
                     array_creation_info.item_value_atomic_types.extend(value_type.types.iter().cloned());
                 }
@@ -442,6 +587,65 @@ where
                 );
             }
         }
+
+        let mut asserted_descendant_method_references = Vec::new();
+        for atomic in first_type.types.iter() {
+            let object_type = match atomic {
+                TAtomic::Object(object_type) => object_type,
+                TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. })) => {
+                    let TAtomic::Object(object_type) = constraint.as_ref() else {
+                        continue;
+                    };
+
+                    object_type
+                }
+                _ => continue,
+            };
+
+            for method_name in &method_names {
+                collect_asserted_descendant_method_references(
+                    context,
+                    block_context,
+                    object_type,
+                    *method_name,
+                    &mut asserted_descendant_method_references,
+                );
+            }
+        }
+
+        for method_id in asserted_descendant_method_references {
+            artifacts.symbol_references.add_reference_for_method_call(&block_context.scope, &method_id);
+        }
+    }
+
+    if array_creation_info.is_list
+        && array_creation_info.property_types.len() == 2
+        && array_creation_info
+            .property_types
+            .get(&ArrayKey::Integer(0))
+            .is_some_and(|(_, receiver_type)| receiver_type.types.iter().any(is_late_static))
+        && let Some(method_name) = array_creation_info
+            .property_types
+            .get(&ArrayKey::Integer(1))
+            .and_then(|(_, method_type)| method_type.get_single_literal_string_value())
+            .map(word)
+        && is_static_method_proven(block_context, method_name)
+        && let Some((_, receiver_type)) = array_creation_info.property_types.get_mut(&ArrayKey::Integer(0))
+    {
+        for atomic in receiver_type.types.to_mut().iter_mut().filter(|atomic| is_late_static(atomic)) {
+            let object = match atomic {
+                TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { constraint, .. })) => {
+                    Arc::make_mut(constraint)
+                }
+                atomic => atomic,
+            };
+
+            if let TAtomic::Object(object) = object
+                && !type_has_method_assertion(object, method_name.as_bytes())
+            {
+                object.add_intersection_type(TAtomic::Object(TObject::new_has_method(method_name)));
+            }
+        }
     }
 
     let item_key_type = if array_creation_info.item_key_atomic_types.is_empty() {
@@ -464,27 +668,28 @@ where
         )))
     };
 
-    let array_type = if !array_creation_info.property_types.is_empty() {
+    let unkeyed_minimum_count = array_creation_info.unkeyed_minimum_count;
+    let with_unkeyed_minimum = |mut elements: BTreeMap<usize, (bool, TUnion)>, element_type: &TUnion| {
+        let known = elements.len();
+        elements.extend((known..known + unkeyed_minimum_count).map(|index| (index, (false, element_type.clone()))));
+        elements
+    };
+
+    let from_docblock = array_creation_info.from_docblock;
+    let mut array_type = if !array_creation_info.property_types.is_empty() {
         if array_creation_info.is_list {
+            let element_type = item_value_type.unwrap_or_else(get_never);
+            let known_elements = array_creation_info
+                .property_types
+                .into_iter()
+                .enumerate()
+                .map(|(index, (_, value_tuple))| (index, (value_tuple.0, value_tuple.1)))
+                .collect::<BTreeMap<_, _>>();
+
             TUnion::from_vec(vec![TAtomic::Array(TArray::List(TList {
-                known_count: if array_creation_info.known_int_offset {
-                    Some(array_creation_info.property_types.len())
-                } else {
-                    None
-                },
-                known_elements: Some(
-                    array_creation_info
-                        .property_types
-                        .into_iter()
-                        .enumerate()
-                        .map(|(index, (_, value_tuple))| (index, (value_tuple.0, value_tuple.1)))
-                        .collect::<BTreeMap<_, _>>()
-                        .into(),
-                ),
-                element_type: Arc::new(match item_value_type {
-                    Some(value) => value,
-                    None => get_never(),
-                }),
+                known_count: if array_creation_info.known_int_offset { Some(known_elements.len()) } else { None },
+                known_elements: Some(with_unkeyed_minimum(known_elements, &element_type).into()),
+                element_type: Arc::new(element_type),
                 non_empty: true,
             }))])
         } else {
@@ -507,9 +712,12 @@ where
     } else if item_key_type.is_none() && item_value_type.is_none() {
         get_empty_keyed_array()
     } else if array_creation_info.is_list {
+        let element_type = item_value_type.unwrap_or_else(get_mixed);
+
         TUnion::from_vec(vec![TAtomic::Array(TArray::List(TList {
-            known_elements: None,
-            element_type: Arc::new(item_value_type.unwrap_or_else(get_mixed)),
+            known_elements: (unkeyed_minimum_count > 0)
+                .then(|| with_unkeyed_minimum(BTreeMap::new(), &element_type).into()),
+            element_type: Arc::new(element_type),
             known_count: None,
             non_empty: !array_creation_info.can_be_empty,
         }))])
@@ -527,9 +735,149 @@ where
         }))])
     };
 
+    array_type.set_from_docblock(from_docblock);
     artifacts.set_expression_type(&expression_span, array_type);
 
     Ok(())
+}
+
+/// A union of shapes (or of list shapes) is spread as one shape: PHP spreads one member, so a key
+/// not every member holds is optional and each key holds what any member gives it.
+pub(crate) fn merge_spread_members(
+    spread_type: &TUnion,
+    codebase: &CodebaseMetadata,
+    options: CombinerOptions,
+) -> Option<TUnion> {
+    if spread_type.types.len() < 2 {
+        return None;
+    }
+
+    let combine = |left: &TUnion, right: &TUnion| combine_union_types(left, right, codebase, options);
+
+    if spread_type
+        .types
+        .iter()
+        .all(|atomic| matches!(atomic, TAtomic::Array(TArray::Keyed(keyed)) if keyed.parameters.is_none()))
+    {
+        let mut merged: BTreeMap<ArrayKey, (bool, TUnion)> = BTreeMap::new();
+        for (member, atomic) in spread_type.types.iter().enumerate() {
+            let TAtomic::Array(TArray::Keyed(keyed)) = atomic else {
+                return None;
+            };
+
+            let items = keyed.known_items.as_deref();
+            for (key, (optional, value)) in merged.iter_mut() {
+                if items.is_none_or(|items| !items.contains_key(key)) {
+                    *optional = true;
+                }
+
+                if let Some((item_optional, item_value)) = items.and_then(|items| items.get(key)) {
+                    *optional |= *item_optional;
+                    *value = combine(value, item_value);
+                }
+            }
+
+            for (key, (item_optional, item_value)) in items.into_iter().flatten() {
+                merged.entry(*key).or_insert_with(|| (*item_optional || member > 0, item_value.clone()));
+            }
+        }
+
+        let mut keyed = TKeyedArray::new();
+        keyed.non_empty = merged.values().any(|(optional, _)| !optional);
+        keyed.known_items = (!merged.is_empty()).then(|| merged.into());
+
+        return Some(TUnion::from_atomic(TAtomic::Array(TArray::Keyed(keyed))));
+    }
+
+    if spread_type.types.iter().all(|atomic| {
+        matches!(atomic, TAtomic::Array(TArray::List(list)) if list.element_type.is_never()) || atomic.is_empty_array()
+    }) {
+        let mut merged: BTreeMap<usize, (bool, TUnion)> = BTreeMap::new();
+        for (member, atomic) in spread_type.types.iter().enumerate() {
+            let elements = match atomic {
+                TAtomic::Array(TArray::List(list)) => list.known_elements.as_deref(),
+                _ => None,
+            };
+
+            for (index, (optional, value)) in merged.iter_mut() {
+                match elements.and_then(|elements| elements.get(index)) {
+                    Some((element_optional, element_value)) => {
+                        *optional |= *element_optional;
+                        *value = combine(value, element_value);
+                    }
+                    None => *optional = true,
+                }
+            }
+
+            for (index, (element_optional, element_value)) in elements.into_iter().flatten() {
+                merged.entry(*index).or_insert_with(|| (*element_optional || member > 0, element_value.clone()));
+            }
+        }
+
+        let mut list = TList::new(Arc::new(get_never()));
+        list.non_empty = merged.values().any(|(optional, _)| !optional);
+        list.known_elements = (!merged.is_empty()).then(|| merged.into());
+
+        return Some(TUnion::from_atomic(TAtomic::Array(TArray::List(list))));
+    }
+
+    if spread_type
+        .types
+        .iter()
+        .all(|atomic| matches!(atomic, TAtomic::Array(TArray::List(_))) || atomic.is_empty_array())
+    {
+        let mut element_type: Option<TUnion> = None;
+        let mut non_empty = true;
+        for atomic in spread_type.types.iter() {
+            let TAtomic::Array(TArray::List(list)) = atomic else {
+                non_empty = false;
+                continue;
+            };
+
+            non_empty &= list.non_empty;
+            let values = std::iter::once(list.element_type.as_ref())
+                .chain(list.known_elements.iter().flat_map(|elements| elements.values().map(|(_, value)| value)));
+            for value in values.filter(|value| !value.is_never()) {
+                element_type = Some(match element_type {
+                    Some(existing) => combine(&existing, value),
+                    None => value.clone(),
+                });
+            }
+        }
+
+        let mut list = TList::new(Arc::new(element_type.unwrap_or_else(get_never)));
+        list.non_empty = non_empty;
+
+        return Some(TUnion::from_atomic(TAtomic::Array(TArray::List(list))));
+    }
+
+    None
+}
+
+/// What spreading `atomic` reads: a template stands for its bound, or for the iterable it is intersected with.
+fn collect_spread_atomics<'atomic>(
+    atomic: &'atomic TAtomic,
+    codebase: &CodebaseMetadata,
+    spread_atomics: &mut Vec<&'atomic TAtomic>,
+) {
+    let TAtomic::GenericParameter(parameter) = atomic else {
+        spread_atomics.push(atomic);
+        return;
+    };
+
+    if let Some(iterable) = parameter
+        .intersection_types
+        .iter()
+        .flatten()
+        .find(|intersection| get_iterable_parameters(intersection, codebase).is_some())
+    {
+        spread_atomics.push(iterable);
+        return;
+    }
+
+    for bound in parameter.constraint.types.iter() {
+        collect_spread_atomics(bound, codebase, spread_atomics);
+    }
 }
 
 fn handle_variadic_array_element<'arena, A>(
@@ -541,18 +889,89 @@ fn handle_variadic_array_element<'arena, A>(
     A: Arena,
 {
     let mut all_non_empty = true;
+    array_creation_info.from_docblock |= variadic_array_element_type.from_docblock();
 
-    for atomic_type in variadic_array_element_type.types.as_ref() {
+    if let [TAtomic::Array(spread)] = variadic_array_element_type.types.as_ref()
+        && spread.is_non_empty()
+        && !match spread {
+            TArray::List(list) => {
+                list.known_elements.as_ref().is_some_and(|elements| elements.values().any(|(optional, _)| !optional))
+            }
+            TArray::Keyed(keyed) => {
+                keyed.known_items.as_ref().is_some_and(|items| items.values().any(|(optional, _)| !optional))
+            }
+        }
+    {
+        array_creation_info.unkeyed_minimum_count += 1;
+    }
+
+    let merged_members =
+        merge_spread_members(variadic_array_element_type, context.codebase, context.settings.combiner_options());
+    let variadic_array_element_type = merged_members.as_ref().unwrap_or(variadic_array_element_type);
+
+    let mut spread_atomics: Vec<&TAtomic> = Vec::with_capacity(variadic_array_element_type.types.len());
+    for atomic in variadic_array_element_type.types.iter() {
+        collect_spread_atomics(atomic, context.codebase, &mut spread_atomics);
+    }
+
+    // The members of a union are alternatives: an item one member has may be missing from what another gives.
+    let is_alternative = spread_atomics.len() > 1;
+    for atomic_type in spread_atomics {
+        if atomic_type.is_null()
+            && variadic_array_element_type.ignore_nullable_issues()
+            && !variadic_array_element_type.is_null()
+        {
+            continue;
+        }
+
+        let mut rest_int_start = 0;
         let (key_type, value_type) = match atomic_type {
             TAtomic::Array(array_type) => match array_type {
                 TArray::Keyed(keyed_data) => {
                     if let Some(known_items) = &keyed_data.known_items {
+                        let mut int_values =
+                            known_items.iter().filter(|(key, _)| key.is_integer()).map(|(_, (_, value))| value);
+                        let unordered_int_value = match (int_values.next(), int_values.next()) {
+                            (Some(first), Some(second)) => Some(int_values.fold(
+                                combine_union_types(
+                                    first,
+                                    second,
+                                    context.codebase,
+                                    context.settings.combiner_options(),
+                                ),
+                                |values, value| {
+                                    combine_union_types(
+                                        &values,
+                                        value,
+                                        context.codebase,
+                                        context.settings.combiner_options(),
+                                    )
+                                },
+                            )),
+                            _ => None,
+                        };
+
+                        let rest_has_int_keys = keyed_data.parameters.as_ref().is_some_and(|(key_type, _)| {
+                            key_type.has_int() || key_type.has_array_key() || key_type.is_mixed()
+                        });
+
                         for (key, (possibly_undefined, value_type)) in known_items.iter() {
-                            if *possibly_undefined {
-                                continue;
-                            }
+                            let possibly_undefined = &(*possibly_undefined || is_alternative);
+                            let value_type = match &unordered_int_value {
+                                Some(int_value) if key.is_integer() => int_value,
+                                _ => value_type,
+                            };
 
                             let new_offset_key = match key {
+                                ArrayKey::Integer(_)
+                                    if *possibly_undefined
+                                        || rest_has_int_keys
+                                        || !array_creation_info.known_int_offset =>
+                                {
+                                    array_creation_info.push_unkeyed_int(value_type, *possibly_undefined);
+
+                                    continue;
+                                }
                                 ArrayKey::Integer(_) => {
                                     if array_creation_info.int_offset == i64::MAX {
                                         report_unpacked_int_key_overflow(context, variadic_array_element.span());
@@ -574,6 +993,7 @@ fn handle_variadic_array_element<'arena, A>(
                                         .push(TAtomic::Scalar(TScalar::String(TString::known_literal(*string_key))));
                                     ArrayKey::String(*string_key)
                                 }
+                                ArrayKey::ClassLikeConstant { .. } if *possibly_undefined => continue,
                                 ArrayKey::ClassLikeConstant { .. } => {
                                     // unresolved class-like constant key; treat as opaque
                                     array_creation_info.is_list = false;
@@ -581,12 +1001,91 @@ fn handle_variadic_array_element<'arena, A>(
                                 }
                             };
 
-                            array_creation_info.property_types.insert(new_offset_key, (false, value_type.clone()));
+                            match array_creation_info.property_types.get_mut(&new_offset_key) {
+                                Some((_, existing)) if *possibly_undefined => {
+                                    *existing = combine_union_types(
+                                        existing,
+                                        value_type,
+                                        context.codebase,
+                                        context.settings.combiner_options(),
+                                    );
+                                }
+                                _ => {
+                                    let mut value_type = value_type.clone();
+                                    if *possibly_undefined && let ArrayKey::String(string_key) = new_offset_key {
+                                        let key = TUnion::from_atomic(TAtomic::Scalar(TScalar::String(
+                                            TString::known_literal(string_key),
+                                        )));
+
+                                        for (key_bound, earlier_value) in &array_creation_info.unknown_key_values {
+                                            if union_comparator::can_be_identical(context.codebase, &key, key_bound) {
+                                                value_type = combine_union_types(
+                                                    &value_type,
+                                                    earlier_value,
+                                                    context.codebase,
+                                                    context.settings.combiner_options(),
+                                                );
+                                            }
+                                        }
+                                    }
+
+                                    array_creation_info
+                                        .property_types
+                                        .insert(new_offset_key, (*possibly_undefined, value_type));
+                                }
+                            }
 
                             if new_offset_key.is_integer() {
                                 array_creation_info.array_keys.insert(new_offset_key);
                             } else {
                                 array_creation_info.known_non_list = true;
+                            }
+                        }
+                    }
+
+                    if let Some((parameter_key, parameter_value)) = &keyed_data.parameters {
+                        array_creation_info.can_create_objectlike = false;
+                        if array_creation_info.known_int_offset {
+                            rest_int_start = array_creation_info.int_offset.saturating_add(1);
+                        }
+
+                        if parameter_key.has_int() || parameter_key.has_array_key() || parameter_key.is_mixed() {
+                            array_creation_info.known_int_offset = false;
+                        }
+
+                        let key_bound = TUnion::from_vec(
+                            parameter_key
+                                .types
+                                .iter()
+                                .flat_map(|atomic| match atomic {
+                                    TAtomic::GenericParameter(parameter) => parameter.constraint.types.to_vec(),
+                                    atomic => vec![atomic.clone()],
+                                })
+                                .collect(),
+                        );
+
+                        array_creation_info.unknown_key_values.push((key_bound.clone(), (**parameter_value).clone()));
+
+                        for (property_key, (_, property_type)) in &mut array_creation_info.property_types {
+                            let ArrayKey::String(string_key) = property_key else {
+                                continue;
+                            };
+
+                            if union_comparator::can_expression_types_be_identical(
+                                context.codebase,
+                                &TUnion::from_atomic(TAtomic::Scalar(TScalar::String(TString::known_literal(
+                                    *string_key,
+                                )))),
+                                &key_bound,
+                                false,
+                                false,
+                            ) {
+                                *property_type = combine_union_types(
+                                    property_type,
+                                    parameter_value,
+                                    context.codebase,
+                                    context.settings.combiner_options(),
+                                );
                             }
                         }
                     }
@@ -604,14 +1103,12 @@ fn handle_variadic_array_element<'arena, A>(
                     }
                 }
                 TArray::List(list_data) => {
-                    let has_unknown_count = list_data.known_count.is_none();
-                    if has_unknown_count {
-                        array_creation_info.known_int_offset = false;
-                    }
-
                     if let Some(known_elements) = &list_data.known_elements {
                         for (possibly_undefined, value_type) in known_elements.values() {
-                            if *possibly_undefined {
+                            let possibly_undefined = &(*possibly_undefined || is_alternative);
+                            if *possibly_undefined || !array_creation_info.known_int_offset {
+                                array_creation_info.push_unkeyed_int(value_type, *possibly_undefined);
+
                                 continue;
                             }
 
@@ -631,6 +1128,10 @@ fn handle_variadic_array_element<'arena, A>(
                         }
                     }
 
+                    if list_data.known_count.is_none() {
+                        array_creation_info.known_int_offset = false;
+                    }
+
                     if !list_data.non_empty {
                         all_non_empty = false;
                     }
@@ -643,6 +1144,8 @@ fn handle_variadic_array_element<'arena, A>(
 
                 let Some((iterable_key, iterable_value)) = get_iterable_parameters(atomic, context.codebase) else {
                     array_creation_info.can_create_objectlike = false;
+                    array_creation_info.is_list = false;
+                    array_creation_info.known_int_offset = false;
                     array_creation_info.item_key_atomic_types.push(TAtomic::Scalar(TScalar::ArrayKey));
                     array_creation_info.item_value_atomic_types.push(TAtomic::Mixed(TMixed::new()));
 
@@ -670,6 +1173,11 @@ fn handle_variadic_array_element<'arena, A>(
                 }
 
                 array_creation_info.can_create_objectlike = false;
+                if array_creation_info.known_int_offset {
+                    rest_int_start = array_creation_info.int_offset.saturating_add(1);
+                }
+
+                array_creation_info.known_int_offset = false;
 
                 (Some(Cow::Owned(iterable_key)), Cow::Owned(iterable_value))
             }
@@ -679,31 +1187,15 @@ fn handle_variadic_array_element<'arena, A>(
             continue;
         }
 
-        if let Some(key_type) = key_type {
+        if let Some(mut key_type) = key_type {
             if key_type.is_never() {
                 continue;
             }
 
-            let is_string_key = union_comparator::is_contained_by(
-                context.codebase,
-                &key_type,
-                &get_string(),
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            );
+            let is_string_key = union_comparator::is_contained(context.codebase, &key_type, &get_string());
 
-            let is_array_key_key = is_string_key
-                || union_comparator::is_contained_by(
-                    context.codebase,
-                    &key_type,
-                    &get_arraykey(),
-                    false,
-                    false,
-                    false,
-                    &mut ComparisonResult::new(),
-                );
+            let is_array_key_key =
+                is_string_key || union_comparator::is_contained(context.codebase, &key_type, &get_arraykey());
 
             if is_string_key {
                 array_creation_info.is_list = false;
@@ -726,10 +1218,36 @@ fn handle_variadic_array_element<'arena, A>(
                     .with_help("Consider using an array or a traversable object with appropriate key types.")
                 );
 
-                continue;
+                let accepted_keys: Vec<TAtomic> = key_type
+                    .types
+                    .iter()
+                    .filter_map(|atomic| match atomic {
+                        TAtomic::Scalar(
+                            TScalar::ArrayKey | TScalar::Integer(_) | TScalar::String(_) | TScalar::ClassLikeString(_),
+                        ) => Some(atomic.clone()),
+                        TAtomic::Mixed(_) | TAtomic::Scalar(TScalar::Generic) => {
+                            Some(TAtomic::Scalar(TScalar::ArrayKey))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+
+                if accepted_keys.is_empty() {
+                    continue;
+                }
+
+                if !accepted_keys.iter().all(TAtomic::is_int) {
+                    array_creation_info.is_list = false;
+                }
+
+                key_type = Cow::Owned(TUnion::from_vec(accepted_keys));
             }
 
             for (k, v) in &mut array_creation_info.property_types {
+                if k.is_integer() {
+                    continue;
+                }
+
                 let prop_key = k.to_union();
 
                 if is_contained_by(
@@ -748,7 +1266,19 @@ fn handle_variadic_array_element<'arena, A>(
                 }
             }
 
-            array_creation_info.item_key_atomic_types.extend(key_type.into_owned().types.into_owned());
+            let renumbered_int = TAtomic::Scalar(TScalar::Integer(TInteger::From(rest_int_start)));
+            for atomic in key_type.types.iter() {
+                match atomic {
+                    TAtomic::Scalar(TScalar::Integer(_)) => {
+                        array_creation_info.item_key_atomic_types.push(renumbered_int.clone());
+                    }
+                    TAtomic::Scalar(TScalar::ArrayKey) => {
+                        array_creation_info.item_key_atomic_types.push(TAtomic::Scalar(TScalar::string()));
+                        array_creation_info.item_key_atomic_types.push(renumbered_int.clone());
+                    }
+                    _ => array_creation_info.item_key_atomic_types.push(atomic.clone()),
+                }
+            }
         }
 
         array_creation_info.item_value_atomic_types.extend(value_type.into_owned().types.into_owned());
@@ -883,7 +1413,8 @@ mod tests {
 
             $arr = [1.7 => "val1", 2.0 => "val2"];
             expect_float_keys($arr);
-        "#}
+        "#},
+        issues = [IssueCode::ImplicitFloatToIntCast]
     }
 
     test_analysis! {

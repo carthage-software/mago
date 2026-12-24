@@ -12,6 +12,7 @@ use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
+use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
@@ -29,9 +30,14 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::Argument;
 use mago_syntax::cst::ArgumentList;
+use mago_syntax::cst::Expression;
 use mago_syntax::cst::Instantiation;
+use mago_syntax::cst::PartialArgument;
 use mago_syntax::cst::PartialArgumentList;
+use mago_syntax::cst::PositionalArgument;
+use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::word;
 
@@ -47,11 +53,14 @@ use crate::invocation::InvocationTarget;
 use crate::invocation::MethodInvocationKind;
 use crate::invocation::MethodTargetContext;
 use crate::invocation::analyzer::analyze_invocation;
+use crate::invocation::arguments::minimum_unpacked_count;
 use crate::invocation::post_process::post_invocation_process;
+use crate::invocation::template_inference::infer_parameter_templates_from_argument;
 use crate::resolver::class_name::ResolutionOrigin;
 use crate::resolver::class_name::ResolvedClassname;
 use crate::resolver::class_name::resolve_classnames_from_expression;
 use crate::utils::template::get_generic_parameter_for_offset;
+use crate::utils::template::with_template_bounds;
 use crate::visibility::check_method_visibility_by_id;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for Instantiation<'arena> {
@@ -300,21 +309,41 @@ where
     let mut type_parameters = None;
 
     let constructor_id = MethodIdentifier::new(metadata.original_name, word("__construct"));
-    let constructor_declraing_id = context.codebase.get_declaring_method_identifier(&constructor_id);
+    let mut constructor_declraing_id = context.codebase.get_declaring_method_identifier(&constructor_id);
+    if metadata.kind.is_trait()
+        && context.codebase.get_method_by_id(&constructor_declraing_id).is_none()
+        && let Some(required_constructor_id) = metadata
+            .require_extends
+            .iter()
+            .filter_map(|required| context.codebase.get_class_like_by_name(*required))
+            .map(|required| {
+                context.codebase.get_declaring_method_identifier(&MethodIdentifier::new(
+                    required.original_name,
+                    word("__construct"),
+                ))
+            })
+            .find(|required_constructor_id| context.codebase.get_method_by_id(required_constructor_id).is_some())
+    {
+        constructor_declraing_id = required_constructor_id;
+    }
 
     artifacts.symbol_references.add_reference_for_method_call(&block_context.scope, &constructor_id);
 
-    let mut has_inconsistent_constructor =
-        !metadata.flags.is_final() && metadata.name_span.is_some() && !metadata.flags.has_consistent_constructor();
+    let mut has_inconsistent_constructor = !metadata.flags.is_final()
+        && metadata.name_span.is_some()
+        && !metadata.flags.has_consistent_constructor()
+        && !metadata.overridden_method_ids.contains_key(&word("__construct"));
     let mut constructor_span = None;
 
     let mut template_result = TemplateResult::new(IndexMap::with_hasher(RandomState::default()), HashMap::default());
 
-    let is_spl_object_storage = classname_str.as_bytes().eq_ignore_ascii_case(b"splobjectstorage");
-
-    if let Some(constructor) = context.codebase.get_method_by_id(&constructor_declraing_id) {
-        has_inconsistent_constructor =
-            has_inconsistent_constructor && !constructor.method_metadata.as_ref().is_some_and(|meta| meta.is_final);
+    if let Some(constructor) = context
+        .codebase
+        .get_method_by_id(&constructor_declraing_id)
+        .filter(|constructor| constructor.is_available_in_version(context.settings.version))
+    {
+        has_inconsistent_constructor = has_inconsistent_constructor
+            && !constructor.method_metadata.as_ref().is_some_and(|meta| meta.is_final || meta.is_abstract);
         constructor_span = Some(constructor.name_span.unwrap_or(constructor.span));
 
         artifacts.symbol_references.add_reference_for_method_call(&block_context.scope, &constructor_declraing_id);
@@ -332,7 +361,11 @@ where
                     invocation_kind: MethodInvocationKind::Instance,
                     declaring_method_id: Some(constructor_declraing_id),
                     class_like_metadata: metadata,
-                    class_type: StaticClassType::Exact(metadata.original_name),
+                    class_type: if classname.is_static() && !metadata.flags.is_final() {
+                        StaticClassType::Name(metadata.original_name)
+                    } else {
+                        StaticClassType::Exact(metadata.original_name)
+                    },
                     declaring_object_type: None,
                 }),
                 span: instantiation_span,
@@ -369,7 +402,7 @@ where
 
         if !check_method_visibility_by_id(
             context,
-            block_context.scope.get_class_like_name(),
+            Some(block_context),
             &constructor_declraing_id,
             instantiation_span,
             None,
@@ -409,18 +442,31 @@ where
                     &metadata.template_extended_parameters,
                     &found_generic_parameters,
                 )
+                .or_else(|| {
+                    infer_template_from_parent_argument(
+                        context,
+                        metadata,
+                        *template_name,
+                        &template_result,
+                        instantiation_span,
+                    )
+                })
                 .unwrap_or_else(|| {
                     if template.default.is_some() { wrap_atomic(TAtomic::Placeholder) } else { get_mixed() }
                 })
-            } else if is_spl_object_storage {
-                get_never()
             } else {
                 wrap_atomic(TAtomic::Placeholder)
             };
 
             let variance = metadata.template_variance.get(offset).copied().unwrap_or(Variance::Invariant);
             if matches!(variance, Variance::Invariant) {
+                let literal = (!template.constraint.is_mixed()).then(|| template_type.clone());
                 template_type.widen_scalars();
+                if let Some(literal) = literal
+                    && !union_comparator::is_contained(context.codebase, &template_type, &template.constraint)
+                {
+                    template_type = literal;
+                }
             }
 
             resolved_template_types.push(template_type);
@@ -432,7 +478,14 @@ where
     } else if let Some(argument_list) = &argument_list
         && !argument_list.arguments.is_empty()
     {
-        if !metadata.has_incomplete_hierarchy() {
+        argument_list.analyze(context, block_context, artifacts)?;
+
+        let unpacked_values = argument_list.arguments.iter().map(|argument| match argument {
+            Argument::Positional(PositionalArgument { ellipsis: Some(_), value }) => Some(*value),
+            _ => None,
+        });
+
+        if !metadata.has_incomplete_hierarchy() && passes_arguments(unpacked_values, artifacts) {
             context.collector.report_with_code(
                 IssueCode::TooManyArguments,
                 Issue::error(format!(
@@ -446,16 +499,8 @@ where
                 .with_help("Remove the arguments, or define a `__construct` method in the class if arguments are needed for initialization."),
             );
         }
-
-        argument_list.analyze(context, block_context, artifacts)?;
     } else if !metadata.template_types.is_empty() {
-        type_parameters = Some(
-            metadata
-                .template_types
-                .iter()
-                .map(|(_, _)| if is_spl_object_storage { get_never() } else { wrap_atomic(TAtomic::Placeholder) })
-                .collect(),
-        );
+        type_parameters = Some(metadata.template_types.iter().map(|_| wrap_atomic(TAtomic::Placeholder)).collect());
     }
 
     if let Some(parameters) = &mut type_parameters
@@ -489,6 +534,7 @@ where
 
     if has_inconsistent_constructor
         && !skip_constructor_warning
+        && !classname.is_from_literal_class_string()
         && (classname.is_static() || classname.is_from_class_string() || classname.is_object_instance())
     {
         let mut issue = if classname.is_static() {
@@ -537,15 +583,21 @@ where
         return Ok(get_never());
     }
 
-    let constraint_object = TAtomic::Object(TObject::Named(TNamedObject {
+    let mut constraint_object = TAtomic::Object(TObject::Named(TNamedObject {
         name: metadata.original_name,
         type_parameters: type_parameters.map(Vec::into_boxed_slice),
         variances: None,
-        is_static: classname.is_static() || (classname.is_self() && metadata.flags.is_final()),
+        is_static: classname.is_static()
+            || matches!(classname.origin, ResolutionOrigin::Object { is_this: true, .. })
+            || (classname.is_self() && metadata.flags.is_final()),
         is_this: false,
         intersection_types: None,
         remapped_parameters: false,
     }));
+
+    for intersection in &classname.intersections {
+        constraint_object.add_intersection_type(intersection.get_object_type(context.codebase));
+    }
 
     // `new $className()` where `$className: class-string<T>` produces a `T`, not the constraint.
     // Preserve the template parameter so the function's `@return T` keeps narrowing on the call site.
@@ -639,7 +691,14 @@ where
     } else if let Some(argument_list) = argument_list
         && !argument_list.arguments.is_empty()
     {
-        if !class_like_metadata.has_incomplete_hierarchy() {
+        argument_list.analyze(context, block_context, artifacts)?;
+
+        let unpacked_values = argument_list.arguments.iter().map(|argument| match argument {
+            PartialArgument::Positional(PositionalArgument { ellipsis: Some(_), value }) => Some(*value),
+            _ => None,
+        });
+
+        if !class_like_metadata.has_incomplete_hierarchy() && passes_arguments(unpacked_values, artifacts) {
             context.collector.report_with_code(
                 IssueCode::TooManyArguments,
                 Issue::error("Anonymous class has no `__construct` method, but arguments were provided.")
@@ -647,11 +706,60 @@ where
                     .with_help("Remove the arguments, or define a `__construct` method in the anonymous class."),
             );
         }
-
-        argument_list.analyze(context, block_context, artifacts)?;
     }
 
     Ok(())
+}
+
+/// Whether arguments, each given as its unpacked value or `None` when not unpacked, surely pass a value: unpacking
+/// an array that may be empty passes none.
+fn passes_arguments<'arena>(
+    mut unpacked_values: impl Iterator<Item = Option<&'arena Expression<'arena>>>,
+    artifacts: &AnalysisArtifacts,
+) -> bool {
+    unpacked_values.any(|value| {
+        value.is_none_or(|value| {
+            artifacts
+                .get_expression_type(value)
+                .is_some_and(|argument_type| minimum_unpacked_count(&with_template_bounds(argument_type)) > 0)
+        })
+    })
+}
+
+/// Reads a template of the instantiated class off what the inherited constructor bound in its
+/// parent: with `@extends Holder<list<T>>`, `new ListHolder([1])` binds Holder's template to
+/// `list<int>`, and matching `list<T>` against it gives `T`.
+fn infer_template_from_parent_argument<A>(
+    context: &mut Context<'_, '_, A>,
+    metadata: &ClassLikeMetadata,
+    template_name: Word,
+    template_result: &TemplateResult,
+    span: Span,
+) -> Option<TUnion>
+where
+    A: Arena,
+{
+    for (parent, extended_parameters) in &metadata.template_extended_parameters {
+        for (parent_template, extended_type) in extended_parameters {
+            if extended_type.is_generic_parameter() || !extended_type.has_template_types() {
+                continue;
+            }
+
+            let Some(bounds) = template_result.get_lower_bounds_for_class_like(*parent_template, *parent) else {
+                continue;
+            };
+
+            let found_type = get_most_specific_type_from_bounds(bounds, context.codebase);
+            let mut inner_result = TemplateResult::default();
+            infer_parameter_templates_from_argument(context, extended_type, &found_type, &mut inner_result, 0, span);
+
+            if let Some(bounds) = inner_result.get_lower_bounds_for_class_like(template_name, metadata.name) {
+                return Some(get_most_specific_type_from_bounds(bounds, context.codebase));
+            }
+        }
+    }
+
+    None
 }
 
 #[cfg(test)]

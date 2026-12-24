@@ -6,48 +6,17 @@ use mago_syntax::cst::UnaryPostfixOperator;
 use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::UnaryPrefixOperator;
 use std::hash::Hash;
+use std::hash::Hasher;
 
-impl Fingerprintable for UnaryPrefix<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "unary_prefix".hash(hasher);
-        self.operator.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.operand.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(UnaryPrefix<'_>, "unary_prefix", operator, operand);
 
-impl Fingerprintable for UnaryPostfix<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "unary_postfix".hash(hasher);
-        self.operand.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.operator.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(UnaryPostfix<'_>, "unary_postfix", operand, operator);
 
 impl Fingerprintable for UnaryPrefixOperator<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        _resolved_names: &ResolvedNames,
-        _options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, _names: &ResolvedNames, _opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         use UnaryPrefixOperator::ArrayCast;
         use UnaryPrefixOperator::BinaryCast;
@@ -95,13 +64,9 @@ impl Fingerprintable for UnaryPrefixOperator<'_> {
 
 impl Fingerprintable for UnaryPostfixOperator {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        _resolved_names: &ResolvedNames,
-        _options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, _names: &ResolvedNames, _opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         use UnaryPostfixOperator::PostDecrement;
         use UnaryPostfixOperator::PostIncrement;

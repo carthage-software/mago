@@ -1,14 +1,17 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use crate::metadata::CodebaseMetadata;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::array::TArray;
 use crate::ttype::atomic::array::key::ArrayKey;
+use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::int::TInteger;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
+use crate::ttype::get_arraykey;
 use crate::ttype::get_never;
 use crate::ttype::union::TUnion;
 use crate::ttype::wrap_atomic;
@@ -28,7 +31,8 @@ fn has_required_known_entry(array: &TArray) -> bool {
 fn key_and_value_types(array: &TArray) -> (Option<Cow<'_, TUnion>>, Cow<'_, TUnion>) {
     match array {
         TArray::List(list) => (
-            Some(Cow::Owned(wrap_atomic(TAtomic::Scalar(TScalar::Integer(TInteger::non_negative()))))),
+            (!list.element_type.is_never())
+                .then(|| Cow::Owned(wrap_atomic(TAtomic::Scalar(TScalar::Integer(TInteger::non_negative()))))),
             Cow::Borrowed(list.element_type.as_ref()),
         ),
         TArray::Keyed(keyed_array) => match &keyed_array.parameters {
@@ -84,6 +88,37 @@ fn known_items_view(array: &TArray) -> Option<KnownItems<'_>> {
     }
 }
 
+/// An `array<'a'|'b', V>` holds only the keys `'a'` and `'b'`, so it is the shape `array{'a'?: V, 'b'?: V}`;
+/// when it is non-empty and has a single key, that key is always there.
+fn as_literal_keyed_shape(array: &TArray) -> Option<TArray> {
+    let TArray::Keyed(keyed) = array else {
+        return None;
+    };
+
+    if keyed.known_items.is_some() {
+        return None;
+    }
+
+    let (key_type, value_type) = keyed.parameters.as_ref()?;
+    if key_type.types.len() > 64 {
+        return None;
+    }
+
+    let optional = !(keyed.non_empty && key_type.types.len() == 1);
+    let mut items = BTreeMap::new();
+    for key in key_type.types.iter() {
+        let key = match (key.get_literal_string_value(), key.get_literal_int_value()) {
+            (Some(value), _) => ArrayKey::String(mago_word::word(value)),
+            (_, Some(value)) => ArrayKey::Integer(value),
+            _ => return None,
+        };
+
+        items.insert(key, (optional, (**value_type).clone()));
+    }
+
+    Some(TArray::Keyed(TKeyedArray::new().with_known_items(items).with_non_empty(keyed.non_empty)))
+}
+
 pub(crate) fn is_array_contained_by_array(
     codebase: &CodebaseMetadata,
     input_array: &TArray,
@@ -91,23 +126,35 @@ pub(crate) fn is_array_contained_by_array(
     inside_assertion: bool,
     atomic_comparison_result: &mut ComparisonResult,
 ) -> bool {
+    if input_array.is_empty() {
+        return !container_array.is_non_empty() && !has_required_known_entry(container_array);
+    }
+
     if container_array.is_sealed() && !input_array.is_sealed() {
-        return false;
+        return as_literal_keyed_shape(input_array).is_some_and(|shape| {
+            is_array_contained_by_array(codebase, &shape, container_array, inside_assertion, atomic_comparison_result)
+        });
     }
 
     if container_array.is_non_empty() && !input_array.is_non_empty() && !has_required_known_entry(input_array) {
         return false;
     }
 
-    if input_array.is_empty() {
-        return !container_array.is_non_empty() && !has_required_known_entry(container_array);
-    }
-
     if container_array.is_list()
-        && matches!(
-            input_array,
-            TArray::Keyed(keyed_array) if keyed_array.parameters.is_some() || keyed_array.known_non_list
-        )
+        && let TArray::Keyed(keyed_array) = input_array
+        && (keyed_array.parameters.is_some()
+            || keyed_array.known_non_list
+            || keyed_array.known_items.as_ref().is_some_and(|items| {
+                if inside_assertion && items.len() > 1 {
+                    return true;
+                }
+
+                let last = items.len().saturating_sub(1);
+                items.iter().enumerate().any(|(position, (key, (optional, _)))| {
+                    !matches!(key, ArrayKey::Integer(index) if usize::try_from(*index) == Ok(position))
+                        || (*optional && position != last)
+                })
+            }))
     {
         return false;
     }
@@ -127,12 +174,10 @@ pub(crate) fn is_array_contained_by_array(
                     return false;
                 }
 
-                if !union_comparator::is_contained_by(
+                if !entry_is_contained_by(
                     codebase,
                     input_item_value_type,
                     container_item_value_type,
-                    false,
-                    false,
                     inside_assertion,
                     atomic_comparison_result,
                 ) {
@@ -147,12 +192,10 @@ pub(crate) fn is_array_contained_by_array(
                     false,
                     inside_assertion,
                     atomic_comparison_result,
-                ) || !union_comparator::is_contained_by(
+                ) || !entry_is_contained_by(
                     codebase,
                     input_item_value_type,
                     cv_type,
-                    false,
-                    false,
                     inside_assertion,
                     atomic_comparison_result,
                 ) {
@@ -192,12 +235,10 @@ pub(crate) fn is_array_contained_by_array(
                         return false;
                     }
 
-                    if !union_comparator::is_contained_by(
+                    if !entry_is_contained_by(
                         codebase,
                         &input_value_type,
                         container_item_value_type,
-                        false,
-                        false,
                         inside_assertion,
                         atomic_comparison_result,
                     ) {
@@ -206,12 +247,13 @@ pub(crate) fn is_array_contained_by_array(
                 }
             } else if !input_has_key
                 && !input_value_type.is_never()
-                && !union_comparator::is_contained_by(
+                && input_key_type.as_ref().is_none_or(|key_type| {
+                    union_comparator::can_be_identical(codebase, &container_key.to_union(), key_type)
+                })
+                && !entry_is_contained_by(
                     codebase,
                     &input_value_type,
                     container_item_value_type,
-                    false,
-                    false,
                     inside_assertion,
                     atomic_comparison_result,
                 )
@@ -224,7 +266,7 @@ pub(crate) fn is_array_contained_by_array(
     if let (Some(input_key_type), Some(container_key_type)) = (input_key_type, container_key_type)
         && !union_comparator::is_contained_by(
             codebase,
-            &input_key_type,
+            &as_array_key_type(&input_key_type),
             &container_key_type,
             false,
             input_key_type.ignore_falsable_issues(),
@@ -236,15 +278,58 @@ pub(crate) fn is_array_contained_by_array(
     }
 
     input_value_type.is_never()
-        || union_comparator::is_contained_by(
+        || entry_is_contained_by(
             codebase,
             &input_value_type,
             &container_value_type,
-            false,
-            input_value_type.ignore_falsable_issues(),
             inside_assertion,
             atomic_comparison_result,
         )
+}
+
+/// A template or an unresolved derived type (`value-of<T[K]>`) used as an array key can only hold array keys,
+/// whatever its declared bound.
+fn as_array_key_type(key_type: &TUnion) -> Cow<'_, TUnion> {
+    if !key_type.types.iter().any(|atomic| match atomic {
+        TAtomic::GenericParameter(parameter) => parameter.constraint.is_mixed(),
+        TAtomic::Derived(_) => true,
+        _ => false,
+    }) {
+        return Cow::Borrowed(key_type);
+    }
+
+    let mut key_type = key_type.clone();
+    for atomic in key_type.types.to_mut() {
+        match atomic {
+            TAtomic::GenericParameter(parameter) if parameter.constraint.is_mixed() => {
+                parameter.constraint = Arc::new(get_arraykey());
+            }
+            TAtomic::Derived(_) => {
+                *atomic = TAtomic::Scalar(TScalar::ArrayKey);
+            }
+            _ => {}
+        }
+    }
+
+    Cow::Owned(key_type)
+}
+
+fn entry_is_contained_by(
+    codebase: &CodebaseMetadata,
+    input: &TUnion,
+    container: &TUnion,
+    inside_assertion: bool,
+    result: &mut ComparisonResult,
+) -> bool {
+    union_comparator::is_contained_by(
+        codebase,
+        input,
+        container,
+        input.ignore_nullable_issues() && !input.is_null(),
+        input.ignore_falsable_issues() && !input.is_false(),
+        inside_assertion,
+        result,
+    )
 }
 
 #[cfg(test)]

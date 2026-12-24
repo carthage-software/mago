@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::cst::type_hint::Hint;
@@ -11,8 +10,4 @@ pub struct FunctionLikeReturnTypeHint<'arena> {
     pub hint: Hint<'arena>,
 }
 
-impl HasSpan for FunctionLikeReturnTypeHint<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.colon, self.hint.span())
-    }
-}
+mago_span::span_of_fields!(FunctionLikeReturnTypeHint<'_>, colon, hint);

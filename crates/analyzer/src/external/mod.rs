@@ -322,6 +322,8 @@ pub struct ExternalPlugin {
     pub after_file_expression_types: bool,
     pub node_analysis: bool,
     pub after_analysis: bool,
+    /// What the plugin registers, named after the SDK's `PluginRegistry` methods.
+    pub capabilities: Vec<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -350,6 +352,12 @@ impl ExternalStub {
 impl ExternalPlugin {
     fn matches(&self, name: &str) -> bool {
         self.identifier.eq_ignore_ascii_case(name) || self.aliases.iter().any(|alias| alias.eq_ignore_ascii_case(name))
+    }
+
+    /// Whether this plugin runs under the given `analyzer.plugins` selection.
+    #[must_use]
+    pub fn is_enabled_by(&self, enabled_plugins: &[String], disable_defaults: bool) -> bool {
+        enabled_plugins.iter().any(|name| self.matches(name)) || (!disable_defaults && self.default_enabled)
     }
 }
 
@@ -492,6 +500,20 @@ struct EntryPoint {
 struct AttributedEntryPoint {
     plugin: u16,
     source: Word,
+    class: Vec<u8>,
+    attribute: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct DeclarativeClassInitializer {
+    plugin: u16,
+    class: Vec<u8>,
+    method: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AttributedClassInitializer {
+    plugin: u16,
     class: Vec<u8>,
     attribute: Vec<u8>,
 }
@@ -1081,6 +1103,7 @@ impl<T> Backend<T> {
             return 0;
         }
 
+        let attributed_methods = self.attributed_methods(codebase);
         let mut matches = 0;
         for class in codebase.class_likes.values() {
             for entry_point in &self.registration.entry_points {
@@ -1107,21 +1130,26 @@ impl<T> Backend<T> {
                 }
             }
 
-            for entry_point in &self.registration.attributed_entry_points {
-                if !class_pattern_matches(codebase, &entry_point.class, class.name.as_bytes()) {
-                    continue;
-                }
+            if attributed_methods.is_empty() {
+                continue;
+            }
 
-                let mut matched_class = false;
-                for declaring_method in class.declaring_method_ids.values() {
-                    let Some(method) = codebase.get_method_by_id(declaring_method) else {
-                        continue;
-                    };
-                    if !method
-                        .attributes
-                        .iter()
-                        .any(|attribute| attribute.name.as_bytes().eq_ignore_ascii_case(&entry_point.attribute))
-                    {
+            let mut class_matches = vec![None; self.registration.attributed_entry_points.len()];
+            let mut matched_entry_points = vec![false; self.registration.attributed_entry_points.len()];
+            for declaring_method in class.declaring_method_ids.values() {
+                let key = (
+                    declaring_method.get_class_name().to_ascii_lowercase(),
+                    declaring_method.get_method_name().to_ascii_lowercase(),
+                );
+                let Some(entry_point_indices) = attributed_methods.get(&key) else {
+                    continue;
+                };
+
+                for &index in entry_point_indices {
+                    let entry_point = &self.registration.attributed_entry_points[index];
+                    if !*class_matches[index].get_or_insert_with(|| {
+                        class_pattern_matches(codebase, &entry_point.class, class.name.as_bytes())
+                    }) {
                         continue;
                     }
 
@@ -1130,16 +1158,100 @@ impl<T> Backend<T> {
                         (declaring_method.get_class_name(), declaring_method.get_method_name()),
                         false,
                     );
-                    matched_class = true;
+                    matched_entry_points[index] = true;
                     matches += 1;
                 }
-                if matched_class {
+            }
+
+            for (entry_point, matched) in self.registration.attributed_entry_points.iter().zip(matched_entry_points) {
+                if matched {
                     references.add_symbol_reference_to_symbol(entry_point.source, class.name, false);
                 }
             }
         }
 
         matches
+    }
+
+    /// Adds the initializers registered with a class target or an attribute, without asking the worker.
+    ///
+    /// Attributed methods follow PHPUnit: methods from traits count, private methods declared in a parent
+    /// class do not.
+    fn add_declarative_class_initializers(
+        &self,
+        codebase: &CodebaseMetadata,
+        class: &ClassLikeMetadata,
+        initializers: &mut WordSet,
+    ) {
+        for initializer in &self.registration.class_initializers {
+            if class_pattern_matches(codebase, &initializer.class, class.name.as_bytes()) {
+                initializers.insert(ascii_lowercase_word(&initializer.method));
+            }
+        }
+
+        let attributes = self
+            .registration
+            .attributed_class_initializers
+            .iter()
+            .filter(|initializer| class_pattern_matches(codebase, &initializer.class, class.name.as_bytes()))
+            .map(|initializer| initializer.attribute.as_slice())
+            .collect::<Vec<_>>();
+        if attributes.is_empty() {
+            return;
+        }
+
+        for (method_name, declaring_method) in &class.declaring_method_ids {
+            let Some(method) = codebase.get_method_by_id(declaring_method) else {
+                continue;
+            };
+
+            let declaring_class = declaring_method.get_class_name().to_ascii_lowercase();
+            if method.method_metadata.as_ref().is_some_and(|metadata| metadata.visibility.is_private())
+                && class.all_parent_classes.contains(&declaring_class)
+            {
+                continue;
+            }
+
+            if method.attributes.iter().any(|attribute| {
+                attributes.iter().any(|expected| attribute.name.as_bytes().eq_ignore_ascii_case(expected))
+            }) {
+                initializers.insert(method_name.to_ascii_lowercase());
+            }
+        }
+    }
+
+    /// The registered attributed entry points each method carries, read once per declaring method.
+    fn attributed_methods(&self, codebase: &CodebaseMetadata) -> HashMap<(Word, Word), Vec<usize>> {
+        let mut methods = HashMap::default();
+        if self.registration.attributed_entry_points.is_empty() {
+            return methods;
+        }
+
+        for ((class_name, method_name), method) in &codebase.function_likes {
+            if method.attributes.is_empty() || method_name.is_empty() {
+                continue;
+            }
+
+            let indices: Vec<usize> = self
+                .registration
+                .attributed_entry_points
+                .iter()
+                .enumerate()
+                .filter(|(_, entry_point)| {
+                    method
+                        .attributes
+                        .iter()
+                        .any(|attribute| attribute.name.as_bytes().eq_ignore_ascii_case(&entry_point.attribute))
+                })
+                .map(|(index, _)| index)
+                .collect();
+
+            if !indices.is_empty() {
+                methods.insert((*class_name, *method_name), indices);
+            }
+        }
+
+        methods
     }
 
     fn matching_function_throw_type_providers(&self, function: &[u8]) -> Option<ProviderIndices> {
@@ -1584,10 +1696,12 @@ impl ExternalAnalyzer<WorkerPool> {
     pub fn initialize(
         pools: impl IntoIterator<Item = Arc<WorkerPool>>,
         php_version: PHPVersion,
+        strict_arithmetic: bool,
         enabled_plugins: &[String],
         disable_defaults: bool,
     ) -> Result<Self, ExternalAnalyzerError> {
-        let analyzer = Self::initialize_transports(pools, php_version, enabled_plugins, disable_defaults)?;
+        let analyzer =
+            Self::initialize_transports(pools, php_version, strict_arithmetic, enabled_plugins, disable_defaults)?;
         for backend in &analyzer.backends {
             if backend.registration.has_worker_reducer {
                 backend.transport.enable_worker_reduction();
@@ -1599,10 +1713,14 @@ impl ExternalAnalyzer<WorkerPool> {
 }
 
 impl<T> ExternalAnalyzer<T> {
-    fn record_error(&self) {
+    fn count(&self, counter: &AtomicU64) {
         if self.trace_enabled {
-            self.telemetry.errors.fetch_add(1, Ordering::Relaxed);
+            counter.fetch_add(1, Ordering::Relaxed);
         }
+    }
+
+    fn record_error(&self) {
+        self.count(&self.telemetry.errors);
     }
 
     fn record_lifecycle_error(&self) {
@@ -1655,7 +1773,11 @@ impl<T> ExternalAnalyzer<T> {
             method_assertions: any(|backend| !backend.registration.method_assertion_providers.is_empty()),
             property_types: any(|backend| !backend.registration.property_providers.is_empty()),
             property_initialization: any(|backend| !backend.registration.property_initialization_providers.is_empty()),
-            class_initializers: any(|backend| !backend.registration.class_initializer_providers.is_empty()),
+            class_initializers: any(|backend| {
+                !backend.registration.class_initializer_providers.is_empty()
+                    || !backend.registration.class_initializers.is_empty()
+                    || !backend.registration.attributed_class_initializers.is_empty()
+            }),
             issue_filters: any(|backend| !backend.issue_filter_indices.is_empty()),
             method_call_analysis: any(|backend| !backend.registration.method_call_analysis_hooks.is_empty()),
             after_file_analysis: any(|backend| {
@@ -1902,12 +2024,18 @@ where
         &self,
         codebase: &CodebaseMetadata,
         session: &ExternalAnalysisSession,
+        resolve_entry_points: bool,
     ) -> Result<BeforeAnalysisResult, ExternalAnalyzerError> {
         let mut result = BeforeAnalysisResult::default();
         for backend in &self.backends {
             let entry_point_start = self.trace_enabled.then(Instant::now);
-            let entry_point_matches = backend.contribute_entry_point_references(codebase, &mut result.references);
+            let entry_point_matches = if resolve_entry_points {
+                backend.contribute_entry_point_references(codebase, &mut result.references)
+            } else {
+                0
+            };
             if let Some(start) = entry_point_start
+                && resolve_entry_points
                 && (!backend.registration.entry_points.is_empty()
                     || !backend.registration.attributed_entry_points.is_empty())
             {
@@ -1929,9 +2057,7 @@ where
             let request = lifecycle::encode_before_analysis_request(session.generation(), plugins)
                 .inspect_err(|_| self.record_lifecycle_error())?;
 
-            if let Some(start) = encode_start {
-                self.telemetry.lifecycle_encode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.lifecycle_encode_ns, encode_start);
 
             let nested_telemetry = &self.telemetry;
             let trace_enabled = self.trace_enabled;
@@ -2009,9 +2135,7 @@ where
             )
             .inspect_err(|_| self.record_lifecycle_error())?;
 
-            if let Some(start) = encode_start {
-                self.telemetry.lifecycle_encode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.lifecycle_encode_ns, encode_start);
 
             let nested_telemetry = &self.telemetry;
             let trace_enabled = self.trace_enabled;
@@ -2158,9 +2282,7 @@ where
             let request =
                 lifecycle::encode_after_analysis_request(session.generation(), plugins, analysis_result, files)
                     .inspect_err(|_| self.record_lifecycle_error())?;
-            if let Some(start) = encode_start {
-                self.telemetry.lifecycle_encode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.lifecycle_encode_ns, encode_start);
 
             let nested_telemetry = &self.telemetry;
             let trace_enabled = self.trace_enabled;
@@ -2232,9 +2354,7 @@ where
                 .get(generation, cache_key)
         });
         let response = if let Some(response) = cached {
-            if self.trace_enabled {
-                self.telemetry.provider_cache_hits.fetch_add(1, Ordering::Relaxed);
-            }
+            self.count(&self.telemetry.provider_cache_hits);
             response
         } else {
             let payload = std::mem::take(&mut request.payload);
@@ -2260,9 +2380,7 @@ where
     ) -> Result<R, ExternalAnalyzerError> {
         let start = self.trace_enabled.then(Instant::now);
         let result = decode().inspect_err(|_| self.record_error());
-        if let Some(start) = start {
-            self.telemetry.decode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-        }
+        add_elapsed(&self.telemetry.decode_ns, start);
         result
     }
 
@@ -2288,9 +2406,7 @@ where
         };
 
         let ipc_start = self.trace_enabled.then(Instant::now);
-        if self.trace_enabled {
-            self.telemetry.ipc_requests.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.ipc_requests);
         let response = backend
             .transport
             .request_with_handler_affinity(request, affinity, &mut handler)
@@ -2311,9 +2427,7 @@ where
         codebase: &CodebaseMetadata,
         session: &ExternalAnalysisSession,
     ) -> Result<Option<InvocationAssertions>, ExternalAnalyzerError> {
-        if self.trace_enabled {
-            self.telemetry.assertion_requests.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.assertion_requests);
         let response = self.exchange_provider_request(backend, &mut request, affinity, codebase, session)?;
         let result = self.decode_provider_response(|| {
             protocol::decode_assertion_response(&response, |handle| {
@@ -2373,9 +2487,7 @@ where
     ) -> Result<Option<InvocationAssertions>, ExternalAnalyzerError> {
         let _lookup_trace =
             self.trace_enabled.then(|| LookupTrace { telemetry: &self.telemetry, started_at: Instant::now() });
-        if self.trace_enabled {
-            self.telemetry.assertion_lookups.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.assertion_lookups);
 
         for backend in &self.backends {
             let matching_start = self.trace_enabled.then(Instant::now);
@@ -2389,9 +2501,7 @@ where
                 self.telemetry.backend_checks.fetch_add(1, Ordering::Relaxed);
                 self.telemetry.candidate_providers.fetch_add(candidates as u64, Ordering::Relaxed);
             }
-            if let Some(start) = matching_start {
-                self.telemetry.matching_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.matching_ns, matching_start);
 
             let Some(indices) = indices else {
                 continue;
@@ -2424,9 +2534,7 @@ where
                 memoize,
                 self.trace_enabled,
             )?;
-            if let Some(start) = encode_start {
-                self.telemetry.encode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.encode_ns, encode_start);
 
             let assertions = self.dispatch_assertion_request(backend, request, target.affinity(), codebase, session)?;
             if let Some(start) = provider_start
@@ -2456,9 +2564,7 @@ where
         codebase: &CodebaseMetadata,
         session: &ExternalAnalysisSession,
     ) -> Result<Option<EffectiveCallableSignature>, ExternalAnalyzerError> {
-        if self.trace_enabled {
-            self.telemetry.signature_requests.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.signature_requests);
         let response = self.exchange_provider_request(backend, &mut request, affinity, codebase, session)?;
         let result = self.decode_provider_response(|| {
             protocol::decode_callable_signature_response(&response, |handle| {
@@ -2527,9 +2633,7 @@ where
     ) -> Result<Option<EffectiveCallableSignature>, ExternalAnalyzerError> {
         let _lookup_trace =
             self.trace_enabled.then(|| LookupTrace { telemetry: &self.telemetry, started_at: Instant::now() });
-        if self.trace_enabled {
-            self.telemetry.signature_lookups.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.signature_lookups);
 
         for backend in &self.backends {
             let matching_start = self.trace_enabled.then(Instant::now);
@@ -2549,9 +2653,7 @@ where
                 self.telemetry.candidate_providers.fetch_add(candidates as u64, Ordering::Relaxed);
             }
 
-            if let Some(start) = matching_start {
-                self.telemetry.matching_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.matching_ns, matching_start);
 
             let Some(indices) = indices else {
                 continue;
@@ -2587,9 +2689,7 @@ where
             )
             .inspect_err(|_| self.record_error())?;
 
-            if let Some(start) = encode_start {
-                self.telemetry.encode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.encode_ns, encode_start);
 
             let signature =
                 self.dispatch_callable_signature_request(backend, request, target.affinity(), codebase, session)?;
@@ -2817,9 +2917,7 @@ where
                 self.telemetry.candidate_providers.fetch_add(candidates as u64, Ordering::Relaxed);
             }
 
-            if let Some(start) = matching_start {
-                self.telemetry.matching_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.matching_ns, matching_start);
 
             let Some(indices) = indices else {
                 continue;
@@ -2855,9 +2953,7 @@ where
             )
             .inspect_err(|_| self.record_error())?;
 
-            if let Some(start) = encode_start {
-                self.telemetry.encode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.encode_ns, encode_start);
             let response =
                 self.exchange_provider_request(backend, &mut request, target.affinity(), codebase, session)?;
             let result = self.decode_provider_response(|| {
@@ -2883,15 +2979,11 @@ where
             }
 
             if let Some(result) = result {
-                if self.trace_enabled {
-                    self.telemetry.provided_types.fetch_add(1, Ordering::Relaxed);
-                }
+                self.count(&self.telemetry.provided_types);
                 return Ok(Some(result));
             }
 
-            if self.trace_enabled {
-                self.telemetry.declined_requests.fetch_add(1, Ordering::Relaxed);
-            }
+            self.count(&self.telemetry.declined_requests);
         }
 
         if self.trace_enabled && !dispatched {
@@ -2913,9 +3005,7 @@ where
     ) -> Result<Option<EffectivePropertyType>, ExternalAnalyzerError> {
         let _lookup_trace =
             self.trace_enabled.then(|| LookupTrace { telemetry: &self.telemetry, started_at: Instant::now() });
-        if self.trace_enabled {
-            self.telemetry.property_lookups.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.property_lookups);
 
         let mut dispatched = false;
         for backend in &self.backends {
@@ -2925,9 +3015,7 @@ where
                 self.telemetry.backend_checks.fetch_add(1, Ordering::Relaxed);
                 self.telemetry.candidate_providers.fetch_add(candidates as u64, Ordering::Relaxed);
             }
-            if let Some(start) = matching_start {
-                self.telemetry.matching_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.matching_ns, matching_start);
 
             let Some(indices) = indices else {
                 continue;
@@ -2972,9 +3060,7 @@ where
                 protocol::resolve_type_handle(&request.types, handle)
             })
             .inspect_err(|_| self.record_error())?;
-            if let Some(start) = decode_start {
-                self.telemetry.decode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.decode_ns, decode_start);
 
             if let Some(start) = provider_start
                 && start.elapsed() >= SLOW_PROVIDER_THRESHOLD
@@ -2993,14 +3079,10 @@ where
             }
 
             if let Some(result) = result {
-                if self.trace_enabled {
-                    self.telemetry.provided_types.fetch_add(1, Ordering::Relaxed);
-                }
+                self.count(&self.telemetry.provided_types);
                 return Ok(Some(result));
             }
-            if self.trace_enabled {
-                self.telemetry.declined_requests.fetch_add(1, Ordering::Relaxed);
-            }
+            self.count(&self.telemetry.declined_requests);
         }
 
         if self.trace_enabled && !dispatched {
@@ -3020,9 +3102,7 @@ where
         let property_name = property.name.0.as_bytes().trim_prefix(b"$");
         let _lookup_trace =
             self.trace_enabled.then(|| LookupTrace { telemetry: &self.telemetry, started_at: Instant::now() });
-        if self.trace_enabled {
-            self.telemetry.property_initialization_lookups.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.property_initialization_lookups);
 
         let mut dispatched = false;
         for backend in &self.backends {
@@ -3033,9 +3113,7 @@ where
                 self.telemetry.backend_checks.fetch_add(1, Ordering::Relaxed);
                 self.telemetry.candidate_providers.fetch_add(candidates as u64, Ordering::Relaxed);
             }
-            if let Some(start) = matching_start {
-                self.telemetry.matching_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.matching_ns, matching_start);
 
             let Some(indices) = indices else {
                 continue;
@@ -3072,9 +3150,7 @@ where
             let initialized =
                 protocol::decode_property_initialization_response(&response).inspect_err(|_| self.record_error())?;
 
-            if let Some(start) = decode_start {
-                self.telemetry.decode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.decode_ns, decode_start);
 
             if let Some(start) = provider_start
                 && start.elapsed() >= SLOW_PROVIDER_THRESHOLD
@@ -3091,16 +3167,12 @@ where
             }
 
             if initialized {
-                if self.trace_enabled {
-                    self.telemetry.initialized_properties.fetch_add(1, Ordering::Relaxed);
-                }
+                self.count(&self.telemetry.initialized_properties);
 
                 return Ok(true);
             }
 
-            if self.trace_enabled {
-                self.telemetry.declined_requests.fetch_add(1, Ordering::Relaxed);
-            }
+            self.count(&self.telemetry.declined_requests);
         }
 
         if self.trace_enabled && !dispatched {
@@ -3118,22 +3190,20 @@ where
     ) -> Result<WordSet, ExternalAnalyzerError> {
         let _lookup_trace =
             self.trace_enabled.then(|| LookupTrace { telemetry: &self.telemetry, started_at: Instant::now() });
-        if self.trace_enabled {
-            self.telemetry.class_initializer_lookups.fetch_add(1, Ordering::Relaxed);
-        }
+        self.count(&self.telemetry.class_initializer_lookups);
 
         let mut initializers = WordSet::default();
         let mut dispatched = false;
         for backend in &self.backends {
+            backend.add_declarative_class_initializers(codebase, class, &mut initializers);
+
             let matching_start = self.trace_enabled.then(Instant::now);
             let (indices, candidates) = backend.matching_class_initializer_providers(codebase, class.name.as_bytes());
             if self.trace_enabled {
                 self.telemetry.backend_checks.fetch_add(1, Ordering::Relaxed);
                 self.telemetry.candidate_providers.fetch_add(candidates as u64, Ordering::Relaxed);
             }
-            if let Some(start) = matching_start {
-                self.telemetry.matching_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.matching_ns, matching_start);
 
             let Some(indices) = indices else {
                 continue;
@@ -3160,9 +3230,7 @@ where
             let decode_start = self.trace_enabled.then(Instant::now);
             let provided =
                 protocol::decode_class_initializer_response(&response).inspect_err(|_| self.record_error())?;
-            if let Some(start) = decode_start {
-                self.telemetry.decode_ns.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
-            }
+            add_elapsed(&self.telemetry.decode_ns, decode_start);
             if self.trace_enabled {
                 self.telemetry.provided_class_initializers.fetch_add(provided.len() as u64, Ordering::Relaxed);
                 if provided.is_empty() {
@@ -3196,6 +3264,7 @@ where
     fn initialize_transports(
         transports: impl IntoIterator<Item = Arc<T>>,
         php_version: PHPVersion,
+        strict_arithmetic: bool,
         enabled_plugins: &[String],
         disable_defaults: bool,
     ) -> Result<Self, ExternalAnalyzerError> {
@@ -3208,7 +3277,7 @@ where
             "Initializing external analyzer registrations."
         );
 
-        let describe = protocol::encode_describe_request(php_version);
+        let describe = protocol::encode_describe_request(php_version, strict_arithmetic);
         let mut backends = Vec::new();
         let mut extensions = Vec::new();
         let mut initialization_stubs = Vec::new();
@@ -3273,10 +3342,7 @@ where
             let enabled = registration
                 .plugins
                 .iter()
-                .filter(|plugin| {
-                    enabled_plugins.iter().any(|name| plugin.matches(name))
-                        || (!disable_defaults && plugin.default_enabled)
-                })
+                .filter(|plugin| plugin.is_enabled_by(enabled_plugins, disable_defaults))
                 .map(|plugin| plugin.index)
                 .collect::<HashSet<_>>();
 
@@ -3306,6 +3372,8 @@ where
             registration.class_initializer_providers.retain(|provider| enabled.contains(&provider.plugin));
             registration.entry_points.retain(|entry_point| enabled.contains(&entry_point.plugin));
             registration.attributed_entry_points.retain(|entry_point| enabled.contains(&entry_point.plugin));
+            registration.class_initializers.retain(|initializer| enabled.contains(&initializer.plugin));
+            registration.attributed_class_initializers.retain(|initializer| enabled.contains(&initializer.plugin));
             registration.issue_filter_hooks.retain(|hook| enabled.contains(&hook.plugin));
             registration.node_analysis_hooks.retain(|hook| enabled.contains(&hook.plugin));
             registration.method_call_analysis_hooks.retain(|hook| enabled.contains(&hook.plugin));
@@ -3670,6 +3738,12 @@ fn duration_nanos(duration: Duration) -> u64 {
     u64::try_from(duration.as_nanos()).unwrap_or(u64::MAX)
 }
 
+fn add_elapsed(counter: &AtomicU64, started: Option<Instant>) {
+    if let Some(start) = started {
+        counter.fetch_add(duration_nanos(start.elapsed()), Ordering::Relaxed);
+    }
+}
+
 #[allow(clippy::cast_precision_loss, clippy::float_arithmetic)]
 fn nanos_millis(nanos: u64) -> f64 {
     nanos as f64 / 1_000_000.0
@@ -3768,7 +3842,7 @@ mod tests {
     #[test]
     fn registration_is_decoded_and_filtered() {
         let transport = Arc::new(TestTransport { requests: Mutex::new(Vec::new()) });
-        let analyzer = ExternalAnalyzer::initialize_transports([transport], PHPVersion::PHP85, &[], false)
+        let analyzer = ExternalAnalyzer::initialize_transports([transport], PHPVersion::PHP85, false, &[], false)
             .expect("registration should succeed");
 
         assert_eq!(analyzer.extensions().len(), 1);
@@ -3803,14 +3877,16 @@ mod tests {
     #[test]
     fn default_plugins_can_be_disabled_and_reenabled_by_alias() {
         let disabled_transport = Arc::new(TestTransport { requests: Mutex::new(Vec::new()) });
-        let disabled = ExternalAnalyzer::initialize_transports([disabled_transport], PHPVersion::PHP85, &[], true)
-            .expect("registration should succeed");
+        let disabled =
+            ExternalAnalyzer::initialize_transports([disabled_transport], PHPVersion::PHP85, false, &[], true)
+                .expect("registration should succeed");
         assert!(disabled.backends[0].registration.function_providers.is_empty());
 
         let enabled_transport = Arc::new(TestTransport { requests: Mutex::new(Vec::new()) });
         let enabled = ExternalAnalyzer::initialize_transports(
             [enabled_transport],
             PHPVersion::PHP85,
+            false,
             &["EXAMPLE".to_string()],
             true,
         )
@@ -3826,7 +3902,7 @@ mod tests {
             &["StD"],
         )));
 
-        let result = ExternalAnalyzer::initialize_transports([transport], PHPVersion::PHP85, &[], false);
+        let result = ExternalAnalyzer::initialize_transports([transport], PHPVersion::PHP85, false, &[], false);
 
         assert!(matches!(
             result,
@@ -3848,7 +3924,7 @@ mod tests {
             &["SHARED"],
         )));
 
-        let result = ExternalAnalyzer::initialize_transports([first, second], PHPVersion::PHP85, &[], false);
+        let result = ExternalAnalyzer::initialize_transports([first, second], PHPVersion::PHP85, false, &[], false);
 
         assert!(matches!(
             result,
@@ -3865,8 +3941,9 @@ mod tests {
             initialization_responses: vec![response.clone(), response],
         });
 
-        let analyzer = ExternalAnalyzer::initialize_transports([Arc::clone(&transport)], PHPVersion::PHP85, &[], false)
-            .expect("initialization should succeed");
+        let analyzer =
+            ExternalAnalyzer::initialize_transports([Arc::clone(&transport)], PHPVersion::PHP85, false, &[], false)
+                .expect("initialization should succeed");
 
         let files = analyzer.initialization_files();
         assert_eq!(*transport.broadcasts.lock().unwrap(), 2);
@@ -3887,7 +3964,7 @@ mod tests {
             ],
         });
 
-        let result = ExternalAnalyzer::initialize_transports([transport], PHPVersion::PHP85, &[], false);
+        let result = ExternalAnalyzer::initialize_transports([transport], PHPVersion::PHP85, false, &[], false);
 
         assert!(matches!(result, Err(ExternalAnalyzerError::InconsistentInitialization)));
     }
@@ -3896,8 +3973,9 @@ mod tests {
     fn disabled_plugins_are_not_initialized() {
         let transport =
             Arc::new(InitializationTransport { broadcasts: Mutex::new(0), initialization_responses: Vec::new() });
-        let analyzer = ExternalAnalyzer::initialize_transports([Arc::clone(&transport)], PHPVersion::PHP85, &[], true)
-            .expect("registration should succeed");
+        let analyzer =
+            ExternalAnalyzer::initialize_transports([Arc::clone(&transport)], PHPVersion::PHP85, false, &[], true)
+                .expect("registration should succeed");
 
         assert_eq!(*transport.broadcasts.lock().unwrap(), 1);
         assert!(analyzer.initialization_files().is_empty());

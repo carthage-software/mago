@@ -29,6 +29,8 @@ impl UnionFlags {
     pub const NULLSAFE_NULL: UnionFlags = UnionFlags(1 << 9);
     /// Indicates this union fills an omitted template argument that has no declared default.
     pub const FROM_UNSPECIFIED_TEMPLATE: UnionFlags = UnionFlags(1 << 10);
+    /// Indicates the type, or a type it was derived from, was declared in a docblock.
+    pub const FROM_DOCBLOCK: UnionFlags = UnionFlags(1 << 11);
 }
 
 impl UnionFlags {

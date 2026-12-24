@@ -41,6 +41,15 @@ pub fn inherit_methods_from_parent(
         None
     };
 
+    let inheritable_count = parent_metadata.inheritable_method_ids.len();
+    let appearing_count = parent_metadata.appearing_method_ids.len();
+    metadata.appearing_method_ids.reserve(appearing_count.saturating_sub(metadata.appearing_method_ids.len()));
+    metadata.declaring_method_ids.reserve(inheritable_count.saturating_sub(metadata.declaring_method_ids.len()));
+    metadata.inheritable_method_ids.reserve(inheritable_count.saturating_sub(metadata.inheritable_method_ids.len()));
+    if !parent_is_trait {
+        metadata.overridden_method_ids.reserve(inheritable_count.saturating_sub(metadata.overridden_method_ids.len()));
+    }
+
     for (method_name_lc, appearing_method_id) in &parent_metadata.appearing_method_ids {
         let inherit_original =
             !parent_is_trait || !metadata.excludes_trait_method(parent_metadata.name, *method_name_lc, codebase);
@@ -71,7 +80,15 @@ pub fn inherit_methods_from_parent(
         let inherit_original =
             !parent_is_trait || !metadata.excludes_trait_method(parent_metadata.name, *method_name_lc, codebase);
         if inherit_original
-            && (*method_name_lc != constructor_name || parent_metadata.flags.has_consistent_constructor())
+            && (*method_name_lc != constructor_name
+                || parent_metadata.flags.has_consistent_constructor()
+                || parent_metadata.kind.is_interface()
+                || parent_metadata.overridden_method_ids.contains_key(&constructor_name)
+                || codebase
+                    .function_likes
+                    .get(&(declaring_method_id.get_class_name(), *method_name_lc))
+                    .and_then(|meta| meta.method_metadata.as_ref())
+                    .is_some_and(|method| method.is_abstract))
         {
             let add_parent = !parent_is_trait
                 || codebase
@@ -139,8 +156,15 @@ pub fn inherit_methods_from_parent(
                 {
                     return;
                 }
+
+                let is_pseudo = |method_id: &MethodIdentifier| {
+                    codebase.get_method_by_id(method_id).is_some_and(|method| method.flags.is_magic_method())
+                };
+
                 if implementing_method_id.get_class_name() == class_like_name
-                    || !codebase.can_replace_inherited_method(*implementing_method_id, parent_metadata.name)
+                    || (is_pseudo(declaring_method_id) && !is_pseudo(implementing_method_id))
+                    || !(codebase.can_replace_inherited_method(*implementing_method_id, parent_metadata.name)
+                        || (is_pseudo(implementing_method_id) && !is_pseudo(declaring_method_id)))
                 {
                     return;
                 }

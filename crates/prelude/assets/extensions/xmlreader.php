@@ -2,28 +2,28 @@
 
 class XMLReader
 {
-    public const int NONE = UNKNOWN;
-    public const int ELEMENT = UNKNOWN;
-    public const int ATTRIBUTE = UNKNOWN;
-    public const int TEXT = UNKNOWN;
-    public const int CDATA = UNKNOWN;
-    public const int ENTITY_REF = UNKNOWN;
-    public const int ENTITY = UNKNOWN;
-    public const int PI = UNKNOWN;
-    public const int COMMENT = UNKNOWN;
-    public const int DOC = UNKNOWN;
-    public const int DOC_TYPE = UNKNOWN;
-    public const int DOC_FRAGMENT = UNKNOWN;
-    public const int NOTATION = UNKNOWN;
-    public const int WHITESPACE = UNKNOWN;
-    public const int SIGNIFICANT_WHITESPACE = UNKNOWN;
-    public const int END_ELEMENT = UNKNOWN;
-    public const int END_ENTITY = UNKNOWN;
-    public const int XML_DECLARATION = UNKNOWN;
-    public const int LOADDTD = UNKNOWN;
-    public const int DEFAULTATTRS = UNKNOWN;
-    public const int VALIDATE = UNKNOWN;
-    public const int SUBST_ENTITIES = UNKNOWN;
+    public const int NONE = 0;
+    public const int ELEMENT = 1;
+    public const int ATTRIBUTE = 2;
+    public const int TEXT = 3;
+    public const int CDATA = 4;
+    public const int ENTITY_REF = 5;
+    public const int ENTITY = 6;
+    public const int PI = 7;
+    public const int COMMENT = 8;
+    public const int DOC = 9;
+    public const int DOC_TYPE = 10;
+    public const int DOC_FRAGMENT = 11;
+    public const int NOTATION = 12;
+    public const int WHITESPACE = 13;
+    public const int SIGNIFICANT_WHITESPACE = 14;
+    public const int END_ELEMENT = 15;
+    public const int END_ENTITY = 16;
+    public const int XML_DECLARATION = 17;
+    public const int LOADDTD = 1;
+    public const int DEFAULTATTRS = 2;
+    public const int VALIDATE = 3;
+    public const int SUBST_ENTITIES = 4;
 
     public int $attributeCount;
 

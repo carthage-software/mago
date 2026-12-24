@@ -26,11 +26,7 @@ pub struct Attribute<'arena> {
     pub argument_list: Option<PartialArgumentList<'arena>>,
 }
 
-impl HasSpan for AttributeList<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.hash_left_bracket, self.right_bracket)
-    }
-}
+mago_span::span_of_fields!(AttributeList<'_>, hash_left_bracket, right_bracket);
 
 impl HasSpan for Attribute<'_> {
     fn span(&self) -> Span {

@@ -4,20 +4,33 @@ namespace Ds;
 
 use ArrayAccess;
 use Countable;
+use IteratorAggregate;
 use JsonSerializable;
 use OutOfBoundsException;
 use OutOfRangeException;
 use Traversable;
 use UnderflowException;
 
+interface Hashable
+{
+    public function equals($obj): bool;
+
+    public function hash();
+}
+
 /**
  * @template-covariant TKey
  * @template-covariant TValue
  *
- * @extends Traversable<TKey, TValue>
+ * @extends IteratorAggregate<TKey, TValue>
  */
-interface Collection extends Traversable, Countable, JsonSerializable
+interface Collection extends IteratorAggregate, Countable, JsonSerializable
 {
+    /**
+     * @return Traversable<TKey, TValue>
+     */
+    public function getIterator(): Traversable;
+
     /**
      * @return Collection<TKey, TValue>
      *

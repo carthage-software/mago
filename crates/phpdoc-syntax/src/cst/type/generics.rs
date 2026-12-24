@@ -10,6 +10,7 @@ use crate::cst::r#type::Type;
 pub enum GenericParameterVariance<'arena> {
     Covariant(Keyword<'arena>),
     Contravariant(Keyword<'arena>),
+    Invariant(Keyword<'arena>),
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, PartialOrd, Ord)]
@@ -24,7 +25,9 @@ impl<'arena> GenericParameterVariance<'arena> {
     #[must_use]
     pub fn keyword(&self) -> &Keyword<'arena> {
         match self {
-            GenericParameterVariance::Covariant(keyword) | GenericParameterVariance::Contravariant(keyword) => keyword,
+            GenericParameterVariance::Covariant(keyword)
+            | GenericParameterVariance::Contravariant(keyword)
+            | GenericParameterVariance::Invariant(keyword) => keyword,
         }
     }
 }
@@ -40,6 +43,7 @@ impl std::fmt::Display for GenericParameterVariance<'_> {
         match self {
             GenericParameterVariance::Covariant(_) => f.write_str("covariant"),
             GenericParameterVariance::Contravariant(_) => f.write_str("contravariant"),
+            GenericParameterVariance::Invariant(_) => f.write_str("invariant"),
         }
     }
 }
@@ -74,17 +78,9 @@ impl HasSpan for GenericParameterEntry<'_> {
     }
 }
 
-impl HasSpan for GenericParameters<'_> {
-    fn span(&self) -> Span {
-        self.less_than.join(self.greater_than)
-    }
-}
+mago_span::span_of_fields!(GenericParameters<'_>, less_than, greater_than);
 
-impl HasSpan for SingleGenericParameter<'_> {
-    fn span(&self) -> Span {
-        self.less_than.join(self.greater_than)
-    }
-}
+mago_span::span_of_fields!(SingleGenericParameter<'_>, less_than, greater_than);
 
 impl std::fmt::Display for GenericParameterEntry<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

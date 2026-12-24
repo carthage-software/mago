@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -28,30 +27,13 @@ pub struct NoSelfAssignmentRule {
     cfg: NoSelfAssignmentConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoSelfAssignmentConfig {
-    pub level: Level,
-}
-
-impl Default for NoSelfAssignmentConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for NoSelfAssignmentConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoSelfAssignmentConfig, Level::Warning);
 
 impl LintRule for NoSelfAssignmentRule {
     type Config = NoSelfAssignmentConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Self Assignment",
             code: "no-self-assignment",
             description: indoc! {"
@@ -77,15 +59,11 @@ impl LintRule for NoSelfAssignmentRule {
             "},
             category: Category::Redundancy,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::ExpressionStatement];
-
-        TARGETS
+        &[NodeKind::ExpressionStatement]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

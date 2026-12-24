@@ -13,6 +13,40 @@ use crate::settings::RuleSettings;
 use crate::settings::RulesSettings;
 use crate::settings::Settings;
 
+/// Defines a rule configuration that holds only the rule's level.
+macro_rules! level_config {
+    ($name:ident, $level:expr) => {
+        level_config!($name, $level, true);
+    };
+    ($name:ident, $level:expr, disabled) => {
+        level_config!($name, $level, false);
+    };
+    ($name:ident, $level:expr, $enabled:literal) => {
+        #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, schemars::JsonSchema)]
+        #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+        #[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
+        pub struct $name {
+            pub level: mago_reporting::Level,
+        }
+
+        impl Default for $name {
+            fn default() -> Self {
+                Self { level: $level }
+            }
+        }
+
+        impl $crate::rule::Config for $name {
+            fn default_enabled() -> bool {
+                $enabled
+            }
+
+            fn level(&self) -> mago_reporting::Level {
+                self.level
+            }
+        }
+    };
+}
+
 pub mod best_practices;
 pub mod clarity;
 pub mod consistency;
@@ -223,12 +257,15 @@ define_rules! {
     BlockStatement(block_statement @ BlockStatementRule),
     BracedStringInterpolation(braced_string_interpolation @ BracedStringInterpolationRule),
     ClassName(class_name @ ClassNameRule),
+    NoLegacyConstructor(no_legacy_constructor @ NoLegacyConstructorRule),
     CombineConsecutiveIssets(combine_consecutive_issets @ CombineConsecutiveIssetsRule),
     ConstantName(constant_name @ ConstantNameRule),
     CyclomaticComplexity(cyclomatic_complexity @ CyclomaticComplexityRule),
     DisallowedFunctions(disallowed_functions @ DisallowedFunctionsRule),
     DisallowedTypeInstantiation(disallowed_type_instantiation @ DisallowedTypeInstantiationRule),
     EnumName(enum_name @ EnumNameRule),
+    ExcessiveMethodLength(excessive_method_length @ ExcessiveMethodLengthRule),
+    ExcessiveNPathComplexity(excessive_npath_complexity @ ExcessiveNPathComplexityRule),
     ExcessiveNesting(excessive_nesting @ ExcessiveNestingRule),
     ExcessiveParameterList(excessive_parameter_list @ ExcessiveParameterListRule),
     FinalController(final_controller @ FinalControllerRule),
@@ -284,6 +321,7 @@ define_rules! {
     NoUnusedClosureCapture(no_unused_closure_capture @ NoUnusedClosureCaptureRule),
     NoRedundantYieldFrom(no_redundant_yield_from @ NoRedundantYieldFromRule),
     NoSelfAssignment(no_self_assignment @ NoSelfAssignmentRule),
+    NoUnusedReturnValue(no_unused_return_value @ NoUnusedReturnValueRule),
     NoProtectedInFinal(no_protected_in_final @ NoProtectedInFinalRule),
     RedundantStatic(redundant_static @ RedundantStaticRule),
     NoPhpTagTerminator(no_php_tag_terminator @ NoPhpTagTerminatorRule),
@@ -398,6 +436,7 @@ define_rules! {
     PreferPreIncrement(prefer_pre_increment @ PreferPreIncrementRule),
     PreferSelfReturnType(prefer_self_return_type @ PreferSelfReturnTypeRule),
     PreferSelf(prefer_self @ PreferSelfRule),
+    PreferNullCoalescingAssignment(prefer_null_coalescing_assignment @ PreferNullCoalescingAssignmentRule),
     SwitchContinueToBreak(switch_continue_to_break @ SwitchContinueToBreakRule),
     MissingDocs(missing_docs @ MissingDocsRule),
     NoNullPropertyInit(no_null_property_init @ NoNullPropertyInitRule),

@@ -99,7 +99,7 @@ impl LintRule for DisallowedFunctionsRule {
     type Config = DisallowedFunctionsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Disallowed Functions",
             code: "disallowed-functions",
             description: indoc! {r"
@@ -138,13 +138,11 @@ impl LintRule for DisallowedFunctionsRule {
             category: Category::Security,
 
             requirements: RuleRequirements::None,
-        };
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

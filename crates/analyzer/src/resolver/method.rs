@@ -1,4 +1,6 @@
+use foldhash::HashMap;
 use foldhash::HashSet;
+use indexmap::IndexMap;
 use mago_allocator::Arena;
 use mago_bytes::BytesDisplay;
 
@@ -22,6 +24,9 @@ use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_specialized_template_type;
 use mago_codex::ttype::template::GenericTemplate;
 use mago_codex::ttype::template::TemplateResult;
+use mago_codex::ttype::template::inferred_type_replacer;
+use mago_codex::ttype::template::variance::Variance;
+use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -42,8 +47,10 @@ use crate::resolver::property::report_redundant_nullsafe;
 use crate::resolver::selector::resolve_member_selector;
 use crate::utils::names::display_class_like_name;
 use crate::utils::names::display_method_name;
+use crate::utils::symbol_existence::is_static_method_proven;
 use crate::visibility::check_method_visibility_by_id;
 use crate::visibility::is_method_visible_by_id;
+use crate::visibility::private_member_scope;
 
 #[derive(Debug, Clone)]
 pub struct ResolvedMethod {
@@ -64,6 +71,8 @@ pub struct ResolvedMethod {
     /// If Some, this method was found in a mixin but the target class lacks the magic method
     /// needed to forward the call. Contains the mixin class name and whether the target is final.
     pub mixin_without_magic_method: Option<MixinWithoutMagicMethod>,
+    /// The template result containing the class template bounds of the object the method was found on.
+    pub template_result: TemplateResult,
 }
 
 /// An otherwise undocumented method call that can be handled by a magic method.
@@ -126,13 +135,13 @@ pub struct MethodCandidate<'ctx> {
     /// The receiver object when the method was reached through `@mixin`, so
     /// `$this`/`static` bind to the calling object instead of the mixin class.
     pub receiver_object: Option<TObject>,
+    /// Whether the method was found through `@mixin`.
+    pub from_mixin: bool,
 }
 
 /// Holds the results of resolving a method call, including valid targets and summary flags.
 #[derive(Default, Debug)]
 pub struct MethodResolutionResult {
-    /// The template result containing any type variables and bounds.
-    pub template_result: TemplateResult,
     /// A list of resolved methods, each with its template result and identifiers.
     pub resolved_methods: Vec<ResolvedMethod>,
     /// Undocumented calls handled by `__call` or `__callStatic` whose diagnostics
@@ -177,9 +186,12 @@ where
     let mut asserted_descendant_method_references = Vec::new();
 
     let was_inside_general_use = block_context.flags.inside_general_use();
+    let was_inside_isset = block_context.flags.inside_isset();
     block_context.flags.set_inside_general_use(true);
+    block_context.flags.set_inside_isset(was_inside_isset && is_null_safe);
     object.analyze(context, block_context, artifacts)?;
     block_context.flags.set_inside_general_use(was_inside_general_use);
+    block_context.flags.set_inside_isset(was_inside_isset);
 
     let resolved_selectors = resolve_member_selector(context, block_context, artifacts, selector, false)?;
     let mut method_names = Vec::new();
@@ -197,18 +209,39 @@ where
     }
 
     if let Some(object_type) = artifacts.get_expression_type(object) {
-        let is_nullable = object_type.can_be_null() || object_type.possibly_undefined();
+        let is_nullable =
+            object_type.can_be_null() || object_type.possibly_undefined() || object_type.possibly_undefined_from_try();
+        if is_null_safe && (object_type.possibly_undefined() || object_type.possibly_undefined_from_try()) {
+            result.encountered_null = true;
+        }
         let is_all_null = object_type.is_null() || object_type.is_void();
 
         if is_null_safe && !is_nullable && !is_all_null && !object_type.has_nullsafe_null() {
             report_redundant_nullsafe(context, operator_span, object, object_type, true);
         }
 
-        let mut object_atomics = object_type.types.iter().collect::<Vec<_>>();
+        let mut object_atomics = object_type.types.iter().map(|atomic| (atomic, None)).collect::<Vec<_>>();
 
-        while let Some(object_atomic) = object_atomics.pop() {
-            if let TAtomic::GenericParameter(TGenericParameter { constraint, .. }) = object_atomic {
-                object_atomics.extend(constraint.types.iter());
+        while let Some((object_atomic, generic_receiver)) = object_atomics.pop() {
+            if let TAtomic::GenericParameter(parameter) = object_atomic {
+                let receiver = generic_receiver.or(Some(parameter));
+                let intersected_objects = parameter
+                    .intersection_types
+                    .iter()
+                    .flatten()
+                    .filter(|atomic| matches!(atomic, TAtomic::Object(TObject::Named(_) | TObject::Enum(_))));
+
+                if intersected_objects.clone().next().is_some()
+                    && parameter.constraint.types.iter().all(|atomic| {
+                        atomic.is_mixed()
+                            || matches!(atomic, TAtomic::Object(TObject::Any) | TAtomic::GenericParameter(_))
+                    })
+                {
+                    object_atomics.extend(intersected_objects.map(|atomic| (atomic, receiver)));
+                } else {
+                    object_atomics.extend(parameter.get_bound_types().map(|atomic| (atomic, receiver)));
+                }
+
                 continue;
             }
 
@@ -240,6 +273,10 @@ where
                 continue;
             }
 
+            if object_atomic.is_false() && object_type.ignore_falsable_issues() {
+                continue;
+            }
+
             let closure_object;
             let obj_type = match object_atomic {
                 TAtomic::Object(obj_type) => obj_type,
@@ -254,7 +291,7 @@ where
                         result.has_invalid_target = true;
                     }
 
-                    report_call_on_non_object(context, object_atomic, object.span(), selector);
+                    report_call_on_non_object(context, object_type, object_atomic, object.span(), selector);
                     continue;
                 }
             };
@@ -272,7 +309,7 @@ where
             );
 
             for &method_name in &method_names {
-                let resolved_methods = resolve_method_from_object(
+                let mut resolved_methods = resolve_method_from_object(
                     context,
                     block_context,
                     object,
@@ -283,6 +320,14 @@ where
                     !resolved_magic_call_method.is_empty(),
                     &mut result,
                 );
+
+                if let Some(parameter) = generic_receiver {
+                    for resolved_method in &mut resolved_methods {
+                        if matches!(resolved_method.static_class_type, StaticClassType::Object(_)) {
+                            resolved_method.static_class_type = StaticClassType::Generic(parameter.clone());
+                        }
+                    }
+                }
 
                 if resolved_methods.is_empty() {
                     collect_asserted_descendant_method_references(
@@ -296,14 +341,10 @@ where
 
                 if resolved_methods.is_empty() {
                     if let Some(classname) = obj_type.get_name() {
-                        let method_name_bytes: &[u8] = method_name.as_ref();
-                        let has_method_assertion = type_has_method_assertion(obj_type, method_name_bytes);
+                        let has_method_assertion = has_proven_method(block_context, obj_type, method_name);
 
                         if !has_method_assertion {
-                            let has_incomplete_hierarchy = context
-                                .codebase
-                                .get_class_like_by_name(classname)
-                                .is_some_and(ClassLikeMetadata::has_incomplete_hierarchy);
+                            let has_incomplete_hierarchy = has_incomplete_hierarchy(context.codebase, obj_type);
 
                             if resolved_magic_call_method.is_empty() {
                                 let identifier = FunctionLikeIdentifier::Method(classname, method_name);
@@ -382,7 +423,7 @@ where
     } else {
         result.has_invalid_target = true;
         result.encountered_mixed = true;
-        report_call_on_non_object(context, &TAtomic::Mixed(TMixed::new()), object.span(), selector);
+        report_call_on_non_object(context, &get_mixed(), &TAtomic::Mixed(TMixed::new()), object.span(), selector);
     }
 
     for method_id in asserted_descendant_method_references {
@@ -405,7 +446,7 @@ where
 }
 
 /// Records references to child methods that can satisfy a `method_exists()` assertion.
-fn collect_asserted_descendant_method_references<'ctx, A>(
+pub(crate) fn collect_asserted_descendant_method_references<'ctx, A>(
     context: &Context<'ctx, '_, A>,
     block_context: &BlockContext<'ctx>,
     object_type: &TObject,
@@ -414,7 +455,7 @@ fn collect_asserted_descendant_method_references<'ctx, A>(
 ) where
     A: Arena,
 {
-    if !type_has_method_assertion(object_type, method_name.as_bytes()) {
+    if !has_proven_method(block_context, object_type, method_name) {
         return;
     }
 
@@ -422,15 +463,42 @@ fn collect_asserted_descendant_method_references<'ctx, A>(
         return;
     };
 
-    for descendant in context.codebase.get_all_descendants(class_name.as_bytes()) {
-        if !context.codebase.method_exists(descendant.as_bytes(), method_name.as_bytes())
-            || !is_method_visible_by_id(context, block_context, &MethodIdentifier::new(descendant, method_name))
-        {
+    // Trait code runs as each class that uses it, which reaches all of its methods and the non-private ones of its
+    // descendants: the classes that use the trait, directly or through a parent.
+    let used_trait = context.codebase.get_class_like(class_name.as_bytes()).filter(|metadata| metadata.kind.is_trait());
+    let descendants = match used_trait {
+        Some(used_trait) => {
+            context.codebase.all_class_like_descendants.get(&used_trait.name).cloned().unwrap_or_default()
+        }
+        None => context.codebase.get_all_descendants(class_name.as_bytes()),
+    };
+
+    for descendant in descendants {
+        if !context.codebase.method_exists(descendant.as_bytes(), method_name.as_bytes()) {
             continue;
         }
 
         let method_id =
             context.codebase.get_declaring_method_identifier(&MethodIdentifier::new(descendant, method_name));
+        let visible = match used_trait {
+            Some(used_trait) => {
+                context.codebase.get_class_like(descendant.as_bytes()).is_some_and(|metadata| {
+                    metadata
+                        .direct_trait_names()
+                        .any(|name| name.as_bytes().eq_ignore_ascii_case(used_trait.name.as_bytes()))
+                }) || context
+                    .codebase
+                    .get_method_by_id(&method_id)
+                    .and_then(|method| method.method_metadata.as_ref())
+                    .is_some_and(|method| !method.visibility.is_private())
+            }
+            None => is_method_visible_by_id(context, block_context, &MethodIdentifier::new(descendant, method_name)),
+        };
+
+        if !visible {
+            continue;
+        }
+
         if !references.contains(&method_id) {
             references.push(method_id);
         }
@@ -474,6 +542,7 @@ where
             classname,
             mixin_without_magic_method,
             receiver_object,
+            from_mixin: _,
         } = candidate;
         let declaring_class_metadata =
             context.codebase.get_class_like_by_name(declaring_method_id.get_class_name()).unwrap_or(metadata);
@@ -488,8 +557,9 @@ where
             Some(&object),
         );
 
+        let mut template_result = TemplateResult::default();
         if let Some(class_template_parameters) = class_template_parameters {
-            result.template_result.add_lower_bounds(class_template_parameters);
+            template_result.add_lower_bounds(class_template_parameters);
         }
 
         for (index, parameter) in object.get_type_parameters().unwrap_or_default().iter().enumerate() {
@@ -497,8 +567,7 @@ where
                 continue;
             };
 
-            result
-                .template_result
+            template_result
                 .template_types
                 .entry(template_name)
                 .or_default()
@@ -516,7 +585,19 @@ where
                 };
                 (StaticClassType::Object(receiver), declaring_object)
             }
-            None => (StaticClassType::Object(object), None),
+            None => match object {
+                TObject::Named(named)
+                    if named.type_parameters.is_some()
+                        && context
+                            .codebase
+                            .get_method_by_id(&declaring_method_id)
+                            .and_then(|method| method.method_metadata.as_ref())
+                            .is_some_and(|method| method.is_static) =>
+                {
+                    (StaticClassType::Object(TObject::Named(named.with_type_parameters(None))), None)
+                }
+                object => (StaticClassType::Object(object), None),
+            },
         };
 
         resolved_methods.push(ResolvedMethod {
@@ -526,6 +607,7 @@ where
             classname,
             is_static: false,
             mixin_without_magic_method,
+            template_result,
         });
     }
 
@@ -571,20 +653,45 @@ where
         return candidates;
     };
 
-    let mut method_id = MethodIdentifier::new(class_metadata.original_name, method_name);
-    let function_like_metadata = context.codebase.get_method_by_id(&method_id).or_else(|| {
-        method_id = context.codebase.get_declaring_method_identifier(&method_id);
-        context.codebase.get_method_by_id(&method_id)
-    });
+    let mut visibility_id = MethodIdentifier::new(class_metadata.original_name, method_name);
+    let mut method_id = visibility_id;
+    let function_like_metadata = context
+        .codebase
+        .get_method_by_id(&method_id)
+        .or_else(|| {
+            method_id = context.codebase.get_declaring_method_identifier(&method_id);
+            context.codebase.get_method_by_id(&method_id)
+        })
+        .or_else(|| {
+            let scope_metadata =
+                private_member_scope(context.codebase, class_metadata.name, block_context.scope.get_class_like_name())?;
+            let scope_method_id = MethodIdentifier::new(scope_metadata.original_name, method_name);
+            let scope_method = context.codebase.get_method_by_id(&scope_method_id)?;
+            if !scope_method.method_metadata.as_ref().is_some_and(|metadata| metadata.visibility.is_private()) {
+                return None;
+            }
+
+            method_id = scope_method_id;
+            visibility_id = scope_method_id;
+
+            Some(scope_method)
+        })
+        .filter(|metadata| {
+            !has_magic_call
+                || metadata.flags.is_magic_method()
+                || is_method_visible_by_id(context, block_context, &visibility_id)
+        });
 
     if let Some(function_like_metadata) = function_like_metadata {
-        if !check_method_visibility_by_id(
-            context,
-            block_context.scope.get_class_like_name(),
-            &MethodIdentifier::new(class_metadata.original_name, method_name),
-            access_span,
-            Some(selector.span()),
-        ) {
+        if (!has_magic_call || function_like_metadata.flags.is_magic_method())
+            && !check_method_visibility_by_id(
+                context,
+                Some(block_context),
+                &visibility_id,
+                access_span,
+                Some(selector.span()),
+            )
+        {
             result.has_invalid_target = true;
         }
 
@@ -658,13 +765,15 @@ where
             }
         }
 
+        let is_intersection_member = !std::ptr::eq(object_type, outer_object);
         candidates.push(MethodCandidate {
             metadata: class_metadata,
             method_identifier: method_id,
-            object: outer_object.clone(),
+            object: if is_intersection_member { object_type.clone() } else { outer_object.clone() },
             classname: name,
             mixin_without_magic_method: None,
-            receiver_object: None,
+            receiver_object: is_intersection_member.then(|| outer_object.clone()),
+            from_mixin: false,
         });
     } else if !class_metadata.require_extends.is_empty() || !class_metadata.require_implements.is_empty() {
         for required_class in class_metadata.require_extends.iter().chain(class_metadata.require_implements.iter()) {
@@ -686,6 +795,7 @@ where
                     classname: *required_class,
                     mixin_without_magic_method: None,
                     receiver_object: None,
+                    from_mixin: false,
                 });
                 break;
             }
@@ -695,7 +805,12 @@ where
         // the method was found in a mixin without the required magic method.
         let mixin_types = collect_mixin_types(context.codebase, class_metadata, outer_object, &class_metadata.mixins);
 
-        for (mixin_class_name, mixin_object) in mixin_types {
+        let mut found_at_depth = None;
+        for (mixin_class_name, mixin_object, depth) in mixin_types {
+            if found_at_depth.is_some_and(|found_at_depth| depth > found_at_depth) {
+                break;
+            }
+
             let Some(mixin_metadata) = context.codebase.get_class_like_by_name(mixin_class_name) else {
                 continue;
             };
@@ -709,7 +824,7 @@ where
             if let Some(function_like_metadata) = function_like_metadata {
                 if !check_method_visibility_by_id(
                     context,
-                    block_context.scope.get_class_like_name(),
+                    Some(block_context),
                     &MethodIdentifier::new(mixin_metadata.original_name, method_name),
                     access_span,
                     Some(selector.span()),
@@ -734,6 +849,7 @@ where
                 // Bind `$this`/`static` in the mixin method's return type to the
                 // receiver, not the mixin class: `@mixin` methods behave as if
                 // declared on the class carrying the tag.
+                found_at_depth = Some(depth);
                 candidates.push(MethodCandidate {
                     metadata: mixin_metadata,
                     method_identifier: mixin_method_id,
@@ -741,6 +857,7 @@ where
                     classname: mixin_class_name,
                     mixin_without_magic_method: mixin_info,
                     receiver_object: Some(outer_object.clone()),
+                    from_mixin: true,
                 });
             }
         }
@@ -792,11 +909,60 @@ where
     }
 
     if candidates.len() > 1 {
+        // PHP calls a method another member of the intersection declares without reaching `__call()`.
+        if candidates.iter().any(|candidate| !candidate.from_mixin) {
+            candidates.retain(|candidate| !candidate.from_mixin);
+        }
+
         let mut seen = HashSet::default();
         candidates.retain(|candidate| seen.insert(candidate.method_identifier));
+
+        if object_type.get_intersection_types().is_some() {
+            retain_narrowest_returns(context.codebase, &mut candidates, |candidate| &candidate.method_identifier);
+        }
     }
 
     candidates
+}
+
+/// Keeps the methods of an intersection whose declared return type no other
+/// method narrows: the value is all of the types at once, so the narrowest
+/// declaration holds.
+pub(crate) fn retain_narrowest_returns<T>(
+    codebase: &CodebaseMetadata,
+    methods: &mut Vec<T>,
+    method_identifier: impl Fn(&T) -> &MethodIdentifier,
+) {
+    let return_types: Vec<Option<&TUnion>> = methods
+        .iter()
+        .map(|method| {
+            codebase
+                .get_method_by_id(method_identifier(method))
+                .and_then(|metadata| metadata.return_type_metadata.as_ref())
+                .map(|return_type| &return_type.type_union)
+        })
+        .collect();
+
+    if return_types.iter().flatten().any(|return_type| return_type.has_template_or_static()) {
+        return;
+    }
+
+    let is_narrower = |narrow: Option<&TUnion>, wide: Option<&TUnion>| match (narrow, wide) {
+        (Some(_), None) => true,
+        (Some(narrow), Some(wide)) => {
+            is_contained_by(codebase, narrow, wide, false, false, false, &mut ComparisonResult::new())
+                && !is_contained_by(codebase, wide, narrow, false, false, false, &mut ComparisonResult::new())
+        }
+        _ => false,
+    };
+
+    let mut index = 0;
+    methods.retain(|_| {
+        let current = return_types[index];
+        index += 1;
+
+        !return_types.iter().any(|other| is_narrower(*other, current))
+    });
 }
 
 fn check_where_method_constraints<A>(
@@ -881,6 +1047,7 @@ where
 
 fn report_call_on_non_object<A>(
     context: &mut Context<'_, '_, A>,
+    object_type: &TUnion,
     atomic_type: &TAtomic,
     obj_span: Span,
     selector: &ClassLikeMemberSelector,
@@ -888,11 +1055,18 @@ fn report_call_on_non_object<A>(
     A: Arena,
 {
     let type_str = atomic_type.get_id();
+    let object_type_str = object_type.get_id();
+    let target = if type_str == object_type_str {
+        format!("a non-object type (`{type_str}`)")
+    } else {
+        format!("type `{object_type_str}`, which can be `{type_str}`")
+    };
+
     let issue_msg = match selector {
         ClassLikeMemberSelector::Identifier(id) => {
-            format!("Attempting to call method `{}()` on a non-object type (`{type_str}`).", BytesDisplay(id.value))
+            format!("Attempting to call method `{}()` on {target}.", BytesDisplay(id.value))
         }
-        _ => format!("Attempting to access a method on a non-object type (`{type_str}`)."),
+        _ => format!("Attempting to access a method on {target}."),
     };
 
     context.collector.report_with_code(
@@ -900,7 +1074,7 @@ fn report_call_on_non_object<A>(
         Issue::error(issue_msg)
             .with_annotation(Annotation::primary(selector.span()).with_message("Cannot call method here"))
             .with_annotation(
-                Annotation::secondary(obj_span).with_message(format!("This expression has type `{type_str}`")),
+                Annotation::secondary(obj_span).with_message(format!("This expression has type `{object_type_str}`")),
             ),
     );
 }
@@ -1168,11 +1342,17 @@ pub(super) fn report_dynamic_static_method_call<A>(
     );
 }
 
+fn has_proven_method(block_context: &BlockContext<'_>, object_type: &TObject, method_name: Word) -> bool {
+    type_has_method_assertion(object_type, method_name.as_bytes())
+        || (matches!(object_type, TObject::Named(named) if named.is_static)
+            && is_static_method_proven(block_context, method_name))
+}
+
 /// Checks if a type has a known method assertion for the given method name.
 ///
 /// This checks for `HasMethod` types or intersection types containing them.
 /// Comparison is case-insensitive since PHP method names are case-insensitive.
-fn type_has_method_assertion(object_type: &TObject, method_name: &[u8]) -> bool {
+pub(crate) fn type_has_method_assertion(object_type: &TObject, method_name: &[u8]) -> bool {
     match object_type {
         TObject::HasMethod(has_method) => {
             if has_method.has_method(method_name) {
@@ -1199,15 +1379,33 @@ fn type_has_method_assertion(object_type: &TObject, method_name: &[u8]) -> bool 
     }
 }
 
-fn collect_mixin_types(
+pub(crate) fn has_incomplete_hierarchy(codebase: &CodebaseMetadata, object_type: &TObject) -> bool {
+    object_type.get_name().is_some_and(|name| {
+        codebase.get_class_like_by_name(name).is_none_or(ClassLikeMetadata::has_incomplete_hierarchy)
+    }) || object_type.get_intersection_types().is_some_and(|types| {
+        types.iter().any(|atomic| match atomic {
+            TAtomic::Object(object) => has_incomplete_hierarchy(codebase, object),
+            TAtomic::GenericParameter(parameter) => {
+                parameter.constraint.types.iter().any(
+                    |atomic| matches!(atomic, TAtomic::Object(object) if has_incomplete_hierarchy(codebase, object)),
+                )
+            }
+            TAtomic::Reference(_) => true,
+            _ => false,
+        })
+    })
+}
+
+pub(crate) fn collect_mixin_types(
     codebase: &CodebaseMetadata,
     class_metadata: &ClassLikeMetadata,
     outer_object: &TObject,
     mixins: &[TypeMetadata],
-) -> Vec<(Word, TObject)> {
+) -> Vec<(Word, TObject, usize)> {
     let mut results = Vec::new();
     let mut visited = HashSet::default();
-    collect_mixin_types_into(codebase, class_metadata, outer_object, mixins, &mut results, &mut visited);
+    collect_mixin_types_into(codebase, class_metadata, outer_object, mixins, &mut results, &mut visited, 0);
+    results.sort_by_key(|(_, _, depth)| *depth);
 
     results
 }
@@ -1217,8 +1415,9 @@ fn collect_mixin_types_into(
     class_metadata: &ClassLikeMetadata,
     outer_object: &TObject,
     mixins: &[TypeMetadata],
-    results: &mut Vec<(Word, TObject)>,
+    results: &mut Vec<(Word, TObject, usize)>,
     visited: &mut HashSet<Word>,
+    depth: usize,
 ) {
     let mut direct: Vec<(Word, &TObject)> = Vec::new();
 
@@ -1285,19 +1484,27 @@ fn collect_mixin_types_into(
         let specialized_obj = specialize_mixin_object(codebase, class_metadata, outer_object, obj);
         let obj = specialized_obj.as_ref().unwrap_or(obj);
 
-        results.push((name, obj.clone()));
+        results.push((name, obj.clone(), depth));
 
         if let Some(mixin_metadata) = codebase.get_class_like_by_name(name)
             && !mixin_metadata.mixins.is_empty()
         {
-            collect_mixin_types_into(codebase, mixin_metadata, obj, &mixin_metadata.mixins, results, visited);
+            collect_mixin_types_into(
+                codebase,
+                mixin_metadata,
+                obj,
+                &mixin_metadata.mixins,
+                results,
+                visited,
+                depth + 1,
+            );
         }
     }
 }
 
 /// Substitutes the carrier class's template parameters inside a mixin tag's type
 /// arguments (`@mixin Builder<TItem>`) with the receiver's actual type arguments.
-fn specialize_mixin_object(
+pub(crate) fn specialize_mixin_object(
     codebase: &CodebaseMetadata,
     carrier_metadata: &ClassLikeMetadata,
     carrier_object: &TObject,
@@ -1318,11 +1525,56 @@ fn specialize_mixin_object(
     };
 
     let carrier_parameters = carrier.type_parameters.as_ref()?;
+    // A template nested in an argument (`@mixin Box<Pair<T, int>>`) is replaced as well.
+    let nested_replacements = TemplateResult::new(
+        IndexMap::default(),
+        carrier_metadata
+            .template_types
+            .keys()
+            .zip(carrier_parameters.iter())
+            .map(|(name, parameter)| {
+                (*name, HashMap::from_iter([(GenericParent::ClassLike(carrier_metadata.name), parameter.clone())]))
+            })
+            .collect(),
+    );
+
+    // A projected carrier argument (`Many<*>`, `Many<covariant Post>`) projects the mixin argument
+    // that is its template: `*` reads as the template's bound, and neither takes writes.
+    let projection = |parameter: &TUnion| -> Option<(TUnion, Variance)> {
+        let TAtomic::GenericParameter(generic) = parameter.get_single() else {
+            return None;
+        };
+
+        if generic.defining_entity != GenericParent::ClassLike(carrier_metadata.name) {
+            return None;
+        }
+
+        let offset = carrier_metadata.template_types.get_index_of(&generic.parameter_name)?;
+        match carrier.get_variance(offset)? {
+            Variance::Bivariant => Some(((*generic.constraint).clone(), Variance::Covariant)),
+            Variance::Covariant => Some((carrier_parameters.get(offset)?.clone(), Variance::Covariant)),
+            Variance::Contravariant => Some((carrier_parameters.get(offset)?.clone(), Variance::Contravariant)),
+            Variance::Invariant => None,
+        }
+    };
+
+    let mut variances = Vec::with_capacity(parameters.len());
     let mut named = named.clone();
     named.type_parameters = Some(
         parameters
             .iter()
             .map(|parameter| {
+                if !parameter.is_generic_parameter() {
+                    variances.push(Variance::Invariant);
+                    return inferred_type_replacer::replace(parameter, &nested_replacements, codebase);
+                }
+
+                if let Some((projected, variance)) = projection(parameter) {
+                    variances.push(variance);
+                    return projected;
+                }
+
+                variances.push(Variance::Invariant);
                 super::class_template_type_collector::resolve_template_parameter(
                     codebase,
                     parameter,
@@ -1333,6 +1585,10 @@ fn specialize_mixin_object(
             })
             .collect(),
     );
+
+    if variances.iter().any(|variance| !variance.is_invariant()) {
+        named.variances = Some(Box::new(variances));
+    }
 
     Some(TObject::Named(named))
 }

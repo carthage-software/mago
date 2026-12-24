@@ -85,15 +85,7 @@ pub struct YieldFrom<'arena> {
     pub iterator: &'arena Expression<'arena>,
 }
 
-impl HasSpan for Yield<'_> {
-    fn span(&self) -> Span {
-        match self {
-            Yield::Value(y) => y.span(),
-            Yield::Pair(y) => y.span(),
-            Yield::From(y) => y.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(Yield<'_>, Value, Pair, From);
 
 impl HasSpan for YieldValue<'_> {
     fn span(&self) -> Span {

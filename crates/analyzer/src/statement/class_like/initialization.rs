@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use itertools::Itertools;
 use mago_word::WordSet;
 
+use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::property::PropertyMetadata;
 use mago_reporting::Annotation;
@@ -111,13 +112,19 @@ where
         let initialized_by_initializers =
             compute_class_initializer_initializations(artifacts, context, class_like_metadata);
 
-        let initialized_by_inherited_constructor = compute_transitive_initializations(
+        let mut initialized_by_inherited_constructor = compute_transitive_initializations(
             artifacts,
             context,
             constructor_declaring_class,
             word("__construct"),
             class_like_metadata.flags.is_final(),
             false,
+        );
+        extend_with_unanalyzed_constructors(
+            artifacts,
+            context,
+            constructor_declaring_class,
+            &mut initialized_by_inherited_constructor,
         );
 
         // Check if the constructor comes from a trait (for cross-file trust logic)
@@ -207,10 +214,12 @@ where
         false,
     );
 
+    extend_with_unanalyzed_constructors(artifacts, context, constructor_declaring_class, &mut definitely_initialized);
+
     // Also include properties initialized by class initializers
     let initialized_by_initializers =
         compute_class_initializer_initializations(artifacts, context, class_like_metadata);
-    definitely_initialized.extend(initialized_by_initializers);
+    definitely_initialized.extend(initialized_by_initializers.iter().copied());
 
     // Report uninitialized properties
     for (prop_name, prop_metadata) in &uninitialized_properties {
@@ -229,7 +238,80 @@ where
         }
     }
 
+    check_constructor_returns(
+        context,
+        artifacts,
+        class_like_metadata,
+        &uninitialized_properties,
+        &initialized_by_initializers,
+    );
+
     Ok(())
+}
+
+/// Reports the properties not initialized at each early return from the class's own constructor, counting those
+/// the `$this` methods called before it initialize.
+fn check_constructor_returns<A>(
+    context: &mut Context<'_, '_, A>,
+    artifacts: &AnalysisArtifacts,
+    class_like_metadata: &ClassLikeMetadata,
+    uninitialized_properties: &[(Word, &PropertyMetadata)],
+    initialized_by_initializers: &WordSet,
+) where
+    A: Arena,
+{
+    let class_name = class_like_metadata.name;
+    let class_is_final = class_like_metadata.flags.is_final();
+    let returns = artifacts
+        .constructor_returns
+        .iter()
+        .filter(|((return_class, _), _)| *return_class == class_name)
+        .sorted_by_key(|((_, return_span), _)| *return_span);
+
+    for ((_, return_span), (initialized_properties, called_methods)) in returns {
+        let mut initialized = initialized_properties.clone();
+        initialized.extend(initialized_by_initializers.iter().copied());
+        for called_method in called_methods {
+            if is_method_trustworthy(context, class_name, *called_method, class_is_final) {
+                initialized.extend(compute_transitive_initializations(
+                    artifacts,
+                    context,
+                    class_name,
+                    *called_method,
+                    class_is_final,
+                    false,
+                ));
+            }
+        }
+
+        for (prop_name, prop_metadata) in uninitialized_properties {
+            if initialized.contains(prop_name) {
+                continue;
+            }
+
+            let mut issue = Issue::error(format!(
+                "Property `{prop_name}` may not be initialized when returning from constructor of class `{}`.",
+                class_like_metadata.original_name
+            ))
+            .with_annotation(
+                Annotation::primary(*return_span).with_message(format!("Returning without initializing `{prop_name}`")),
+            );
+
+            if let Some(prop_span) = prop_metadata.name_span.or(prop_metadata.span) {
+                issue = issue.with_annotation(Annotation::secondary(prop_span).with_message("Property declared here"));
+            }
+
+            issue = issue
+                .with_note(
+                    "Typed properties without default values must be initialized in the constructor before returning.",
+                )
+                .with_help(format!(
+                    "Initialize `{prop_name}` before this return statement, or provide a default value."
+                ));
+
+            context.collector.report_with_code(IssueCode::UninitializedProperty, issue);
+        }
+    }
 }
 
 /// Determines if a property requires initialization in the constructor.
@@ -436,6 +518,68 @@ where
     all_initialized
 }
 
+/// Adds the properties that constructors outside the current file are trusted to initialize.
+///
+/// Such a constructor is trusted for the properties its class declares or takes from traits. The
+/// codebase records the inherited properties it assigns and whether it calls
+/// `parent::__construct()`, so the chain can be followed.
+fn extend_with_unanalyzed_constructors<A>(
+    artifacts: &AnalysisArtifacts,
+    context: &Context<'_, '_, A>,
+    mut class_name: Word,
+    initialized: &mut WordSet,
+) where
+    A: Arena,
+{
+    let constructor = word("__construct");
+    let mut visited = WordSet::default();
+
+    while visited.insert(class_name) {
+        let Some(class_metadata) = context.codebase.get_class_like(class_name.as_bytes()) else {
+            return;
+        };
+
+        let parent_metadata =
+            class_metadata.direct_parent_class.and_then(|parent| context.codebase.get_class_like(parent.as_bytes()));
+
+        let key = (class_name, constructor);
+        let calls_parent_constructor = if artifacts.method_initialized_properties.contains_key(&key) {
+            artifacts.method_calls_parent_constructor.get(&key) == Some(&true)
+        } else {
+            let Some(method) = context
+                .codebase
+                .get_method(class_name.as_bytes(), b"__construct")
+                .filter(|method| method.method_metadata.as_ref().is_some_and(|metadata| !metadata.is_abstract))
+            else {
+                return;
+            };
+
+            for (property, declaring_class) in &class_metadata.declaring_property_ids {
+                if *declaring_class == class_name
+                    || parent_metadata.is_none_or(|parent| !parent.declaring_property_ids.contains_key(property))
+                {
+                    initialized.insert(*property);
+                }
+            }
+
+            initialized.extend(&class_metadata.constructor_assigned_inherited_properties);
+
+            method.flags.calls_parent_constructor()
+        };
+
+        if !calls_parent_constructor {
+            return;
+        }
+
+        let Some(parent_constructor) = parent_metadata.and_then(|parent| parent.declaring_method_ids.get(&constructor))
+        else {
+            return;
+        };
+
+        class_name = parent_constructor.get_class_name();
+    }
+}
+
 /// Compute properties initialized by any class initializer method.
 ///
 /// This function checks all methods listed in `class_initializers` setting
@@ -478,7 +622,7 @@ where
         };
 
         for initializer_name in context.applicable_class_initializers(parent_meta) {
-            if let Some(method_id) = parent_meta.declaring_method_ids.get(&initializer_name) {
+            if let Some(method_id) = inherited_initializer(context, parent_meta, initializer_name) {
                 let declaring_class_name = method_id.get_class_name();
 
                 let initialized = compute_transitive_initializations(
@@ -522,7 +666,7 @@ where
                 };
                 if context
                     .applicable_class_initializers(parent_meta)
-                    .any(|init_name| parent_meta.declaring_method_ids.contains_key(&init_name))
+                    .any(|init_name| inherited_initializer(context, parent_meta, init_name).is_some())
                 {
                     found = true;
                     break;
@@ -542,7 +686,7 @@ where
 
             let parent_has_initializer = context
                 .applicable_class_initializers(parent_meta)
-                .any(|init_name| parent_meta.declaring_method_ids.contains_key(&init_name));
+                .any(|init_name| inherited_initializer(context, parent_meta, init_name).is_some());
 
             if parent_has_initializer {
                 for (prop_name, declaring_class) in &parent_meta.declaring_property_ids {
@@ -557,6 +701,24 @@ where
     }
 
     all_initialized
+}
+
+/// The initializer a parent class gives its subclasses; a framework cannot call a parent's private method for them.
+fn inherited_initializer<'meta, A>(
+    context: &Context<'_, '_, A>,
+    parent: &'meta ClassLikeMetadata,
+    name: Word,
+) -> Option<&'meta MethodIdentifier>
+where
+    A: Arena,
+{
+    let method_id = parent.declaring_method_ids.get(&name)?;
+    let is_private = context
+        .codebase
+        .get_method_visibility(method_id.get_class_name().as_bytes(), method_id.get_method_name().as_bytes())
+        .is_some_and(|visibility| visibility.is_private());
+
+    (!is_private).then_some(method_id)
 }
 
 /// A method is trustworthy if it cannot be overridden by subclasses,

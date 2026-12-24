@@ -1,12 +1,13 @@
 use crate::cst::From;
 use crate::cst::ImportedMacro;
+use crate::cst::Keyword;
 use crate::cst::Statement;
 use crate::cst::TokenSeparatedSequence;
 use crate::error::ParseError;
 use crate::parser::Parser;
-use crate::token::TwigToken;
 use crate::token::TwigTokenKind;
 use mago_allocator::prelude::*;
+use mago_span::Span;
 
 impl<'arena, A> Parser<'_, 'arena, A>
 where
@@ -14,11 +15,9 @@ where
 {
     pub(crate) fn parse_from(
         &mut self,
-        open_tag_tok: TwigToken<'arena>,
-        keyword_tok: TwigToken<'arena>,
+        open_tag: Span,
+        keyword: Keyword<'arena>,
     ) -> Result<Statement<'arena>, ParseError<'arena>> {
-        let open_tag = self.stream.span_of(&open_tag_tok);
-        let keyword = self.keyword_from(&keyword_tok);
         let template = self.parse_expression()?;
         let import_tok = self.stream.expect_name_value(b"import")?;
         let import_keyword = self.keyword_from(&import_tok);

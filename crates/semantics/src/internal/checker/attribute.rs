@@ -3,9 +3,11 @@ use mago_php_version::feature::Feature;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
+use mago_span::Span;
 use mago_syntax::cst::AttributeList;
 use mago_syntax::cst::PartialArgument;
 
+use crate::internal::checker::argument;
 use crate::internal::checker::partial_application;
 use crate::internal::context::Context;
 
@@ -23,6 +25,8 @@ pub fn check_attribute_list(attribute_list: &AttributeList, context: &mut Contex
         let name = BytesDisplay(attr.name.value());
 
         if let Some(list) = &attr.argument_list {
+            let mut last_named_argument: Option<Span> = None;
+
             for argument in &list.arguments {
                 match &argument {
                     PartialArgument::Positional(arg) => {
@@ -37,6 +41,12 @@ pub fn check_attribute_list(attribute_list: &AttributeList, context: &mut Contex
                                             .with_message(format!("Attribute `{name}` defined here.")),
                                     )
                                     .with_note("Unpacking arguments is not allowed in attribute arguments."),
+                            );
+                        } else if let Some(named_argument) = last_named_argument {
+                            argument::report_positional_argument_after_named_argument(
+                                arg.span(),
+                                named_argument,
+                                context,
                             );
                         }
 
@@ -56,6 +66,8 @@ pub fn check_attribute_list(attribute_list: &AttributeList, context: &mut Contex
                         }
                     }
                     PartialArgument::Named(arg) => {
+                        last_named_argument = Some(arg.span());
+
                         if !arg.value.is_constant(&context.version, true) {
                             context.report(
                                 Issue::error(format!(

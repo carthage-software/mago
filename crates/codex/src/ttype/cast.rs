@@ -1,5 +1,9 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use foldhash::HashMap;
+use indexmap::IndexMap;
 
 use mago_word::Word;
 use mago_word::word;
@@ -18,10 +22,16 @@ use crate::ttype::atomic::callable::TCallable;
 use crate::ttype::atomic::callable::TCallableSignature;
 use crate::ttype::atomic::derived::TDerived;
 use crate::ttype::atomic::object::TObject;
+use crate::ttype::atomic::object::named::TNamedObject;
 use crate::ttype::atomic::reference::TReference;
 use crate::ttype::atomic::scalar::TScalar;
+use crate::ttype::expander::StaticClassType;
+use crate::ttype::expander::TypeExpansionOptions;
+use crate::ttype::expander::get_signature_of_function_like_identifier;
+use crate::ttype::expander::get_signature_of_function_like_metadata;
 use crate::ttype::template::GenericTemplate;
 use crate::ttype::template::TemplateResult;
+use crate::ttype::template::inferred_type_replacer;
 use crate::ttype::union::TUnion;
 
 #[must_use]
@@ -54,11 +64,7 @@ pub fn cast_atomic_to_callable<'atomic>(
         // Check if this is a static method callable in the format "ClassName::methodName"
         if let Some(idx) = memchr::memmem::find(literal_string, b"::") {
             let (class_part, rest) = literal_string.split_at(idx);
-            let method_part = &rest[2..];
-            return Some(Cow::Owned(TCallable::Alias(FunctionLikeIdentifier::Method(
-                word(class_part),
-                word(method_part),
-            ))));
+            return Some(Cow::Owned(get_named_method_callable(codebase, word(class_part), word(&rest[2..]))));
         }
 
         return Some(Cow::Owned(TCallable::Alias(FunctionLikeIdentifier::Function(word(literal_string)))));
@@ -81,6 +87,10 @@ pub fn cast_atomic_to_callable<'atomic>(
             method_identifier.get_class_name().as_bytes(),
             method_identifier.get_method_name().as_bytes(),
         ) {
+            if let Some(signature) = get_generic_invokable_signature(codebase, named_object, method_identifier) {
+                return Some(Cow::Owned(TCallable::Signature(signature)));
+            }
+
             populate_template_result(
                 template_result.as_deref_mut(),
                 codebase,
@@ -88,6 +98,13 @@ pub fn cast_atomic_to_callable<'atomic>(
                 named_object.get_type_parameters(),
             );
 
+            return Some(Cow::Owned(TCallable::Alias(method_identifier.into())));
+        }
+    }
+
+    if let TAtomic::Object(TObject::Enum(enum_object)) = atomic {
+        let method_identifier = MethodIdentifier::new(enum_object.get_name(), word("__invoke"));
+        if codebase.method_exists(method_identifier.get_class_name().as_bytes(), b"__invoke") {
             return Some(Cow::Owned(TCallable::Alias(method_identifier.into())));
         }
     }
@@ -115,6 +132,56 @@ pub fn cast_atomic_to_callable<'atomic>(
     None
 }
 
+fn array_callable_method_names(atomic: &TAtomic) -> Option<&TUnion> {
+    let method = match atomic {
+        TAtomic::Array(TArray::List(TList { known_elements: Some(elements), .. })) => &elements.get(&1)?.1,
+        TAtomic::Array(TArray::Keyed(TKeyedArray { known_items: Some(items), .. })) => {
+            &items.get(&ArrayKey::Integer(1))?.1
+        }
+        _ => return None,
+    };
+
+    (!method.is_single() && method.types.iter().all(|name| name.get_literal_string_value().is_some())).then_some(method)
+}
+
+#[must_use]
+pub fn split_array_callable(atomic: &TAtomic) -> Option<Vec<TAtomic>> {
+    let names = array_callable_method_names(atomic)?;
+
+    Some(
+        names
+            .types
+            .iter()
+            .map(|name| {
+                let mut part = atomic.clone();
+                let name = TUnion::from_atomic(name.clone());
+                match &mut part {
+                    TAtomic::Array(TArray::List(TList { known_elements: Some(elements), .. })) => {
+                        Arc::make_mut(elements).entry(1).and_modify(|item| item.1 = name);
+                    }
+                    TAtomic::Array(TArray::Keyed(TKeyedArray { known_items: Some(items), .. })) => {
+                        Arc::make_mut(items).entry(ArrayKey::Integer(1)).and_modify(|item| item.1 = name);
+                    }
+                    _ => {}
+                }
+
+                part
+            })
+            .collect(),
+    )
+}
+
+#[must_use]
+pub fn split_array_callables(types: &[TAtomic]) -> Cow<'_, [TAtomic]> {
+    if !types.iter().any(|atomic| array_callable_method_names(atomic).is_some()) {
+        return Cow::Borrowed(types);
+    }
+
+    Cow::Owned(
+        types.iter().flat_map(|atomic| split_array_callable(atomic).unwrap_or_else(|| vec![atomic.clone()])).collect(),
+    )
+}
+
 #[must_use]
 pub fn can_atomic_be_callable(atomic: &TAtomic, codebase: &CodebaseMetadata) -> bool {
     if cast_atomic_to_callable(atomic, codebase, None).is_some() {
@@ -122,9 +189,10 @@ pub fn can_atomic_be_callable(atomic: &TAtomic, codebase: &CodebaseMetadata) -> 
     }
 
     match atomic {
-        TAtomic::Object(TObject::Any)
-        | TAtomic::Scalar(TScalar::String(_) | TScalar::Generic | TScalar::ArrayKey)
-        | TAtomic::Array(TArray::List(_) | TArray::Keyed(_)) => true,
+        TAtomic::Object(TObject::Any) | TAtomic::Scalar(TScalar::String(_) | TScalar::Generic | TScalar::ArrayKey) => {
+            true
+        }
+        TAtomic::Array(array) => can_array_be_callable(array),
         TAtomic::Object(TObject::Named(named_object)) => codebase.is_inheritable(named_object.get_name().as_bytes()),
         TAtomic::Reference(TReference::Symbol { .. }) => true,
         TAtomic::GenericParameter(generic_parameter) => {
@@ -135,6 +203,79 @@ pub fn can_atomic_be_callable(atomic: &TAtomic, codebase: &CodebaseMetadata) -> 
         }
         _ => false,
     }
+}
+
+/// Whether an array can be `[class-or-object, method]`: exactly the keys 0 and 1, an object or
+/// string at 0 and a string at 1.
+fn can_array_be_callable(array: &TArray) -> bool {
+    let (class_or_object, method) = match array {
+        TArray::List(list) => {
+            if list.known_count.is_some_and(|count| count != 2)
+                || list
+                    .known_elements
+                    .as_ref()
+                    .is_some_and(|elements| elements.range(2..).any(|(_, (optional, _))| !optional))
+            {
+                return false;
+            }
+
+            let item = |index: usize| {
+                list.known_elements
+                    .as_ref()
+                    .and_then(|elements| elements.get(&index))
+                    .map(|(_, item)| item)
+                    .or_else(|| (!list.element_type.is_never()).then_some(list.element_type.as_ref()))
+            };
+
+            (item(0), item(1))
+        }
+        TArray::Keyed(keyed) => {
+            if keyed.known_items.as_ref().is_some_and(|items| {
+                items.iter().any(|(key, (optional, _))| !optional && !matches!(key, ArrayKey::Integer(0 | 1)))
+            }) {
+                return false;
+            }
+
+            let value = keyed
+                .parameters
+                .as_ref()
+                .filter(|(key, _)| {
+                    !key.types
+                        .iter()
+                        .all(|key| matches!(key, TAtomic::Scalar(TScalar::String(_) | TScalar::ClassLikeString(_))))
+                })
+                .map(|(_, value)| value.as_ref());
+
+            let item = |index: i64| {
+                keyed
+                    .known_items
+                    .as_ref()
+                    .and_then(|items| items.get(&ArrayKey::Integer(index)))
+                    .map(|(_, item)| item)
+                    .or(value)
+            };
+
+            (item(0), item(1))
+        }
+    };
+
+    let can_hold = |item: Option<&TUnion>, object: bool| {
+        item.is_some_and(|item| {
+            item.types.iter().any(|atomic| {
+                !matches!(
+                    atomic,
+                    TAtomic::Null
+                        | TAtomic::Void
+                        | TAtomic::Never
+                        | TAtomic::Array(_)
+                        | TAtomic::Resource(_)
+                        | TAtomic::Scalar(TScalar::Bool(_) | TScalar::Integer(_) | TScalar::Float(_))
+                ) && (object || !matches!(atomic, TAtomic::Object(_)))
+            })
+        })
+    };
+
+    can_hold(class_or_object, true) && can_hold(method, false)
 }
 
 /// Strips the leading root namespace separator PHP allows in callable strings,
@@ -163,16 +304,25 @@ fn handle_array_callable(
 
     // Check if the first element is a literal string (e.g., 'ClassName')
     if let Some(class_name) = class_or_object.get_literal_string_value() {
-        return Some(Cow::Owned(TCallable::Alias(FunctionLikeIdentifier::Method(
+        return Some(Cow::Owned(get_named_method_callable(
+            codebase,
             word(strip_root_separator(class_name)),
             method_name,
-        ))));
+        )));
     }
 
     // Check if the first element is a class-string literal (e.g., ClassName::class)
     if let Some(class_name) = class_or_object.get_class_string_value() {
-        return Some(Cow::Owned(TCallable::Alias(FunctionLikeIdentifier::Method(class_name, method_name))));
+        return Some(Cow::Owned(get_named_method_callable(codebase, class_name, method_name)));
     }
+
+    let class_object;
+    let class_or_object = if let TAtomic::Scalar(TScalar::ClassLikeString(class_string)) = class_or_object {
+        class_object = class_string.get_object_type(codebase);
+        &class_object
+    } else {
+        class_or_object
+    };
 
     // Collect all atomics to check - handle intersections and generic parameters
     let atomics_to_check = collect_atomics_to_check(class_or_object);
@@ -211,6 +361,9 @@ fn try_object_method(
     let (object_name, type_parameters) = match atomic {
         TAtomic::Object(TObject::Named(named_object)) => (named_object.get_name(), named_object.get_type_parameters()),
         TAtomic::Object(TObject::Enum(enum_object)) => (enum_object.get_name(), None),
+        TAtomic::Object(TObject::HasMethod(has_method)) if has_method.has_method(method_name.as_bytes()) => {
+            return Some(Cow::Owned(TCallable::Signature(TCallableSignature::mixed(false))));
+        }
         _ => return None,
     };
 
@@ -220,11 +373,135 @@ fn try_object_method(
     if codebase
         .method_exists(method_identifier.get_class_name().as_bytes(), method_identifier.get_method_name().as_bytes())
     {
+        if let TAtomic::Object(TObject::Named(named_object)) = atomic
+            && let Some(signature) = get_generic_invokable_signature(codebase, named_object, method_identifier)
+        {
+            return Some(Cow::Owned(TCallable::Signature(signature)));
+        }
+
         populate_template_result(template_result, codebase, object_name, type_parameters);
+
+        if let Some(type_parameters) = type_parameters
+            && let Some(class_metadata) = codebase.get_class_like(object_name.as_bytes())
+            && let Some(mut signature) = get_signature_of_function_like_identifier(
+                &FunctionLikeIdentifier::Method(object_name, method_name),
+                codebase,
+            )
+        {
+            let mut bounds = TemplateResult::default();
+            for (index, parameter) in type_parameters.iter().enumerate() {
+                if let Some(template_name) = class_metadata.get_template_name_for_index(index) {
+                    bounds.add_lower_bound(
+                        template_name,
+                        GenericParent::ClassLike(class_metadata.name),
+                        parameter.clone(),
+                    );
+                }
+            }
+
+            for parameter in signature.get_parameters_mut() {
+                if let Some(parameter_type) = parameter.get_type_signature_mut() {
+                    *parameter_type = inferred_type_replacer::replace(parameter_type, &bounds, codebase);
+                }
+            }
+
+            if let Some(return_type) = signature.get_return_type_mut() {
+                *return_type = inferred_type_replacer::replace(return_type, &bounds, codebase);
+            }
+
+            return Some(Cow::Owned(TCallable::Signature(signature)));
+        }
+
+        if codebase.get_class_like_by_name(method_identifier.get_class_name()).is_some_and(|c| c.kind.is_trait()) {
+            return Some(Cow::Owned(TCallable::Alias(FunctionLikeIdentifier::Method(object_name, method_name))));
+        }
+
         return Some(Cow::Owned(TCallable::Alias(method_identifier.into())));
     }
 
     None
+}
+
+/// The callable a class name and a method name give, with the templates of a generic ancestor that declares
+/// the method bound to what the class passes them.
+fn get_named_method_callable(codebase: &CodebaseMetadata, class_name: Word, method_name: Word) -> TCallable {
+    let method_identifier = codebase.get_declaring_method_identifier(&MethodIdentifier::new(class_name, method_name));
+
+    get_generic_invokable_signature(codebase, &TNamedObject::new(class_name), method_identifier)
+        .map_or(TCallable::Alias(FunctionLikeIdentifier::Method(class_name, method_name)), TCallable::Signature)
+}
+
+/// The signature of `__invoke` on a generic class, with the class templates bound to what the object
+/// passes them, directly or through `@extends`. `None` when there is nothing to bind or when
+/// `__invoke` has templates of its own.
+fn get_generic_invokable_signature(
+    codebase: &CodebaseMetadata,
+    object: &TNamedObject,
+    method_identifier: MethodIdentifier,
+) -> Option<TCallableSignature> {
+    let declaring_class = codebase.get_class_like(method_identifier.get_class_name().as_bytes())?;
+    if declaring_class.template_types.is_empty() {
+        return None;
+    }
+
+    let method = codebase.get_method_by_id(&method_identifier)?;
+    if !method.template_types.is_empty() {
+        return None;
+    }
+
+    let object_class = codebase.get_class_like(object.get_name().as_bytes())?;
+    let object_parameters = object.get_type_parameters().unwrap_or_default();
+    let own_parameters: HashMap<Word, HashMap<GenericParent, TUnion>> = object_class
+        .template_types
+        .iter()
+        .zip(object_parameters)
+        .map(|((name, _), parameter)| {
+            (*name, HashMap::from_iter([(GenericParent::ClassLike(object_class.name), parameter.clone())]))
+        })
+        .collect();
+
+    let bindings: HashMap<Word, HashMap<GenericParent, TUnion>> = if object_class.name == declaring_class.name {
+        own_parameters
+    } else {
+        let own_parameters = TemplateResult::new(IndexMap::default(), own_parameters);
+        let extended_parameters = object_class.template_extended_parameters.get(&declaring_class.name)?;
+
+        declaring_class
+            .template_types
+            .keys()
+            .filter_map(|name| {
+                let bound = inferred_type_replacer::replace(extended_parameters.get(name)?, &own_parameters, codebase);
+
+                Some((*name, HashMap::from_iter([(GenericParent::ClassLike(declaring_class.name), bound)])))
+            })
+            .collect()
+    };
+
+    if bindings.is_empty() {
+        return None;
+    }
+
+    let signature = get_signature_of_function_like_metadata(
+        &method_identifier.into(),
+        method,
+        codebase,
+        &TypeExpansionOptions {
+            self_class: Some(declaring_class.original_name),
+            static_class_type: StaticClassType::Object(TObject::Named(object.clone())),
+            ..Default::default()
+        },
+    );
+
+    match inferred_type_replacer::replace(
+        &TUnion::from_atomic(TAtomic::Callable(TCallable::Signature(signature))),
+        &TemplateResult::new(IndexMap::default(), bindings),
+        codebase,
+    )
+    .get_single_owned()
+    {
+        TAtomic::Callable(TCallable::Signature(signature)) => Some(signature),
+        _ => None,
+    }
 }
 
 fn populate_template_result(

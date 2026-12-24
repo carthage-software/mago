@@ -82,6 +82,8 @@ final class AssertionCodec
                 TypeAssertionKind::IsNotEqual => 9,
                 TypeAssertionKind::InArray => 17,
                 TypeAssertionKind::NotInArray => 18,
+                TypeAssertionKind::IsStrictSubclassOf => 47,
+                TypeAssertionKind::IsNotStrictSubclassOf => 48,
             },
             $assertion instanceof ArrayKeyAssertion => match ($assertion->kind) {
                 ArrayKeyAssertionKind::HasKey => 19,

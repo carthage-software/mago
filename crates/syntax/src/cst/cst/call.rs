@@ -1,6 +1,5 @@
 use strum::Display;
 
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::cst::argument::ArgumentList;
@@ -70,37 +69,12 @@ impl<'arena> Call<'arena> {
     }
 }
 
-impl HasSpan for Call<'_> {
-    fn span(&self) -> Span {
-        match self {
-            Call::Function(f) => f.span(),
-            Call::Method(m) => m.span(),
-            Call::NullSafeMethod(n) => n.span(),
-            Call::StaticMethod(s) => s.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(Call<'_>, Function, Method, NullSafeMethod, StaticMethod);
 
-impl HasSpan for FunctionCall<'_> {
-    fn span(&self) -> Span {
-        self.function.span().join(self.argument_list.span())
-    }
-}
+mago_span::span_of_fields!(FunctionCall<'_>, function, argument_list);
 
-impl HasSpan for MethodCall<'_> {
-    fn span(&self) -> Span {
-        self.object.span().join(self.argument_list.span())
-    }
-}
+mago_span::span_of_fields!(MethodCall<'_>, object, argument_list);
 
-impl HasSpan for NullSafeMethodCall<'_> {
-    fn span(&self) -> Span {
-        self.object.span().join(self.argument_list.span())
-    }
-}
+mago_span::span_of_fields!(NullSafeMethodCall<'_>, object, argument_list);
 
-impl HasSpan for StaticMethodCall<'_> {
-    fn span(&self) -> Span {
-        self.class.span().join(self.argument_list.span())
-    }
-}
+mago_span::span_of_fields!(StaticMethodCall<'_>, class, argument_list);

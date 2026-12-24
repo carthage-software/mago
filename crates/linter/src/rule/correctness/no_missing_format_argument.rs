@@ -2,7 +2,6 @@ use std::sync::LazyLock;
 
 use foldhash::HashMap;
 use indoc::indoc;
-use schemars::JsonSchema;
 
 use mago_allocator::Arena;
 use mago_reporting::Annotation;
@@ -18,7 +17,6 @@ use mago_syntax::cst::NodeKind;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule::utils::call::function_call_matches_any_iter;
 use crate::rule_meta::RuleMeta;
@@ -30,30 +28,13 @@ pub struct NoMissingFormatArgumentRule {
     cfg: NoMissingFormatArgumentConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoMissingFormatArgumentConfig {
-    pub level: Level,
-}
-
-impl Default for NoMissingFormatArgumentConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for NoMissingFormatArgumentConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoMissingFormatArgumentConfig, Level::Error);
 
 impl LintRule for NoMissingFormatArgumentRule {
     type Config = NoMissingFormatArgumentConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Missing Format Argument",
             code: "no-missing-format-argument",
             description: indoc! {"
@@ -79,15 +60,11 @@ impl LintRule for NoMissingFormatArgumentRule {
             "#},
             category: Category::Correctness,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {
@@ -254,17 +231,16 @@ fn parse_format_string(format_str: &[u8]) -> FormatInfo {
 
         placeholder_count += 1;
 
-        let pos = parse_position(bytes, &mut i, len);
-        if let Some(p) = pos {
-            has_positional = true;
-            if p > max_position {
-                max_position = p;
+        let position = parse_position(bytes, &mut i, len);
+        let [width, precision] = skip_format_spec(bytes, &mut i, len);
+        for argument in [width, precision, Some(position)].into_iter().flatten() {
+            if let Some(p) = argument {
+                has_positional = true;
+                max_position = max_position.max(p);
+            } else {
+                seq_count += 1;
             }
-        } else {
-            seq_count += 1;
         }
-
-        skip_format_spec(bytes, &mut i, len);
     }
 
     let required_args = if has_positional { max_position.max(seq_count) } else { seq_count };
@@ -280,7 +256,7 @@ fn parse_position(bytes: &[u8], i: &mut usize, len: usize) -> Option<usize> {
     let start = *i;
     let mut n: usize = 0;
     while *i < len && bytes[*i].is_ascii_digit() {
-        n = n * 10 + (bytes[*i] - b'0') as usize;
+        n = n.saturating_mul(10).saturating_add((bytes[*i] - b'0') as usize);
         *i += 1;
     }
 
@@ -294,10 +270,10 @@ fn parse_position(bytes: &[u8], i: &mut usize, len: usize) -> Option<usize> {
     None
 }
 
-fn skip_format_spec(bytes: &[u8], i: &mut usize, len: usize) {
+fn skip_format_spec(bytes: &[u8], i: &mut usize, len: usize) -> [Option<Option<usize>>; 2] {
     loop {
         if *i >= len {
-            return;
+            return [None, None];
         }
 
         match bytes[*i] {
@@ -307,17 +283,20 @@ fn skip_format_spec(bytes: &[u8], i: &mut usize, len: usize) {
             b'\'' => {
                 *i += 2;
                 if *i > len {
-                    return;
+                    return [None, None];
                 }
             }
             _ => break,
         }
     }
 
+    let width = parse_star(bytes, i, len);
     parse_number(bytes, i, len);
 
+    let mut precision = None;
     if *i < len && bytes[*i] == b'.' {
         *i += 1;
+        precision = parse_star(bytes, i, len);
         parse_number(bytes, i, len);
     }
 
@@ -330,12 +309,23 @@ fn skip_format_spec(bytes: &[u8], i: &mut usize, len: usize) {
             _ => {}
         }
     }
+
+    [width, precision]
+}
+
+fn parse_star(bytes: &[u8], i: &mut usize, len: usize) -> Option<Option<usize>> {
+    if *i < len && bytes[*i] == b'*' {
+        *i += 1;
+        return Some(parse_position(bytes, i, len));
+    }
+
+    None
 }
 
 fn parse_number(bytes: &[u8], i: &mut usize, len: usize) -> usize {
     let mut n: usize = 0;
     while *i < len && bytes[*i].is_ascii_digit() {
-        n = n * 10 + (bytes[*i] - b'0') as usize;
+        n = n.saturating_mul(10).saturating_add((bytes[*i] - b'0') as usize);
         *i += 1;
     }
 
@@ -457,6 +447,30 @@ mod tests {
             <?php
 
             $result = sprintf('Hello %s, you have %d messages', $name);
+        "},
+    }
+
+    test_lint_failure! {
+        name = sprintf_missing_star_width_argument,
+        rule = NoMissingFormatArgumentRule,
+        count = 2,
+        code = indoc! {r"
+            <?php
+
+            $a = sprintf('%*d', 5);
+            $b = sprintf('%1$*2$d', 5);
+        "},
+    }
+
+    test_lint_success! {
+        name = sprintf_star_width_arguments_provided,
+        rule = NoMissingFormatArgumentRule,
+        code = indoc! {r"
+            <?php
+
+            $a = sprintf('%*d', 5, 42);
+            $b = sprintf('%1$*2$d', 42, 5);
+            $c = sprintf('%.*f', 2, 1.5);
         "},
     }
 
@@ -708,6 +722,30 @@ mod tests {
         let info = parse_format_string(b"%.2f %5.2f %.0d");
 
         assert_eq!(info.placeholder_count, 3);
+        assert_eq!(info.required_args, 3);
+    }
+
+    #[test]
+    fn parse_huge_position() {
+        let info = parse_format_string(b"%99999999999999999999$s");
+
+        assert_eq!(info.placeholder_count, 1);
+        assert_eq!(info.required_args, usize::MAX);
+    }
+
+    #[test]
+    fn parse_star_width_and_precision() {
+        let info = parse_format_string(b"%*d %.*f %*.*s");
+
+        assert_eq!(info.placeholder_count, 3);
+        assert_eq!(info.required_args, 7);
+    }
+
+    #[test]
+    fn parse_positional_star_width_and_precision() {
+        let info = parse_format_string(b"%1$*2$d %1$.*3$f");
+
+        assert_eq!(info.placeholder_count, 2);
         assert_eq!(info.required_args, 3);
     }
 

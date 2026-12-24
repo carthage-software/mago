@@ -1,7 +1,6 @@
 use foldhash::HashSet;
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -24,34 +23,13 @@ pub struct NoUnusedGlobalRule {
     cfg: NoUnusedGlobalConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoUnusedGlobalConfig {
-    pub level: Level,
-}
-
-impl Default for NoUnusedGlobalConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for NoUnusedGlobalConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoUnusedGlobalConfig, Level::Warning, disabled);
 
 impl LintRule for NoUnusedGlobalRule {
     type Config = NoUnusedGlobalConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Unused Global",
             code: "no-unused-global",
             description: indoc! {"
@@ -84,15 +62,11 @@ impl LintRule for NoUnusedGlobalRule {
             "#},
             category: Category::Correctness,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Function, NodeKind::Method, NodeKind::Closure];
-
-        TARGETS
+        &[NodeKind::Function, NodeKind::Method, NodeKind::Closure]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

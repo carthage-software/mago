@@ -38,6 +38,9 @@ use crate::expression::binary::utils::is_always_greater_than_or_equal;
 use crate::expression::binary::utils::is_always_identical_to;
 use crate::expression::binary::utils::is_always_less_than;
 use crate::expression::binary::utils::is_always_less_than_or_equal;
+use crate::resolver::function::BuiltinNarrowingFunction;
+use crate::resolver::function::get_builtin_get_class_or_gettype_call;
+use crate::utils::docblock::docblock_variant;
 use crate::utils::expression::get_literal_array_key;
 use crate::utils::misc::unwrap_expression;
 
@@ -336,13 +339,7 @@ where
                     || are_definitely_loosely_equal(context.settings.version, lhs_type, rhs_type)
                 {
                     if !block_context.flags.inside_loop_expressions() {
-                        report_redundant_comparison(
-                            context,
-                            artifacts,
-                            binary,
-                            "never equal to (always false for !=)",
-                            "`false`",
-                        );
+                        report_redundant_comparison(context, artifacts, binary, "always equal to", "`false`");
                     }
 
                     get_false()
@@ -379,7 +376,9 @@ where
                     }
 
                     get_true()
-                } else if are_definitely_not_identical(context.codebase, lhs_type, rhs_type, false) {
+                } else if are_definitely_not_identical(context.codebase, lhs_type, rhs_type, false)
+                    || compares_debug_type_with_unknown_name(context, binary, lhs_type, rhs_type)
+                {
                     if !block_context.flags.inside_loop_expressions() {
                         report_redundant_comparison(context, artifacts, binary, "never identical to", "`false`");
                     }
@@ -397,17 +396,13 @@ where
                     get_bool()
                 } else if are_expressions_always_identical(binary.lhs, binary.rhs, lhs_type, rhs_type, artifacts) {
                     if !block_context.flags.inside_loop_expressions() {
-                        report_redundant_comparison(
-                            context,
-                            artifacts,
-                            binary,
-                            "never identical to (always false for !==)",
-                            "`false`",
-                        );
+                        report_redundant_comparison(context, artifacts, binary, "always identical to", "`false`");
                     }
 
                     get_false()
-                } else if are_definitely_not_identical(context.codebase, lhs_type, rhs_type, false) {
+                } else if are_definitely_not_identical(context.codebase, lhs_type, rhs_type, false)
+                    || compares_debug_type_with_unknown_name(context, binary, lhs_type, rhs_type)
+                {
                     if !block_context.flags.inside_loop_expressions() {
                         report_redundant_comparison(context, artifacts, binary, "always not identical to", "`true`");
                     }
@@ -421,9 +416,72 @@ where
         }
     };
 
-    artifacts.set_rc_expression_type(binary, Rc::new(result_type));
+    let from_docblock = lhs_type.from_docblock() || rhs_type.from_docblock();
+    artifacts.set_rc_expression_type(binary, Rc::new(result_type.with_from_docblock(from_docblock)));
 
     Ok(())
+}
+
+/// Whether one side is `get_debug_type()` and the other a literal string it never returns:
+/// not a scalar type name it uses, a `resource (...)`, or a class name (`object`, `INT`, `1`).
+fn compares_debug_type_with_unknown_name<A>(
+    context: &Context<'_, '_, A>,
+    binary: &Binary<'_>,
+    lhs_type: &TUnion,
+    rhs_type: &TUnion,
+) -> bool
+where
+    A: Arena,
+{
+    let (name, call) = if let Some(name) = rhs_type.get_single_literal_string_value() {
+        (name, binary.lhs)
+    } else if let Some(name) = lhs_type.get_single_literal_string_value() {
+        (name, binary.rhs)
+    } else {
+        return false;
+    };
+
+    !is_debug_type_name(name)
+        && get_builtin_get_class_or_gettype_call(call, context.resolved_names, context.codebase)
+            .is_some_and(|(function, _)| matches!(function, BuiltinNarrowingFunction::DebugType))
+}
+
+fn is_debug_type_name(name: &[u8]) -> bool {
+    const RESERVED: [&[u8]; 18] = [
+        b"array",
+        b"bool",
+        b"callable",
+        b"false",
+        b"float",
+        b"int",
+        b"iterable",
+        b"list",
+        b"mixed",
+        b"never",
+        b"null",
+        b"object",
+        b"parent",
+        b"self",
+        b"static",
+        b"string",
+        b"true",
+        b"void",
+    ];
+
+    if matches!(name, b"null" | b"bool" | b"int" | b"float" | b"string" | b"array")
+        || (name.starts_with(b"resource (") && name.ends_with(b")"))
+    {
+        return true;
+    }
+
+    let class_name = name.strip_suffix(b"@anonymous").unwrap_or(name);
+    class_name.split(|byte| *byte == b'\\').all(|segment| {
+        segment.first().is_some_and(|first| first.is_ascii_alphabetic() || *first == b'_' || *first >= 0x80)
+            && segment.iter().all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_' || *byte >= 0x80)
+    }) && class_name
+        .rsplit(|byte| *byte == b'\\')
+        .next()
+        .is_some_and(|last| !RESERVED.iter().any(|reserved| last.eq_ignore_ascii_case(reserved)))
 }
 
 /// Attempts to extract a boolean literal from an expression, looking through parentheses.
@@ -667,7 +725,7 @@ fn check_comparison_operand<'ast, 'arena, A>(
             .with_note(format!("Comparing `null` with `{op_str}` can lead to unexpected results due to PHP's type coercion rules (e.g., `null == 0` is true)."))
             .with_help("Ensure this operand is non-null and has a comparable type. Explicitly check for `null` if it's an expected state."),
         );
-    } else if operand_type.can_be_null() && !operand_type.is_mixed() {
+    } else if operand_type.can_be_null() && !operand_type.is_mixed() && !operand_type.ignore_nullable_issues() {
         context.collector.report_with_code(
             IssueCode::PossiblyNullOperand,
             Issue::warning(format!(
@@ -679,15 +737,19 @@ fn check_comparison_operand<'ast, 'arena, A>(
             .with_help("Ensure this operand is non-null or that comparison with `null` is intended and handled safely."),
         );
     } else if operand_type.is_mixed() {
-        context.collector.report_with_code(
-            IssueCode::MixedOperand,
-            Issue::error(format!("{side} operand in `{op_str}` comparison has `mixed` type."))
-                .with_annotation(Annotation::primary(operand.span()).with_message("This has type `mixed`"))
-                .with_note(format!(
-                    "The result of comparing `mixed` types with `{op_str}` is unpredictable and can hide bugs."
-                ))
-                .with_help("Ensure this operand has a known, comparable type before using this comparison operator."),
-        );
+        if !context.collector.report_ignored(IssueCode::MixedOperand.as_str(), operand.span()) {
+            context.collector.report_with_code(
+                IssueCode::MixedOperand,
+                Issue::error(format!("{side} operand in `{op_str}` comparison has `mixed` type."))
+                    .with_annotation(Annotation::primary(operand.span()).with_message("This has type `mixed`"))
+                    .with_note(format!(
+                        "The result of comparing `mixed` types with `{op_str}` is unpredictable and can hide bugs."
+                    ))
+                    .with_help(
+                        "Ensure this operand has a known, comparable type before using this comparison operator.",
+                    ),
+            );
+        }
     } else if operand_type.is_false() {
         context.collector.report_with_code(
             IssueCode::FalseOperand,
@@ -728,7 +790,11 @@ fn report_redundant_comparison<'arena, A>(
         return;
     }
 
-    context.collector.report_with_code(
+    let from_docblock = [binary.lhs, binary.rhs]
+        .iter()
+        .any(|operand| artifacts.get_expression_type(operand).is_some_and(TUnion::from_docblock));
+
+    let (code, issue) = docblock_variant(
         IssueCode::RedundantComparison,
         Issue::help(format!(
             "Redundant `{}` comparison: left-hand side is {} right-hand side.",
@@ -755,5 +821,7 @@ fn report_redundant_comparison<'arena, A>(
         .with_help(format!(
             "Consider simplifying or removing this comparison as it always evaluates to {result_value_str}."
         )),
+        from_docblock,
     );
+    context.collector.report_with_code(code, issue);
 }

@@ -55,7 +55,7 @@ impl LintRule for NoFullyQualifiedGlobalFunctionRule {
     type Config = NoFullyQualifiedGlobalFunctionConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Fully Qualified Global Function",
             code: "no-fully-qualified-global-function",
             description: indoc! {"
@@ -83,15 +83,11 @@ impl LintRule for NoFullyQualifiedGlobalFunctionRule {
             "#},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall, NodeKind::FunctionPartialApplication];
-
-        TARGETS
+        &[NodeKind::FunctionCall, NodeKind::FunctionPartialApplication]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

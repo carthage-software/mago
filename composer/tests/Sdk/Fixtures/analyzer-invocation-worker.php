@@ -287,6 +287,7 @@ final class InvocationMethodProvider implements MethodReturnTypeProvider, Callab
             MethodTarget::exact('ExternalService', 'resolve'),
             MethodTarget::exact('ExternalStaticService', 'resolve'),
             MethodTarget::exact('DeclinedContract', 'missing'),
+            MethodTarget::exact('ExternalCallableService', 'resolve'),
         ];
     }
 
@@ -349,6 +350,16 @@ final class InvocationMethodProvider implements MethodReturnTypeProvider, Callab
             }
 
             InvocationAudit::record($static ? 'missing-static-signature' : 'missing-class-signature');
+
+            return new EffectiveCallableSignature([new CallableParameter('$value', Type::string())]);
+        }
+
+        if ($invocation->declaringClass === 'ExternalCallableService' && $invocation->name === 'resolve') {
+            InvocationAudit::record(
+                $invocation->kind === InvocationKind::StaticMethod
+                    ? 'first-class-static-signature'
+                    : 'first-class-instance-signature',
+            );
 
             return new EffectiveCallableSignature([new CallableParameter('$value', Type::string())]);
         }

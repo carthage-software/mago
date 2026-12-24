@@ -1,6 +1,7 @@
 use mago_allocator::Arena;
 use std::sync::Arc;
 
+use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::misc::VariableIdentifier;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
@@ -8,9 +9,15 @@ use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::callable::TCallableConstraint;
 use mago_codex::ttype::atomic::callable::TCallableSignature;
 use mago_codex::ttype::atomic::callable::parameter::TCallableParameter;
+use mago_codex::ttype::get_mixed_closure;
+use mago_codex::ttype::get_never;
+use mago_codex::ttype::shared::MIXED_CLOSURE_ATOMIC;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
+use mago_reporting::Annotation;
+use mago_reporting::Issue;
+use mago_span::Span;
 use mago_syntax::cst::PartialApplication;
 use mago_syntax::cst::PartialArgument;
 use mago_syntax::cst::PartialArgumentList;
@@ -20,16 +27,79 @@ use mago_word::word;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
+use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::call::method_call::prepare_unresolved_method_targets;
 use crate::invocation::Invocation;
+use crate::invocation::InvocationArgumentsSource;
 use crate::invocation::InvocationTargetParameter;
+use crate::invocation::MethodInvocationKind;
+use crate::invocation::post_process::display_callable_name;
 use crate::invocation::resolve_invocation_type;
+use crate::invocation::return_type_fetcher::read_void_template_as_null;
+use crate::resolver::method::MethodResolutionResult;
 
 pub mod function_partial_application;
 pub mod method_partial_application;
 pub mod static_method_partial_application;
+
+/// Gives external callable-signature providers an opportunity to establish the
+/// methods of a partial application that weren't found, and reports the rest
+/// as non-existent.
+///
+/// Returns true when a provider established at least one of them.
+fn establish_unresolved_methods<'arena, A>(
+    context: &mut Context<'_, 'arena, A>,
+    artifacts: &AnalysisArtifacts,
+    method_resolution: &mut MethodResolutionResult,
+    argument_list: &PartialArgumentList<'arena>,
+    span: Span,
+    invocation_kind: MethodInvocationKind,
+) -> Result<bool, AnalysisError>
+where
+    A: Arena,
+{
+    if method_resolution.unresolved_methods.is_empty() {
+        return Ok(false);
+    }
+
+    let mut targets = Vec::new();
+    method_resolution.has_invalid_target |= prepare_unresolved_method_targets(
+        context,
+        artifacts,
+        std::mem::take(&mut method_resolution.unresolved_methods),
+        InvocationArgumentsSource::PartialArgumentList(argument_list),
+        span,
+        invocation_kind,
+        &mut targets,
+    )?;
+
+    Ok(!targets.is_empty())
+}
+
+/// Combines the closures created for the resolved methods of a partial application.
+///
+/// A method established by an external provider adds a closure without a known
+/// signature. Without any closure, the result is `never` when a target was invalid.
+fn combine_partial_application_closures(
+    mut closure_types: Vec<TAtomic>,
+    has_external_target: bool,
+    has_invalid_target: bool,
+) -> TUnion {
+    if has_external_target {
+        closure_types.push(MIXED_CLOSURE_ATOMIC.clone());
+    }
+
+    if !closure_types.is_empty() {
+        TUnion::from_vec(closure_types)
+    } else if has_invalid_target {
+        get_never()
+    } else {
+        get_mixed_closure()
+    }
+}
 
 fn create_closure_from_first_class_callable<A>(
     context: &Context<'_, '_, A>,
@@ -46,7 +116,9 @@ where
     }
 
     if let Some(return_type) = signature.get_return_type_mut() {
+        let declared_return_type = return_type.clone();
         *return_type = inferred_type_replacer::replace(return_type, template_result, context.codebase);
+        read_void_template_as_null(&declared_return_type, return_type);
     }
 
     for constraint in Arc::make_mut(&mut signature.constraints).iter_mut() {
@@ -287,4 +359,50 @@ where
         .with_constraints(constraints);
 
     TAtomic::Callable(TCallable::Signature(new_signature))
+}
+
+pub(super) fn report_deprecated_first_class_callable<A>(
+    context: &mut Context<'_, '_, A>,
+    block_context: &BlockContext<'_>,
+    callable_type: &TUnion,
+    span: Span,
+) where
+    A: Arena,
+{
+    if block_context.is_enclosing_scope_deprecated() {
+        return;
+    }
+
+    let deprecated = callable_type.types.iter().find_map(|atomic| {
+        let identifier = match atomic {
+            TAtomic::Callable(TCallable::Signature(signature)) => signature.source?,
+            TAtomic::Callable(TCallable::Alias(identifier)) => *identifier,
+            _ => return None,
+        };
+
+        context
+            .codebase
+            .get_function_like(&identifier)
+            .filter(|metadata| metadata.flags.is_deprecated())
+            .map(|metadata| (identifier, metadata.original_name))
+    });
+
+    let Some((identifier, original_name)) = deprecated else {
+        return;
+    };
+
+    let (code, kind) = match identifier {
+        FunctionLikeIdentifier::Function(_) => (IssueCode::DeprecatedFunction, "function"),
+        FunctionLikeIdentifier::Method(_, _) => (IssueCode::DeprecatedMethod, "method"),
+        FunctionLikeIdentifier::Closure(_) => (IssueCode::DeprecatedClosure, "closure"),
+    };
+    let name = display_callable_name(context, &identifier, original_name);
+
+    context.collector.report_with_code(
+        code,
+        Issue::warning(format!("Reference to deprecated {kind}: {name}."))
+            .with_annotation(Annotation::primary(span).with_message(format!("This {kind} is deprecated")))
+            .with_note(format!("The {kind} {name} is marked as deprecated and may be removed or its behavior changed in future versions."))
+            .with_help(format!("Consult the documentation for {name} for alternatives or migration instructions.")),
+    );
 }

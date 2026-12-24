@@ -15,14 +15,15 @@ use crate::ttype::atomic::array::list::TList;
 use crate::ttype::atomic::generic::TGenericParameter;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::object::named::TNamedObject;
+use crate::ttype::atomic::reference::TReference;
 use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use crate::ttype::atomic::scalar::class_like_string::TClassLikeStringKind;
+use crate::ttype::atomic::scalar::float::TFloat;
 use crate::ttype::atomic::scalar::int::TInteger;
 use crate::ttype::atomic::scalar::string::TString;
 use crate::ttype::atomic::scalar::string::TStringCasing;
 use crate::ttype::atomic::scalar::string::TStringLiteral;
-use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
 use crate::ttype::expander::StaticClassType;
 use crate::ttype::expander::TypeExpansionOptions;
@@ -38,6 +39,7 @@ use crate::ttype::shared::EMPTY_KEYED_ARRAY_ATOMIC;
 use crate::ttype::shared::EMPTY_SCALAR_ATOMIC_SLICE;
 use crate::ttype::shared::EMPTY_STRING_ATOMIC;
 use crate::ttype::shared::FALSE_ATOMIC;
+use crate::ttype::shared::FINITE_FLOAT_ATOMIC;
 use crate::ttype::shared::FLOAT_ATOMIC;
 use crate::ttype::shared::INT_ATOMIC;
 use crate::ttype::shared::INT_FLOAT_ATOMIC_SLICE;
@@ -356,6 +358,24 @@ pub fn get_int() -> TUnion {
     TUnion::from_single(Cow::Borrowed(INT_ATOMIC))
 }
 
+/// PHP stores a decimal integer string key such as `'12'` as the integer `12`, so a
+/// non-literal `numeric-string` key may also be an `int`.
+#[must_use]
+pub fn widen_numeric_string_key(key: &TUnion) -> Option<TUnion> {
+    let has_numeric_string = key.types.iter().any(|atomic| {
+        matches!(atomic, TAtomic::Scalar(TScalar::String(string)) if string.is_numeric && string.literal.is_none())
+    });
+
+    if !has_numeric_string || key.types.contains(INT_ATOMIC) {
+        return None;
+    }
+
+    let mut types = key.types.to_vec();
+    types.push(INT_ATOMIC.clone());
+
+    Some(key.clone_with_types(types))
+}
+
 #[inline]
 #[must_use]
 pub fn get_positive_int() -> TUnion {
@@ -403,9 +423,15 @@ pub fn get_unspecified_literal_float() -> TUnion {
 
 #[inline]
 #[must_use]
+pub fn get_finite_float() -> TUnion {
+    TUnion::from_single(Cow::Borrowed(FINITE_FLOAT_ATOMIC))
+}
+
+#[inline]
+#[must_use]
 pub fn get_int_range(from: Option<i64>, to: Option<i64>) -> TUnion {
     let atomic = match (from, to) {
-        (Some(from), Some(to)) => TAtomic::Scalar(TScalar::Integer(TInteger::Range(from, to))),
+        (Some(from), Some(to)) => TAtomic::Scalar(TScalar::Integer(TInteger::from_bounds(Some(from), Some(to)))),
         (Some(from), None) => {
             if 0 == from {
                 return get_non_negative_int();
@@ -672,6 +698,28 @@ pub fn get_bool() -> TUnion {
     TUnion::from_single(Cow::Borrowed(BOOL_ATOMIC))
 }
 
+/// PHP stores an int written to a slot declared `float` (and not `int`) as a float: a typed property, or a class
+/// constant.
+#[must_use]
+pub fn store_ints_as_floats(declared: &TUnion, value: TUnion) -> TUnion {
+    if !declared.has_float() || declared.types.iter().any(TAtomic::is_int) || !value.types.iter().any(TAtomic::is_int) {
+        return value;
+    }
+
+    let types = value
+        .types
+        .iter()
+        .map(|atomic| match atomic {
+            TAtomic::Scalar(TScalar::Integer(integer)) => TAtomic::Scalar(TScalar::Float(
+                integer.get_literal_value().map_or_else(TFloat::general, |literal| TFloat::literal(literal as f64)),
+            )),
+            atomic => atomic.clone(),
+        })
+        .collect();
+
+    TUnion::from_vec(types)
+}
+
 #[inline]
 #[must_use]
 pub fn get_false() -> TUnion {
@@ -729,6 +777,26 @@ pub fn get_uppercase_string() -> TUnion {
 #[must_use]
 pub fn get_non_empty_uppercase_string() -> TUnion {
     TUnion::from_single(Cow::Borrowed(NON_EMPTY_UPPERCASE_STRING_ATOMIC))
+}
+
+/// The `callable-array` type: `list{object|class-string, non-empty-string}`.
+#[must_use]
+pub fn get_callable_array() -> TAtomic {
+    TAtomic::Array(TArray::List(TList {
+        element_type: Arc::new(get_never()),
+        known_elements: Some(Arc::new(std::collections::BTreeMap::from([
+            (
+                0,
+                (
+                    false,
+                    TUnion::from_vec(vec![TAtomic::Object(TObject::Any), TAtomic::Scalar(TScalar::class_string())]),
+                ),
+            ),
+            (1, (false, get_non_empty_string())),
+        ]))),
+        known_count: None,
+        non_empty: true,
+    }))
 }
 
 #[inline]
@@ -921,7 +989,11 @@ pub fn combine_union_types_rc(
     options: combiner::CombinerOptions,
 ) -> Rc<TUnion> {
     if type_1 == type_2 {
-        return Rc::clone(type_1);
+        return if type_2.from_docblock() && !type_1.from_docblock() {
+            Rc::new((**type_1).clone().with_from_docblock(true))
+        } else {
+            Rc::clone(type_1)
+        };
     }
 
     Rc::new(combine_unequal_union_types_inner(type_1, type_2, codebase, options, false))
@@ -937,6 +1009,10 @@ pub fn combine_owned_union_types_rc(
     options: combiner::CombinerOptions,
 ) -> Rc<TUnion> {
     if type_1 == *type_2 {
+        if type_2.from_docblock() && !type_1.from_docblock() {
+            return Rc::new(Rc::unwrap_or_clone(type_1).with_from_docblock(true));
+        }
+
         return type_1;
     }
 
@@ -978,7 +1054,7 @@ fn combine_union_types_inner(
     preserve_array_shapes: bool,
 ) -> TUnion {
     if type_1 == type_2 {
-        return type_1.clone();
+        return type_1.clone().with_from_docblock(type_2.from_docblock());
     }
 
     combine_unequal_union_types_inner(type_1, type_2, codebase, options, preserve_array_shapes)
@@ -1016,7 +1092,14 @@ fn combine_unequal_union_types_cow(
 
         all_atomic_types.extend(type_2.types.iter().cloned());
 
-        let types = if preserve_array_shapes {
+        let types = if all_atomic_types
+            .iter()
+            .all(|atomic| matches!(atomic, TAtomic::Object(TObject::Enum(r#enum)) if r#enum.case.is_some()))
+        {
+            all_atomic_types.sort();
+            all_atomic_types.dedup();
+            all_atomic_types
+        } else if preserve_array_shapes {
             combiner::combine_preserving_array_shapes(all_atomic_types, codebase, options)
         } else {
             combiner::combine(all_atomic_types, codebase, options)
@@ -1045,6 +1128,10 @@ fn combine_unequal_union_types_cow(
 
     if flags_1.contains(UnionFlags::IGNORE_FALSABLE_ISSUES) || type_2.ignore_falsable_issues() {
         combined_type.set_ignore_falsable_issues(true);
+    }
+
+    if flags_1.contains(UnionFlags::FROM_DOCBLOCK) || type_2.from_docblock() {
+        combined_type.set_from_docblock(true);
     }
 
     combined_type
@@ -1080,7 +1167,7 @@ fn add_union_type_inner(
     preserve_array_shapes: bool,
 ) -> TUnion {
     if &base_type == other_type {
-        return base_type;
+        return base_type.with_from_docblock(other_type.from_docblock());
     }
 
     add_unequal_union_type_inner(base_type, other_type, codebase, options, preserve_array_shapes)
@@ -1120,6 +1207,9 @@ fn add_unequal_union_type_inner(
     }
     if other_type.ignore_nullable_issues() {
         base_type.set_ignore_nullable_issues(true);
+    }
+    if other_type.from_docblock() {
+        base_type.set_from_docblock(true);
     }
 
     base_type
@@ -1168,25 +1258,9 @@ pub fn intersect_union_types(type_1: &TUnion, type_2: &TUnion, codebase: &Codeba
 
     // If atomic-level intersection didn't yield a result, check for subtyping at the union level.
     if !intersection_performed {
-        if union_comparator::is_contained_by(
-            codebase,
-            type_1,
-            type_2,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::default(),
-        ) {
+        if union_comparator::is_contained(codebase, type_1, type_2) {
             combined_type = Some(type_1.clone());
-        } else if union_comparator::is_contained_by(
-            codebase,
-            type_2,
-            type_1,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::default(),
-        ) {
+        } else if union_comparator::is_contained(codebase, type_2, type_1) {
             combined_type = Some(type_2.clone());
         }
     }
@@ -1212,6 +1286,11 @@ fn intersect_atomic_types(
     codebase: &CodebaseMetadata,
     intersection_performed: &mut bool,
 ) -> Option<TAtomic> {
+    if type_1 == type_2 {
+        *intersection_performed = true;
+        return Some(type_1.clone());
+    }
+
     if let (TAtomic::Scalar(TScalar::Integer(t1_int)), TAtomic::Scalar(TScalar::Integer(t2_int))) = (type_1, type_2) {
         let (min1, max1) = t1_int.get_bounds();
         let (min2, max2) = t2_int.get_bounds();
@@ -1252,26 +1331,10 @@ fn intersect_atomic_types(
     let mut narrower_type = None;
     let mut wider_type = None;
 
-    if union_comparator::is_contained_by(
-        codebase,
-        &t2_union,
-        &t1_union,
-        false,
-        false,
-        false,
-        &mut ComparisonResult::default(),
-    ) {
+    if union_comparator::is_contained(codebase, &t2_union, &t1_union) {
         narrower_type = Some(type_2);
         wider_type = Some(type_1);
-    } else if union_comparator::is_contained_by(
-        codebase,
-        &t1_union,
-        &t2_union,
-        false,
-        false,
-        false,
-        &mut ComparisonResult::default(),
-    ) {
+    } else if union_comparator::is_contained(codebase, &t1_union, &t2_union) {
         narrower_type = Some(type_1);
         wider_type = Some(type_2);
     }
@@ -1281,28 +1344,27 @@ fn intersect_atomic_types(
         let mut result = narrower.clone();
 
         if narrower.can_be_intersected() && wider.can_be_intersected() {
-            let mut wider_clone = wider.clone();
-            if let Some(types) = wider_clone.get_intersection_types_mut() {
-                types.clear();
-            }
-
-            result.add_intersection_type(wider_clone);
-            if let Some(wider_intersections) = wider.get_intersection_types() {
-                for i_type in wider_intersections {
-                    result.add_intersection_type(i_type.clone());
-                }
-            }
+            add_intersection_parts(&mut result, wider);
         }
         return Some(result);
     }
 
-    if let (TAtomic::Array(left_array), TAtomic::Array(right_array)) = (type_1, type_2) {
-        let array_has_known_shape = |array: &TArray| match array {
-            TArray::List(list) => list.known_elements.is_some(),
-            TArray::Keyed(keyed) => keyed.known_items.is_some(),
-        };
+    if let (
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { kind, constraint: left })),
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { kind: right_kind, constraint: right })),
+    ) = (type_1, type_2)
+        && kind == right_kind
+    {
+        let constraint = intersect_atomic_types(left, right, codebase, intersection_performed)?;
 
-        if array_has_known_shape(left_array) || array_has_known_shape(right_array) {
+        return Some(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType {
+            kind: *kind,
+            constraint: Arc::new(constraint),
+        })));
+    }
+
+    if let (TAtomic::Array(left_array), TAtomic::Array(right_array)) = (type_1, type_2) {
+        if left_array.has_known_shape() || right_array.has_known_shape() {
             return None;
         }
 
@@ -1378,12 +1440,7 @@ fn intersect_atomic_types(
         }
 
         let mut result = type_1.clone();
-        result.add_intersection_type(type_2.clone());
-        if let Some(intersections) = type_2.get_intersection_types() {
-            for i in intersections {
-                result.add_intersection_type(i.clone());
-            }
-        }
+        add_intersection_parts(&mut result, type_2);
 
         *intersection_performed = true;
         return Some(result);
@@ -1392,9 +1449,52 @@ fn intersect_atomic_types(
     None
 }
 
+/// Adds `other` and its intersected types to `result`, skipping any `result` already has.
+fn add_intersection_parts(result: &mut TAtomic, other: &TAtomic) {
+    let without_intersections = |atomic: &TAtomic| {
+        let mut atomic = atomic.clone();
+        match &mut atomic {
+            TAtomic::Object(TObject::Named(named)) => named.intersection_types = None,
+            TAtomic::GenericParameter(parameter) => parameter.intersection_types = None,
+            TAtomic::Iterable(iterable) => iterable.intersection_types = None,
+            TAtomic::Reference(TReference::Symbol { intersection_types, .. }) => *intersection_types = None,
+            _ => {}
+        }
+
+        atomic
+    };
+
+    let main = without_intersections(result);
+    for part in std::iter::once(without_intersections(other))
+        .chain(other.get_intersection_types().into_iter().flatten().cloned())
+    {
+        if part != main && !result.get_intersection_types().is_some_and(|types| types.contains(&part)) {
+            result.add_intersection_type(part);
+        }
+    }
+}
+
 #[must_use]
 pub fn get_iterable_parameters(atomic: &TAtomic, codebase: &CodebaseMetadata) -> Option<(TUnion, TUnion)> {
-    get_iterable_parameters_impl(atomic, codebase, &[])
+    let (mut key, mut value) = get_iterable_parameters_impl(atomic, codebase, &[])?;
+    if let TAtomic::Object(object @ TObject::Named(_)) = atomic {
+        let has_static = |union: &TUnion| {
+            union.types.iter().any(
+                |atomic| matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.is_static || named.is_this),
+            )
+        };
+
+        if has_static(&key) || has_static(&value) {
+            let options = TypeExpansionOptions {
+                static_class_type: StaticClassType::Object(object.clone()),
+                ..Default::default()
+            };
+            expander::expand_union(codebase, &mut key, &options);
+            expander::expand_union(codebase, &mut value, &options);
+        }
+    }
+
+    Some((key, value))
 }
 
 fn get_iterable_parameters_impl(
@@ -1506,7 +1606,44 @@ fn get_primary_iterable_parameters(
                     &mut value_type,
                 );
 
-                if is_iterator_interface || (!key_type.is_mixed() && !value_type.is_mixed()) {
+                if is_iterator_interface {
+                    return Some((key_type, value_type));
+                }
+
+                if class_metadata.all_parent_interfaces.contains(&iterator_aggregate) {
+                    if !visited_aggregates.contains(&class_metadata.name)
+                        && let Some(inner_iter) = get_iterator_method_return_type(
+                            codebase,
+                            class_metadata,
+                            object.get_type_parameters(),
+                            b"getiterator",
+                        )
+                    {
+                        let mut next_visited = Vec::with_capacity(visited_aggregates.len() + 1);
+                        next_visited.extend_from_slice(visited_aggregates);
+                        next_visited.push(class_metadata.name);
+
+                        if let Some((inner_k, inner_v)) = inner_iter.types.iter().try_fold(
+                            (get_never(), get_never()),
+                            |(key, value), atomic_inner| {
+                                let (inner_key, inner_value) =
+                                    get_iterable_parameters_impl(atomic_inner, codebase, &next_visited)?;
+
+                                Some((
+                                    add_union_type(key, &inner_key, codebase, combiner::CombinerOptions::default()),
+                                    add_union_type(value, &inner_value, codebase, combiner::CombinerOptions::default()),
+                                ))
+                            },
+                        ) {
+                            key_type = prefer_iterator_method_type(codebase, key_type, inner_k);
+                            value_type = prefer_iterator_method_type(codebase, value_type, inner_v);
+                        }
+                    }
+
+                    return Some((key_type, value_type));
+                }
+
+                if !key_type.is_mixed() && !value_type.is_mixed() {
                     return Some((key_type, value_type));
                 }
 
@@ -1534,43 +1671,20 @@ fn get_primary_iterable_parameters(
                     {
                         value_type = method_val;
                     }
-                } else if class_metadata.all_parent_interfaces.contains(&iterator_aggregate)
-                    && !visited_aggregates.contains(&class_metadata.name)
-                    && let Some(inner_iter) = get_iterator_method_return_type(
-                        codebase,
-                        class_metadata,
-                        object.get_type_parameters(),
-                        b"getiterator",
-                    )
-                {
-                    let mut next_visited = Vec::with_capacity(visited_aggregates.len() + 1);
-                    next_visited.extend_from_slice(visited_aggregates);
-                    next_visited.push(class_metadata.name);
-
-                    if let Some((inner_k, inner_v)) =
-                        inner_iter.types.iter().try_fold((get_never(), get_never()), |(key, value), atomic_inner| {
-                            let (inner_key, inner_value) =
-                                get_iterable_parameters_impl(atomic_inner, codebase, &next_visited)?;
-
-                            Some((
-                                add_union_type(key, &inner_key, codebase, combiner::CombinerOptions::default()),
-                                add_union_type(value, &inner_value, codebase, combiner::CombinerOptions::default()),
-                            ))
-                        })
-                    {
-                        if key_type.is_mixed() && !inner_k.is_mixed() {
-                            key_type = inner_k;
-                        }
-                        if value_type.is_mixed() && !inner_v.is_mixed() {
-                            value_type = inner_v;
-                        }
-                    }
                 }
 
                 Some((key_type, value_type))
             }
             _ => None,
         }
+    }
+}
+
+fn prefer_iterator_method_type(codebase: &CodebaseMetadata, declared: TUnion, method: TUnion) -> TUnion {
+    if method.is_mixed() || (!declared.is_mixed() && union_comparator::is_contained(codebase, &declared, &method)) {
+        declared
+    } else {
+        method
     }
 }
 
@@ -1850,7 +1964,21 @@ pub fn get_specialized_template_type(
         }
     }
 
-    expander::expand_union(codebase, &mut template_type, &TypeExpansionOptions::default());
+    resolve_unbound_generic_parameters(
+        codebase,
+        instantiated_class_metadata,
+        instantiated_type_parameters,
+        &mut template_type,
+    );
+
+    expander::expand_union(
+        codebase,
+        &mut template_type,
+        &TypeExpansionOptions {
+            static_class_type: StaticClassType::Name(instantiated_class_metadata.original_name),
+            ..Default::default()
+        },
+    );
 
     Some(template_type)
 }
@@ -1908,7 +2036,9 @@ fn is_unbound_class_template(
             .is_some_and(|parameters| parameters.contains_key(&parameter.parameter_name))
 }
 
-fn get_iterator_method_return_type(
+/// Gets the specialized return type of an iterator protocol method.
+#[must_use]
+pub fn get_iterator_method_return_type(
     codebase: &CodebaseMetadata,
     class_metadata: &ClassLikeMetadata,
     type_parameters: Option<&[TUnion]>,
@@ -1951,11 +2081,60 @@ fn get_iterator_method_return_type(
     Some(return_type)
 }
 
+/// `~` flips every bit: an int range is mirrored, and a string keeps only its length and literal origin.
+pub fn bitwise_not_atomics(atomics: &[TAtomic], results: &mut Vec<TAtomic>) {
+    for atomic in atomics {
+        match atomic {
+            TAtomic::Scalar(TScalar::Integer(integer)) => {
+                results.push(TAtomic::Scalar(TScalar::Integer(match integer.get_literal_value() {
+                    Some(value) => TInteger::literal(!value),
+                    None if integer.is_unspecified_literal() => TInteger::unspecified_literal(),
+                    None => TInteger::from_bounds(
+                        integer.get_maximum_value().map(|maximum| !maximum),
+                        integer.get_minimum_value().map(|minimum| !minimum),
+                    ),
+                })))
+            }
+            TAtomic::Scalar(TScalar::Float(float)) => results.push(match float.get_literal_value() {
+                Some(value) if value.is_finite() && value.abs() < 9.2e18 => {
+                    TAtomic::Scalar(TScalar::literal_int(!(value as i64)))
+                }
+                _ => TAtomic::Scalar(TScalar::int()),
+            }),
+            TAtomic::Scalar(TScalar::String(string)) => {
+                results.push(TAtomic::Scalar(TScalar::String(if string.is_literal_origin() {
+                    TString::unspecified_literal(string.is_non_empty())
+                } else {
+                    TString::general_with_props(false, false, string.is_non_empty(), false, TStringCasing::Unspecified)
+                })))
+            }
+            TAtomic::Scalar(TScalar::ClassLikeString(_)) => {
+                results.push(TAtomic::Scalar(TScalar::non_empty_string()));
+            }
+            TAtomic::Scalar(TScalar::Numeric) => {
+                results.push(TAtomic::Scalar(TScalar::int()));
+                results.push(TAtomic::Scalar(TScalar::non_empty_string()));
+            }
+            TAtomic::Scalar(TScalar::ArrayKey) => {
+                results.push(TAtomic::Scalar(TScalar::int()));
+                results.push(TAtomic::Scalar(TScalar::string()));
+            }
+            TAtomic::GenericParameter(parameter) => bitwise_not_atomics(&parameter.constraint.types, results),
+            other => results.push(other.clone()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::rc::Rc;
 
+    use mago_word::word;
+
     use crate::metadata::CodebaseMetadata;
+    use crate::ttype::atomic::TAtomic;
+    use crate::ttype::atomic::object::TObject;
+    use crate::ttype::atomic::object::named::TNamedObject;
     use crate::ttype::combiner::CombinerOptions;
     use crate::ttype::flags::UnionFlags;
     use crate::ttype::union::TUnion;
@@ -1971,6 +2150,7 @@ mod tests {
     use super::get_mixed;
     use super::get_never;
     use super::get_string;
+    use super::intersect_union_types;
 
     fn assert_exact(actual: &TUnion, expected: &TUnion) {
         assert_eq!(actual.types, expected.types);
@@ -2017,6 +2197,34 @@ mod tests {
                 assert!(Rc::ptr_eq(&actual, &first));
             }
         }
+    }
+
+    #[test]
+    fn combining_enum_cases_matches_the_combiner() {
+        let codebase = CodebaseMetadata::new();
+        let case = |name: &str| TAtomic::Object(TObject::new_enum_case(word("E"), word(name)));
+        let first = TUnion::from_vec(vec![case("C"), case("A"), case("D")]);
+        let second = TUnion::from_vec(vec![case("B"), case("C")]);
+        let expected = TUnion::from_vec(super::combiner::combine(
+            first.types.iter().chain(second.types.iter()).cloned().collect(),
+            &codebase,
+            CombinerOptions::default(),
+        ));
+
+        assert_exact(&combine_union_types(&first, &second, &codebase, CombinerOptions::default()), &expected);
+        assert_exact(&combine_union_types(&second, &first, &codebase, CombinerOptions::default()), &expected);
+    }
+
+    #[test]
+    fn repeated_intersection_with_the_same_object_does_not_grow() {
+        let codebase = CodebaseMetadata::new();
+        let array_access = TUnion::from_atomic(TAtomic::Object(TObject::Named(TNamedObject::new(word("ArrayAccess")))));
+        let mut narrowed = Some(array_access.clone());
+        for _ in 0..3 {
+            narrowed = narrowed.and_then(|narrowed| intersect_union_types(&narrowed, &array_access, &codebase));
+        }
+
+        assert_eq!(narrowed.map(|narrowed| narrowed.types), Some(array_access.types));
     }
 
     #[test]

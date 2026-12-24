@@ -100,8 +100,8 @@ function test_invoke_object_not_closure(callable $fn): void
 function checkObject(callable $fn): void
 {
     if (is_object($fn)) {
-        // @mago-expect analysis:redundant-type-comparison
-        // @mago-expect analysis:redundant-condition
+        // @mago-expect analysis:redundant-condition-given-docblock-type
+        // @mago-expect analysis:redundant-condition-given-docblock-type
         if (is_object($fn)) {
             $fn(42);
         }
@@ -112,8 +112,8 @@ function checkObject(callable $fn): void
 function checkString(callable $fn): void
 {
     if (is_string($fn)) {
-        // @mago-expect analysis:redundant-type-comparison
-        // @mago-expect analysis:redundant-condition
+        // @mago-expect analysis:redundant-condition-given-docblock-type
+        // @mago-expect analysis:redundant-condition-given-docblock-type
         if (is_scalar($fn)) {
             $fn(42);
         }
@@ -124,8 +124,8 @@ function checkString(callable $fn): void
 function checkStringTwice(callable $fn): void
 {
     if (is_string($fn)) {
-        // @mago-expect analysis:redundant-type-comparison
-        // @mago-expect analysis:redundant-condition
+        // @mago-expect analysis:redundant-condition-given-docblock-type
+        // @mago-expect analysis:redundant-condition-given-docblock-type
         if (is_string($fn)) {
             $fn(42);
         }
@@ -154,8 +154,8 @@ function test_is_scalar_invalid_argument(callable $fn): void
 function test_object_then_string(callable $fn): void
 {
     if (is_object($fn)) {
-        // @mago-expect analysis:impossible-type-comparison
-        // @mago-expect analysis:impossible-condition
+        // @mago-expect analysis:docblock-type-contradiction
+        // @mago-expect analysis:docblock-type-contradiction
         if (is_string($fn)) {
         }
     }
@@ -165,8 +165,8 @@ function test_object_then_string(callable $fn): void
 function test_string_then_object(callable $fn): void
 {
     if (is_string($fn)) {
-        // @mago-expect analysis:impossible-type-comparison
-        // @mago-expect analysis:impossible-condition
+        // @mago-expect analysis:docblock-type-contradiction
+        // @mago-expect analysis:docblock-type-contradiction
         if (is_object($fn)) {
         }
     }

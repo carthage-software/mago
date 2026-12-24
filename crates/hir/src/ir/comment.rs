@@ -1,6 +1,5 @@
 use mago_allocator::Arena;
 use mago_allocator::CopyInto;
-use mago_span::HasSpan;
 use mago_span::Span;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
@@ -41,11 +40,7 @@ impl CommentKind {
     }
 }
 
-impl HasSpan for Comment<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Comment<'_>, span);
 
 impl CopyInto for Comment<'_> {
     type Output<'arena> = Comment<'arena>;

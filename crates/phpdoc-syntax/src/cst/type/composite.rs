@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::r#type::Type;
@@ -41,35 +40,15 @@ pub struct TrailingPipeType<'arena> {
     pub pipe: Span,
 }
 
-impl HasSpan for ParenthesizedType<'_> {
-    fn span(&self) -> Span {
-        self.left_parenthesis.join(self.right_parenthesis)
-    }
-}
+mago_span::span_of_fields!(ParenthesizedType<'_>, left_parenthesis, right_parenthesis);
 
-impl HasSpan for UnionType<'_> {
-    fn span(&self) -> Span {
-        self.left.span().join(self.right.span())
-    }
-}
+mago_span::span_of_fields!(UnionType<'_>, left, right);
 
-impl HasSpan for IntersectionType<'_> {
-    fn span(&self) -> Span {
-        self.left.span().join(self.right.span())
-    }
-}
+mago_span::span_of_fields!(IntersectionType<'_>, left, right);
 
-impl HasSpan for NullableType<'_> {
-    fn span(&self) -> Span {
-        self.question_mark.join(self.inner.span())
-    }
-}
+mago_span::span_of_fields!(NullableType<'_>, question_mark, inner);
 
-impl HasSpan for TrailingPipeType<'_> {
-    fn span(&self) -> Span {
-        self.inner.span().join(self.pipe)
-    }
-}
+mago_span::span_of_fields!(TrailingPipeType<'_>, inner, pipe);
 
 impl std::fmt::Display for ParenthesizedType<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

@@ -33,12 +33,8 @@ impl FunctionReturnTypeProvider for StrProvider {
         FunctionTarget::Namespace(b"psl\\str")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let function_name = invocation.function_name().to_lowercase();
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let function_name = call.function_name().to_lowercase();
 
         match function_name.as_str() {
             "psl\\str\\after"
@@ -65,8 +61,8 @@ impl FunctionReturnTypeProvider for StrProvider {
             | "psl\\str\\grapheme\\before_ci"
             | "psl\\str\\grapheme\\before_last"
             | "psl\\str\\grapheme\\before_last_ci" => {
-                let haystack = invocation.get_argument(0, &[b"haystack"])?;
-                let haystack_type = context.get_expression_type(haystack)?.get_single_string()?;
+                let haystack = call.get_argument(0, &[b"haystack"])?;
+                let haystack_type = ctx.get_expression_type(haystack)?.get_single_string()?;
 
                 Some(TUnion::from_vec(vec![
                     TAtomic::Null,
@@ -101,8 +97,8 @@ impl FunctionReturnTypeProvider for StrProvider {
             | "psl\\str\\grapheme\\trim"
             | "psl\\str\\grapheme\\trim_left"
             | "psl\\str\\grapheme\\trim_right" => {
-                let string = invocation.get_argument(0, &[b"string"])?;
-                let string_type = context.get_expression_type(string)?.get_single_string()?;
+                let string = call.get_argument(0, &[b"string"])?;
+                let string_type = ctx.get_expression_type(string)?.get_single_string()?;
 
                 Some(if string_type.is_literal_origin() {
                     TUnion::from_atomic(TAtomic::Scalar(TScalar::String(TString::unspecified_literal_with_props(
@@ -123,11 +119,11 @@ impl FunctionReturnTypeProvider for StrProvider {
                 })
             }
             "psl\\str\\splice" | "psl\\str\\byte\\splice" | "psl\\str\\grapheme\\splice" => {
-                let string = invocation.get_argument(0, &[b"string"])?;
-                let replacement = invocation.get_argument(1, &[b"replacement"])?;
+                let string = call.get_argument(0, &[b"string"])?;
+                let replacement = call.get_argument(1, &[b"replacement"])?;
 
-                let string_type = context.get_expression_type(string)?.get_single_string()?;
-                let replacement_type = context.get_expression_type(replacement)?.get_single_string()?;
+                let string_type = ctx.get_expression_type(string)?.get_single_string()?;
+                let replacement_type = ctx.get_expression_type(replacement)?.get_single_string()?;
 
                 Some(if string_type.is_literal_origin() && replacement_type.is_literal_origin() {
                     TUnion::from_atomic(TAtomic::Scalar(TScalar::String(TString::unspecified_literal_with_props(
@@ -156,8 +152,8 @@ impl FunctionReturnTypeProvider for StrProvider {
                 })
             }
             "psl\\str\\lowercase" | "psl\\str\\byte\\lowercase" | "psl\\str\\grapheme\\lowercase" => {
-                let string = invocation.get_argument(0, &[b"string"])?;
-                let string_type = context.get_expression_type(string)?.get_single_string()?;
+                let string = call.get_argument(0, &[b"string"])?;
+                let string_type = ctx.get_expression_type(string)?.get_single_string()?;
 
                 Some(match string_type.literal {
                     Some(_) => {
@@ -179,8 +175,8 @@ impl FunctionReturnTypeProvider for StrProvider {
                 })
             }
             "psl\\str\\uppercase" | "psl\\str\\byte\\uppercase" | "psl\\str\\grapheme\\uppercase" => {
-                let string = invocation.get_argument(0, &[b"string"])?;
-                let string_type = context.get_expression_type(string)?.get_single_string()?;
+                let string = call.get_argument(0, &[b"string"])?;
+                let string_type = ctx.get_expression_type(string)?.get_single_string()?;
 
                 Some(match string_type.literal {
                     Some(_) => {
@@ -201,7 +197,7 @@ impl FunctionReturnTypeProvider for StrProvider {
                     )))),
                 })
             }
-            "psl\\str\\format" => resolve_sprintf(context, invocation),
+            "psl\\str\\format" => resolve_sprintf(ctx, call),
             _ => None,
         }
     }

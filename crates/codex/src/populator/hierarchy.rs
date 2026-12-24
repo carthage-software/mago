@@ -13,10 +13,12 @@ use crate::metadata::flags::MetadataFlags;
 use crate::metadata::ttype::TypeMetadata;
 use crate::reference::ReferenceSource;
 use crate::reference::SymbolReferences;
+use crate::symbol::SymbolKind;
 use crate::ttype::TType;
 use crate::ttype::TypeRef;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::alias::TAlias;
+use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::populate_atomic_type;
 use crate::ttype::atomic::reference::TReference;
 use crate::ttype::union::TUnion;
@@ -118,6 +120,7 @@ pub fn populate_class_like_metadata_iterative(
 
     populate_class_like_metadata(classlike_name, &mut metadata, codebase, symbol_references, seeds);
     populate_method_type_aliases(classlike_name, &metadata, codebase);
+    resolve_parent_in_method_signatures(classlike_name, &metadata, codebase);
     codebase.class_likes.insert(classlike_name, metadata);
 }
 
@@ -253,6 +256,55 @@ fn populate_method_type_aliases(classlike_name: Word, metadata: &ClassLikeMetada
 
                 method_metadata.type_resolution_context = Some(updated_context);
             }
+        }
+    }
+}
+
+/// `parent` in the signature of a method means the parent of the class declaring it,
+/// whichever subclass the method is later called on.
+fn resolve_parent_in_method_signatures(
+    classlike_name: Word,
+    metadata: &ClassLikeMetadata,
+    codebase: &mut CodebaseMetadata,
+) {
+    if metadata.kind != SymbolKind::Class {
+        return;
+    }
+
+    let Some(parent) = metadata.direct_parent_class else {
+        return;
+    };
+
+    let parent = codebase.class_likes.get(&parent).map_or(parent, |parent_metadata| parent_metadata.original_name);
+    let replace = |type_metadata: &mut Option<TypeMetadata>| {
+        let Some(type_metadata) = type_metadata else {
+            return;
+        };
+
+        let is_parent = |atomic: &TAtomic| matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.name.as_bytes().eq_ignore_ascii_case(b"parent"));
+
+        if type_metadata.type_union.types.iter().any(is_parent) {
+            for atomic in type_metadata.type_union.types.to_mut() {
+                if let TAtomic::Object(TObject::Named(named)) = atomic
+                    && named.name.as_bytes().eq_ignore_ascii_case(b"parent")
+                {
+                    named.name = parent;
+                }
+            }
+        }
+    };
+
+    for method_name in &metadata.methods {
+        let Some(method_metadata) = codebase.function_likes.get_mut(&(classlike_name, *method_name)) else {
+            continue;
+        };
+
+        replace(&mut method_metadata.return_type_declaration_metadata);
+        replace(&mut method_metadata.return_type_metadata);
+        for parameter in &mut method_metadata.parameters {
+            replace(&mut parameter.type_declaration_metadata);
+            replace(&mut parameter.type_metadata);
+            replace(&mut parameter.out_type);
         }
     }
 }
@@ -478,6 +530,7 @@ fn populate_hierarchy_segment(
     for &name in &sorted_classes[start..end] {
         if let Some(metadata) = codebase.class_likes.remove(&name) {
             populate_method_type_aliases(name, &metadata, codebase);
+            resolve_parent_in_method_signatures(name, &metadata, codebase);
             // Replay the serial remove/insert order: table order can affect trait aliases.
             codebase.class_likes.insert(name, metadata);
         }
@@ -533,6 +586,16 @@ pub fn populate_class_like_types(
             if let Some(hook_return_type) = &mut hook.return_type_metadata {
                 populate_union_type(
                     &mut hook_return_type.type_union,
+                    codebase_symbols,
+                    Some(&property_reference_source),
+                    symbol_references,
+                    force_repopulation,
+                );
+            }
+
+            for thrown_type in &mut hook.thrown_types {
+                populate_union_type(
+                    &mut thrown_type.type_union,
                     codebase_symbols,
                     Some(&property_reference_source),
                     symbol_references,
@@ -686,6 +749,18 @@ pub fn populate_class_like_types(
         }
     }
 
+    if let Some(yield_type) = &mut metadata.yield_type
+        && (force_repopulation || yield_type.type_union.needs_population())
+    {
+        populate_union_type(
+            &mut yield_type.type_union,
+            codebase_symbols,
+            Some(&class_like_reference_source),
+            symbol_references,
+            force_repopulation,
+        );
+    }
+
     for (constant_name, constant) in &mut metadata.constants {
         let constant_reference_source = ReferenceSource::ClassLikeMember(true, name, *constant_name);
 
@@ -697,7 +772,7 @@ pub fn populate_class_like_types(
             );
         }
 
-        if let Some(signature) = &mut constant.type_metadata {
+        for signature in [&mut constant.type_declaration, &mut constant.type_metadata].into_iter().flatten() {
             populate_union_type(
                 &mut signature.type_union,
                 codebase_symbols,
@@ -708,7 +783,7 @@ pub fn populate_class_like_types(
         }
 
         if let Some(inferred) = &mut constant.inferred_type {
-            populate_atomic_type(
+            populate_union_type(
                 inferred,
                 codebase_symbols,
                 Some(&constant_reference_source),

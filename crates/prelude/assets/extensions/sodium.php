@@ -2,44 +2,85 @@
 
 class SodiumException extends Exception {}
 
+#[Mago\AvailableSince(80600)]
+final class SodiumCryptoXofShake128State
+{
+    private function __construct() {}
+}
+
+#[Mago\AvailableSince(80600)]
+final class SodiumCryptoXofShake256State
+{
+    private function __construct() {}
+}
+
+#[Mago\AvailableSince(80600)]
+final class SodiumCryptoXofTurboshake128State
+{
+    private function __construct() {}
+}
+
+#[Mago\AvailableSince(80600)]
+final class SodiumCryptoXofTurboshake256State
+{
+    private function __construct() {}
+}
+
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_add(string $p, string $q): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_from_hash(string $s): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_is_valid_point(string $s): bool {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_random(): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_scalar_add(string $x, string $y): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_scalar_complement(string $s): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_scalar_invert(string $s): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_scalar_mul(string $x, string $y): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_scalar_negate(string $s): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_scalar_reduce(string $s): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_scalar_sub(string $x, string $y): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_scalar_random(): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_core_ristretto255_sub(string $p, string $q): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_scalarmult_ristretto255(string $n, string $p): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_scalarmult_ristretto255_base(string $n): string {}
 
 #[Mago\AvailableSince(80100)]
 function sodium_crypto_stream_xchacha20(int $length, string $nonce, string $key): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_stream_xchacha20_xor(string $message, string $nonce, string $key): string {}
 
 #[Mago\AvailableSince(80200)]
 function sodium_crypto_stream_xchacha20_xor_ic(string $message, string $nonce, int $counter, string $key): string {}
 
+#[Mago\AvailableSince(80100)]
 function sodium_crypto_stream_xchacha20_keygen(): string {}
 
 function sodium_crypto_aead_aes256gcm_is_available(): bool {}
@@ -218,13 +259,6 @@ function sodium_crypto_box_seal_open(string $ciphertext, string $key_pair): stri
  */
 function sodium_crypto_box_secretkey(string $key_pair): string {}
 
-function sodium_crypto_kx(
-    string $secret_key,
-    string $public_key,
-    string $client_publickey,
-    string $server_publickey,
-): string {}
-
 /**
  * @throws SodiumException
  */
@@ -375,12 +409,6 @@ function sodium_crypto_stream(int $length, string $nonce, string $key): string {
  */
 function sodium_crypto_stream_xor(string $message, string $nonce, string $key): string {}
 
-function sodium_randombytes_buf(int $length): string {}
-
-function sodium_randombytes_random16(): int {}
-
-function sodium_randombytes_uniform(int $upperBoundNonInclusive): int {}
-
 /**
  * @throws SodiumException
  */
@@ -406,10 +434,6 @@ function sodium_increment(string &$string): void {}
  */
 function sodium_add(string &$string1, string $string2): void {}
 
-function sodium_library_version_major(): int {}
-
-function sodium_library_version_minor(): int {}
-
 /**
  * @throws SodiumException
  */
@@ -419,8 +443,6 @@ function sodium_memcmp(string $string1, string $string2): int {}
  * @throws SodiumException
  */
 function sodium_memzero(string &$string): void {}
-
-function sodium_version_string(): string {}
 
 /**
  * @throws SodiumException
@@ -499,6 +521,138 @@ function sodium_bin2base64(string $string, int $id): string {}
  */
 function sodium_base642bin(string $string, int $id, string $ignore = ''): string {}
 
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_ipcrypt_keygen(): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_ipcrypt_encrypt(string $ip, string $key): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_ipcrypt_decrypt(string $encrypted_ip, string $key): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_ipcrypt_nd_keygen(): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_ipcrypt_nd_encrypt(string $ip, string $key): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_ipcrypt_nd_decrypt(string $ciphertext_hex, string $key): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_ipcrypt_ndx_keygen(): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_ipcrypt_ndx_encrypt(string $ip, string $key): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_ipcrypt_ndx_decrypt(string $ciphertext_hex, string $key): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_ipcrypt_pfx_keygen(): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_ipcrypt_pfx_encrypt(string $ip, string $key): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_ipcrypt_pfx_decrypt(string $encrypted_ip, string $key): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_bin2ip(string $bin): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_ip2bin(string $ip): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_xof_shake128(int $length, string $message): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_xof_shake128_init(?int $domain = null): SodiumCryptoXofShake128State {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_xof_shake128_update(SodiumCryptoXofShake128State $state, string $message): void {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_xof_shake128_squeeze(SodiumCryptoXofShake128State $state, int $length): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_xof_shake256(int $length, string $message): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_xof_shake256_init(?int $domain = null): SodiumCryptoXofShake256State {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_xof_shake256_update(SodiumCryptoXofShake256State $state, string $message): void {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_xof_shake256_squeeze(SodiumCryptoXofShake256State $state, int $length): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_xof_turboshake128(int $length, string $message): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_xof_turboshake128_init(?int $domain = null): SodiumCryptoXofTurboshake128State {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_xof_turboshake128_update(SodiumCryptoXofTurboshake128State $state, string $message): void {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_xof_turboshake128_squeeze(SodiumCryptoXofTurboshake128State $state, int $length): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_xof_turboshake256(int $length, string $message): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_xof_turboshake256_init(?int $domain = null): SodiumCryptoXofTurboshake256State {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_xof_turboshake256_update(SodiumCryptoXofTurboshake256State $state, string $message): void {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_xof_turboshake256_squeeze(SodiumCryptoXofTurboshake256State $state, int $length): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_kem_keypair(): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_kem_seed_keypair(string $seed): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_kem_secretkey(string $key_pair): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_kem_publickey(string $key_pair): string {}
+
+/**
+ * @return list<string>
+ */
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_kem_enc(string $public_key): array {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_kem_dec(string $ciphertext, string $secret_key): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_kem_mlkem768_keypair(): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_kem_mlkem768_seed_keypair(string $seed): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_kem_mlkem768_secretkey(string $key_pair): string {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_kem_mlkem768_publickey(string $key_pair): string {}
+
+/**
+ * @return list<string>
+ */
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_kem_mlkem768_enc(string $public_key): array {}
+
+#[Mago\AvailableSince(80600)]
+function sodium_crypto_kem_mlkem768_dec(string $ciphertext, string $secret_key): string {}
+
 const SODIUM_CRYPTO_AEAD_AES256GCM_KEYBYTES = 32;
 
 const SODIUM_CRYPTO_AEAD_AES256GCM_NSECBYTES = 0;
@@ -574,8 +728,6 @@ const SODIUM_CRYPTO_BOX_MACBYTES = 16;
 const SODIUM_CRYPTO_BOX_NONCEBYTES = 24;
 
 const SODIUM_CRYPTO_BOX_SEEDBYTES = 32;
-
-const SODIUM_CRYPTO_KX_BYTES = 32;
 
 const SODIUM_CRYPTO_KX_PUBLICKEYBYTES = 32;
 
@@ -679,14 +831,116 @@ const SODIUM_CRYPTO_STREAM_XCHACHA20_NONCEBYTES = 24;
 #[Mago\AvailableSince(80100)]
 const SODIUM_CRYPTO_STREAM_XCHACHA20_KEYBYTES = 32;
 
+#[Mago\AvailableSince(80100)]
 const SODIUM_CRYPTO_SCALARMULT_RISTRETTO255_BYTES = 32;
 
+#[Mago\AvailableSince(80100)]
 const SODIUM_CRYPTO_SCALARMULT_RISTRETTO255_SCALARBYTES = 32;
 
+#[Mago\AvailableSince(80100)]
 const SODIUM_CRYPTO_CORE_RISTRETTO255_BYTES = 32;
 
+#[Mago\AvailableSince(80100)]
 const SODIUM_CRYPTO_CORE_RISTRETTO255_HASHBYTES = 64;
 
+#[Mago\AvailableSince(80100)]
 const SODIUM_CRYPTO_CORE_RISTRETTO255_SCALARBYTES = 32;
 
+#[Mago\AvailableSince(80100)]
 const SODIUM_CRYPTO_CORE_RISTRETTO255_NONREDUCEDSCALARBYTES = 64;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_IPCRYPT_BYTES = 16;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_IPCRYPT_KEYBYTES = 16;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_IPCRYPT_ND_KEYBYTES = 16;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_IPCRYPT_ND_TWEAKBYTES = 8;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_IPCRYPT_ND_INPUTBYTES = 16;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_IPCRYPT_ND_OUTPUTBYTES = 24;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_IPCRYPT_NDX_KEYBYTES = 32;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_IPCRYPT_NDX_TWEAKBYTES = 16;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_IPCRYPT_NDX_INPUTBYTES = 16;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_IPCRYPT_NDX_OUTPUTBYTES = 32;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_IPCRYPT_PFX_KEYBYTES = 32;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_IPCRYPT_PFX_BYTES = 16;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_XOF_SHAKE128_BLOCKBYTES = 168;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_XOF_SHAKE128_STATEBYTES = 256;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_XOF_SHAKE256_BLOCKBYTES = 136;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_XOF_SHAKE256_STATEBYTES = 256;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_XOF_TURBOSHAKE128_BLOCKBYTES = 168;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_XOF_TURBOSHAKE128_STATEBYTES = 256;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_XOF_TURBOSHAKE256_BLOCKBYTES = 136;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_XOF_TURBOSHAKE256_STATEBYTES = 256;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_KEM_PUBLICKEYBYTES = 1216;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_KEM_SECRETKEYBYTES = 32;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_KEM_CIPHERTEXTBYTES = 1120;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_KEM_SHAREDSECRETBYTES = 32;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_KEM_SEEDBYTES = 32;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_KEM_KEYPAIRBYTES = 1248;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_KEM_MLKEM768_PUBLICKEYBYTES = 1184;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_KEM_MLKEM768_SECRETKEYBYTES = 2400;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_KEM_MLKEM768_CIPHERTEXTBYTES = 1088;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_KEM_MLKEM768_SHAREDSECRETBYTES = 32;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_KEM_MLKEM768_SEEDBYTES = 64;
+
+#[Mago\AvailableSince(80600)]
+const SODIUM_CRYPTO_KEM_MLKEM768_KEYPAIRBYTES = 3584;

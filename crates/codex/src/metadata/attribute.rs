@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 use mago_word::Word;
 
@@ -24,8 +23,4 @@ pub struct AttributeMetadata {
     pub arguments: Vec<AttributeArgumentMetadata>,
 }
 
-impl HasSpan for AttributeMetadata {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(AttributeMetadata, span);

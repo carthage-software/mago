@@ -318,7 +318,6 @@ class Memcached
     public function touchByKey(string $server_key, string $key, int $expiration = 0): bool {}
 }
 
-class MemcachedException extends Exception
+class MemcachedException extends RuntimeException
 {
-    function __construct(string $errmsg = '', int $errcode = 0) {}
 }

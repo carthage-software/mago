@@ -223,38 +223,20 @@ impl<'arena> PartialArgument<'arena> {
     }
 }
 
-impl HasSpan for ArgumentList<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.left_parenthesis, self.right_parenthesis)
-    }
-}
+mago_span::span_of_fields!(ArgumentList<'_>, left_parenthesis, right_parenthesis);
 
-impl HasSpan for PartialArgumentList<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.left_parenthesis, self.right_parenthesis)
-    }
-}
+mago_span::span_of_fields!(PartialArgumentList<'_>, left_parenthesis, right_parenthesis);
 
-impl HasSpan for Argument<'_> {
-    fn span(&self) -> Span {
-        match self {
-            Argument::Positional(argument) => argument.span(),
-            Argument::Named(argument) => argument.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(Argument<'_>, Positional, Named);
 
-impl HasSpan for PartialArgument<'_> {
-    fn span(&self) -> Span {
-        match self {
-            PartialArgument::Positional(argument) => argument.span(),
-            PartialArgument::Named(argument) => argument.span(),
-            PartialArgument::NamedPlaceholder(argument) => argument.span(),
-            PartialArgument::Placeholder(placeholder) => placeholder.span(),
-            PartialArgument::VariadicPlaceholder(placeholder) => placeholder.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(
+    PartialArgument<'_>,
+    Positional,
+    Named,
+    NamedPlaceholder,
+    Placeholder,
+    VariadicPlaceholder
+);
 
 impl HasSpan for PositionalArgument<'_> {
     fn span(&self) -> Span {
@@ -266,26 +248,10 @@ impl HasSpan for PositionalArgument<'_> {
     }
 }
 
-impl HasSpan for NamedArgument<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.name.span(), self.value.span())
-    }
-}
+mago_span::span_of_fields!(NamedArgument<'_>, name, value);
 
-impl HasSpan for NamedPlaceholderArgument<'_> {
-    fn span(&self) -> Span {
-        Span::between(self.name.span(), self.question_mark)
-    }
-}
+mago_span::span_of_fields!(NamedPlaceholderArgument<'_>, name, question_mark);
 
-impl HasSpan for PlaceholderArgument {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(PlaceholderArgument, span);
 
-impl HasSpan for VariadicPlaceholderArgument {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(VariadicPlaceholderArgument, span);

@@ -38,7 +38,8 @@ See [Extensions and workers](/extensions/sdk/extensions-and-workers/) and [Worke
 | `Syntax\ResolvedName` | Resolved semantic name and source span |
 | `Syntax\Trivia`, `Syntax\TriviaKind` | Comments and their lexical kind |
 | `Syntax\CallExpression` | Structured function or method call view |
-| `Syntax\CallArgument` | Structured call argument view |
+| `Syntax\AttributeExpression` | Structured attribute view |
+| `Syntax\CallArgument` | Structured argument view of a call or an attribute |
 
 See [Syntax nodes and source files](/extensions/sdk/syntax-and-source/).
 
@@ -145,6 +146,7 @@ All implement the `Assertion\Assertion` marker. See [Assertion providers](/exten
 | `PropertyAccess`, `PropertyAccessKind` | Current property, receiver, span, and read/write operation |
 | `PropertyInitializationProvider`, `PropertyInitializationProviderContext` | Mark a selected declared property initialized |
 | `ClassInitializerProvider`, `ClassInitializerProviderContext` | Declare lifecycle methods that initialize properties |
+| `ClassInitializer`, `AttributedClassInitializer` | Lifecycle methods, by name or attribute, that Mago resolves without the worker |
 
 Targets are `PropertyTarget` and `ClassTarget`. See [Properties and initialization](/extensions/analyzer/properties-and-initialization/).
 

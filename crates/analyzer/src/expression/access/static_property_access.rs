@@ -20,6 +20,7 @@ use crate::error::AnalysisError;
 use crate::resolver::class_name::get_class_name_from_atomic;
 use crate::resolver::property::report_deprecated_property;
 use crate::resolver::static_property::resolve_static_properties;
+use crate::utils::expression::expression_is_nullsafe;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_static_property_access_expression_id;
 
@@ -55,6 +56,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticPropertyAccess<'arena> {
             resolve_static_properties(context, block_context, artifacts, self.class, &self.property, false)?;
 
         let mut resulting_expression_type = None;
+        let memoize = !matches!(self.class, Expression::Identifier(identifier) if !context.codebase.class_like_exists(context.resolved_names.get(identifier)));
         if !resolution_result.has_error_path {
             for resolved_property in resolution_result.properties {
                 if let Some(declaring_class_id) = resolved_property.declaring_class_id {
@@ -80,14 +82,18 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticPropertyAccess<'arena> {
                     Some(add_optional_union_type(get_mixed(), resulting_expression_type.as_ref(), context.codebase));
             }
 
-            if resolution_result.has_invalid_path || resolution_result.encountered_null {
+            if resolution_result.has_invalid_path
+                || (resolution_result.encountered_null && expression_is_nullsafe(self.class))
+            {
                 resulting_expression_type =
                     Some(add_optional_union_type(get_null(), resulting_expression_type.as_ref(), context.codebase));
             }
         }
 
         let resulting_type = Rc::new(resulting_expression_type.unwrap_or_else(get_never));
-        if let Some(property_access_id) = property_access_id {
+        if let Some(property_access_id) = property_access_id
+            && memoize
+        {
             block_context.locals.insert(property_access_id, Rc::clone(&resulting_type));
         }
 
@@ -167,7 +173,13 @@ where
             && let Some(property_metadata) = class_metadata.properties.get(&property_name)
             && !block_context.is_enclosing_scope_deprecated()
         {
-            report_deprecated_property(context, class_metadata, property_metadata, property.span());
+            report_deprecated_property(
+                context,
+                &block_context.scope,
+                class_metadata,
+                property_metadata,
+                property.span(),
+            );
         }
 
         artifacts.symbol_references.add_reference_for_property_read(
@@ -271,6 +283,7 @@ mod tests {
         "},
         issues = [
             IssueCode::NonExistentProperty,
+            IssueCode::NoValue,
         ]
     }
 
@@ -302,6 +315,7 @@ mod tests {
         issues = [
             IssueCode::UnusedProperty,
             IssueCode::NonExistentProperty,
+            IssueCode::NeverReturn,
         ]
     }
 
@@ -340,6 +354,7 @@ mod tests {
         "},
         issues = [
             IssueCode::NonExistentProperty,
+            IssueCode::NoValue,
         ]
     }
 
@@ -352,6 +367,7 @@ mod tests {
         "},
         issues = [
             IssueCode::NonExistentProperty,
+            IssueCode::NoValue,
         ]
     }
 

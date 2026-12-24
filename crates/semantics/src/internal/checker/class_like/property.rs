@@ -4,14 +4,64 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::AnonymousClass;
+use mago_syntax::cst::ArrowFunction;
+use mago_syntax::cst::ClassLikeMemberSelector;
+use mago_syntax::cst::Closure;
+use mago_syntax::cst::Expression;
+use mago_syntax::cst::Function;
+use mago_syntax::cst::Literal;
 use mago_syntax::cst::Modifier;
 use mago_syntax::cst::ModifierSequenceExt;
+use mago_syntax::cst::NullSafePropertyAccess;
 use mago_syntax::cst::Property;
+use mago_syntax::cst::PropertyAccess;
+use mago_syntax::cst::PropertyHook;
 use mago_syntax::cst::PropertyHookBody;
+use mago_syntax::cst::PropertyHookConcreteBody;
 use mago_syntax::cst::PropertyItem;
+use mago_syntax::cst::Sequence;
+use mago_syntax::cst::Variable;
+use mago_syntax::walker::Walker;
 
+use crate::internal::checker::MAY_BE_CALLABLE;
 use crate::internal::checker::function_like::check_for_promoted_properties_outside_constructor;
+use crate::internal::checker::hint_type_mask;
 use crate::internal::context::Context;
+
+/// PHP rejects a set visibility wider than the read visibility, such as `protected public(set)`.
+pub fn check_set_visibility_is_not_wider(
+    modifiers: &Sequence<'_, Modifier<'_>>,
+    property_name: &str,
+    context: &mut Context<'_, '_, '_>,
+) {
+    let rank = |modifier: &Modifier<'_>| match modifier {
+        Modifier::Private(_) | Modifier::PrivateSet(_) => 0,
+        Modifier::Protected(_) | Modifier::ProtectedSet(_) => 1,
+        _ => 2,
+    };
+
+    let Some(write_visibility) = modifiers.get_first_write_visibility() else {
+        return;
+    };
+
+    let read_visibility = modifiers.get_first_read_visibility();
+    if rank(write_visibility) <= read_visibility.map_or(2, rank) {
+        return;
+    }
+
+    let mut issue =
+        Issue::error(format!("Visibility of property `{property_name}` must not be weaker than its set visibility."))
+            .with_annotation(
+                Annotation::primary(write_visibility.span()).with_message("Set visibility is wider here."),
+            );
+
+    if let Some(read_visibility) = read_visibility {
+        issue = issue.with_annotation(Annotation::secondary(read_visibility.span()).with_message("Read visibility."));
+    }
+
+    context.report(issue.with_help("Make the set visibility as narrow as the read visibility, or narrower."));
+}
 
 #[inline]
 #[allow(clippy::too_many_arguments)]
@@ -24,6 +74,7 @@ pub fn check_property(
     class_like_is_interface: bool,
     class_like_is_abstract: bool,
     class_like_is_readonly: bool,
+    class_like_has_parent: bool,
     context: &mut Context<'_, '_, '_>,
 ) {
     let class_like_name = BytesDisplay(class_like_name);
@@ -32,6 +83,8 @@ pub fn check_property(
     let first_variable_name = BytesDisplay(first_variable.name);
 
     let modifiers = property.modifiers();
+    check_set_visibility_is_not_wider(modifiers, &format!("{class_like_name}::{first_variable_name}"), context);
+
     let mut last_final: Option<Span> = None;
     let mut last_static: Option<Span> = None;
     let mut last_readonly: Option<Span> = None;
@@ -312,6 +365,26 @@ pub fn check_property(
         }
     }
 
+    if class_like_is_readonly
+        && last_readonly.is_none()
+        && let Some(static_span) = last_static
+    {
+        context.report(
+            Issue::error(format!("Readonly property `{class_like_name}::{first_variable_name}` cannot be static."))
+                .with_annotation(
+                    Annotation::primary(static_span)
+                        .with_message("`static` modifier cannot be used on readonly properties."),
+                )
+                .with_annotation(
+                    Annotation::secondary(first_variable.span())
+                        .with_message(format!("Property `{first_variable_name}` declared here.")),
+                )
+                .with_annotation(Annotation::secondary(class_like_span).with_message(format!(
+                    "{class_like_kind} `{class_like_fqcn}` is readonly, making all properties implicitly readonly."
+                ))),
+        );
+    }
+
     if let (Some(abstract_span), Some(private_span)) = (last_abstract, last_private) {
         context.report(
             Issue::error(format!(
@@ -426,7 +499,7 @@ pub fn check_property(
             );
         }
 
-        if hint.is_bottom() {
+        if hint.is_bottom() || hint_type_mask(hint).0 & MAY_BE_CALLABLE != 0 {
             let hint_name = BytesDisplay(context.get_code_snippet(hint));
             context.report(
                 Issue::error(format!(
@@ -460,6 +533,40 @@ pub fn check_property(
                 Annotation::secondary(class_like_span)
                     .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
             ),
+        );
+    } else if class_like_is_readonly {
+        context.report(
+            Issue::error(format!(
+                "Readonly property `{class_like_name}::{first_variable_name}` must have a type hint."
+            ))
+            .with_annotation(
+                Annotation::primary(first_variable.span())
+                    .with_message(format!("Property `{first_variable_name}` declared here.")),
+            )
+            .with_annotation(Annotation::secondary(class_like_span).with_message(format!(
+                "{class_like_kind} `{class_like_fqcn}` is readonly, making all properties implicitly readonly."
+            ))),
+        );
+    } else if let Some(write_visibility) = modifiers.get_first_write_visibility()
+        && context.version.is_supported(Feature::AsymmetricVisibility)
+        && (last_static.is_none() || context.version.is_supported(Feature::AsymmetricVisibilityForStaticProperties))
+    {
+        context.report(
+            Issue::error(format!(
+                "Property `{class_like_name}::{first_variable_name}` with asymmetric visibility must have a type hint."
+            ))
+            .with_annotation(
+                Annotation::primary(write_visibility.span()).with_message("Asymmetric visibility declared here."),
+            )
+            .with_annotation(
+                Annotation::secondary(first_variable.span())
+                    .with_message(format!("Property `{first_variable_name}` declared here.")),
+            )
+            .with_annotation(
+                Annotation::secondary(class_like_span)
+                    .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+            )
+            .with_help("Add a type hint to the property, or remove the set visibility."),
         );
     }
 
@@ -499,6 +606,10 @@ pub fn check_property(
                         );
                     }
 
+                    if context.version.is_supported(Feature::ReadonlyPropertyDefaultValues) {
+                        continue;
+                    }
+
                     if let Some(readonly) = last_readonly {
                         context.report(
                             Issue::error(format!(
@@ -519,6 +630,23 @@ pub fn check_property(
                                 Annotation::secondary(class_like_span)
                                     .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
                             ),
+                        );
+                    } else if class_like_is_readonly {
+                        context.report(
+                            Issue::error(format!(
+                                "Readonly property `{class_like_name}::{item_name}` cannot have a default value."
+                            ))
+                            .with_annotation(
+                                Annotation::primary(property_concrete_item.value.span())
+                                    .with_message("This is a default value."),
+                            )
+                            .with_annotation(
+                                Annotation::secondary(property_concrete_item.variable.span())
+                                    .with_message(format!("Property `{item_name}` is declared here.")),
+                            )
+                            .with_annotation(Annotation::secondary(class_like_span).with_message(format!(
+                                "{class_like_kind} `{class_like_fqcn}` is readonly, making all properties implicitly readonly."
+                            ))),
                         );
                     }
                 }
@@ -647,39 +775,78 @@ pub fn check_property(
                 );
             }
 
-            if hooked_property.hint.is_none()
+            if !class_like_is_interface
+                && !class_like_has_parent
                 && let PropertyItem::Concrete(concrete_item) = &hooked_property.item
+                && !hooks_use_backing_value(
+                    &hooked_property.hook_list.hooks,
+                    concrete_item.variable.name.trim_prefix(b"$"),
+                )
             {
-                let has_concrete_get = hooked_property.hook_list.hooks.iter().any(|hook| {
-                    hook.name.value.eq_ignore_ascii_case(b"get") && !matches!(hook.body, PropertyHookBody::Abstract(_))
-                });
-                let has_concrete_set = hooked_property.hook_list.hooks.iter().any(|hook| {
-                    hook.name.value.eq_ignore_ascii_case(b"set") && !matches!(hook.body, PropertyHookBody::Abstract(_))
-                });
+                context.report(
+                    Issue::error(format!(
+                        "Cannot specify default value for virtual hooked property `{class_like_name}::{item_name}`."
+                    ))
+                    .with_annotation(
+                        Annotation::primary(concrete_item.value.span()).with_message("Default value specified here."),
+                    )
+                    .with_annotation(
+                        Annotation::secondary(hooked_property.hook_list.span())
+                            .with_message("No hook uses the backing value, making the property virtual."),
+                    )
+                    .with_annotation(
+                        Annotation::secondary(concrete_item.variable.span())
+                            .with_message(format!("Property `{item_name}` is declared here.")),
+                    )
+                    .with_annotation(
+                        Annotation::secondary(class_like_span)
+                            .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+                    )
+                    .with_note("A virtual property has no backing store, so a default value cannot be stored.")
+                    .with_help(
+                        "Remove the default value, or use the backing value in a hook to make the property backed.",
+                    ),
+                );
+            }
 
-                if has_concrete_get && has_concrete_set {
+            if !class_like_has_parent
+                && let Some(write_visibility) = modifiers.get_first_write_visibility()
+                && !matches!(
+                    (modifiers.get_first_read_visibility(), write_visibility),
+                    (None | Some(Modifier::Public(_)), Modifier::PublicSet(_))
+                        | (Some(Modifier::Protected(_)), Modifier::ProtectedSet(_))
+                        | (Some(Modifier::Private(_)), Modifier::PrivateSet(_))
+                )
+            {
+                let hooks = &hooked_property.hook_list.hooks;
+                let has_get = hooks.iter().any(|hook| hook.name.value.eq_ignore_ascii_case(b"get"));
+                let has_set = hooks.iter().any(|hook| hook.name.value.eq_ignore_ascii_case(b"set"));
+                let property_name = hooked_property.item.variable().name.trim_prefix(b"$");
+
+                if has_get != has_set && !hooks_use_backing_value(hooks, property_name) {
+                    let (kind, missing_hook) = if has_get { ("Get-only", "set") } else { ("Set-only", "get") };
+
                     context.report(
                         Issue::error(format!(
-                            "Cannot specify default value for virtual hooked property `{class_like_name}::{item_name}`."
+                            "{kind} virtual property `{class_like_name}::{item_name}` must not specify asymmetric visibility."
                         ))
                         .with_annotation(
-                            Annotation::primary(concrete_item.value.span())
-                                .with_message("Default value specified here."),
+                            Annotation::primary(write_visibility.span())
+                                .with_message("Asymmetric visibility declared here."),
                         )
                         .with_annotation(
                             Annotation::secondary(hooked_property.hook_list.span())
-                                .with_message("Property has both get and set hooks with concrete implementations."),
+                                .with_message(format!("No hook uses the backing value, and there is no `{missing_hook}` hook.")),
                         )
                         .with_annotation(
-                            Annotation::secondary(concrete_item.variable.span())
-                                .with_message(format!("Property `{item_name}` has no type hint, making it virtual.")),
+                            Annotation::secondary(hooked_property.item.variable().span())
+                                .with_message(format!("Property `{item_name}` is declared here.")),
                         )
                         .with_annotation(
                             Annotation::secondary(class_like_span)
                                 .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
                         )
-                        .with_note("A virtual property has no backing store, so a default value cannot be stored.")
-                        .with_help("Remove the default value, or add a type hint to make the property backed."),
+                        .with_help(format!("Remove the set visibility, or add a `{missing_hook}` hook.")),
                     );
                 }
             }
@@ -688,6 +855,42 @@ pub fn check_property(
             for hook in &hooked_property.hook_list.hooks {
                 let name = BytesDisplay(hook.name.value);
                 let lowered_name = hook.name.value.to_ascii_lowercase();
+
+                if context.version.is_supported(Feature::NoDiscardAttribute)
+                    && !hook.attribute_lists.iter().flat_map(|attribute_list| attribute_list.attributes.iter()).any(
+                        |attribute| {
+                            context
+                                .get_name(attribute.name.span().start)
+                                .eq_ignore_ascii_case(b"DelayedTargetValidation")
+                        },
+                    )
+                {
+                    for attribute in
+                        hook.attribute_lists.iter().flat_map(|attribute_list| attribute_list.attributes.iter())
+                    {
+                        if !context.get_name(attribute.name.span().start).eq_ignore_ascii_case(b"NoDiscard") {
+                            continue;
+                        }
+
+                        context.report(
+                            Issue::error(format!(
+                                "Hook `{name}` for property `{class_like_name}::{item_name}` cannot be marked `#[\\NoDiscard]`."
+                            ))
+                            .with_annotation(
+                                Annotation::primary(attribute.span()).with_message("`#[\\NoDiscard]` applied here."),
+                            )
+                            .with_annotation(
+                                Annotation::secondary(hooked_property.item.variable().span())
+                                    .with_message(format!("Property `{item_name}` is declared here.")),
+                            )
+                            .with_annotation(
+                                Annotation::secondary(class_like_span)
+                                    .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+                            )
+                            .with_help("Remove the `#[\\NoDiscard]` attribute."),
+                        );
+                    }
+                }
 
                 let invalid_modifiers: Vec<_> =
                     hook.modifiers.iter().filter(|m| !matches!(m, Modifier::Final(_))).collect();
@@ -713,7 +916,67 @@ pub fn check_property(
                     );
                 }
 
-                if class_like_is_interface
+                let mut last_final: Option<Span> = None;
+                for modifier in hook.modifiers.iter() {
+                    if !matches!(modifier, Modifier::Final(_)) {
+                        continue;
+                    }
+
+                    if let Some(last_final) = last_final {
+                        context.report(
+                            Issue::error(format!(
+                                "Hook `{name}` for property `{class_like_name}::{item_name}` cannot have multiple `final` modifiers."
+                            ))
+                            .with_annotation(
+                                Annotation::primary(modifier.span()).with_message("Duplicate `final` modifier."),
+                            )
+                            .with_annotation(
+                                Annotation::secondary(last_final).with_message("Previous `final` modifier."),
+                            )
+                            .with_annotation(
+                                Annotation::secondary(hooked_property.item.variable().span())
+                                    .with_message(format!("Property `{item_name}` is declared here.")),
+                            )
+                            .with_annotation(
+                                Annotation::secondary(class_like_span)
+                                    .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+                            ),
+                        );
+                    }
+
+                    last_final = Some(modifier.span());
+                }
+
+                if let Some(private_modifier) = modifiers.get_private()
+                    && let Some(final_modifier) = hook.modifiers.get_final()
+                {
+                    context.report(
+                        Issue::error(format!(
+                            "Hook `{name}` for property `{class_like_name}::{item_name}` cannot be both final and private."
+                        ))
+                        .with_annotation(
+                            Annotation::primary(final_modifier.span()).with_message("`final` modifier used here."),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(private_modifier.span()).with_message("`private` modifier used here."),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(hooked_property.item.variable().span())
+                                .with_message(format!("Property `{item_name}` is declared here.")),
+                        )
+                        .with_annotation(
+                            Annotation::secondary(class_like_span)
+                                .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
+                        )
+                        .with_help("Hooks of a private property cannot be overridden, so `final` is meaningless."),
+                    );
+                }
+
+                let property_is_abstract = modifiers.contains_abstract();
+                let hook_is_abstract = class_like_is_interface
+                    || (property_is_abstract && matches!(hook.body, PropertyHookBody::Abstract(_)));
+
+                if hook_is_abstract
                     && let Some(final_modifier) = hook.modifiers.iter().find(|m| matches!(m, Modifier::Final(_)))
                 {
                     context.report(
@@ -735,11 +998,14 @@ pub fn check_property(
                                 Annotation::secondary(class_like_span)
                                     .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
                             )
-                            .with_note("Interface property hooks are implicitly abstract."),
+                            .with_note(if class_like_is_interface {
+                                "Interface property hooks are implicitly abstract."
+                            } else {
+                                "A hook without a body on an abstract property is abstract."
+                            }),
                         );
                 }
 
-                let property_is_abstract = modifiers.contains_abstract();
                 if !class_like_is_interface
                     && !property_is_abstract
                     && let PropertyHookBody::Abstract(property_hook_abstract_body) = &hook.body
@@ -763,6 +1029,35 @@ pub fn check_property(
                                     .with_message(format!("{class_like_kind} `{class_like_fqcn}` defined here.")),
                             ),
                     );
+                }
+
+                if let PropertyHookBody::Concrete(PropertyHookConcreteBody::Block(block)) = &hook.body
+                    && (lowered_name == b"set" || (lowered_name == b"get" && hooked_property.hint.is_some()))
+                {
+                    let is_set = lowered_name == b"set";
+                    for r#return in mago_syntax::utils::find_returns_in_block(block) {
+                        if is_set != r#return.value.is_some() {
+                            continue;
+                        }
+
+                        let (message, help) = if is_set {
+                            ("must not return a value", "Remove the return value.")
+                        } else {
+                            ("must return a value", "Return a value of the property type.")
+                        };
+
+                        context.report(
+                            Issue::error(format!(
+                                "Hook `{name}` of property `{class_like_name}::{item_name}` {message}."
+                            ))
+                            .with_annotation(Annotation::primary(r#return.span()))
+                            .with_annotation(
+                                Annotation::secondary(hook.name.span())
+                                    .with_message(format!("Hook `{name}` is declared here.")),
+                            )
+                            .with_help(help),
+                        );
+                    }
                 }
 
                 if let Some(parameter_list) = &hook.parameter_list {
@@ -1020,4 +1315,77 @@ pub fn check_property(
             }
         }
     }
+}
+
+fn hooks_use_backing_value(hooks: &Sequence<'_, PropertyHook<'_>>, property_name: &[u8]) -> bool {
+    struct BackingValueWalker<'name> {
+        property_name: &'name [u8],
+    }
+
+    impl BackingValueWalker<'_> {
+        fn is_backing_value(&self, object: &Expression<'_>, property: &ClassLikeMemberSelector<'_>) -> bool {
+            let is_this = match object {
+                Expression::Variable(Variable::Direct(variable)) => variable.name == b"$this",
+                Expression::Variable(Variable::Indirect(variable)) => matches!(
+                    variable.expression,
+                    Expression::Literal(Literal::String(string)) if string.value == Some(b"this".as_slice())
+                ),
+                _ => false,
+            };
+
+            if !is_this {
+                return false;
+            }
+
+            match property {
+                ClassLikeMemberSelector::Identifier(identifier) => identifier.value == self.property_name,
+                ClassLikeMemberSelector::Expression(selector) => matches!(
+                    selector.expression,
+                    Expression::Literal(Literal::String(string)) if string.value == Some(self.property_name)
+                ),
+                _ => false,
+            }
+        }
+    }
+
+    impl<'ast, 'arena> Walker<'ast, 'arena, bool> for BackingValueWalker<'_> {
+        fn walk_in_property_access(&self, property_access: &'ast PropertyAccess<'arena>, found: &mut bool) {
+            *found |= self.is_backing_value(property_access.object, &property_access.property);
+        }
+
+        fn walk_in_null_safe_property_access(
+            &self,
+            null_safe_property_access: &'ast NullSafePropertyAccess<'arena>,
+            found: &mut bool,
+        ) {
+            *found |= self.is_backing_value(null_safe_property_access.object, &null_safe_property_access.property);
+        }
+
+        fn walk_function(&self, _: &'ast Function<'arena>, _: &mut bool) {}
+
+        fn walk_closure(&self, _: &'ast Closure<'arena>, _: &mut bool) {}
+
+        fn walk_arrow_function(&self, _: &'ast ArrowFunction<'arena>, _: &mut bool) {}
+
+        fn walk_anonymous_class(&self, anonymous_class: &'ast AnonymousClass<'arena>, found: &mut bool) {
+            if let Some(argument_list) = &anonymous_class.argument_list {
+                self.walk_partial_argument_list(argument_list, found);
+            }
+        }
+    }
+
+    let walker = BackingValueWalker { property_name };
+
+    hooks.iter().any(|hook| {
+        if hook.name.value.eq_ignore_ascii_case(b"set")
+            && matches!(hook.body, PropertyHookBody::Concrete(PropertyHookConcreteBody::Expression(_)))
+        {
+            return true;
+        }
+
+        let mut found = false;
+        walker.walk_property_hook_body(&hook.body, &mut found);
+
+        found
+    })
 }

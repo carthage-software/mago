@@ -13,54 +13,30 @@ use mago_syntax::cst::UseType;
 use crate::FingerprintOptions;
 use crate::Fingerprintable;
 use std::hash::Hash;
+use std::hash::Hasher;
 
 impl Fingerprintable for Use<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
-        if !options.include_use_statements {
+        if !opts.include_use_statements {
             return;
         }
 
         "use".hash(hasher);
-        self.items.fingerprint_with_hasher(hasher, resolved_names, options);
+        self.items.fingerprint_with_hasher(hasher, names, opts);
     }
 }
 
-impl Fingerprintable for UseItems<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        match self {
-            UseItems::Sequence(items) => items.fingerprint_with_hasher(hasher, resolved_names, options),
-            UseItems::TypedSequence(items) => items.fingerprint_with_hasher(hasher, resolved_names, options),
-            UseItems::TypedList(items) => items.fingerprint_with_hasher(hasher, resolved_names, options),
-            UseItems::MixedList(items) => items.fingerprint_with_hasher(hasher, resolved_names, options),
-        }
-    }
-}
+fingerprint_variants!(UseItems<'_>, Sequence, TypedSequence, TypedList, MixedList);
 
 impl Fingerprintable for UseType<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        _resolved_names: &ResolvedNames,
-        _options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, _names: &ResolvedNames, _opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         match self {
             UseType::Function(_) => "function".hash(hasher),
@@ -71,119 +47,72 @@ impl Fingerprintable for UseType<'_> {
 
 impl Fingerprintable for UseItemSequence<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "use_sequence".hash(hasher);
         for item in &self.items {
-            item.fingerprint_with_hasher(hasher, resolved_names, options);
+            item.fingerprint_with_hasher(hasher, names, opts);
         }
     }
 }
 
 impl Fingerprintable for TypedUseItemSequence<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "use_typed_sequence".hash(hasher);
-        self.r#type.fingerprint_with_hasher(hasher, resolved_names, options);
+        self.r#type.fingerprint_with_hasher(hasher, names, opts);
         for item in &self.items {
-            item.fingerprint_with_hasher(hasher, resolved_names, options);
+            item.fingerprint_with_hasher(hasher, names, opts);
         }
     }
 }
 
 impl Fingerprintable for TypedUseItemList<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "use_typed_list".hash(hasher);
-        self.r#type.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.namespace.fingerprint_with_hasher(hasher, resolved_names, options);
+        self.r#type.fingerprint_with_hasher(hasher, names, opts);
+        self.namespace.fingerprint_with_hasher(hasher, names, opts);
         for item in &self.items {
-            item.fingerprint_with_hasher(hasher, resolved_names, options);
+            item.fingerprint_with_hasher(hasher, names, opts);
         }
     }
 }
 
 impl Fingerprintable for MixedUseItemList<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "use_mixed_list".hash(hasher);
-        self.namespace.fingerprint_with_hasher(hasher, resolved_names, options);
+        self.namespace.fingerprint_with_hasher(hasher, names, opts);
         for item in &self.items {
-            item.fingerprint_with_hasher(hasher, resolved_names, options);
+            item.fingerprint_with_hasher(hasher, names, opts);
         }
     }
 }
 
 impl Fingerprintable for MaybeTypedUseItem<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "use_maybe_typed_item".hash(hasher);
-        self.r#type.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.item.fingerprint_with_hasher(hasher, resolved_names, options);
+        self.r#type.fingerprint_with_hasher(hasher, names, opts);
+        self.item.fingerprint_with_hasher(hasher, names, opts);
     }
 }
 
-impl Fingerprintable for UseItem<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "use_item".hash(hasher);
-        self.name.fingerprint_with_hasher(hasher, resolved_names, options);
-        self.alias.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(UseItem<'_>, "use_item", name, alias);
 
-impl Fingerprintable for UseItemAlias<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "as".hash(hasher);
-        self.identifier.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(UseItemAlias<'_>, "as", identifier);

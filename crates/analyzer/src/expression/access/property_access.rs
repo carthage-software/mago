@@ -4,14 +4,19 @@ use std::slice::from_ref;
 
 use mago_allocator::Arena;
 use mago_codex::assertion::Assertion;
+use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::ttype::add_optional_union_type;
+use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::expander::expand_union;
 use mago_codex::ttype::get_mixed;
+use mago_codex::ttype::get_mixed_maybe_from_loop;
 use mago_codex::ttype::get_never;
 use mago_codex::ttype::get_null;
+use mago_codex::ttype::union::TUnion;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::ClassLikeMemberSelector;
@@ -29,12 +34,15 @@ use crate::artifacts::editor::MemberReference;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::resolver::property::add_property_hook_thrown_exceptions;
 use crate::resolver::property::report_deprecated_property;
 use crate::resolver::property::resolve_declared_property;
 use crate::resolver::property::resolve_instance_properties;
+use crate::utils::expression::expression_has_observable_side_effect;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_property_access_expression_id;
 use crate::utils::expression::get_variable_id;
+use crate::visibility::is_visible_from_scope;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for PropertyAccess<'arena> {
     fn analyze<'ctx, A>(
@@ -108,8 +116,49 @@ where
     if context.settings.memoize_properties
         && let Some(property_access_id) = &property_access_id
         && let Some(existing_type) = block_context.locals.get(property_access_id).cloned()
+        && !expression_has_observable_side_effect(object)
+        && (is_null_safe
+            || block_context.flags.inside_isset()
+            || !block_context.unchecked_property_ids.contains(property_access_id)
+            || !get_block_expression_id(object, context, block_context)
+                .and_then(|object_id| block_context.locals.get(&object_id))
+                .is_some_and(|object_type| object_type.has_null()))
     {
-        add_memoized_property_reference(context, block_context, artifacts, object, property_selector, is_null_safe)?;
+        // Once the receiver is known not to be null, the nullsafe fetch reads what `->` would.
+        let existing_type = if is_null_safe
+            && let Some(object_id) = get_block_expression_id(object, context, block_context)
+            && block_context
+                .locals
+                .get(&object_id)
+                .is_some_and(|object_type| !object_type.can_be_null() && !object_type.possibly_undefined())
+            && let Some(non_nullsafe_id) = get_property_access_expression_id(
+                object,
+                property_selector,
+                false,
+                block_context.scope.get_class_like_name(),
+                context.resolved_names,
+                Some(context.codebase),
+            )
+            && let Some(narrowed_type) = block_context.locals.get(&non_nullsafe_id)
+        {
+            Rc::clone(narrowed_type)
+        } else {
+            existing_type
+        };
+
+        for (declaring_class, property_name) in
+            add_memoized_property_reference(context, block_context, artifacts, object, property_selector, is_null_safe)?
+        {
+            add_property_hook_thrown_exceptions(
+                context.codebase,
+                block_context,
+                object,
+                declaring_class,
+                property_name,
+                false,
+                property_selector.span(),
+            );
+        }
 
         artifacts.set_rc_expression_type(&span, existing_type);
 
@@ -125,6 +174,7 @@ where
         arrow_span,
         is_null_safe,
         false, // `for_assignment`
+        false, // `known_property`
     )?;
 
     let mut resulting_expression_type = None;
@@ -148,6 +198,10 @@ where
         if resolution_result.has_invalid_path || resolution_result.encountered_null {
             resulting_expression_type =
                 Some(add_optional_union_type(get_null(), resulting_expression_type.as_ref(), context.codebase));
+        }
+
+        if resolution_result.encountered_mixed && is_isset_from_loop_mixed(artifacts.get_expression_type(object)) {
+            resulting_expression_type = Some(get_mixed_maybe_from_loop(true));
         }
     }
 
@@ -188,6 +242,15 @@ where
     }
 
     let mut resulting_type = resulting_expression_type.unwrap_or_else(get_never);
+    if artifacts.get_expression_type(object).is_some_and(|t| t.possibly_undefined()) {
+        resulting_type.set_possibly_undefined(true, None);
+
+        // A missing receiver reads as `null`, so a nullsafe access short-circuits to `null`.
+        if is_null_safe && !resulting_type.is_never() {
+            resulting_type = add_union_type(resulting_type, &get_null(), context.codebase, CombinerOptions::default());
+        }
+    }
+
     let object_has_nullsafe_null = artifacts.get_expression_type(object).is_some_and(|t| t.has_nullsafe_null());
     if resolution_result.all_properties_non_nullable
         && ((is_null_safe && resolution_result.encountered_null) || object_has_nullsafe_null)
@@ -211,6 +274,12 @@ where
 
     let resulting_type = Rc::new(resulting_type);
     if let Some(property_access_id) = property_access_id {
+        if !is_null_safe && resolution_result.encountered_null && block_context.flags.inside_isset() {
+            block_context.unchecked_property_ids.insert(property_access_id);
+        } else {
+            block_context.unchecked_property_ids.remove(&property_access_id);
+        }
+
         block_context.locals.insert(property_access_id, Rc::clone(&resulting_type));
     }
 
@@ -222,7 +291,8 @@ where
 /// Adds symbol reference for a memoized property access.
 ///
 /// When property access is memoized, we still need to track the symbol reference
-/// so that unused property detection works correctly.
+/// so that unused property detection works correctly. Returns the visible hooked
+/// properties the read runs, so the caller can add what their `get` hooks throw.
 pub(super) fn add_memoized_property_reference<'ctx, 'ast, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
     block_context: &BlockContext<'ctx>,
@@ -230,7 +300,7 @@ pub(super) fn add_memoized_property_reference<'ctx, 'ast, 'arena, A>(
     object: &'ast Expression<'arena>,
     property_selector: &'ast ClassLikeMemberSelector<'arena>,
     is_null_safe: bool,
-) -> Result<(), AnalysisError>
+) -> Result<Vec<(&'ctx ClassLikeMetadata, Word)>, AnalysisError>
 where
     A: Arena,
 {
@@ -301,23 +371,21 @@ where
         }
     }
 
-    for &property_name in names.iter() {
-        let mut lookup_classes: Vec<Word> = Vec::new();
-
-        if is_this {
-            if let Some(class_name) = block_context.scope.get_class_like_name() {
-                lookup_classes.push(class_name);
-            }
-        } else if let Some(object_type) = artifacts.get_expression_type(object).or_else(|| {
-            get_block_expression_id(object, context, block_context)
-                .and_then(|id| block_context.locals.get(&id).map(AsRef::as_ref))
-        }) {
-            for atomic in object_type.types.iter() {
-                lookup_classes.extend(atomic.get_all_object_names());
-            }
+    let mut lookup_classes: Vec<Word> = Vec::new();
+    if is_this {
+        lookup_classes.extend(block_context.scope.get_class_like_name());
+    } else if let Some(object_type) = artifacts.get_expression_type(object).or_else(|| {
+        get_block_expression_id(object, context, block_context)
+            .and_then(|id| block_context.locals.get(&id).map(AsRef::as_ref))
+    }) {
+        for atomic in object_type.types.iter() {
+            lookup_classes.extend(atomic.get_all_object_names());
         }
+    }
 
-        for lookup_class in lookup_classes {
+    let mut hooked_properties = Vec::new();
+    for &property_name in names.iter() {
+        for &lookup_class in &lookup_classes {
             let Some(class_metadata) = context.codebase.get_class_like_by_name(lookup_class) else {
                 continue;
             };
@@ -335,6 +403,7 @@ where
             if !block_context.is_enclosing_scope_deprecated() {
                 report_deprecated_property(
                     context,
+                    &block_context.scope,
                     resolution.declaring_class,
                     resolution.property,
                     property_selector.span(),
@@ -346,10 +415,26 @@ where
                 resolution.declaring_class.name,
                 property_name,
             );
+
+            if !resolution.property.hooks.is_empty()
+                && !resolution.is_magic()
+                && is_visible_from_scope(
+                    context.codebase,
+                    resolution.property.read_visibility,
+                    resolution.declaring_class.name.as_bytes(),
+                    block_context.scope.get_class_like_name(),
+                )
+            {
+                hooked_properties.push((resolution.declaring_class, property_name));
+            }
         }
     }
 
-    Ok(())
+    Ok(hooked_properties)
+}
+
+pub(crate) fn is_isset_from_loop_mixed(object_type: Option<&TUnion>) -> bool {
+    object_type.is_some_and(|object_type| object_type.types.iter().all(TAtomic::is_mixed_isset_from_loop))
 }
 
 #[cfg(test)]

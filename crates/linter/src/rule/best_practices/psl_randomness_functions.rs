@@ -1,5 +1,4 @@
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 use std::sync::LazyLock;
 
 use foldhash::HashMap;
@@ -29,30 +28,13 @@ pub struct PslRandomnessFunctionsRule {
     cfg: PslRandomnessFunctionsConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct PslRandomnessFunctionsConfig {
-    pub level: Level,
-}
-
-impl Default for PslRandomnessFunctionsConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for PslRandomnessFunctionsConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(PslRandomnessFunctionsConfig, Level::Warning);
 
 impl LintRule for PslRandomnessFunctionsRule {
     type Config = PslRandomnessFunctionsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Psl Randomness Functions",
             code: "psl-randomness-functions",
             description: indoc! {"
@@ -73,15 +55,11 @@ impl LintRule for PslRandomnessFunctionsRule {
             category: Category::BestPractices,
 
             requirements: RuleRequirements::Integration(Integration::Psl),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

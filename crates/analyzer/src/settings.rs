@@ -12,12 +12,15 @@ pub const DEFAULT_FORMULA_SIZE_THRESHOLD: u16 = 512;
 /// Default cap on the loop assignment-graph depth that the analyzer will
 /// explore when running fixed-point iteration over loop bodies.
 ///
-/// The default of `1` means each loop body is re-analyzed at most once after
+/// The default of `2` means each loop body is re-analyzed at most twice after
 /// the initial pass, which is sufficient to stabilise the vast majority of
 /// real-world code and keeps per-file cost bounded. Projects that care about
 /// maximally precise narrowing of long loop-carried dependency chains can
 /// raise this in their config at the cost of analysis time.
-pub const DEFAULT_LOOP_ASSIGNMENT_DEPTH_THRESHOLD: u8 = 1;
+///
+/// A loop that holds or sits inside another loop gets one pass fewer, but
+/// never fewer than one, since passes multiply across nested loops.
+pub const DEFAULT_LOOP_ASSIGNMENT_DEPTH_THRESHOLD: u8 = 2;
 
 /// Default duration before analysis of a source file is reported as slow.
 pub const DEFAULT_SLOW_FILE_WARNING_THRESHOLD_MS: u16 = 5_000;
@@ -40,6 +43,9 @@ pub struct Settings {
     /// Warn when a function's declared return type contains a branch the body never actually returns
     /// (e.g. `: string|false` on a function that always returns a string). Defaults to `false`.
     pub find_overly_wide_return_types: bool,
+
+    /// Warn when a documented `@throws` type cannot escape the function or method. Defaults to `false`.
+    pub find_overly_wide_throw_types: bool,
 
     /// Analyze code that appears to be unreachable. Defaults to `false`.
     pub analyze_dead_code: bool,
@@ -70,6 +76,12 @@ pub struct Settings {
     /// A missing `@throws` tag means `Throwable`; use `@throws void` for no exceptions.
     /// This check is disabled by default (`false`).
     pub check_throw_type_covariance: bool,
+
+    /// Treat int arithmetic that may overflow as possibly producing a float, as PHP does.
+    ///
+    /// `$int + 1` is then `int|finite-float`, since `PHP_INT_MAX + 1` is a float. Results that cannot overflow
+    /// stay `int`. This check is disabled by default (`false`).
+    pub strict_arithmetic: bool,
 
     /// Exceptions to ignore including all subclasses (hierarchy-aware).
     ///
@@ -140,15 +152,14 @@ pub struct Settings {
     /// behavior; standalone `if ($array)` is still accepted and never produces this warning.
     pub allow_array_truthy_operand: bool,
 
-    /// Allow operators on classes that overload them, such as `BcMath\Number` and `GMP`.
+    /// Allow operators on classes that overload them, such as `BcMath\Number`, `GMP` and `MongoDB\BSON\Int64`.
     ///
     /// When `true`, the analyzer accepts arithmetic, bitwise and shift operators, as well as
     /// `-`, `+`, `~`, `++` and `--`, on instances of these classes wherever the class
     /// overloads the operator.
     ///
     /// When `false` (the default), the analyzer reports these operations with `invalid-operand`
-    /// but still infers their result as an instance of the class. Comparisons and `<=>` are
-    /// not affected by this setting.
+    /// but still infers their result. Comparisons and `<=>` are not affected by this setting.
     pub allow_operator_overloading: bool,
 
     /// Disable comparisons to boolean literals (`true`/`false`).
@@ -390,18 +401,20 @@ pub struct Settings {
     /// (think thousand-line procedural functions with deeply nested conditionals)
     /// the per-pass cost dominates file analysis time.
     ///
-    /// The default of `1` means each loop body is re-analysed at most once after
+    /// The default of `2` means each loop body is re-analysed at most twice after
     /// the initial pass; enough to stabilise virtually all real-world code while
     /// keeping analysis cost bounded. Projects that require maximally precise
     /// narrowing of long loop-carried chains can raise this value (typically to
-    /// `2` or `3`) at the cost of significantly slower analysis on complex files.
+    /// `3` or `4`) at the cost of significantly slower analysis on complex files.
+    /// A loop that holds or sits inside another loop gets one pass fewer, but
+    /// never fewer than one, since passes multiply across nested loops.
     ///
     /// Setting this to `0` disables fixed-point iteration entirely and analyses
     /// each loop body exactly once. This is the fastest option but may produce
     /// less precise types for variables that depend on themselves across
     /// iterations.
     ///
-    /// Defaults to `1`.
+    /// Defaults to `2`.
     pub loop_assignment_depth_threshold: u8,
 
     /// Duration in milliseconds after which analysis of a source file is reported as slow.
@@ -427,12 +440,14 @@ impl Settings {
             find_unused_expressions: true,
             find_unused_definitions: true,
             find_overly_wide_return_types: false,
+            find_overly_wide_throw_types: false,
             analyze_dead_code: false,
             memoize_properties: true,
             allow_possibly_undefined_array_keys: true,
             check_throws: false,
             check_dead_catch: false,
             check_throw_type_covariance: false,
+            strict_arithmetic: false,
             unchecked_exceptions: WordSet::default(),
             unchecked_exception_classes: WordSet::default(),
             use_colors: true,
@@ -487,6 +502,7 @@ impl Settings {
     pub fn combiner_options(&self) -> CombinerOptions {
         CombinerOptions {
             overwrite_empty_array: false,
+            fold_empty_array: false,
             array_combination_threshold: self.array_combination_threshold,
             string_combination_threshold: self.string_combination_threshold,
             integer_combination_threshold: self.integer_combination_threshold,

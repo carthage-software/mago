@@ -68,8 +68,4 @@ impl From<ParseError> for AnnotationError {
     }
 }
 
-impl HasSpan for AnnotationError {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(AnnotationError, span);

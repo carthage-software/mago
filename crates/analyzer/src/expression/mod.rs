@@ -249,7 +249,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Expression<'arena> {
             }
         }
 
-        if context.settings.check_throws && context.plugin_registry.has_expression_throw_providers() {
+        if (context.settings.check_throws || context.settings.find_overly_wide_throw_types)
+            && context.plugin_registry.has_expression_throw_providers()
+        {
             let exceptions = context
                 .plugin_registry
                 .get_external_expression_thrown_exceptions(
@@ -265,6 +267,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Expression<'arena> {
                         context.source_file,
                         block_context,
                         artifacts,
+                        context.settings,
                         self,
                     )
                 });
@@ -382,6 +385,7 @@ pub fn find_expression_logic_issues<'ctx, 'arena, A>(
         &expression_clauses,
         expression_span,
         &context.settings.algebra_thresholds(),
+        false,
     );
 
     expression_clauses.extend(block_context.clauses.iter().map(|v| (**v).clone()));

@@ -44,16 +44,12 @@ impl FunctionReturnTypeProvider for CaptureGroupsProvider {
         FunctionTarget::Exact(b"psl\\regex\\capture_groups")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let Some(groups) = invocation.get_argument(0, &[b"groups"]) else {
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let Some(groups) = call.get_argument(0, &[b"groups"]) else {
             return Some(capture_groups_fallback_type());
         };
 
-        let Some(groups_type) = context.get_expression_type(groups) else {
+        let Some(groups_type) = ctx.get_expression_type(groups) else {
             return Some(capture_groups_fallback_type());
         };
 

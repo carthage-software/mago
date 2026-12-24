@@ -15,6 +15,7 @@ impl From<GenericParameterVariance<'_>> for Variance {
         match variance {
             GenericParameterVariance::Covariant(_) => Variance::Covariant,
             GenericParameterVariance::Contravariant(_) => Variance::Contravariant,
+            GenericParameterVariance::Invariant(_) => Variance::Invariant,
         }
     }
 }

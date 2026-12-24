@@ -1,6 +1,3 @@
-use mago_span::HasSpan;
-use mago_span::Span;
-
 use crate::cst::keyword::Keyword;
 use crate::cst::r#type::generics::GenericParameters;
 use crate::cst::r#type::generics::SingleGenericParameter;
@@ -19,17 +16,9 @@ pub struct IntMaskOfType<'arena> {
     pub parameter: SingleGenericParameter<'arena>,
 }
 
-impl HasSpan for IntMaskType<'_> {
-    fn span(&self) -> Span {
-        self.keyword.span().join(self.parameters.span())
-    }
-}
+mago_span::span_of_fields!(IntMaskType<'_>, keyword, parameters);
 
-impl HasSpan for IntMaskOfType<'_> {
-    fn span(&self) -> Span {
-        self.keyword.span().join(self.parameter.span())
-    }
-}
+mago_span::span_of_fields!(IntMaskOfType<'_>, keyword, parameter);
 
 impl std::fmt::Display for IntMaskType<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

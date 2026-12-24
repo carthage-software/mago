@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -26,30 +25,13 @@ pub struct NoDirectDbQueryRule {
     cfg: NoDirectDbQueryConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoDirectDbQueryConfig {
-    pub level: Level,
-}
-
-impl Default for NoDirectDbQueryConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for NoDirectDbQueryConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoDirectDbQueryConfig, Level::Warning);
 
 impl LintRule for NoDirectDbQueryRule {
     type Config = NoDirectDbQueryConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Direct Database Queries",
             code: "no-direct-db-query",
             description: indoc! {"
@@ -70,15 +52,11 @@ impl LintRule for NoDirectDbQueryRule {
             "#},
             category: Category::BestPractices,
             requirements: RuleRequirements::Integration(Integration::WordPress),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::MethodCall];
-
-        TARGETS
+        &[NodeKind::MethodCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

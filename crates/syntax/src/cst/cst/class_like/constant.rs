@@ -56,8 +56,4 @@ impl HasSpan for ClassLikeConstant<'_> {
     }
 }
 
-impl HasSpan for ClassLikeConstantItem<'_> {
-    fn span(&self) -> Span {
-        self.name.span().join(self.value.span())
-    }
-}
+mago_span::span_of_fields!(ClassLikeConstantItem<'_>, name, value);

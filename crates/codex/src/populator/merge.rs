@@ -6,6 +6,7 @@ use crate::metadata::flags::MetadataFlags;
 use crate::populator::methods::OverrideSeeds;
 use crate::populator::methods::inherit_methods_from_parent;
 use crate::populator::properties::inherit_properties_from_parent;
+use crate::populator::templates::bind_inherited_templates;
 use crate::populator::templates::extend_template_parameters;
 use crate::reference::SymbolReferences;
 use crate::visibility::Visibility;
@@ -80,6 +81,11 @@ fn merge_interface_metadata(
         metadata.require_implements.insert(parent_interface_metadata.name);
     }
 
+    if inherit_constants && metadata.kind.is_interface() {
+        metadata.require_extends.extend(parent_interface_metadata.require_extends.iter().copied());
+        metadata.require_implements.extend(parent_interface_metadata.require_implements.iter().copied());
+    }
+
     if inherit_constants {
         for (interface_constant_name, interface_constant_metadata) in &parent_interface_metadata.constants {
             if !metadata.constants.contains_key(interface_constant_name) {
@@ -95,7 +101,7 @@ fn merge_interface_metadata(
         metadata.permitted_inheritors.get_or_insert_default().extend(inheritors.iter().copied());
     }
 
-    extend_template_parameters(metadata, parent_interface_metadata);
+    extend_template_parameters(metadata, parent_interface_metadata, codebase);
     inherit_methods_from_parent(metadata, parent_interface_metadata, codebase, seeds);
     inherit_properties_from_parent(metadata, parent_interface_metadata);
 }
@@ -125,13 +131,22 @@ pub fn merge_metadata_from_parent_class_like(
     metadata.all_parent_interfaces.extend(parent_metadata.all_parent_interfaces.iter().copied());
     metadata.used_traits.extend(parent_metadata.used_traits.iter().copied());
     metadata.invalid_dependencies.extend(parent_metadata.invalid_dependencies.iter().copied());
-    metadata.mixins.extend(parent_metadata.mixins.iter().cloned());
-
     if let Some(inheritors) = &parent_metadata.permitted_inheritors {
         metadata.permitted_inheritors.get_or_insert_default().extend(inheritors.iter().copied());
     }
 
-    extend_template_parameters(metadata, parent_metadata);
+    extend_template_parameters(metadata, parent_metadata, codebase);
+
+    let inherited_mixins = parent_metadata
+        .mixins
+        .iter()
+        .map(|mixin| {
+            let mut mixin = mixin.clone();
+            mixin.type_union = bind_inherited_templates(metadata, &mixin.type_union, codebase);
+            mixin
+        })
+        .collect::<Vec<_>>();
+    metadata.mixins.extend(inherited_mixins);
 
     inherit_methods_from_parent(metadata, parent_metadata, codebase, seeds);
     inherit_properties_from_parent(metadata, parent_metadata);
@@ -209,7 +224,7 @@ pub fn merge_metadata_from_trait(
     metadata.mixins.extend(trait_metadata.mixins.iter().cloned());
     metadata.add_used_traits(trait_metadata.used_traits.iter().copied());
 
-    extend_template_parameters(metadata, trait_metadata);
+    extend_template_parameters(metadata, trait_metadata, codebase);
     remove_trait_requirement_template_parameters(metadata, trait_metadata, codebase);
 
     inherit_methods_from_parent(metadata, trait_metadata, codebase, seeds);

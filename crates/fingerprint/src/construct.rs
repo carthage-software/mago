@@ -14,16 +14,13 @@ use mago_syntax::cst::RequireOnceConstruct;
 use crate::FingerprintOptions;
 use crate::Fingerprintable;
 use std::hash::Hash;
+use std::hash::Hasher;
 
 impl Fingerprintable for Construct<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         use Construct::Die;
         use Construct::Empty;
@@ -37,170 +34,47 @@ impl Fingerprintable for Construct<'_> {
         use Construct::RequireOnce;
 
         match self {
-            Isset(c) => c.fingerprint_with_hasher(hasher, resolved_names, options),
-            Empty(c) => c.fingerprint_with_hasher(hasher, resolved_names, options),
-            Eval(c) => c.fingerprint_with_hasher(hasher, resolved_names, options),
-            Include(c) => c.fingerprint_with_hasher(hasher, resolved_names, options),
-            IncludeOnce(c) => c.fingerprint_with_hasher(hasher, resolved_names, options),
-            Require(c) => c.fingerprint_with_hasher(hasher, resolved_names, options),
-            RequireOnce(c) => c.fingerprint_with_hasher(hasher, resolved_names, options),
-            Print(c) => c.fingerprint_with_hasher(hasher, resolved_names, options),
-            Exit(c) => c.fingerprint_with_hasher(hasher, resolved_names, options),
-            Die(c) => c.fingerprint_with_hasher(hasher, resolved_names, options),
+            Isset(c) => c.fingerprint_with_hasher(hasher, names, opts),
+            Empty(c) => c.fingerprint_with_hasher(hasher, names, opts),
+            Eval(c) => c.fingerprint_with_hasher(hasher, names, opts),
+            Include(c) => c.fingerprint_with_hasher(hasher, names, opts),
+            IncludeOnce(c) => c.fingerprint_with_hasher(hasher, names, opts),
+            Require(c) => c.fingerprint_with_hasher(hasher, names, opts),
+            RequireOnce(c) => c.fingerprint_with_hasher(hasher, names, opts),
+            Print(c) => c.fingerprint_with_hasher(hasher, names, opts),
+            Exit(c) => c.fingerprint_with_hasher(hasher, names, opts),
+            Die(c) => c.fingerprint_with_hasher(hasher, names, opts),
         }
     }
 }
 
 impl Fingerprintable for IssetConstruct<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, names: &ResolvedNames, opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "isset".hash(hasher);
         for value in &self.values {
-            value.fingerprint_with_hasher(hasher, resolved_names, options);
+            value.fingerprint_with_hasher(hasher, names, opts);
         }
     }
 }
 
-impl Fingerprintable for EmptyConstruct<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "empty".hash(hasher);
-        self.value.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(EmptyConstruct<'_>, "empty", value);
 
-impl Fingerprintable for EvalConstruct<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "eval".hash(hasher);
-        self.value.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(EvalConstruct<'_>, "eval", value);
 
-impl Fingerprintable for IncludeConstruct<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "include".hash(hasher);
-        self.value.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(IncludeConstruct<'_>, "include", value);
 
-impl Fingerprintable for IncludeOnceConstruct<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "include_once".hash(hasher);
-        self.value.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(IncludeOnceConstruct<'_>, "include_once", value);
 
-impl Fingerprintable for RequireConstruct<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "require".hash(hasher);
-        self.value.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(RequireConstruct<'_>, "require", value);
 
-impl Fingerprintable for RequireOnceConstruct<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "require_once".hash(hasher);
-        self.value.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(RequireOnceConstruct<'_>, "require_once", value);
 
-impl Fingerprintable for PrintConstruct<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "print".hash(hasher);
-        self.value.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(PrintConstruct<'_>, "print", value);
 
-impl Fingerprintable for ExitConstruct<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "exit".hash(hasher);
+fingerprint_fields!(ExitConstruct<'_>, "exit", arguments);
 
-        self.arguments.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
-
-impl Fingerprintable for DieConstruct<'_> {
-    #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        resolved_names: &ResolvedNames,
-        options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
-    {
-        "exit".hash(hasher);
-
-        self.arguments.fingerprint_with_hasher(hasher, resolved_names, options);
-    }
-}
+fingerprint_fields!(DieConstruct<'_>, "exit", arguments);

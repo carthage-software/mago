@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use mago_allocator::Arena;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
@@ -6,6 +8,7 @@ use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::get_bool;
 use mago_codex::ttype::get_false;
+use mago_codex::ttype::get_never;
 use mago_codex::ttype::get_true;
 use mago_codex::ttype::union::TUnion;
 use mago_span::HasSpan;
@@ -23,9 +26,9 @@ use crate::resolver::class_name::report_non_existent_class_like;
 
 pub mod utils;
 
-mod arithmetic;
+pub(crate) mod arithmetic;
 mod comparison;
-mod concat;
+pub(crate) mod concat;
 mod logical;
 mod null_coalesce;
 mod spaceship;
@@ -106,7 +109,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Binary<'arena> {
                     }
                 }
 
-                artifacts.set_expression_type(self, compute_instanceof_type(self, context, block_context, artifacts));
+                let from_docblock =
+                    artifacts.get_expression_type(self.lhs).is_some_and(|lhs_type| lhs_type.from_docblock());
+                artifacts.set_expression_type(
+                    self,
+                    compute_instanceof_type(self, context, block_context, artifacts).with_from_docblock(from_docblock),
+                );
 
                 Ok(())
             }
@@ -123,6 +131,15 @@ fn compute_instanceof_type<A>(
 where
     A: Arena,
 {
+    if let Expression::Identifier(identifier) = binary.rhs
+        && context
+            .codebase
+            .get_class_like(context.resolved_names.get(identifier))
+            .is_some_and(|metadata| metadata.kind.is_trait())
+    {
+        return get_false();
+    }
+
     let Some(lhs_type) = artifacts.get_rc_expression_type(binary.lhs) else {
         return get_bool();
     };
@@ -131,16 +148,44 @@ where
         return get_bool();
     }
 
+    if lhs_type.is_never() {
+        return get_never();
+    }
+
     let class_name = match binary.rhs {
         Expression::Identifier(identifier) => word(context.resolved_names.get(identifier)),
         Expression::Self_(_) | Expression::Static(_) => match block_context.scope.get_class_like_name() {
             Some(name) => name,
             None => return get_bool(),
         },
-        _ => return get_bool(),
+        _ => match artifacts.get_expression_type(binary.rhs).and_then(TUnion::get_single_class_string_value) {
+            Some(class_name) => class_name,
+            None => return get_bool(),
+        },
     };
 
+    let target_is_static = matches!(binary.rhs, Expression::Static(_))
+        && block_context.scope.get_class_like().is_some_and(|class_like| !class_like.flags.is_final());
     let target_type = TUnion::from_atomic(TAtomic::Object(TObject::Named(TNamedObject::new(class_name))));
+
+    if target_is_static
+        && !lhs_type
+            .types
+            .iter()
+            .all(|atomic| matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.is_static))
+    {
+        return if union_comparator::can_expression_types_be_identical(
+            context.codebase,
+            lhs_type,
+            &target_type,
+            true,
+            false,
+        ) {
+            get_bool()
+        } else {
+            get_false()
+        };
+    }
 
     let mut comparison_result = ComparisonResult::new();
     let is_already_subtype = union_comparator::is_contained_by(
@@ -157,7 +202,33 @@ where
         return get_true();
     }
 
-    if !union_comparator::can_expression_types_be_identical(context.codebase, lhs_type, &target_type, true, false) {
+    let target_is_generic = context
+        .codebase
+        .get_class_like(class_name.as_bytes())
+        .is_some_and(|metadata| !metadata.template_types.is_empty());
+    let lhs_type = if target_is_generic
+        && lhs_type
+            .types
+            .iter()
+            .any(|atomic| matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.type_parameters.is_some()))
+    {
+        Cow::Owned(TUnion::from_vec(
+            lhs_type
+                .types
+                .iter()
+                .map(|atomic| match atomic {
+                    TAtomic::Object(TObject::Named(named)) => {
+                        TAtomic::Object(TObject::Named(named.clone().with_type_parameters(None)))
+                    }
+                    other => other.clone(),
+                })
+                .collect(),
+        ))
+    } else {
+        Cow::Borrowed(lhs_type.as_ref())
+    };
+
+    if !union_comparator::can_expression_types_be_identical(context.codebase, &lhs_type, &target_type, true, false) {
         get_false()
     } else {
         get_bool()
@@ -301,6 +372,7 @@ mod tests {
 
                 if ($start < $end) {
                     if (null === $step) {
+                        /** @var T $step */
                         $step = 1;
                     }
 
@@ -317,6 +389,7 @@ mod tests {
                 }
 
                 if (null === $step) {
+                    /** @var T $step */
                     $step = -1;
                 }
 

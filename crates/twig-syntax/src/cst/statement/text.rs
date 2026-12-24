@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 /// Raw template text (including whitespace between tags).
@@ -9,8 +8,4 @@ pub struct Text<'arena> {
     pub span: Span,
 }
 
-impl HasSpan for Text<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Text<'_>, span);

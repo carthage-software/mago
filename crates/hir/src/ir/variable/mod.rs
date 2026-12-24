@@ -68,8 +68,4 @@ impl<I, S, E> HasSpan for Variable<'_, I, S, E> {
     }
 }
 
-impl HasSpan for DirectVariable<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(DirectVariable<'_>, span);

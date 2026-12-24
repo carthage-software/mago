@@ -1,6 +1,5 @@
 use strum::Display;
 
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::cst::expression::Expression;
@@ -136,44 +135,14 @@ impl<'arena> ForeachBody<'arena> {
     }
 }
 
-impl HasSpan for Foreach<'_> {
-    fn span(&self) -> Span {
-        self.foreach.span().join(self.body.span())
-    }
-}
+mago_span::span_of_fields!(Foreach<'_>, foreach, body);
 
-impl HasSpan for ForeachTarget<'_> {
-    fn span(&self) -> Span {
-        match self {
-            ForeachTarget::Value(value) => value.span(),
-            ForeachTarget::KeyValue(key_value) => key_value.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(ForeachTarget<'_>, Value, KeyValue);
 
-impl HasSpan for ForeachValueTarget<'_> {
-    fn span(&self) -> Span {
-        self.value.span()
-    }
-}
+mago_span::span_of_fields!(ForeachValueTarget<'_>, value);
 
-impl HasSpan for ForeachKeyValueTarget<'_> {
-    fn span(&self) -> Span {
-        self.key.span().join(self.value.span())
-    }
-}
+mago_span::span_of_fields!(ForeachKeyValueTarget<'_>, key, value);
 
-impl HasSpan for ForeachBody<'_> {
-    fn span(&self) -> Span {
-        match self {
-            ForeachBody::Statement(statement) => statement.span(),
-            ForeachBody::ColonDelimited(body) => body.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(ForeachBody<'_>, Statement, ColonDelimited);
 
-impl HasSpan for ForeachColonDelimitedBody<'_> {
-    fn span(&self) -> Span {
-        self.colon.join(self.terminator.span())
-    }
-}
+mago_span::span_of_fields!(ForeachColonDelimitedBody<'_>, colon, terminator);

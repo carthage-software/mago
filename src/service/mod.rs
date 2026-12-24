@@ -55,6 +55,9 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
 
+mod validation;
+pub(crate) use validation::EditLanguage;
+
 use mago_reporting::baseline::BaselineChangeEntry;
 use serde::Serialize;
 
@@ -117,6 +120,7 @@ use crate::utils;
 /// - Exit code behavior is determined by severity thresholds
 #[derive(Debug)]
 pub struct IssueProcessor {
+    pub(crate) edit_language: EditLanguage,
     /// Filter to show only issues that have automatic fixes available.
     ///
     /// When `true`, issues without fixes are excluded from the report.
@@ -587,12 +591,21 @@ impl IssueProcessor {
         let color_choice = self.color_choice;
         let minimum_fail_level = self.minimum_fail_level;
         let parser_settings = orchestrator.config.parser_settings;
+        let edit_language = self.edit_language;
 
-        let results: Vec<(bool, usize, usize, usize, usize)> = batches_by_file
+        let results: Vec<_> = batches_by_file
             .into_par_iter()
             .map_init(LocalArena::new, |arena, (file_id, batches)| {
                 let file = read_database.get_ref(&file_id)?;
                 let mut editor = TextEditor::with_safety(&file.contents, safety_threshold);
+
+                let mut unchecked_editor = editor.clone();
+                for (_, _, edits) in &batches {
+                    unchecked_editor.apply_unique_batch(edits.clone(), None::<fn(&[u8]) -> bool>);
+                }
+
+                let check_each_batch = !edit_language.accepts(arena, file_id, &unchecked_editor.finish(), parser_settings);
+                arena.reset();
 
                 let mut skipped_unsafe = 0usize;
                 let mut skipped_potentially_unsafe = 0usize;
@@ -602,7 +615,7 @@ impl IssueProcessor {
                 // Each batch contains all edits from a single issue - they must be applied together
                 for (rule_code, level, edits) in batches {
                     let rule_code = rule_code.as_deref().unwrap_or("unknown");
-                    let result = editor.apply_unique_batch(edits, Some(|code: &[u8]| check_php_code(arena, file_id, code, parser_settings)));
+                    let result = editor.apply_unique_batch(edits, check_each_batch.then_some(|code: &[u8]| edit_language.accepts(arena, file_id, code, parser_settings)));
                     arena.reset();
 
                     match result {
@@ -632,7 +645,7 @@ impl IssueProcessor {
                             tracing::warn!("This can happen when multiple fixers modify the same code. Try running the fixer again to apply remaining fixes.");
                         }
                         ApplyResult::Rejected => {
-                            tracing::error!("Edit for `{}` (issue: `{rule_code}`) was rejected because it would produce invalid PHP syntax.", mago_bytes::BytesDisplay(&file.name));
+                            tracing::error!("Edit for `{}` (issue: `{rule_code}`) was rejected because it would produce invalid {} syntax.", mago_bytes::BytesDisplay(&file.name), edit_language.name());
                             tracing::error!("This is a bug in Mago. Please report this issue at {}", ISSUE_URL);
 
                             bugs += 1;
@@ -648,7 +661,7 @@ impl IssueProcessor {
 
                 let fixed_content = editor.finish();
                 if *fixed_content == *file.contents {
-                    return Ok((false, skipped_unsafe, skipped_potentially_unsafe, skipped_at_fail_level, bugs));
+                    return Ok((false, None, skipped_unsafe, skipped_potentially_unsafe, skipped_at_fail_level, bugs));
                 }
 
                 let final_content = if format_after_fix {
@@ -674,10 +687,17 @@ impl IssueProcessor {
 
                 arena.reset();
 
-                let changed = utils::apply_update(&change_log, file, final_content.as_ref(), dry_run, color_choice)?;
-                Ok((changed, skipped_unsafe, skipped_potentially_unsafe, skipped_at_fail_level, bugs))
+                let changed = *file.contents != *final_content;
+                let mut diff = None;
+                if changed && dry_run {
+                    diff = Some((file, utils::render_diff(file, &final_content, color_choice)));
+                } else if changed {
+                    change_log.update(file.id, Cow::Owned(final_content))?;
+                }
+
+                Ok((changed, diff, skipped_unsafe, skipped_potentially_unsafe, skipped_at_fail_level, bugs))
             })
-            .collect::<Result<Vec<(bool, usize, usize, usize, usize)>, Error>>()?;
+            .collect::<Result<_, Error>>()?;
 
         let changed_file_ids = if !dry_run {
             let ids = change_log.changed_file_ids()?;
@@ -692,8 +712,9 @@ impl IssueProcessor {
         let mut total_skipped_potentially_unsafe = 0;
         let mut total_skipped_at_fail_level = 0;
         let mut total_bugs = 0;
+        let mut diffs = Vec::new();
 
-        for (changed, skipped_unsafe, skipped_potentially_unsafe, skipped_at_fail_level, bugs) in results {
+        for (changed, diff, skipped_unsafe, skipped_potentially_unsafe, skipped_at_fail_level, bugs) in results {
             if changed {
                 applied_fix_count += 1;
             }
@@ -701,7 +722,10 @@ impl IssueProcessor {
             total_skipped_potentially_unsafe += skipped_potentially_unsafe;
             total_skipped_at_fail_level += skipped_at_fail_level;
             total_bugs += bugs;
+            diffs.extend(diff);
         }
+
+        utils::print_diffs(diffs);
 
         Ok((
             applied_fix_count,

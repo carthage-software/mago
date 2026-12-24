@@ -12,4 +12,8 @@ enum FloatTypeKind
     case General;
     case UnspecifiedLiteral;
     case Literal;
+    case Finite;
+    case PositiveInfinite;
+    case NegativeInfinite;
+    case Nan;
 }

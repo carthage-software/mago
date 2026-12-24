@@ -168,11 +168,7 @@ impl<I, S, E> HasSpan for Closure<'_, I, S, E> {
     }
 }
 
-impl HasSpan for ClosureUseClauseVariable<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ClosureUseClauseVariable<'_>, span);
 
 impl<'arena, I, S, E> Item<'arena, I, S, E> for Closure<'arena, I, S, E> {
     fn attributes(&self) -> &'arena [Attribute<'arena, I, S, E>] {

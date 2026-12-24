@@ -86,20 +86,9 @@ impl<'arena> Argument<'arena> {
     }
 }
 
-impl HasSpan for ArgumentList<'_> {
-    fn span(&self) -> Span {
-        self.left_parenthesis.join(self.right_parenthesis)
-    }
-}
+mago_span::span_of_fields!(ArgumentList<'_>, left_parenthesis, right_parenthesis);
 
-impl HasSpan for Argument<'_> {
-    fn span(&self) -> Span {
-        match self {
-            Argument::Positional(a) => a.span(),
-            Argument::Named(a) => a.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(Argument<'_>, Positional, Named);
 
 impl HasSpan for PositionalArgument<'_> {
     fn span(&self) -> Span {

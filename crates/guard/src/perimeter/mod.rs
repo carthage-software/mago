@@ -13,7 +13,6 @@ use mago_syntax::cst::FunctionPartialApplication;
 use mago_syntax::cst::Hint;
 use mago_syntax::cst::Implements;
 use mago_syntax::cst::Instantiation;
-use mago_syntax::cst::Namespace;
 use mago_syntax::cst::Property;
 use mago_syntax::cst::StaticMethodCall;
 use mago_syntax::cst::StaticMethodPartialApplication;
@@ -63,14 +62,6 @@ impl DependenciesGuardWalker {
 }
 
 impl<'ast, 'ctx, 'arena> MutWalker<'ast, 'arena, GuardContext<'ctx, 'arena>> for DependenciesGuardWalker {
-    fn walk_in_namespace(&mut self, namespace: &'ast Namespace<'arena>, context: &mut GuardContext<'ctx, 'arena>) {
-        context.set_current_namespace(namespace.name.as_ref().map(mago_syntax::cst::Identifier::value));
-    }
-
-    fn walk_out_namespace(&mut self, _namespace: &'ast Namespace<'arena>, context: &mut GuardContext<'ctx, 'arena>) {
-        context.set_current_namespace(None);
-    }
-
     // Check use statements
     fn walk_in_use(&mut self, r#use: &'ast Use<'arena>, context: &mut GuardContext<'ctx, 'arena>) {
         match &r#use.items {

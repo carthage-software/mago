@@ -1,7 +1,7 @@
 <?php
 
 /**
- * @return 1
+ * @return int<1, 17>
  */
 function y1(): int
 {
@@ -13,7 +13,7 @@ function y1(): int
 }
 
 /**
- * @return 17
+ * @return int<1, 17>
  */
 function y2(): int
 {

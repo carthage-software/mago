@@ -79,10 +79,13 @@ where
             let asterisk = self.stream.consume_span()?;
 
             if self.is_at_member_identifier() {
-                MemberReferenceSelector::EndsWith(
-                    asterisk,
-                    Identifier::from_token(self.eat_member_identifier()?, file_id),
-                )
+                let member_identifier = Identifier::from_token(self.eat_member_identifier()?, file_id);
+
+                if self.stream.is_at(TokenKind::Asterisk) {
+                    MemberReferenceSelector::Contains(asterisk, member_identifier, self.stream.consume_span()?)
+                } else {
+                    MemberReferenceSelector::EndsWith(asterisk, member_identifier)
+                }
             } else {
                 MemberReferenceSelector::Wildcard(asterisk)
             }

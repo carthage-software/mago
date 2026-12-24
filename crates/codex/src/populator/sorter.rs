@@ -65,13 +65,17 @@ fn visit(
         }
 
         for required in &metadata.require_extends {
-            if let Some(required) = dependency_to_repopulate(*required, codebase, class_likes_to_repopulate) {
+            if let Some(required) = dependency_to_repopulate(*required, codebase, class_likes_to_repopulate)
+                && !inherits(required, class_like, codebase, class_likes_to_repopulate)
+            {
                 visit(required, codebase, class_likes_to_repopulate, seen, sorted);
             }
         }
 
         for required in &metadata.require_implements {
-            if let Some(required) = dependency_to_repopulate(*required, codebase, class_likes_to_repopulate) {
+            if let Some(required) = dependency_to_repopulate(*required, codebase, class_likes_to_repopulate)
+                && !inherits(required, class_like, codebase, class_likes_to_repopulate)
+            {
                 visit(required, codebase, class_likes_to_repopulate, seen, sorted);
             }
         }
@@ -86,4 +90,38 @@ fn visit(
     }
 
     sorted.push(class_like);
+}
+
+fn inherits(
+    class_like: Word,
+    ancestor: Word,
+    codebase: &CodebaseMetadata,
+    class_likes_to_repopulate: &WordSet,
+) -> bool {
+    let mut pending = vec![class_like];
+    let mut walked = WordSet::default();
+    while let Some(name) = pending.pop() {
+        if name == ancestor {
+            return true;
+        }
+
+        if !walked.insert(name) {
+            continue;
+        }
+
+        let Some(metadata) = codebase.class_likes.get(&name) else {
+            continue;
+        };
+
+        pending.extend(
+            metadata
+                .direct_parent_class
+                .iter()
+                .chain(&metadata.used_traits)
+                .chain(&metadata.direct_parent_interfaces)
+                .filter_map(|dependency| dependency_to_repopulate(*dependency, codebase, class_likes_to_repopulate)),
+        );
+    }
+
+    false
 }

@@ -139,17 +139,23 @@ reason = "Controllers must stay in the HTTP layer."
 [[guard.perimeter.restrictions]]
 dependency = "Illuminate\\Foundation\\Bus\\Dispatchable"
 deny-from = ["App\\"]
+
+[[guard.perimeter.restrictions]]
+dependency = "App\\Billing\\"
+not-dependency = ["App\\Billing\\Application\\", "App\\Billing\\Domain\\Event\\*Event"]
+allow-from = ["App\\Billing\\"]
 ```
 
 | Clé | Description |
 | :--- | :--- |
 | `dependency` | Sélecteur de symbole requis. Accepte un nom pleinement qualifié exact, un espace de noms se terminant par `\` ou un motif glob. |
+| `not-dependency` | Liste optionnelle de sélecteurs de symbole excluant les dépendances qui correspondraient autrement à `dependency`. |
 | `allow-from` | Motifs optionnels d'espaces de noms sources. Lorsque la liste n'est pas vide, les dépendances correspondantes ne sont autorisées que depuis ces espaces de noms. |
 | `deny-from` | Motifs optionnels d'espaces de noms sources. Les dépendances correspondantes sont interdites depuis ces espaces de noms. |
 | `kinds` | Filtre optionnel sur le type de dépendance. Valeurs : `class-like`, `function`, `constant`, `attribute`. Une liste vide s'applique à tous les types. |
 | `reason` | Explication optionnelle affichée dans les messages d'erreur. |
 
-Les restrictions sont évaluées avant les règles `permit` ordinaires et le layering ; une permission ne peut donc pas remplacer une restriction. Si `allow-from` et `deny-from` correspondent tous les deux, `deny-from` l'emporte. Une correspondance avec `allow-from` satisfait uniquement la restriction ; les règles de périmètre ordinaires et le layering doivent toujours autoriser la dépendance lorsqu'ils sont configurés. Une configuration qui ne contient que des restrictions autorise les dépendances sans rapport ; les restrictions ne créent pas une liste d'autorisation implicite.
+Les restrictions sont évaluées avant les règles `permit` ordinaires et le layering ; une permission ne peut donc pas remplacer une restriction. Une dépendance qui correspond à `not-dependency` n'est pas du tout vérifiée par cette restriction ; une autre restriction peut toujours la cibler. Si `allow-from` et `deny-from` correspondent tous les deux, `deny-from` l'emporte. Une correspondance avec `allow-from` satisfait uniquement la restriction ; les règles de périmètre ordinaires et le layering doivent toujours autoriser la dépendance lorsqu'ils sont configurés. Une configuration qui ne contient que des restrictions autorise les dépendances sans rapport ; les restrictions ne créent pas une liste d'autorisation implicite.
 
 ## Guard structurel
 

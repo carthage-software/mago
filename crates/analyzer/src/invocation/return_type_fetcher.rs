@@ -1,10 +1,16 @@
 use mago_allocator::Arena;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::atomic::object::named::TNamedObject;
+use mago_codex::ttype::comparator::ComparisonResult;
+use mago_codex::ttype::comparator::union_comparator::is_contained_by;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::union::TUnion;
+use mago_codex::ttype::wrap_atomic;
 use mago_word::WordMap;
+use mago_word::word;
 
 use crate::artifacts::AnalysisArtifacts;
 use crate::context::Context;
@@ -24,8 +30,13 @@ pub fn fetch_invocation_return_type<'ctx, 'arena, A>(
 where
     A: Arena,
 {
-    if let Some(return_type) = fetch_invocation_provider_return_type(context, block_context, artifacts, invocation) {
-        return Ok(return_type);
+    if let Some(mut return_type) = fetch_invocation_provider_return_type(context, block_context, artifacts, invocation)
+    {
+        if invocation.target.get_function_like_metadata().is_some_and(|metadata| metadata.flags.is_by_reference()) {
+            return_type.set_by_reference(true);
+        }
+
+        return Ok(return_type.with_from_docblock(parameters.values().any(TUnion::from_docblock)));
     }
 
     Ok(fetch_declared_invocation_return_type(context, invocation, template_result, parameters))
@@ -67,6 +78,7 @@ where
         context.source_file,
         block_context,
         artifacts,
+        context.settings,
         identifier,
         invocation,
         context.external_analysis_session,
@@ -115,13 +127,68 @@ where
                 && !docblock_return.type_union.has_iterable()
                 && !docblock_return.type_union.has_mixed()))
     {
-        Some(native_return.type_union.clone())
+        (Some(native_return.type_union.clone()), true)
     } else {
-        invocation.target.get_return_type().cloned()
+        (invocation.target.get_return_type().cloned(), false)
+    };
+    let (target_return_type, uses_native_return) = target_return_type;
+
+    let from_docblock = match invocation.target.get_function_like_metadata() {
+        Some(metadata) => match metadata.return_type_metadata.as_ref() {
+            Some(return_metadata) if return_metadata.type_union.types.iter().any(TAtomic::is_conditional) => {
+                parameters.values().any(TUnion::from_docblock)
+            }
+            Some(return_metadata) => {
+                return_metadata.from_docblock
+                    && !metadata.flags.is_built_in()
+                    && !uses_native_return
+                    && metadata
+                        .return_type_declaration_metadata
+                        .as_ref()
+                        .is_none_or(|native| native.type_union != return_metadata.type_union)
+            }
+            None => false,
+        },
+        None => false,
     };
 
     let mut resulting_type = if let Some(return_type) = target_return_type {
-        resolve_invocation_type(context, invocation, template_result, parameters, return_type)
+        let declared_return_type = return_type.clone();
+        let mut resulting_type = resolve_invocation_type(context, invocation, template_result, parameters, return_type);
+        read_void_template_as_null(&declared_return_type, &mut resulting_type);
+
+        if let [TAtomic::Object(TObject::Named(declared))] = declared_return_type.types.as_ref()
+            && declared.is_this
+            && let Some(this_out_type) = invocation
+                .target
+                .get_function_like_metadata()
+                .and_then(|metadata| metadata.method_metadata.as_ref())
+                .and_then(|method| method.this_out_type.as_ref())
+        {
+            let this_out_type = resolve_invocation_type(
+                context,
+                invocation,
+                template_result,
+                parameters,
+                this_out_type.type_union.clone(),
+            );
+
+            if is_contained_by(
+                context.codebase,
+                &this_out_type,
+                &resulting_type,
+                false,
+                false,
+                false,
+                &mut ComparisonResult::default(),
+            ) {
+                resulting_type.types = this_out_type.types;
+            }
+        }
+
+        resulting_type
+    } else if invocation.target.get_function_like_metadata().is_some_and(|metadata| metadata.flags.has_yield()) {
+        wrap_atomic(TAtomic::Object(TObject::Named(TNamedObject::new(word("Generator")))))
     } else {
         get_mixed()
     };
@@ -132,5 +199,19 @@ where
         resulting_type.set_by_reference(true);
     }
 
-    resulting_type
+    resulting_type.with_from_docblock(from_docblock)
+}
+
+/// A template bound to `void` (`Generator<..., void>::getReturn()`) gives the caller null.
+pub(crate) fn read_void_template_as_null(declared: &TUnion, resolved: &mut TUnion) {
+    let is_void = |atomic: &TAtomic| matches!(atomic, TAtomic::Void);
+    if declared.types.iter().any(is_void) || !resolved.types.iter().any(is_void) {
+        return;
+    }
+
+    for atomic in resolved.types.to_mut() {
+        if is_void(atomic) {
+            *atomic = TAtomic::Null;
+        }
+    }
 }

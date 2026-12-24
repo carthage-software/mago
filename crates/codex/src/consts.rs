@@ -9,7 +9,8 @@ pub const MAX_ENUM_CASES_FOR_ANALYSIS: usize = 200;
 ///
 /// Objects are normally always truthy, but an instance of one of these classes
 /// is neither always truthy nor always falsy. For example, an empty
-/// `SimpleXMLElement` casts to `false`.
+/// `SimpleXMLElement` and a zero `GMP` cast to `false`.
 ///
 /// Names are matched case-insensitively.
-pub const POSSIBLY_FALSY_CLASS_NAMES: &[&[u8]] = &[b"SimpleXMLElement", b"SimpleXMLIterator"];
+pub const POSSIBLY_FALSY_CLASS_NAMES: &[&[u8]] =
+    &[b"SimpleXMLElement", b"SimpleXMLIterator", b"GMP", b"BcMath\\Number", b"MongoDB\\BSON\\Int64"];

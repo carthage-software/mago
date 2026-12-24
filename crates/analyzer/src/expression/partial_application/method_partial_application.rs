@@ -1,11 +1,12 @@
 use mago_allocator::Arena;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
+use mago_codex::ttype::TType;
+use mago_codex::ttype::TypeRef;
+use mago_codex::ttype::expander::TypeExpansionOptions;
+use mago_codex::ttype::expander::expand_union;
 use mago_codex::ttype::expander::get_parameter_dependent_signature_of_function_like_identifier;
 use mago_codex::ttype::expander::get_signature_of_function_like_identifier;
-use mago_codex::ttype::get_mixed_closure;
-use mago_codex::ttype::get_never;
 use mago_codex::ttype::template::TemplateResult;
-use mago_codex::ttype::union::TUnion;
 use mago_span::HasSpan;
 use mago_syntax::cst::MethodPartialApplication;
 use mago_word::WordMap;
@@ -16,8 +17,11 @@ use crate::artifacts::AnalysisArtifacts;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::partial_application::combine_partial_application_closures;
 use crate::expression::partial_application::create_closure_from_first_class_callable;
 use crate::expression::partial_application::create_closure_from_partial_application;
+use crate::expression::partial_application::establish_unresolved_methods;
+use crate::expression::partial_application::report_deprecated_first_class_callable;
 use crate::invocation::Invocation;
 use crate::invocation::InvocationArgumentsSource;
 use crate::invocation::InvocationTarget;
@@ -39,7 +43,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for MethodPartialApplication<'arena>
     where
         A: Arena,
     {
-        let method_resolution = resolve_method_targets(
+        let mut method_resolution = resolve_method_targets(
             context,
             block_context,
             artifacts,
@@ -48,6 +52,15 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for MethodPartialApplication<'arena>
             false,
             self.arrow.span(),
             self.span(),
+        )?;
+
+        let has_external_target = establish_unresolved_methods(
+            context,
+            artifacts,
+            &mut method_resolution,
+            &self.argument_list,
+            self.span(),
+            MethodInvocationKind::Instance,
         )?;
 
         for resolved_method in &method_resolution.resolved_methods {
@@ -60,6 +73,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for MethodPartialApplication<'arena>
             );
         }
 
+        let has_invalid_target = method_resolution.has_invalid_target;
         let resulting_type = if self.argument_list.is_first_class_callable() {
             let mut closure_types = Vec::new();
             for resolved_method in method_resolution.resolved_methods {
@@ -68,13 +82,44 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for MethodPartialApplication<'arena>
                     resolved_method.method_identifier.get_method_name(),
                 );
 
-                let Some(signature) = get_signature_of_function_like_identifier(&identifier, context.codebase) else {
+                let signature_identifier = FunctionLikeIdentifier::Method(
+                    resolved_method.classname,
+                    resolved_method.method_identifier.get_method_name(),
+                );
+
+                let Some(mut signature) =
+                    get_signature_of_function_like_identifier(&signature_identifier, context.codebase)
+                else {
                     continue;
                 };
 
                 let Some(method_metadata) = context.codebase.get_function_like(&identifier) else {
                     continue;
                 };
+
+                // `static` in the return type, also nested (`list<static>`), is the receiver, with its type arguments.
+                if let Some(declared_return_type) = &method_metadata.return_type_metadata
+                    && declared_return_type.type_union.types.iter().any(|atomic| {
+                        atomic.is_static()
+                            || atomic
+                                .get_all_child_nodes()
+                                .into_iter()
+                                .any(|node| matches!(node, TypeRef::Atomic(nested) if nested.is_static()))
+                    })
+                    && let Some(return_type) = signature.get_return_type_mut()
+                {
+                    let mut expanded = declared_return_type.type_union.clone();
+                    expand_union(
+                        context.codebase,
+                        &mut expanded,
+                        &TypeExpansionOptions {
+                            self_class: Some(resolved_method.classname),
+                            static_class_type: resolved_method.static_class_type.clone(),
+                            ..Default::default()
+                        },
+                    );
+                    *return_type = expanded;
+                }
 
                 let class_metadata = context
                     .codebase
@@ -107,11 +152,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for MethodPartialApplication<'arena>
                 closure_types.push(create_closure_from_first_class_callable(context, signature, &template_result));
             }
 
-            if closure_types.is_empty() {
-                if method_resolution.has_invalid_target { get_never() } else { get_mixed_closure() }
-            } else {
-                TUnion::from_vec(closure_types)
-            }
+            combine_partial_application_closures(closure_types, has_external_target, has_invalid_target)
         } else {
             let mut closure_types = Vec::new();
             for resolved_method in method_resolution.resolved_methods {
@@ -186,12 +227,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for MethodPartialApplication<'arena>
                 ));
             }
 
-            if closure_types.is_empty() {
-                if method_resolution.has_invalid_target { get_never() } else { get_mixed_closure() }
-            } else {
-                TUnion::from_vec(closure_types)
-            }
+            combine_partial_application_closures(closure_types, has_external_target, has_invalid_target)
         };
+
+        if self.argument_list.is_first_class_callable() {
+            report_deprecated_first_class_callable(context, block_context, &resulting_type, self.span());
+        }
 
         artifacts.set_expression_type(self, resulting_type);
 

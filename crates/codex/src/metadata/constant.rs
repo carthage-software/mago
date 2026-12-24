@@ -2,7 +2,6 @@ use mago_php_version::PHPVersion;
 use mago_php_version::PHPVersionRange;
 
 use mago_reporting::Issue;
-use mago_span::HasSpan;
 use mago_span::Span;
 use mago_word::Word;
 
@@ -92,8 +91,4 @@ impl ConstantMetadata {
     }
 }
 
-impl HasSpan for ConstantMetadata {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ConstantMetadata, span);

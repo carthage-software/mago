@@ -42,5 +42,6 @@ function test_shape_access(array $data, string $key): mixed
  */
 function test_list_with_known_elements_literal_union(array $items, int $index): string
 {
+    // @mago-expect analysis:redundant-condition-given-docblock-type
     return $items[$index] ?? 'fallback';
 }

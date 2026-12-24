@@ -10,14 +10,17 @@ function test_isset_on_proc_open_pipes(): void
         return;
     }
 
+    // @mago-expect analysis:redundant-condition
     if (isset($pipes[0])) {
         echo 'stdin';
     }
 
+    // @mago-expect analysis:redundant-condition
     if (isset($pipes[1])) {
         echo 'stdout';
     }
 
+    // @mago-expect analysis:redundant-condition
     if (isset($pipes[2])) {
         echo 'stderr';
     }

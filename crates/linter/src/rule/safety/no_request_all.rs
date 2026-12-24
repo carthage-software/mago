@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -42,30 +41,13 @@ pub struct NoRequestAllRule {
     cfg: NoRequestAllConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoRequestAllConfig {
-    pub level: Level,
-}
-
-impl Default for NoRequestAllConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for NoRequestAllConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoRequestAllConfig, Level::Warning);
 
 impl LintRule for NoRequestAllRule {
     type Config = NoRequestAllConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Request All",
             code: "no-request-all",
             description: indoc! {"
@@ -119,15 +101,11 @@ impl LintRule for NoRequestAllRule {
             category: Category::Safety,
 
             requirements: RuleRequirements::Integration(Integration::Laravel),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Function, NodeKind::Method, NodeKind::Closure];
-
-        TARGETS
+        &[NodeKind::Function, NodeKind::Method, NodeKind::Closure]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

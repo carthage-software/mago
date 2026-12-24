@@ -67,20 +67,9 @@ impl<'arena> Namespace<'arena> {
     }
 }
 
-impl HasSpan for Namespace<'_> {
-    fn span(&self) -> Span {
-        self.namespace.span().join(self.body.span())
-    }
-}
+mago_span::span_of_fields!(Namespace<'_>, namespace, body);
 
-impl HasSpan for NamespaceBody<'_> {
-    fn span(&self) -> Span {
-        match self {
-            NamespaceBody::Implicit(body) => body.span(),
-            NamespaceBody::BraceDelimited(body) => body.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(NamespaceBody<'_>, Implicit, BraceDelimited);
 
 impl HasSpan for NamespaceImplicitBody<'_> {
     fn span(&self) -> Span {

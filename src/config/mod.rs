@@ -107,6 +107,7 @@ use crate::config::guard::GuardConfiguration;
 use crate::config::linter::LinterConfiguration;
 use crate::config::parser::ParserConfiguration;
 use crate::config::source::SourceConfiguration;
+use crate::config::twig::TwigConfiguration;
 use crate::consts::*;
 use crate::error::Error;
 use crate::version_check::VersionDriftFailLevel;
@@ -118,6 +119,9 @@ pub mod guard;
 pub mod linter;
 pub mod parser;
 pub mod source;
+pub mod twig;
+pub mod twig_formatter;
+pub mod twig_linter;
 
 /// Default value for threads configuration field.
 fn default_threads() -> usize {
@@ -319,6 +323,10 @@ pub struct Configuration {
     /// if not specified in the config file.
     #[serde(default)]
     pub formatter: FormatterConfiguration,
+
+    /// Settings for the standalone Twig commands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twig: Option<TwigConfiguration>,
 
     /// Type analyzer service configuration.
     ///
@@ -631,6 +639,7 @@ impl Configuration {
             linter: LinterConfiguration::default(),
             parser: ParserConfiguration::default(),
             formatter: FormatterConfiguration::default(),
+            twig: None,
             analyzer: AnalyzerConfiguration::default(),
             guard: GuardConfiguration::default(),
             editor_url: None,
@@ -647,7 +656,7 @@ impl Configuration {
     /// so that only applicable rules are shown in the output.
     #[must_use]
     pub fn to_filtered_value(&self) -> Value {
-        serde_json::json!({
+        let mut value = serde_json::json!({
             "version": self.version,
             "threads": self.threads,
             "stack-size": self.stack_size,
@@ -662,7 +671,13 @@ impl Configuration {
             "formatter": self.formatter.to_value(),
             "analyzer": self.analyzer,
             "guard": self.guard,
-        })
+        });
+
+        if let Some(twig) = &self.twig {
+            value["twig"] = serde_json::json!(twig);
+        }
+
+        value
     }
 
     /// Normalizes and validates configuration values.
@@ -763,6 +778,13 @@ impl Configuration {
             let resolved = if b.is_relative() { self.source.workspace.join(&b) } else { b };
             tracing::debug!("Linter baseline configuration from {}.", resolved.display());
             self.linter.baseline = Some(resolved);
+        }
+
+        if let Some(linter) = self.twig.as_mut().and_then(|twig| twig.linter.as_mut())
+            && let Some(baseline) = linter.baseline.take()
+        {
+            linter.baseline =
+                Some(if baseline.is_relative() { self.source.workspace.join(baseline) } else { baseline });
         }
 
         if let Some(b) = self.guard.baseline.take() {

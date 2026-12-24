@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -23,30 +22,13 @@ pub struct NoHashCommentRule {
     cfg: NoHashCommentConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoHashCommentConfig {
-    pub level: Level,
-}
-
-impl Default for NoHashCommentConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for NoHashCommentConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoHashCommentConfig, Level::Warning);
 
 impl LintRule for NoHashCommentRule {
     type Config = NoHashCommentConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Hash Comment",
             code: "no-hash-comment",
             description: indoc! {"
@@ -66,15 +48,11 @@ impl LintRule for NoHashCommentRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

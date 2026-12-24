@@ -6,6 +6,8 @@
 
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::int::TInteger;
+use mago_codex::ttype::get_never;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -16,13 +18,74 @@ use mago_syntax::cst::FunctionCall;
 
 use crate::code::IssueCode;
 use crate::plugin::context::HookContext;
+use crate::plugin::context::InvocationInfo;
+use crate::plugin::context::ProviderContext;
 use crate::plugin::hook::FunctionCallHook;
 use crate::plugin::hook::HookResult;
 use crate::plugin::provider::Provider;
 use crate::plugin::provider::ProviderMeta;
+use crate::plugin::provider::function::FunctionReturnTypeProvider;
+use crate::plugin::provider::function::FunctionTarget;
 
 #[derive(Default)]
 pub struct IntdivHook;
+
+/// Types `intdiv()` of two bounded ints as the range between its corners.
+///
+/// Truncating division moves one way in each argument while the divisor keeps its sign. Under
+/// `strict-arithmetic` an open bound is `PHP_INT_MIN` or `PHP_INT_MAX`.
+#[derive(Default)]
+pub struct IntdivProvider;
+
+impl Provider for IntdivProvider {
+    fn meta() -> &'static ProviderMeta {
+        static META: ProviderMeta =
+            ProviderMeta::new("php::math::intdiv::range", "intdiv", "Returns the int range of an integer division");
+
+        &META
+    }
+}
+
+impl FunctionReturnTypeProvider for IntdivProvider {
+    fn targets() -> FunctionTarget {
+        FunctionTarget::Exact(b"intdiv")
+    }
+
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        if ctx.get_expression_type(call.get_argument(1, &[b"num2"])?).is_some_and(is_definitely_zero) {
+            return Some(get_never());
+        }
+
+        let strict = ctx.settings().strict_arithmetic;
+        let bounds = |index: usize, name: &[u8]| {
+            let integer = ctx.get_expression_type(call.get_argument(index, &[name])?)?.get_single_int()?;
+            let (minimum, maximum) = integer.get_bounds();
+            if strict {
+                Some((minimum.unwrap_or(i64::MIN), maximum.unwrap_or(i64::MAX)))
+            } else {
+                Some((minimum?, maximum?))
+            }
+        };
+
+        let dividends: [i64; 2] = bounds(0, b"num1")?.into();
+        let (smallest, largest) = bounds(1, b"num2")?;
+        let corners = [smallest, -1, 1, largest]
+            .into_iter()
+            .filter(|divisor| *divisor != 0 && (smallest..=largest).contains(divisor))
+            .flat_map(|divisor| dividends.map(|dividend| i128::from(dividend) / i128::from(divisor)));
+        // `intdiv(PHP_INT_MIN, -1)` throws instead of returning `PHP_INT_MAX + 1`.
+        let minimum = corners.clone().min()? as i64;
+        let maximum = corners.max()?.min(i128::from(i64::MAX)) as i64;
+
+        let integer = if strict {
+            TInteger::from_bounds((minimum != i64::MIN).then_some(minimum), (maximum != i64::MAX).then_some(maximum))
+        } else {
+            TInteger::from_bounds(Some(minimum), Some(maximum))
+        };
+
+        Some(TUnion::from_atomic(TAtomic::Scalar(TScalar::Integer(integer))))
+    }
+}
 
 impl Provider for IntdivHook {
     fn meta() -> &'static ProviderMeta {
@@ -78,7 +141,7 @@ fn lookup_divisor_argument<'arena>(call: &FunctionCall<'arena>) -> Option<&'aren
                     return Some(arg.value);
                 }
             }
-            Argument::Named(arg) if arg.name.value == b"divisor" => {
+            Argument::Named(arg) if arg.name.value == b"num2" => {
                 return Some(arg.value);
             }
             Argument::Named(_) => {}

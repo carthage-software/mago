@@ -60,7 +60,7 @@ impl LintRule for StringStyleRule {
     type Config = StringStyleConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "String Style",
             code: "string-style",
             description: indoc! {"
@@ -98,15 +98,11 @@ impl LintRule for StringStyleRule {
             "#},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Binary, NodeKind::CompositeString];
-
-        TARGETS
+        &[NodeKind::Binary, NodeKind::CompositeString]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

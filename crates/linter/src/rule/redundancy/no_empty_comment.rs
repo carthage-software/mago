@@ -52,7 +52,7 @@ impl LintRule for NoEmptyCommentRule {
     type Config = NoEmptyCommentConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Empty Comment",
             code: "no-empty-comment",
             description: indoc! {"
@@ -80,15 +80,11 @@ impl LintRule for NoEmptyCommentRule {
             category: Category::Redundancy,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Program];
-
-        TARGETS
+        &[NodeKind::Program]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -1,9 +1,10 @@
 use crate::cst::Do;
+use crate::cst::Keyword;
 use crate::cst::Statement;
 use crate::error::ParseError;
 use crate::parser::Parser;
-use crate::token::TwigToken;
 use mago_allocator::prelude::*;
+use mago_span::Span;
 
 impl<'arena, A> Parser<'_, 'arena, A>
 where
@@ -11,11 +12,9 @@ where
 {
     pub(crate) fn parse_do(
         &mut self,
-        open_tag_tok: TwigToken<'arena>,
-        keyword_tok: TwigToken<'arena>,
+        open_tag: Span,
+        keyword: Keyword<'arena>,
     ) -> Result<Statement<'arena>, ParseError<'arena>> {
-        let open_tag = self.stream.span_of(&open_tag_tok);
-        let keyword = self.keyword_from(&keyword_tok);
         let expression = self.parse_expression()?;
         let close_tag = self.stream.expect_block_end()?;
         Ok(Statement::Do(Do { open_tag, keyword, expression, close_tag }))

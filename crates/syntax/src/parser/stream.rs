@@ -8,6 +8,7 @@ use mago_span::Position;
 use mago_span::Span;
 use mago_syntax_core::parser::LookaheadBuf;
 
+use crate::T;
 use crate::cst::sequence::Sequence;
 use crate::cst::trivia::Trivia;
 use crate::cst::trivia::TriviaKind;
@@ -265,6 +266,73 @@ where
         std::mem::swap(&mut self.trivia, &mut trivia);
 
         Sequence::new(trivia)
+    }
+
+    /// Reports whether the `{` at lookahead 0 closes as a legacy `$s{0}` offset: its matching `}`
+    /// comes before any `;` or statement keyword directly inside it and it is not empty. Otherwise
+    /// the brace opens a block, as in `if ($a {` with the `)` missing, and the caller must leave
+    /// it alone.
+    ///
+    /// Scans a clone of the lexer, so nothing is consumed. Only called once an expression that
+    /// PHP 7 could dereference is followed by `{`, which in PHP 8 code only happens on typos.
+    pub fn is_at_brace_offset(&mut self) -> bool {
+        if !matches!(self.peek_kind(0), Ok(Some(T!["{"]))) {
+            return false;
+        }
+
+        let mut lexer = self.lexer.clone();
+        let buffered = (0..self.buffer.len()).filter_map(|index| self.buffer.get(index)).map(Ok);
+        let rest = std::iter::from_fn(|| lexer.advance())
+            .filter(|token| !matches!(token, Ok(token) if token.kind.is_trivia()));
+
+        let mut depth = 0usize;
+        for (index, token) in buffered.chain(rest).enumerate() {
+            let Ok(token) = token else {
+                return false;
+            };
+
+            match token.kind {
+                T!["{" | "(" | "[" | "${" | "#["] => depth += 1,
+                T!["}"] if index == 1 => return false,
+                T!["}" | ")" | "]"] => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return matches!(token.kind, T!["}"]);
+                    }
+                }
+                T![";" | "?>"] if depth == 1 => return false,
+                // Statement keywords cannot appear directly inside an offset expression; seeing
+                // one means the brace opens a block whose statements carry their own braces.
+                T!["if"
+                    | "elseif"
+                    | "else"
+                    | "while"
+                    | "do"
+                    | "for"
+                    | "foreach"
+                    | "switch"
+                    | "return"
+                    | "echo"
+                    | "break"
+                    | "continue"
+                    | "goto"
+                    | "try"
+                    | "global"
+                    | "unset"
+                    | "declare"
+                    | "const"
+                    | "namespace"
+                    | "interface"
+                    | "trait"]
+                    if depth == 1 =>
+                {
+                    return false;
+                }
+                _ => {}
+            }
+        }
+
+        false
     }
 
     /// Fills the token buffer until at least `n` tokens are available, unless the lexer returns EOF.

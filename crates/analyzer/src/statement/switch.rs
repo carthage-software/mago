@@ -5,7 +5,12 @@ use foldhash::HashMap;
 use mago_algebra::AssertionMap;
 use mago_algebra::clause::Clause;
 use mago_allocator::Arena;
+use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::TType;
+use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::float::TFloat;
+use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combine_union_types_rc;
 use mago_codex::ttype::combiner::CombinerOptions;
@@ -17,6 +22,7 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::Access;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Statement;
 use mago_syntax::cst::Switch;
@@ -53,7 +59,10 @@ use crate::statement::analyze_statements;
 use crate::utils::expression::get_expression_id;
 use crate::utils::expression::get_root_expression_id;
 use crate::utils::misc::check_for_paradox;
+use crate::utils::misc::unwrap_expression;
 use crate::utils::symbol_existence::extract_function_constant_existence;
+
+const SATURATED_CASE_LIMIT: usize = 200;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for Switch<'arena> {
     fn analyze<'ctx, A>(
@@ -81,6 +90,8 @@ where
     new_locals: Option<WordMap<Rc<TUnion>>>,
     redefined_variables: Option<WordMap<Rc<TUnion>>>,
     possibly_redefined_variables: Option<WordMap<Rc<TUnion>>>,
+    unset_variables: Option<WordSet>,
+    possibly_unset_variables: WordSet,
     leftover_statement_groups: Vec<(Vec<Statement<'arena>>, bool)>,
     leftover_case_equality_expression: Option<Expression<'arena>>,
     has_fallthrough: bool,
@@ -93,6 +104,7 @@ where
     reachable_case_statements: Vec<bool>,
     seen_case_condition_types: Vec<(Rc<TUnion>, Span)>,
     has_default_case: bool,
+    has_always_matching_case: bool,
 }
 
 impl<'anlyz, 'ctx, 'arena, A> SwitchAnalyzer<'anlyz, 'ctx, 'arena, A>
@@ -115,6 +127,8 @@ where
             new_locals: None,
             redefined_variables: None,
             possibly_redefined_variables: None,
+            unset_variables: None,
+            possibly_unset_variables: WordSet::default(),
             leftover_statement_groups: vec![],
             leftover_case_equality_expression: None,
             has_fallthrough: false,
@@ -127,6 +141,7 @@ where
             reachable_case_statements: vec![],
             seen_case_condition_types: vec![],
             has_default_case: false,
+            has_always_matching_case: false,
         }
     }
 
@@ -235,6 +250,7 @@ where
             all_options_exit &= fallthrough_exits;
         }
         let is_exhaustive = self.has_default_case
+            || self.has_always_matching_case
             || self.running_else_context.locals.get(&subject_id).is_some_and(|t| t.is_never())
             || root_subject_id
                 .as_ref()
@@ -271,10 +287,20 @@ where
                         .is_some_and(|id| final_else_context.locals.get(id).is_some_and(|t| t.is_never()))
             };
 
+        if all_options_exit && !is_exhaustive {
+            for (variable_id, variable_type) in &self.running_else_context.locals {
+                if self.block_context.locals.get(variable_id).is_some_and(|existing| existing != variable_type) {
+                    self.block_context.locals.insert(*variable_id, Rc::clone(variable_type));
+                }
+            }
+        }
+
         let mut possibly_redefined_vars = self.possibly_redefined_variables.unwrap_or_default();
         if let Some(new_locals) = self.new_locals {
             possibly_redefined_vars.retain(|k, _| !new_locals.contains_key(k));
             if is_exhaustive {
+                let offset = switch.start_position().offset;
+                self.new_assigned_variable_ids.extend(new_locals.keys().map(|variable_id| (*variable_id, offset)));
                 self.block_context.locals.extend(new_locals);
             } else {
                 for (var_id, var_type) in new_locals {
@@ -288,12 +314,24 @@ where
 
         if let Some(redefined_vars) = self.redefined_variables {
             if is_exhaustive {
+                let offset = switch.start_position().offset;
+                self.new_assigned_variable_ids.extend(redefined_vars.keys().map(|variable_id| (*variable_id, offset)));
                 possibly_redefined_vars.retain(|k, _| !redefined_vars.contains_key(k));
                 self.block_context.locals.extend(redefined_vars.iter().map(|(k, v)| (*k, Rc::clone(v))));
             } else {
                 for (var_id, var_type) in redefined_vars {
                     possibly_redefined_vars.insert(var_id, var_type);
                 }
+            }
+        }
+
+        let unset_variables = self.unset_variables.unwrap_or_default();
+        for variable_id in self.possibly_unset_variables {
+            if is_exhaustive && unset_variables.contains(&variable_id) {
+                self.block_context.remove_variable(variable_id.as_bytes(), true, self.context);
+            } else if let Some(variable_type) = self.block_context.locals.get_mut(&variable_id) {
+                Rc::make_mut(variable_type).set_possibly_undefined(true, None);
+                self.block_context.possibly_undefined_variable_ids.insert(variable_id);
             }
         }
 
@@ -394,6 +432,7 @@ where
             has_ending_statements || (!case_actions.is_empty() && !case_actions.contains(ControlAction::None));
 
         let mut case_block_context = original_block_context.clone();
+        let mut condition_assigned_variables = WordSet::default();
 
         let mut case_equality_expression = None;
 
@@ -434,15 +473,71 @@ where
         let mut case_statements_are_reachable = self.has_reachable_fallthrough || case_has_direct_entry;
 
         if let Some(case_condition) = switch_case.expression() {
+            let mut condition_context = None;
+            let reads_variables = !matches!(
+                unwrap_expression(case_condition),
+                Expression::Literal(_)
+                    | Expression::ConstantAccess(_)
+                    | Expression::Access(Access::ClassConstant(_))
+                    | Expression::MagicConstant(_)
+            );
+            if !self.negated_clauses.is_empty()
+                && (original_subject_type.is_true()
+                    || (reads_variables && self.negated_clauses.len() < SATURATED_CASE_LIMIT))
+            {
+                let mut negated_context = self.block_context.clone();
+                let (assertions, active_assertions) = mago_algebra::find_satisfying_assignments_iter(
+                    self.negated_clauses.iter(),
+                    None,
+                    &mut WordSet::default(),
+                );
+
+                reconcile_keyed_types(
+                    self.context,
+                    &assertions,
+                    active_assertions,
+                    &mut negated_context,
+                    &mut WordSet::default(),
+                    &WordSet::default(),
+                    &case_condition.span(),
+                    false,
+                    false,
+                );
+
+                condition_context = Some(negated_context);
+            }
+
             let mut has_non_duplicate_empty_case = false;
             for previous_empty_case in previous_empty_cases {
-                previous_empty_case.expression.analyze(self.context, self.block_context, self.artifacts)?;
+                let previous_context = condition_context.as_mut().unwrap_or(&mut *self.block_context);
+                previous_empty_case.expression.analyze(self.context, previous_context, self.artifacts)?;
                 if !self.check_for_duplicate_case_condition(previous_empty_case.expression, true) {
                     has_non_duplicate_empty_case = true;
                 }
+
+                if let Some(condition_type) = self.artifacts.get_rc_expression_type(previous_empty_case.expression)
+                    && !case_can_match(self.context.codebase, original_subject_type.as_ref(), condition_type.as_ref())
+                {
+                    report_never_matching_switch_case(
+                        self.context,
+                        previous_empty_case.expression.span(),
+                        condition_type,
+                        switch.expression.span(),
+                        &original_subject_type,
+                    );
+                }
             }
 
-            case_condition.analyze(self.context, self.block_context, self.artifacts)?;
+            if let Some(mut condition_context) = condition_context {
+                case_condition.analyze(self.context, &mut condition_context, self.artifacts)?;
+                condition_assigned_variables =
+                    copy_condition_assignments(original_block_context, &condition_context, &mut case_block_context);
+            } else {
+                case_condition.analyze(self.context, self.block_context, self.artifacts)?;
+                condition_assigned_variables =
+                    copy_condition_assignments(original_block_context, self.block_context, &mut case_block_context);
+            }
+
             let has_alternate_entry = self.has_reachable_fallthrough || has_non_duplicate_empty_case;
             let condition_is_duplicate = self.check_for_duplicate_case_condition(
                 case_condition,
@@ -452,37 +547,20 @@ where
                 result = Some(false);
             }
 
-            case_has_direct_entry = result != Some(false) && (!condition_is_duplicate || has_non_duplicate_empty_case);
-
             if result.is_none()
                 && let Some(condition_type) = self.artifacts.get_rc_expression_type(case_condition)
             {
                 if (original_subject_type.is_true() && condition_type.is_always_falsy())
-                    || !can_expression_types_be_identical(
-                        self.context.codebase,
-                        original_subject_type.as_ref(),
-                        condition_type.as_ref(),
-                        false,
-                        true,
-                    )
+                    || !case_can_match(self.context.codebase, original_subject_type.as_ref(), condition_type.as_ref())
                 {
                     result = Some(false);
 
-                    self.context.collector.report_with_code(
-                        IssueCode::NeverMatchingSwitchCase,
-                        Issue::error("Switch case condition will never match")
-                            .with_annotation(Annotation::primary(case_condition.span()).with_message(format!(
-                                "This case with type `{}` will never match the subject type.",
-                                condition_type.get_id()
-                            )))
-                            .with_annotation(
-                                Annotation::secondary(switch.expression.span()).with_message(format!(
-                                    "Switch subject has type `{}`.",
-                                    original_subject_type.get_id()
-                                )),
-                            )
-                            .with_note("This case condition will never match the switch subject's type.")
-                            .with_help("Remove this case or ensure that the switch subject's type can still match it."),
+                    report_never_matching_switch_case(
+                        self.context,
+                        case_condition.span(),
+                        condition_type,
+                        switch.expression.span(),
+                        &original_subject_type,
                     );
                 } else if current_subject_type.is_never() && !has_alternate_entry {
                     result = Some(false);
@@ -501,32 +579,34 @@ where
                             .with_note("The switch subject's type has been fully exhausted by previous cases.")
                             .with_help("Remove this case or ensure that the switch subject's type can still match it."),
                     );
-                } else if !is_last
-                    && ((original_subject_type.is_true() && condition_type.is_always_truthy())
-                        || is_always_identical_to(condition_type.as_ref(), original_subject_type.as_ref()))
+                } else if (original_subject_type.is_true() && condition_type.is_always_truthy())
+                    || is_always_identical_to(condition_type.as_ref(), original_subject_type.as_ref())
                 {
                     result = Some(true);
+                    self.has_always_matching_case = true;
 
-                    self.context.collector.report_with_code(
-                        IssueCode::AlwaysMatchingSwitchCase,
-                        Issue::error("This switch case will always match, making subsequent cases unreachable.")
-                            .with_annotation(
-                                Annotation::primary(case_condition.span())
-                                    .with_message("This case will always match the subject."),
-                            )
-                            .with_annotation(
-                                Annotation::secondary(switch.expression.span()).with_message(format!(
+                    if !is_last {
+                        self.context.collector.report_with_code(
+                            IssueCode::AlwaysMatchingSwitchCase,
+                            Issue::error("This switch case will always match, making subsequent cases unreachable.")
+                                .with_annotation(
+                                    Annotation::primary(case_condition.span())
+                                        .with_message("This case will always match the subject."),
+                                )
+                                .with_annotation(Annotation::secondary(switch.expression.span()).with_message(format!(
                                     "Switch subject has type `{}`.",
                                     original_subject_type.get_id()
-                                )),
-                            )
-                            .with_note("All subsequent `case` and `default` statements are unreachable.")
-                            .with_help(
-                                "Remove this case or rearrange the switch cases to ensure that this case is last.",
-                            ),
-                    );
+                                )))
+                                .with_note("All subsequent `case` and `default` statements are unreachable.")
+                                .with_help(
+                                    "Remove this case or rearrange the switch cases to ensure that this case is last.",
+                                ),
+                        );
+                    }
                 }
             }
+
+            case_has_direct_entry = result != Some(false) && (!condition_is_duplicate || has_non_duplicate_empty_case);
 
             case_statements_are_reachable = has_alternate_entry || result != Some(false);
 
@@ -602,7 +682,8 @@ where
             vec![]
         };
 
-        let mut entry_clauses = if !self.negated_clauses.is_empty() && self.negated_clauses.len() < 50 {
+        let mut entry_clauses = if !self.negated_clauses.is_empty() && self.negated_clauses.len() < SATURATED_CASE_LIMIT
+        {
             mago_algebra::saturate_shared_clauses(
                 original_block_context.clauses.iter().cloned().chain(self.negated_clauses.iter().cloned().map(Rc::new)),
                 &self.context.settings.algebra_thresholds(),
@@ -610,6 +691,13 @@ where
         } else {
             original_block_context.clauses.clone()
         };
+
+        // What the earlier cases said about a variable no longer holds once this condition reassigns it.
+        if !condition_assigned_variables.is_empty() {
+            entry_clauses.retain(|clause| {
+                !clause.possibilities.keys().any(|variable_id| condition_assigned_variables.contains(variable_id))
+            });
+        }
 
         case_block_context.clauses = if case_clauses.is_empty() {
             entry_clauses
@@ -620,11 +708,12 @@ where
                 &case_clauses,
                 case_condition.span(),
                 &self.context.settings.algebra_thresholds(),
+                false,
             );
 
             entry_clauses.extend(case_clauses.iter().cloned().map(Rc::new));
 
-            if entry_clauses.len() < 50 {
+            if entry_clauses.len() < SATURATED_CASE_LIMIT {
                 mago_algebra::saturate_shared_clauses(entry_clauses, &self.context.settings.algebra_thresholds())
             } else {
                 entry_clauses
@@ -660,7 +749,7 @@ where
 
             if !changed_var_ids.is_empty() {
                 case_block_context.clauses =
-                    BlockContext::remove_reconciled_clause_refs(&case_block_context.clauses, &changed_var_ids).0;
+                    BlockContext::partition_unreconciled_clauses(&case_block_context.clauses, &changed_var_ids).0;
             }
         }
 
@@ -709,9 +798,32 @@ where
         if self.has_fallthrough {
             self.has_fallthrough = false;
 
-            for (leftover_statements, has_direct_entry) in std::mem::take(&mut self.leftover_statement_groups) {
+            let merge_direct_entry = |case_block_context: &mut BlockContext<'ctx>, codebase| {
+                for (var_id, current_type) in &mut case_block_context.locals {
+                    if let Some(original_type) = original_block_context.locals.get(var_id) {
+                        if current_type != original_type {
+                            *current_type = Rc::new(combine_union_types(
+                                current_type,
+                                original_type,
+                                codebase,
+                                CombinerOptions::default(),
+                            ));
+                        }
+                    } else {
+                        Rc::make_mut(current_type).set_possibly_undefined(true, None);
+                        case_block_context.possibly_undefined_variable_ids.insert(*var_id);
+                    }
+                }
+            };
+
+            for (index, (leftover_statements, has_direct_entry)) in
+                std::mem::take(&mut self.leftover_statement_groups).into_iter().enumerate()
+            {
                 if has_direct_entry {
                     case_block_context.flags.set_has_returned(false);
+                    if index > 0 {
+                        merge_direct_entry(&mut case_block_context, self.context.codebase);
+                    }
                 }
 
                 analyze_statements(&leftover_statements, self.context, &mut case_block_context, self.artifacts)?;
@@ -719,21 +831,7 @@ where
 
             if case_has_direct_entry {
                 case_block_context.flags.set_has_returned(false);
-            }
-            for (var_id, original_type) in &original_block_context.locals {
-                if let Some(current_type) = case_block_context.locals.get(var_id)
-                    && current_type != original_type
-                {
-                    case_block_context.locals.insert(
-                        *var_id,
-                        Rc::new(combine_union_types(
-                            current_type,
-                            original_type,
-                            self.context.codebase,
-                            CombinerOptions::default(),
-                        )),
-                    );
-                }
+                merge_direct_entry(&mut case_block_context, self.context.codebase);
             }
 
             analyze_statements(switch_case.statements(), self.context, &mut case_block_context, self.artifacts)?;
@@ -903,6 +1001,16 @@ where
         let case_redefined_vars =
             case_block_context.get_redefined_locals(&original_block_context.locals, false, &mut removed_var_ids);
 
+        removed_var_ids.retain(|id| {
+            !id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
+                && self.block_context.locals.contains_key(id)
+        });
+        self.possibly_unset_variables.extend(removed_var_ids.iter().copied());
+        match &mut self.unset_variables {
+            Some(unset_variables) => unset_variables.retain(|id| removed_var_ids.contains(id)),
+            None => self.unset_variables = Some(removed_var_ids),
+        }
+
         if let Some(possibly_redefined_var_ids) = &mut self.possibly_redefined_variables {
             for (var_id, var_type) in &case_redefined_vars {
                 possibly_redefined_var_ids.insert(
@@ -998,10 +1106,17 @@ where
         let subject_id = mago_word::word(&subject_id_str);
         self.block_context.locals.insert(subject_id, Rc::clone(subject_type));
 
-        if get_builtin_get_class_or_gettype_call(switch.expression, self.context.resolved_names, self.context.codebase)
-            .is_some()
+        if let Some((_, argument)) =
+            get_builtin_get_class_or_gettype_call(switch.expression, self.context.resolved_names, self.context.codebase)
         {
-            (true, subject_id, None, switch.expression.clone())
+            let argument_id = get_expression_id(
+                argument,
+                self.block_context.scope.get_class_like_name(),
+                self.context.resolved_names,
+                Some(self.context.codebase),
+            );
+
+            (true, subject_id, argument_id, switch.expression.clone())
         } else {
             let subject_for_conditions =
                 new_synthetic_variable(self.context.arena, subject_id_str.as_bytes(), switch.expression.span());
@@ -1069,4 +1184,71 @@ where
             _ => None,
         }
     }
+}
+
+/// The body of a case runs after its condition, so it sees the variables the condition assigns.
+fn copy_condition_assignments<'ctx>(
+    original_context: &BlockContext<'ctx>,
+    condition_context: &BlockContext<'ctx>,
+    case_context: &mut BlockContext<'ctx>,
+) -> WordSet {
+    let mut assigned_variables = WordSet::default();
+    for (variable_id, variable_type) in &condition_context.locals {
+        let Some(offset) = condition_context.assigned_variable_ids.get(variable_id) else {
+            continue;
+        };
+
+        if original_context.assigned_variable_ids.get(variable_id) != Some(offset) {
+            case_context.locals.insert(*variable_id, Rc::clone(variable_type));
+            case_context.assigned_variable_ids.insert(*variable_id, *offset);
+            assigned_variables.insert(*variable_id);
+        }
+    }
+
+    assigned_variables
+}
+
+/// Whether `switch` can enter a case: the subject loosely equals the condition, where `null` also equals `0`,
+/// `0.0`, `''`, `false` and `[]`.
+fn case_can_match(codebase: &CodebaseMetadata, subject: &TUnion, condition: &TUnion) -> bool {
+    let loosely_null = |union: &TUnion| {
+        union.types.iter().any(|atomic| match atomic {
+            TAtomic::Null => true,
+            TAtomic::Scalar(TScalar::Integer(integer)) => integer.contains(TInteger::Literal(0)),
+            TAtomic::Scalar(TScalar::Float(float)) => float.contains(TFloat::literal(0.0)),
+            TAtomic::Scalar(TScalar::Bool(boolean)) => boolean.value != Some(true),
+            TAtomic::Scalar(TScalar::String(string)) => !string.is_non_empty(),
+            TAtomic::Array(array) => !array.is_non_empty(),
+            _ => false,
+        })
+    };
+
+    can_expression_types_be_identical(codebase, subject, condition, false, true)
+        || (subject.is_null() && loosely_null(condition))
+        || (condition.is_null() && loosely_null(subject))
+}
+
+fn report_never_matching_switch_case<A>(
+    context: &mut Context<'_, '_, A>,
+    condition_span: Span,
+    condition_type: &TUnion,
+    subject_span: Span,
+    subject_type: &TUnion,
+) where
+    A: Arena,
+{
+    context.collector.report_with_code(
+        IssueCode::NeverMatchingSwitchCase,
+        Issue::error("Switch case condition will never match")
+            .with_annotation(Annotation::primary(condition_span).with_message(format!(
+                "This case with type `{}` will never match the subject type.",
+                condition_type.get_id()
+            )))
+            .with_annotation(
+                Annotation::secondary(subject_span)
+                    .with_message(format!("Switch subject has type `{}`.", subject_type.get_id())),
+            )
+            .with_note("This case condition will never match the switch subject's type.")
+            .with_help("Remove this case or ensure that the switch subject's type can still match it."),
+    );
 }

@@ -26,6 +26,8 @@ use crate::rule::DeprecatedSwitchSemicolonConfig;
 use crate::rule::DisallowedFunctionsConfig;
 use crate::rule::DisallowedTypeInstantiationConfig;
 use crate::rule::EnumNameConfig;
+use crate::rule::ExcessiveMethodLengthConfig;
+use crate::rule::ExcessiveNPathComplexityConfig;
 use crate::rule::ExcessiveNestingConfig;
 use crate::rule::ExcessiveParameterListConfig;
 use crate::rule::ExplicitNullableParamConfig;
@@ -83,6 +85,7 @@ use crate::rule::NoInsecureComparisonConfig;
 use crate::rule::NoIsNullConfig;
 use crate::rule::NoIssetConfig;
 use crate::rule::NoIteratorToArrayInForeachConfig;
+use crate::rule::NoLegacyConstructorConfig;
 use crate::rule::NoLiteralNamespaceStringConfig;
 use crate::rule::NoLiteralPasswordConfig;
 use crate::rule::NoMissingFormatArgumentConfig;
@@ -131,6 +134,7 @@ use crate::rule::NoUnescapedOutputConfig;
 use crate::rule::NoUnsafeFinallyConfig;
 use crate::rule::NoUnusedClosureCaptureConfig;
 use crate::rule::NoUnusedGlobalConfig;
+use crate::rule::NoUnusedReturnValueConfig;
 use crate::rule::NoUnusedStaticConfig;
 use crate::rule::NoVariableVariableConfig;
 use crate::rule::NoVoidReferenceReturnConfig;
@@ -148,6 +152,7 @@ use crate::rule::PreferExplodeOverPregSplitConfig;
 use crate::rule::PreferFakeHelperConfig;
 use crate::rule::PreferFirstClassCallableConfig;
 use crate::rule::PreferInterfaceConfig;
+use crate::rule::PreferNullCoalescingAssignmentConfig;
 use crate::rule::PreferPreIncrementConfig;
 use crate::rule::PreferSelfConfig;
 use crate::rule::PreferSelfReturnTypeConfig;
@@ -264,7 +269,9 @@ pub struct RulesSettings {
     pub disallowed_functions: RuleSettings<DisallowedFunctionsConfig>,
     pub disallowed_type_instantiation: RuleSettings<DisallowedTypeInstantiationConfig>,
     pub enum_name: RuleSettings<EnumNameConfig>,
+    pub excessive_method_length: RuleSettings<ExcessiveMethodLengthConfig>,
     pub excessive_nesting: RuleSettings<ExcessiveNestingConfig>,
+    pub excessive_npath_complexity: RuleSettings<ExcessiveNPathComplexityConfig>,
     pub excessive_parameter_list: RuleSettings<ExcessiveParameterListConfig>,
     pub final_controller: RuleSettings<FinalControllerConfig>,
     pub halstead: RuleSettings<HalsteadConfig>,
@@ -321,6 +328,7 @@ pub struct RulesSettings {
     pub no_unused_closure_capture: RuleSettings<NoUnusedClosureCaptureConfig>,
     pub no_redundant_yield_from: RuleSettings<NoRedundantYieldFromConfig>,
     pub no_self_assignment: RuleSettings<NoSelfAssignmentConfig>,
+    pub no_unused_return_value: RuleSettings<NoUnusedReturnValueConfig>,
     pub no_protected_in_final: RuleSettings<NoProtectedInFinalConfig>,
     pub redundant_static: RuleSettings<RedundantStaticConfig>,
     pub no_php_tag_terminator: RuleSettings<NoPhpTagTerminatorConfig>,
@@ -364,6 +372,7 @@ pub struct RulesSettings {
     pub instanceof_stringable: RuleSettings<InstanceofStringableConfig>,
     pub interface_name: RuleSettings<InterfaceNameConfig>,
     pub invalid_open_tag: RuleSettings<InvalidOpenTagConfig>,
+    pub no_legacy_constructor: RuleSettings<NoLegacyConstructorConfig>,
     pub file_name: RuleSettings<FileNameConfig>,
     pub function_name: RuleSettings<FunctionNameConfig>,
     pub explicit_nullable_param: RuleSettings<ExplicitNullableParamConfig>,
@@ -428,6 +437,7 @@ pub struct RulesSettings {
     pub prefer_pre_increment: RuleSettings<PreferPreIncrementConfig>,
     pub prefer_self_return_type: RuleSettings<PreferSelfReturnTypeConfig>,
     pub prefer_self: RuleSettings<PreferSelfConfig>,
+    pub prefer_null_coalescing_assignment: RuleSettings<PreferNullCoalescingAssignmentConfig>,
     pub switch_continue_to_break: RuleSettings<SwitchContinueToBreakConfig>,
     pub no_null_property_init: RuleSettings<NoNullPropertyInitConfig>,
     pub use_wp_functions: RuleSettings<UseWpFunctionsConfig>,

@@ -1,6 +1,5 @@
 use strum::Display;
 
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::Sequence;
@@ -47,11 +46,7 @@ impl TriviaKind {
     }
 }
 
-impl HasSpan for Trivia<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Trivia<'_>, span);
 
 /// Iteration helpers over a trivia [`Sequence`].
 pub trait TriviaSequenceExt<'arena> {

@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
@@ -15,11 +14,7 @@ pub struct WildcardType {
     pub kind: WildcardKind,
 }
 
-impl HasSpan for WildcardType {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(WildcardType, span);
 
 impl std::fmt::Display for WildcardType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

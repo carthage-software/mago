@@ -30,11 +30,7 @@ impl HasSpan for AliasName<'_> {
     }
 }
 
-impl HasSpan for AliasReferenceType<'_> {
-    fn span(&self) -> Span {
-        self.exclamation.join(self.alias.span())
-    }
-}
+mago_span::span_of_fields!(AliasReferenceType<'_>, exclamation, alias);
 
 impl std::fmt::Display for AliasName<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

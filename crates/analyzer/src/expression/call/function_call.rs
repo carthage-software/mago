@@ -1,20 +1,27 @@
 use mago_allocator::Arena;
+use mago_codex::assertion::Assertion;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::ttype::TType;
+use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::callable::TCallableSignature;
+use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::cast::cast_atomic_to_callable;
+use mago_codex::ttype::cast::split_array_callables;
 use mago_codex::ttype::expander::contains_parameter_variable;
 use mago_codex::ttype::template::TemplateResult;
+use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::FunctionCall;
+use mago_word::ascii_lowercase_word;
 use mago_word::word;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
+use crate::assertion::get_in_array_fact_id;
 use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
@@ -26,6 +33,7 @@ use crate::invocation::InvocationArgumentsSource;
 use crate::invocation::InvocationTarget;
 use crate::plugin::ExpressionHookResult;
 use crate::plugin::context::HookContext;
+use crate::visibility::is_visible_from_scope;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionCall<'arena> {
     fn analyze<'ctx, A>(
@@ -60,11 +68,19 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionCall<'arena> {
         let (invocation_targets, _) =
             resolve_targets(context, block_context, artifacts, self.function, &mut template_result)?;
 
+        let resolved_function = match invocation_targets.as_slice() {
+            [target] => match target.get_function_like_identifier() {
+                Some(FunctionLikeIdentifier::Function(name)) => Some(*name),
+                _ => None,
+            },
+            _ => None,
+        };
+
         analyze_invocation_targets(
             context,
             block_context,
             artifacts,
-            template_result,
+            vec![template_result; invocation_targets.len()],
             invocation_targets,
             InvocationArgumentsSource::ArgumentList(&self.argument_list),
             self.span(),
@@ -74,8 +90,33 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionCall<'arena> {
             false, // object_has_nullsafe_null - not applicable for function calls
         )?;
 
+        if resolved_function.is_some_and(|name| name.as_bytes().eq_ignore_ascii_case(b"extract")) {
+            block_context.flags.set_has_extracted_variables(true);
+        }
+
+        if resolved_function.is_some_and(|name| name.as_bytes().eq_ignore_ascii_case(b"get_object_vars")) {
+            add_object_vars_references(context, block_context, artifacts, self);
+        }
+
+        if resolved_function.is_some_and(|name| name.as_bytes().eq_ignore_ascii_case(b"in_array")) {
+            let assertion_context = context.get_assertion_context_from_block(block_context);
+            if let Some(fact_id) = get_in_array_fact_id(assertion_context, artifacts, self, None) {
+                let span = self.span();
+                artifacts
+                    .true_branch_only_assertions
+                    .entry((span.start.offset, span.end.offset))
+                    .or_default()
+                    .insert(fact_id, vec![vec![Assertion::IsType(TAtomic::Scalar(TScalar::r#true()))]]);
+            }
+        }
+
+        if resolved_function.is_some_and(|name| name.as_bytes().eq_ignore_ascii_case(b"array_search")) {
+            drop_false_after_in_array(context, block_context, artifacts, self);
+        }
+
         if context.plugin_registry.has_function_call_hooks() {
-            let mut hook_context = HookContext::new(context.codebase, context.source_file, block_context, artifacts);
+            let mut hook_context = HookContext::new(context.codebase, context.source_file, block_context, artifacts)
+                .with_resolved_function(resolved_function);
             context.plugin_registry.after_function_call(self, &mut hook_context)?;
             for reported in hook_context.take_issues() {
                 context.collector.report_with_code(reported.code, reported.issue);
@@ -83,6 +124,81 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionCall<'arena> {
         }
 
         Ok(())
+    }
+}
+
+/// `array_search()` finds the needle when `in_array()` with the same arguments is known to be true; a strict
+/// `in_array()` also covers a loose search.
+fn drop_false_after_in_array<'ctx, 'arena, A>(
+    context: &Context<'ctx, 'arena, A>,
+    block_context: &BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+    call: &FunctionCall<'arena>,
+) where
+    A: Arena,
+{
+    let assertion_context = context.get_assertion_context_from_block(block_context);
+    let found = get_in_array_fact_id(assertion_context, artifacts, call, None)
+        .into_iter()
+        .chain(get_in_array_fact_id(assertion_context, artifacts, call, Some(true)))
+        .any(|fact_id| block_context.locals.get(&fact_id).is_some_and(|fact| fact.is_true()));
+
+    if !found {
+        return;
+    }
+
+    if let Some(result) = artifacts.get_expression_type(call)
+        && result.types.iter().any(TAtomic::is_false)
+    {
+        let found_type =
+            result.clone_with_types(result.types.iter().filter(|atomic| !atomic.is_false()).cloned().collect());
+        artifacts.set_expression_type(call, found_type);
+    }
+}
+
+/// `get_object_vars()` reads every property it can see, so none of them is unused.
+fn add_object_vars_references<A>(
+    context: &Context<'_, '_, A>,
+    block_context: &BlockContext<'_>,
+    artifacts: &mut AnalysisArtifacts,
+    call: &FunctionCall<'_>,
+) where
+    A: Arena,
+{
+    let Some(object) = call
+        .argument_list
+        .arguments
+        .first()
+        .and_then(|argument| artifacts.get_expression_type(argument.value()))
+        .and_then(TUnion::get_single_named_object)
+    else {
+        return;
+    };
+
+    let Some(class_metadata) = context.codebase.get_class_like(object.name.as_bytes()) else {
+        return;
+    };
+
+    let current_class = block_context.scope.get_class_like_name();
+    for (property_name, declaring_class) in &class_metadata.appearing_property_ids {
+        let visible = context.codebase.get_property(declaring_class.as_bytes(), property_name.as_bytes()).is_some_and(
+            |property| {
+                is_visible_from_scope(
+                    context.codebase,
+                    property.read_visibility,
+                    declaring_class.as_bytes(),
+                    current_class,
+                )
+            },
+        );
+
+        if visible {
+            artifacts.symbol_references.add_reference_for_property_read(
+                &block_context.scope,
+                *declaring_class,
+                *property_name,
+            );
+        }
     }
 }
 
@@ -101,12 +217,16 @@ where
         let name = word(resolved_name);
 
         let identifier = FunctionLikeIdentifier::Function(name);
-        let alternative = (function_name.is_local() && function_name.value() != resolved_name)
+        let alternative = (function_name.is_local()
+            && !context.resolved_names.is_imported(function_name)
+            && function_name.value() != resolved_name)
             .then(|| FunctionLikeIdentifier::Function(word(function_name.value())));
 
         let lowercased_name = name.to_ascii_lowercase();
         artifacts.symbol_references.add_reference_to_symbol(&block_context.scope, lowercased_name, false);
-        let skip_error = block_context.known_functions.contains(&lowercased_name);
+        let skip_error = block_context.known_functions.contains(&lowercased_name)
+            || alternative.is_some()
+                && block_context.known_functions.contains(&ascii_lowercase_word(function_name.value()));
 
         let target =
             get_function_like_target_with_skip(context, identifier, alternative, expression.span(), None, skip_error);
@@ -147,7 +267,7 @@ where
 
     let mut encountered_invalid_targets = false;
     let mut targets = vec![];
-    for atomic in expression_type.types.as_ref() {
+    for atomic in split_array_callables(&expression_type.types).iter() {
         if (atomic.is_null() && expression_type.ignore_nullable_issues())
             || (atomic.is_false() && expression_type.ignore_falsable_issues())
         {
@@ -678,7 +798,7 @@ mod tests {
                 string_to_int(...)
             );
         "},
-        issues = [IssueCode::PossiblyInvalidArgument]
+        issues = [IssueCode::InvalidArgument]
     }
 
     test_analysis! {

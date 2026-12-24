@@ -2,7 +2,6 @@
 use serde::Serialize;
 
 use mago_allocator::Arena;
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use mago_allocator::copy::CopyInto;
@@ -81,8 +80,4 @@ impl<'arena> Identifier<'arena> {
     }
 }
 
-impl HasSpan for Identifier<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Identifier<'_>, span);

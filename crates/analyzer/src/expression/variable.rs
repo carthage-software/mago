@@ -6,6 +6,7 @@ use mago_word::word;
 
 use mago_bytes::BytesDisplay;
 use mago_codex::ttype::get_mixed;
+use mago_codex::ttype::get_mixed_maybe_from_loop;
 use mago_codex::ttype::get_null;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
@@ -22,6 +23,7 @@ use crate::artifacts::AnalysisArtifacts;
 use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
+use crate::context::block_flags::BlockContextFlags;
 use crate::error::AnalysisError;
 use crate::expression::assignment;
 use crate::expression::unary::cast_type_to_string;
@@ -74,7 +76,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for IndirectVariable<'arena> {
     where
         A: Arena,
     {
-        self.expression.analyze(context, block_context, artifacts)?;
+        analyze_variable_name(self.expression, context, block_context, artifacts)?;
 
         let resulting_type = match artifacts.get_rc_expression_type(&self.expression).cloned() {
             Some(expression_type) => {
@@ -116,7 +118,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for NestedVariable<'arena> {
     where
         A: Arena,
     {
-        self.variable.analyze(context, block_context, artifacts)?;
+        analyze_variable_name(self.variable, context, block_context, artifacts)?;
 
         let resulting_type = match artifacts.get_rc_expression_type(&self.variable).cloned() {
             Some(expression_type) => {
@@ -147,6 +149,29 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for NestedVariable<'arena> {
     }
 }
 
+/// Analyzes the name of `${$name}` or `$$name`, which PHP reads like any other expression, even
+/// under `isset()` or `??`, except as the bare operand of `isset()` or `empty()`.
+fn analyze_variable_name<'ctx, 'ast, 'arena, A, T>(
+    name: &'ast T,
+    context: &mut Context<'ctx, 'arena, A>,
+    block_context: &mut BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+) -> Result<(), AnalysisError>
+where
+    A: Arena,
+    T: Analyzable<'ast, 'arena>,
+{
+    let flags = block_context.flags;
+    block_context.flags.set_inside_isset(flags.contains(BlockContextFlags::QUIET_VARIABLE_NAME));
+    block_context.flags.set_inside_coalesce(false);
+    block_context.flags.remove(BlockContextFlags::QUIET_VARIABLE_NAME);
+    let result = name.analyze(context, block_context, artifacts);
+    block_context.flags.set_inside_isset(flags.inside_isset());
+    block_context.flags.set_inside_coalesce(flags.inside_coalesce());
+
+    result
+}
+
 fn read_variable<'ctx, A>(
     context: &mut Context<'ctx, '_, A>,
     block_context: &mut BlockContext<'ctx>,
@@ -161,11 +186,17 @@ where
     let variable_name = BytesDisplay(variable_name_bytes);
     block_context.add_conditionally_referenced_variable_atom(variable_name_bytes, variable_atom);
 
-    let variable_type = match block_context.locals.get(&variable_atom) {
+    let mut variable_type = match block_context.locals.get(&variable_atom) {
         Some(variable_type) => Rc::clone(variable_type),
         None => {
-            if block_context.variables_possibly_in_scope.contains(&variable_atom) {
-                if !block_context.flags.inside_isset() && !block_context.flags.inside_unset() {
+            if block_context.variables_possibly_in_scope.contains(&variable_atom)
+                && !block_context.flags.inside_variable_reference()
+            {
+                if !block_context.flags.inside_isset()
+                    && !block_context.flags.inside_unset()
+                    && !block_context.flags.inside_variable_reference()
+                    && !block_context.flags.has_extracted_variables()
+                {
                     context.collector.report_with_code(
                         IssueCode::PossiblyUndefinedVariable,
                         Issue::warning(format!(
@@ -181,9 +212,12 @@ where
                     );
                 }
 
-                Rc::new(get_mixed())
+                Rc::new(get_mixed_maybe_from_loop(
+                    block_context.flags.inside_loop() && block_context.flags.inside_isset(),
+                ))
             } else if block_context.flags.inside_variable_reference() {
-                context.collector.report_with_code(
+                if !block_context.variables_possibly_in_scope.contains(&variable_atom) {
+                    context.collector.report_with_code(
                     IssueCode::ReferenceToUndefinedVariable,
                     Issue::help(format!("Reference created from a previously undefined variable `{variable_name}`.",))
                         .with_annotation(
@@ -200,6 +234,7 @@ where
                             format!("If this is intentional, consider initializing `{variable_name}` to `null` first for code clarity. Otherwise, check for typos.")
                         ),
                 );
+                }
 
                 // This variable does not currently exist, but is being referenced.
                 // therefore, we need to analyze it as if it was being assigned `null`.
@@ -214,10 +249,14 @@ where
                     false,
                 );
 
-                Rc::new(get_mixed())
+                Rc::new(get_null())
             } else if block_context.flags.inside_unset() {
                 Rc::new(get_null())
-            } else if block_context.flags.inside_isset() {
+            } else if block_context.flags.inside_isset() || block_context.flags.has_extracted_variables() {
+                Rc::new(get_mixed_maybe_from_loop(
+                    block_context.flags.inside_loop() && block_context.flags.inside_isset(),
+                ))
+            } else if context.collector.report_ignored(IssueCode::UndefinedVariable.as_str(), variable_span) {
                 Rc::new(get_mixed())
             } else {
                 let mut issue = Issue::error(format!("Undefined variable: `{variable_name}`.")).with_annotation(
@@ -258,24 +297,32 @@ where
         }
     };
 
+    let is_read = !block_context.flags.inside_isset() && !block_context.flags.inside_variable_reference();
     if variable_type.possibly_undefined()
         && block_context.possibly_undefined_variable_ids.contains(&variable_atom)
-        && !block_context.flags.inside_isset()
+        && is_read
         && !block_context.flags.inside_unset()
+        && !block_context.flags.has_extracted_variables()
     {
-        context.collector.report_with_code(
-            IssueCode::PossiblyUndefinedVariable,
-            Issue::warning(format!(
-                "Variable `{variable_name}` might not have been defined on all execution paths leading to this point.",
-            ))
-            .with_annotation(
-                Annotation::primary(variable_span).with_message(format!("`{variable_name}` might be undefined here")),
-            )
-            .with_note("This can happen if the variable is assigned within a conditional block and there's an execution path to this usage where that block is skipped.")
-            .with_note("Accessing an undefined variable will result in an `E_WARNING` (PHP 8+) or `E_NOTICE` (PHP 7) and it will be treated as `null`.")
-            .with_help(format!("Initialize `{variable_name}` before conditional paths, or use `isset()` to check its existence.")),
-        );
-    } else if variable_type.possibly_undefined_from_try() && !block_context.flags.inside_isset() {
+        if !context.collector.report_ignored(IssueCode::PossiblyUndefinedVariable.as_str(), variable_span) {
+            context.collector.report_with_code(
+                IssueCode::PossiblyUndefinedVariable,
+                Issue::warning(format!(
+                    "Variable `{variable_name}` might not have been defined on all execution paths leading to this point.",
+                ))
+                .with_annotation(
+                    Annotation::primary(variable_span).with_message(format!("`{variable_name}` might be undefined here")),
+                )
+                .with_note("This can happen if the variable is assigned within a conditional block and there's an execution path to this usage where that block is skipped.")
+                .with_note("Accessing an undefined variable will result in an `E_WARNING` (PHP 8+) or `E_NOTICE` (PHP 7) and it will be treated as `null`.")
+                .with_help(format!("Initialize `{variable_name}` before conditional paths, or use `isset()` to check its existence.")),
+            );
+        }
+
+        if block_context.flags.inside_conditional() {
+            variable_type = Rc::new(Rc::unwrap_or_clone(variable_type).as_nullable());
+        }
+    } else if variable_type.possibly_undefined_from_try() && is_read {
         context.collector.report_with_code(
             IssueCode::PossiblyUndefinedVariable,
             Issue::warning(format!(
@@ -371,7 +418,7 @@ fn find_similar_variable_names(context: &BlockContext<'_>, target: &[u8]) -> Vec
         }
     }
 
-    suggestions.sort_by_key(|k| k.0);
+    suggestions.sort_unstable();
     suggestions.into_iter().map(|(_, name)| BytesDisplay(name).to_string()).collect()
 }
 
@@ -435,8 +482,8 @@ mod tests {
                     echo 'Y: ' . $y . "\n";
                 }
 
-                echo (string) $key;
-                echo (string) $value;
+                echo $key;
+                echo $value;
                 echo (string) $y;
             }
         "#},
@@ -444,6 +491,45 @@ mod tests {
             IssueCode::PossiblyUndefinedVariable, // $key
             IssueCode::PossiblyUndefinedVariable, // $value
             IssueCode::PossiblyUndefinedVariable, // $y
+        ]
+    }
+
+    test_analysis! {
+        name = undefined_variable_in_nested_loop_is_reported_once,
+        code = indoc! {"
+            <?php
+
+            final class Box
+            {
+                public mixed $value = null;
+            }
+
+            /** @param list<int> $rows */
+            function nested(array $rows, Box $box): void
+            {
+                foreach ($rows as $row) {
+                    do {
+                        if ($box->value !== null) {
+                            for ($i = 1; $i < 3; $i++) {
+                                switch ($alpha) {
+                                    case 1:
+                                        if ($map) {
+                                            break;
+                                        }
+                                }
+                            }
+                        }
+                    } while ($alpha && $beta);
+                }
+            }
+        "},
+        issues = [
+            IssueCode::UndefinedVariable, // $map
+            IssueCode::PossiblyUndefinedVariable, // $alpha
+            IssueCode::PossiblyUndefinedVariable, // $alpha
+            IssueCode::PossiblyUndefinedVariable, // $beta
+            IssueCode::MixedOperand,
+            IssueCode::MixedOperand,
         ]
     }
 

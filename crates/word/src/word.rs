@@ -87,6 +87,28 @@ thread_local! {
 }
 
 impl Word {
+    /// Returns `false` when this `Word` holds no `[`, `-`, `:`, `(`, space, or `$` after its first byte, so it
+    /// cannot be an access path such as `$a[0]`, `$a->b` or `A::$b`.
+    #[inline]
+    #[must_use]
+    pub fn may_be_access_path(self) -> bool {
+        #[cfg(not(feature = "sso"))]
+        // SAFETY: the interner entry stays alive and never changes after insertion.
+        let may_be_access_path = unsafe { self.repr.ptr.as_ref().has_access_path } != 0;
+        #[cfg(feature = "sso")]
+        let may_be_access_path = crate::interner::may_be_access_path(self.as_bytes());
+
+        may_be_access_path
+    }
+
+    /// Returns `true` if this `Word` holds a `[`, `-` or `:`, as an access path such as `$a[0]`, `$a->b` or `A::$b`
+    /// does.
+    #[inline]
+    #[must_use]
+    pub fn is_access_path(self) -> bool {
+        self.may_be_access_path() && self.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
+    }
+
     /// Interns `bytes` and returns its canonical [`Word`].
     #[inline]
     #[must_use]

@@ -35,6 +35,7 @@ use crate::metadata::patch::PATCHABLE_FUNCTION_DOCBLOCK_FLAGS;
 use crate::metadata::patch::merge_explicit_docblock_flags;
 use crate::metadata::patch::propagate_inherited_docblock_flags;
 use crate::metadata::property::PropertyMetadata;
+use crate::metadata::property_hook::PropertyHookMetadata;
 use crate::metadata::ttype::TypeMetadata;
 use crate::reference::SymbolReferences;
 use crate::signature::FileSignature;
@@ -562,6 +563,23 @@ impl CodebaseMetadata {
         self.constants.get(&lowercase_name)
     }
 
+    /// The constant a docblock type name refers to when no class-like has that name: the
+    /// namespaced constant, or else the global constant of the same short name.
+    #[inline]
+    #[must_use]
+    pub fn get_constant_name_of_type_reference(&self, name: &[u8]) -> Option<Word> {
+        let constant_name = ascii_lowercase_constant_name_word(name);
+        if self.constants.contains_key(&constant_name) {
+            return Some(constant_name);
+        }
+
+        let short_name =
+            name.rsplit(|byte| *byte == b'\\').next().filter(|short_name| short_name.len() < name.len())?;
+        let short_name = word(short_name);
+
+        self.constants.contains_key(&short_name).then_some(short_name)
+    }
+
     /// The declaration name span of a top-level symbol named `name`: a
     /// class-like (class/interface/trait/enum), a function, or a constant.
     ///
@@ -694,7 +712,6 @@ impl CodebaseMetadata {
             constant_meta
                 .inferred_type
                 .clone()
-                .map(TUnion::from_atomic)
                 .or_else(|| constant_meta.type_metadata.as_ref().map(|type_metadata| type_metadata.type_union.clone()))
                 .unwrap_or_else(get_mixed)
         };
@@ -710,7 +727,7 @@ impl CodebaseMetadata {
             },
         );
 
-        constant_type
+        constant_meta.narrow_to_native_type(constant_type, class_meta.name, self)
     }
     // Inheritance Queries
 
@@ -1034,6 +1051,45 @@ impl CodebaseMetadata {
         &[]
     }
 
+    #[must_use]
+    pub fn get_property_hook_thrown_types<'meta>(
+        &'meta self,
+        class_like: &'meta ClassLikeMetadata,
+        property_name: Word,
+        hook: &'meta PropertyHookMetadata,
+    ) -> &'meta [TypeMetadata] {
+        if !hook.thrown_types.is_empty() {
+            return hook.thrown_types.as_slice();
+        }
+
+        let Some(parent_class_names) = class_like.overridden_property_ids.get(&property_name) else {
+            return &[];
+        };
+
+        for parent_class_name in parent_class_names {
+            if *parent_class_name == class_like.name {
+                continue;
+            }
+
+            let Some(parent_class) = self.class_likes.get(parent_class_name) else {
+                continue;
+            };
+
+            let Some(parent_hook) =
+                parent_class.properties.get(&property_name).and_then(|property| property.hooks.get(&hook.name))
+            else {
+                continue;
+            };
+
+            let thrown = self.get_property_hook_thrown_types(parent_class, property_name, parent_hook);
+            if !thrown.is_empty() {
+                return thrown;
+            }
+        }
+
+        &[]
+    }
+
     /// Gets the class where a property is declared.
     /// Sees real declarations only; magic `@property*` tags are reachable through
     /// `ClassLikeMetadata::magic_property_ids`.
@@ -1181,11 +1237,16 @@ impl CodebaseMetadata {
         for (k, mut v) in other.constants {
             match self.constants.entry(k) {
                 Entry::Occupied(mut entry) => {
+                    let combined_type = combine_defined_constant_types(entry.get(), &v);
                     if should_replace_metadata(entry.get().flags, entry.get().span, v.flags, v.span) {
                         v.version_constraint.merge(entry.get().version_constraint.clone());
                         entry.insert(v);
                     } else {
                         entry.get_mut().version_constraint.merge(v.version_constraint);
+                    }
+
+                    if combined_type.is_some() {
+                        entry.get_mut().inferred_type = combined_type;
                     }
                 }
                 Entry::Vacant(entry) => {
@@ -1310,12 +1371,17 @@ impl CodebaseMetadata {
         for (k, v) in &other.constants {
             match self.constants.entry(*k) {
                 Entry::Occupied(mut entry) => {
+                    let combined_type = combine_defined_constant_types(entry.get(), v);
                     if should_replace_metadata(entry.get().flags, entry.get().span, v.flags, v.span) {
                         let mut new = v.clone();
                         new.version_constraint.merge(entry.get().version_constraint.clone());
                         entry.insert(new);
                     } else {
                         entry.get_mut().version_constraint.merge(v.version_constraint.clone());
+                    }
+
+                    if combined_type.is_some() {
+                        entry.get_mut().inferred_type = combined_type;
                     }
                 }
                 Entry::Vacant(entry) => {
@@ -1814,6 +1880,27 @@ fn merge_function_likes(
 ///   3. smaller span wins as a deterministic tie-breaker.
 ///
 /// Returns `true` if the new value should replace the existing one.
+fn combine_defined_constant_types(existing: &ConstantMetadata, new: &ConstantMetadata) -> Option<TUnion> {
+    if existing.flags.is_built_in() || new.flags.is_built_in() {
+        return None;
+    }
+
+    let (Some(existing_type), Some(new_type)) = (&existing.inferred_type, &new.inferred_type) else {
+        return None;
+    };
+
+    let missing: Vec<TAtomic> =
+        new_type.types.iter().filter(|atomic| !existing_type.types.contains(atomic)).cloned().collect();
+    if missing.is_empty() {
+        return None;
+    }
+
+    let mut types = existing_type.types.to_vec();
+    types.extend(missing);
+
+    Some(TUnion::from_vec(types))
+}
+
 fn should_replace_metadata(
     existing_flags: MetadataFlags,
     existing_span: Span,
@@ -1861,6 +1948,26 @@ fn should_replace_metadata(
 #[cfg(test)]
 mod should_replace_metadata_tests {
     use super::*;
+
+    #[test]
+    fn constants_defined_with_different_values_keep_every_value() {
+        let name = mago_word::word("MY_DEBUG");
+        let mut first = CodebaseMetadata::new();
+        let mut true_constant = ConstantMetadata::new(name, Span::zero(), MetadataFlags::USER_DEFINED);
+        true_constant.inferred_type = Some(crate::ttype::get_true());
+        first.constants.insert(name, true_constant);
+
+        let mut second = CodebaseMetadata::new();
+        let mut false_constant = ConstantMetadata::new(name, Span::zero(), MetadataFlags::USER_DEFINED);
+        false_constant.inferred_type = Some(crate::ttype::get_false());
+        second.constants.insert(name, false_constant);
+
+        first.extend(second);
+
+        let constant_types = first.constants[&name].inferred_type.as_ref().map(|union| union.types.to_vec());
+        assert!(constant_types.as_ref().is_some_and(|types| types.iter().any(TAtomic::is_true)));
+        assert!(constant_types.is_some_and(|types| types.iter().any(TAtomic::is_false)));
+    }
 
     #[test]
     fn replacing_file_signatures_keeps_map_capacity() {

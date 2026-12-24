@@ -55,7 +55,7 @@ impl LintRule for FunctionNameRule {
     type Config = FunctionNameConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Function Name",
             code: "function-name",
             description: indoc! {"
@@ -78,15 +78,11 @@ impl LintRule for FunctionNameRule {
             category: Category::Consistency,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Function];
-
-        TARGETS
+        &[NodeKind::Function]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

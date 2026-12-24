@@ -30,6 +30,7 @@ use mago_database::ReadDatabase;
 use mago_database::file::File;
 use mago_database::file::FileId;
 use mago_names::resolver::NameResolver;
+use mago_reporting::CompiledIgnoreSet;
 use mago_reporting::Issue;
 use mago_reporting::IssueCollection;
 use mago_semantics::SemanticsChecker;
@@ -52,6 +53,7 @@ pub struct AnalysisService {
     parser_settings: ParserSettings,
     use_progress_bars: bool,
     plugin_registry: Arc<PluginRegistry>,
+    ignore_set: Arc<CompiledIgnoreSet>,
 }
 
 impl std::fmt::Debug for AnalysisService {
@@ -64,6 +66,7 @@ impl std::fmt::Debug for AnalysisService {
             .field("parser_settings", &self.parser_settings)
             .field("use_progress_bars", &self.use_progress_bars)
             .field("plugin_registry", &self.plugin_registry)
+            .field("ignore_set", &self.ignore_set)
             .finish()
     }
 }
@@ -79,7 +82,22 @@ impl AnalysisService {
         use_progress_bars: bool,
         plugin_registry: Arc<PluginRegistry>,
     ) -> Self {
-        Self { database, codebase, symbol_references, settings, parser_settings, use_progress_bars, plugin_registry }
+        Self {
+            database,
+            codebase,
+            symbol_references,
+            settings,
+            parser_settings,
+            use_progress_bars,
+            plugin_registry,
+            ignore_set: Arc::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_ignore_set(mut self, ignore_set: Arc<CompiledIgnoreSet>) -> Self {
+        self.ignore_set = ignore_set;
+        self
     }
 
     /// Analyzes a single file synchronously without using parallel processing.
@@ -146,7 +164,11 @@ impl AnalysisService {
 
         let before = self
             .plugin_registry
-            .run_external_before_analysis_hooks(&self.codebase, external_session.as_ref())
+            .run_external_before_analysis_hooks(
+                &self.codebase,
+                external_session.as_ref(),
+                self.settings.find_unused_definitions,
+            )
             .map_err(AnalysisError::from)?;
         issues.extend(before.issues);
         let additional_symbol_references = before.references;
@@ -299,8 +321,10 @@ impl AnalysisService {
         let plugin_registry = Arc::clone(&self.plugin_registry);
         let before_plugin_registry = self.plugin_registry;
         let before_external_session = external_session.clone();
+        let resolve_entry_points = self.settings.find_unused_definitions;
         let before_capabilities = Arc::clone(&lifecycle_capabilities);
         let map_capabilities = lifecycle_capabilities;
+        let ignore_set = self.ignore_set;
         let before_additional_symbol_references = Arc::clone(&additional_symbol_references);
         let map_additional_symbol_references = additional_symbol_references;
 
@@ -334,7 +358,11 @@ impl AnalysisService {
                 #[cfg(not(target_arch = "wasm32"))]
                 let lifecycle_start = trace_enabled.then(Instant::now);
                 let before = before_plugin_registry
-                    .run_external_before_analysis_hooks(codebase, before_external_session.as_deref())
+                    .run_external_before_analysis_hooks(
+                        codebase,
+                        before_external_session.as_deref(),
+                        resolve_entry_points,
+                    )
                     .map_err(AnalysisError::from)?;
                 if !before.references.is_empty() {
                     symbol_references.extend(before.references.clone());
@@ -401,6 +429,8 @@ impl AnalysisService {
                 }
                 if after_file || after_analysis {
                     analyzer = analyzer.with_deferred_pragmas();
+                } else {
+                    analyzer = analyzer.with_ignore_set(&ignore_set);
                 }
                 if let Some(session) = external_session.as_deref() {
                     analyzer = analyzer.with_external_analysis_session(session);
@@ -479,6 +509,11 @@ impl AnalysisService {
 
                 if !retain_project_references {
                     analysis_result.symbol_references = SymbolReferences::new();
+                }
+                if !after_file && !after_analysis {
+                    analysis_result.issues.filter_out_ignored(&ignore_set, |file_id| {
+                        (file_id == source_file.id).then(|| String::from_utf8_lossy(&source_file.name).into_owned())
+                    });
                 }
                 Ok(AnalysisTaskResult { result: analysis_result, snapshot })
             },

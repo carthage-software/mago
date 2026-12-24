@@ -60,7 +60,7 @@ impl LintRule for PropertyNameRule {
     type Config = PropertyNameConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Property Name",
             code: "property-name",
             description: indoc! {"
@@ -92,15 +92,11 @@ impl LintRule for PropertyNameRule {
             "},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::PropertyItem, NodeKind::FunctionLikeParameter];
-
-        TARGETS
+        &[NodeKind::PropertyItem, NodeKind::FunctionLikeParameter]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {
@@ -222,5 +218,35 @@ impl PropertyNameRule {
                     )),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::settings::Settings;
+    use crate::test_lint_failure;
+    use crate::test_lint_success;
+
+    use super::*;
+
+    test_lint_success! {
+        name = camel_case_with_lowercase_letter_after_digit_success,
+        rule = PropertyNameRule,
+        settings = |s: &mut Settings| {
+            s.rules.property_name.config.camel = true;
+            s.rules.property_name.config.either = false;
+        },
+        code = "<?php class Foo { public bool $isB2b; public string $p2shAddress; public int $sha256Hash; public function __construct(public int $b2bUser, public int $x5c) {} }"
+    }
+
+    test_lint_failure! {
+        name = camel_case_with_digits_failure,
+        rule = PropertyNameRule,
+        count = 1,
+        settings = |s: &mut Settings| {
+            s.rules.property_name.config.camel = true;
+            s.rules.property_name.config.either = false;
+        },
+        code = "<?php class Foo { public bool $is_b2b; }"
     }
 }

@@ -5,20 +5,26 @@ use mago_allocator::prelude::*;
 use mago_database::file::File;
 use mago_database::file::FileId;
 use mago_reporting::Annotation;
+use mago_reporting::CompiledIgnoreSet;
 use mago_reporting::Issue;
 use mago_reporting::IssueCollection;
+use mago_reporting::Level;
 use mago_span::HasSpan;
 use mago_span::Span;
+#[cfg(feature = "php")]
 use mago_syntax::cst::Program;
 use mago_text_edit::TextEdit;
 use mago_text_edit::TextRange;
 
 use crate::pragma::Pragma;
 use crate::pragma::PragmaKind;
+#[cfg(feature = "php")]
 use crate::walk::attach_pragma_scopes;
 
 pub mod pragma;
 
+mod preserve;
+#[cfg(feature = "php")]
 mod walk;
 
 #[inline]
@@ -77,6 +83,8 @@ where
     /// If true, skip reporting unfulfilled-expect warnings.
     /// Used during incremental/diff analysis where some symbols are skipped.
     skip_unfulfilled_expect: bool,
+    preserve_pragma_comments: bool,
+    ignore_set: Option<&'ctx CompiledIgnoreSet>,
 }
 
 /// Owned pragma state retained while diagnostics may still arrive after a file's
@@ -90,6 +98,7 @@ pub struct DeferredPragmas {
     aliases: HashMap<&'static str, &'static str>,
     link_template: Option<&'static str>,
     skip_unfulfilled_expect: bool,
+    preserve_pragma_comments: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -126,6 +135,7 @@ where
     /// - `file`: The source file associated with this collector.
     /// - `program`: The CST of the entire program, used to attach pragma scopes.
     /// - `categories`: The categories of pragmas to extract (e.g., "lint", "analysis").
+    #[cfg(feature = "php")]
     #[inline]
     pub fn new<'ast>(
         arena: &'arena A,
@@ -144,11 +154,38 @@ where
             aliases: HashMap::default(),
             link_template: None,
             skip_unfulfilled_expect: false,
+            preserve_pragma_comments: false,
+            ignore_set: None,
         };
 
         attach_pragma_scopes(&mut collector, program);
 
         collector
+    }
+
+    /// Collect issues with caller-parsed pragmas, preserving comments and surrounding text in fixes.
+    #[must_use]
+    pub fn from_pragmas(arena: &'arena A, file: &'ctx File, pragmas: Vec<'arena, Pragma<'arena>, A>) -> Self {
+        Self {
+            arena,
+            file,
+            pragmas,
+            issues: IssueCollection::new(),
+            recordings: Vec::new_in(arena),
+            disabled_codes: Vec::new_in(arena),
+            active_codes: None,
+            aliases: HashMap::default(),
+            link_template: None,
+            skip_unfulfilled_expect: false,
+            preserve_pragma_comments: true,
+            ignore_set: None,
+        }
+    }
+
+    /// Sets the ignore list whose plain codes [`Collector::report_ignored`] may report without building the issue.
+    #[inline]
+    pub fn set_ignore_set(&mut self, ignore_set: &'ctx CompiledIgnoreSet) {
+        self.ignore_set = Some(ignore_set);
     }
 
     /// Sets the issue code aliases.
@@ -284,6 +321,20 @@ where
         true
     }
 
+    /// Reports an empty issue with `code` at `primary_span` when the ignore list drops `code` in every file.
+    ///
+    /// Returns `false` without reporting anything otherwise, so that the caller builds and reports the full issue.
+    #[inline]
+    pub fn report_ignored(&mut self, code: &'static str, primary_span: Span) -> bool {
+        if !self.ignore_set.is_some_and(|ignore_set| ignore_set.ignores_code(code)) {
+            return false;
+        }
+
+        self.report(Issue::new(Level::Note, "").with_code(code).with_annotation(Annotation::primary(primary_span)));
+
+        true
+    }
+
     /// Reports an issue with a specific code, returning `true` if it was added.
     ///
     /// This is a convenience method that is equivalent to `report(issue.with_code(code))`.
@@ -410,6 +461,12 @@ where
             return issues;
         }
 
+        let mut preserved_edits = if self.preserve_pragma_comments {
+            preserve::directive_edits(self.file, &self.pragmas, |pragma| self.is_pragma_skipped(pragma))
+        } else {
+            HashMap::default()
+        };
+
         let mut directive_has_used: HashMap<Span, bool> = HashMap::default();
         let mut trivia_has_used: HashMap<Span, bool> = HashMap::default();
         for pragma in self.pragmas.iter() {
@@ -450,7 +507,9 @@ where
                 None
             };
 
-            let edit = if let Some(partial) = partial_count_edit {
+            let edit = if self.preserve_pragma_comments {
+                preserved_edits.remove(&pragma.span)
+            } else if let Some(partial) = partial_count_edit {
                 Some(partial)
             } else if has_used_sibling_codes {
                 Some(self.compute_code_deletion(&pragma))
@@ -538,6 +597,7 @@ where
                 aliases: self.aliases,
                 link_template: self.link_template,
                 skip_unfulfilled_expect: self.skip_unfulfilled_expect,
+                preserve_pragma_comments: self.preserve_pragma_comments,
             }),
         )
     }
@@ -807,6 +867,8 @@ impl DeferredPragmas {
             aliases: self.aliases,
             link_template: self.link_template,
             skip_unfulfilled_expect: self.skip_unfulfilled_expect,
+            preserve_pragma_comments: self.preserve_pragma_comments,
+            ignore_set: None,
         }
     }
 }

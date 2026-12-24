@@ -72,13 +72,22 @@ impl TArray {
 
         match &self {
             Self::Keyed(keyed_array) => {
-                keyed_array.parameters.is_none()
+                keyed_array.parameters.as_ref().is_none_or(|(key, value)| key.is_never() || value.is_never())
                     && keyed_array.known_items.as_deref().is_none_or(std::collections::BTreeMap::is_empty)
             }
             Self::List(list) => {
                 list.element_type.is_never()
                     && list.known_elements.as_deref().is_none_or(std::collections::BTreeMap::is_empty)
             }
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn has_known_shape(&self) -> bool {
+        match &self {
+            Self::Keyed(keyed_array) => keyed_array.known_items.is_some(),
+            Self::List(list) => list.known_elements.is_some(),
         }
     }
 
@@ -242,7 +251,7 @@ impl TArray {
     pub fn is_falsy(&self) -> bool {
         match &self {
             Self::Keyed(keyed_array) => {
-                if keyed_array.known_items.is_some() {
+                if keyed_array.known_items.as_ref().is_some_and(|known_items| !known_items.is_empty()) {
                     return false;
                 }
 
@@ -256,7 +265,11 @@ impl TArray {
 
                 !keyed_array.non_empty
             }
-            Self::List(list) => list.known_elements.is_none() && list.element_type.is_never() && !list.non_empty,
+            Self::List(list) => {
+                list.known_elements.as_ref().is_none_or(|known_elements| known_elements.is_empty())
+                    && list.element_type.is_never()
+                    && !list.non_empty
+            }
         }
     }
 

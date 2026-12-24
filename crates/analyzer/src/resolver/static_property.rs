@@ -3,10 +3,17 @@ use mago_word::Word;
 use mago_word::concat_word;
 use mago_word::word;
 
+use mago_codex::metadata::CodebaseMetadata;
+use mago_codex::metadata::class_like::ClassLikeMetadata;
+use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::get_mixed;
+use mago_codex::ttype::template::TemplateResult;
+use mago_codex::ttype::template::inferred_type_replacer;
+use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -22,13 +29,17 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::unary::cast_type_to_string;
+use crate::resolver::class_name::report_deprecated_class_reference;
+use crate::resolver::class_name::report_non_existent_class_like;
 use crate::resolver::class_name::resolve_classnames_from_expression;
 use crate::resolver::property::PropertyResolutionResult;
 use crate::resolver::property::ResolvedProperty;
+use crate::resolver::property::get_trait_user;
 use crate::resolver::property::report_deprecated_property;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_variable_id;
 use crate::visibility::check_static_property_read_visibility;
+use crate::visibility::private_member_scope;
 
 /// Resolves all possible static properties from a class expression and a member selector.
 pub fn resolve_static_properties<'ctx, 'ast, 'arena, A>(
@@ -44,9 +55,14 @@ where
 {
     let mut result = PropertyResolutionResult::default();
 
-    let classnames = resolve_classnames_from_expression(context, block_context, artifacts, class_expression, false)?;
+    let class_is_analyzed = (for_assignment || block_context.flags.target_operands_analyzed())
+        && artifacts.get_expression_type(class_expression).is_some();
+    let classnames =
+        resolve_classnames_from_expression(context, block_context, artifacts, class_expression, class_is_analyzed)?;
+    report_deprecated_class_reference(context, block_context, class_expression);
     if let Some(class_type) = artifacts.get_expression_type(class_expression)
         && class_type.is_nullable()
+        && !class_type.ignore_nullable_issues()
     {
         result.encountered_null = true;
     }
@@ -62,9 +78,12 @@ where
             }
             Variable::Indirect(indirect_variable) => {
                 let was_inside_general_use = block_context.flags.inside_general_use();
+                let was_inside_isset = block_context.flags.inside_isset();
                 block_context.flags.set_inside_general_use(true);
+                block_context.flags.set_inside_isset(false);
                 indirect_variable.expression.analyze(context, block_context, artifacts)?;
                 block_context.flags.set_inside_general_use(was_inside_general_use);
+                block_context.flags.set_inside_isset(was_inside_isset);
 
                 (
                     artifacts.get_rc_expression_type(indirect_variable.expression).cloned(),
@@ -73,9 +92,12 @@ where
             }
             Variable::Nested(nested_variable) => {
                 let was_inside_general_use = block_context.flags.inside_general_use();
+                let was_inside_isset = block_context.flags.inside_isset();
                 block_context.flags.set_inside_general_use(true);
+                block_context.flags.set_inside_isset(false);
                 nested_variable.variable.analyze(context, block_context, artifacts)?;
                 block_context.flags.set_inside_general_use(was_inside_general_use);
+                block_context.flags.set_inside_isset(was_inside_isset);
 
                 (
                     artifacts.get_rc_expression_type(nested_variable.variable).cloned(),
@@ -133,7 +155,17 @@ where
         };
 
         for property_name in &property_names {
-            if let Some(resolved_property) = find_static_property_in_class(
+            let fqcn = std::iter::once(fqcn)
+                .chain(resolved_classname.intersections.iter().filter_map(|intersection| intersection.fqcn))
+                .find(|class_id| {
+                    context
+                        .codebase
+                        .get_class_like(class_id.as_bytes())
+                        .is_some_and(|metadata| metadata.declaring_property_ids.contains_key(property_name))
+                })
+                .unwrap_or(fqcn);
+
+            if let Some(mut resolved_property) = find_static_property_in_class(
                 context,
                 block_context,
                 fqcn,
@@ -143,6 +175,18 @@ where
                 &mut result,
                 check_deprecation,
             ) {
+                if !for_assignment
+                    && let Some(declaring_class_id) = resolved_property.declaring_class_id
+                    && let Some(property_metadata) = context
+                        .codebase
+                        .get_class_like(declaring_class_id.as_bytes())
+                        .and_then(|metadata| metadata.properties.get(&resolved_property.property_name))
+                    && property_metadata.type_declaration_metadata.is_some()
+                    && !property_metadata.flags.has_default()
+                {
+                    resolved_property.property_type.set_possibly_undefined(true, None);
+                }
+
                 result.properties.push(resolved_property);
             }
         }
@@ -187,7 +231,10 @@ where
             return None;
         }
 
-        // Error reporting for non-existent class is handled by `resolve_classnames_from_expression`.
+        if matches!(class_expr, Expression::Identifier(_)) && !block_context.flags.inside_isset() {
+            report_non_existent_class_like(context, class_expr.span(), class_id);
+        }
+
         result.has_invalid_path = true;
         return None;
     };
@@ -195,6 +242,16 @@ where
     let declaring_class_id = context
         .codebase
         .get_declaring_property_class(class_id.as_bytes(), property_name.as_bytes())
+        .or_else(|| {
+            let scope_metadata =
+                private_member_scope(context.codebase, class_metadata.name, block_context.scope.get_class_like_name())?;
+
+            scope_metadata
+                .properties
+                .get(&property_name)
+                .is_some_and(|property| property.read_visibility.is_private())
+                .then_some(scope_metadata.original_name)
+        })
         .unwrap_or(class_metadata.original_name);
 
     let Some(declaring_class_metadata) = context.codebase.get_class_like(declaring_class_id.as_bytes()) else {
@@ -223,11 +280,20 @@ where
                 }
 
                 if check_deprecation && !block_context.is_enclosing_scope_deprecated() {
-                    report_deprecated_property(context, required_declaring_metadata, prop_meta, variable.span());
+                    report_deprecated_property(
+                        context,
+                        &block_context.scope,
+                        required_declaring_metadata,
+                        prop_meta,
+                        variable.span(),
+                    );
                 }
 
-                let mut property_type =
-                    prop_meta.type_metadata.as_ref().map_or_else(get_mixed, |metadata| metadata.type_union.clone());
+                let mut property_type = bound_class_templates(
+                    context.codebase,
+                    required_declaring_metadata,
+                    prop_meta.type_metadata.as_ref().map_or_else(get_mixed, |metadata| metadata.type_union.clone()),
+                );
 
                 expander::expand_union(
                     context.codebase,
@@ -256,7 +322,7 @@ where
             return None;
         }
 
-        result.has_invalid_path = true;
+        result.has_invalid_path |= block_context.flags.inside_isset();
         report_non_existent_property(
             context,
             declaring_class_metadata.original_name,
@@ -296,11 +362,30 @@ where
     }
 
     if check_deprecation && !block_context.is_enclosing_scope_deprecated() {
-        report_deprecated_property(context, declaring_class_metadata, property_metadata, variable.span());
+        report_deprecated_property(
+            context,
+            &block_context.scope,
+            declaring_class_metadata,
+            property_metadata,
+            variable.span(),
+        );
     }
 
-    let mut property_type =
-        property_metadata.type_metadata.as_ref().map_or_else(get_mixed, |metadata| metadata.type_union.clone());
+    let mut property_type = bound_class_templates(
+        context.codebase,
+        declaring_class_metadata,
+        property_metadata.type_metadata.as_ref().map_or_else(get_mixed, |metadata| metadata.type_union.clone()),
+    );
+
+    if let Some(trait_user) = get_trait_user(context.codebase, class_id, declaring_class_metadata) {
+        for atomic in property_type.types.to_mut() {
+            if let TAtomic::Object(TObject::Named(named)) = atomic
+                && named.name.as_bytes().eq_ignore_ascii_case(declaring_class_metadata.name.as_bytes())
+            {
+                named.name = trait_user;
+            }
+        }
+    }
 
     expander::expand_union(
         context.codebase,
@@ -321,6 +406,24 @@ where
         is_magic: false,
         read_type: None,
     })
+}
+
+/// One static slot serves every subclass, so a class template in its type can only mean its bound.
+fn bound_class_templates(
+    codebase: &CodebaseMetadata,
+    class_metadata: &ClassLikeMetadata,
+    property_type: TUnion,
+) -> TUnion {
+    if class_metadata.template_types.is_empty() || !property_type.has_template_types() {
+        return property_type;
+    }
+
+    let mut bounds = TemplateResult::default();
+    for (name, template) in &class_metadata.template_types {
+        bounds.add_lower_bound(*name, template.defining_entity, template.constraint.clone());
+    }
+
+    inferred_type_replacer::replace(&property_type, &bounds, codebase)
 }
 
 fn report_non_existent_property<A>(

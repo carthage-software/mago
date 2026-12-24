@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 /// A keyword (tag name, `in`, `as`, `with`, `only`, `if`/`elseif`/`else`,
@@ -19,14 +18,6 @@ pub struct Identifier<'arena> {
     pub value: &'arena [u8],
 }
 
-impl HasSpan for Keyword<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Keyword<'_>, span);
 
-impl HasSpan for Identifier<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Identifier<'_>, span);

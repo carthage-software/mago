@@ -54,7 +54,7 @@ impl LintRule for TaintedDataToSinkRule {
     type Config = TaintedDataToSinkConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Tainted Data to Sink",
             code: "tainted-data-to-sink",
             description: indoc! {r#"
@@ -78,15 +78,11 @@ impl LintRule for TaintedDataToSinkRule {
             category: Category::Security,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Echo, NodeKind::PrintConstruct, NodeKind::FunctionCall];
-
-        TARGETS
+        &[NodeKind::Echo, NodeKind::PrintConstruct, NodeKind::FunctionCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

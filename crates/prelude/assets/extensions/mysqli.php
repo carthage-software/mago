@@ -58,6 +58,12 @@ const MYSQLI_OPT_SSL_VERIFY_SERVER_CERT = UNKNOWN;
 /**
  * @var int
  */
+#[Mago\AvailableSince(80600)]
+const MYSQLI_OPT_COMPRESS = UNKNOWN;
+
+/**
+ * @var int
+ */
 const MYSQLI_SERVER_PUBLIC_KEY = UNKNOWN;
 
 /* mysqli_real_connect flags */
@@ -594,6 +600,8 @@ final class mysqli_driver
 class mysqli
 {
     /**
+     * @var int|numeric-string
+     *
      * @readonly
      */
     public int|string $affected_rows;
@@ -719,6 +727,7 @@ class mysqli
 
     public function debug(string $options): true {}
 
+    #[Deprecated(since: '8.6', message: 'did you mean mysqli_character_set_name()?')]
     public function get_charset(): ?object {}
 
     public function execute_query(string $query, ?array $params = null): mysqli_result|bool {}
@@ -781,6 +790,12 @@ class mysqli
 
     public function real_escape_string(string $string): string {}
 
+    /**
+     * @return non-empty-string
+     */
+    #[Mago\AvailableSince(80600)]
+    public function quote_string(string $string): string {}
+
     public function reap_async_query(): mysqli_result|bool {}
 
     public function escape_string(string $string): string {}
@@ -817,6 +832,7 @@ class mysqli
 
     public function stat(): string|false {}
 
+    #[Deprecated(since: '8.6', message: 'use mysqli::prepare() instead')]
     public function stmt_init(): mysqli_stmt|false {}
 
     public function store_result(int $mode = 0): mysqli_result|false {}
@@ -847,6 +863,8 @@ class mysqli_result implements IteratorAggregate
     public ?array $lengths;
 
     /**
+     * @var int|numeric-string
+     *
      * @readonly
      */
     public int|string $num_rows;
@@ -871,7 +889,7 @@ class mysqli_result implements IteratorAggregate
     public function fetch_field_direct(int $index): object|false {}
 
     /**
-     * @return array<int|string, mixed>
+     * @return list<array<int|string, mixed>>
      */
     public function fetch_all(int $mode = MYSQLI_NUM): array {}
 
@@ -888,7 +906,7 @@ class mysqli_result implements IteratorAggregate
     public function fetch_object(string $class = 'stdClass', array $constructor_args = []): object|null|false {}
 
     /**
-     * @return array<int, mixed>|null|false
+     * @return list<mixed>|null|false
      */
     public function fetch_row(): array|null|false {}
 
@@ -904,6 +922,8 @@ class mysqli_result implements IteratorAggregate
 class mysqli_stmt
 {
     /**
+     * @var int|numeric-string
+     *
      * @readonly
      */
     public int|string $affected_rows;
@@ -914,11 +934,15 @@ class mysqli_stmt
     public int|string $insert_id;
 
     /**
+     * @var int|numeric-string
+     *
      * @readonly
      */
     public int|string $num_rows;
 
     /**
+     * @var int<0, max>
+     *
      * @readonly
      */
     public int $param_count;
@@ -1131,6 +1155,7 @@ function mysqli_get_connection_stats(mysqli $mysql): array {}
  */
 function mysqli_get_client_stats(): array {}
 
+#[Deprecated(since: '8.6', message: 'did you mean mysqli_character_set_name()?')]
 function mysqli_get_charset(mysqli $mysql): ?object {}
 
 function mysqli_get_client_info(?mysqli $mysql = null): string {}
@@ -1209,8 +1234,11 @@ function mysqli_real_escape_string(mysqli $mysql, string $string): string {}
 
 function mysqli_escape_string(mysqli $mysql, string $string): string {}
 
+/**
+ * @return non-empty-string
+ */
 #[Mago\AvailableSince(80600)]
-function mysqli_quote_string(mysqli $mysql, string $string, int $quoting_style = 1): string {}
+function mysqli_quote_string(mysqli $mysql, string $string): string {}
 
 function mysqli_real_query(mysqli $mysql, string $query): bool {}
 
@@ -1259,6 +1287,7 @@ function mysqli_stmt_get_result(mysqli_stmt $statement): mysqli_result|false {}
 
 function mysqli_stmt_get_warnings(mysqli_stmt $statement): mysqli_warning|false {}
 
+#[Deprecated(since: '8.6', message: 'use mysqli_prepare() instead')]
 function mysqli_stmt_init(mysqli $mysql): mysqli_stmt|false {}
 
 function mysqli_stmt_insert_id(mysqli_stmt $statement): int|string {}

@@ -279,7 +279,7 @@ function exercise_parameter_variable_heterogeneous_values(ParameterVariableCompl
 
     take_complex_foo($types->identity(new ComplexFoo()));
     $types->sameList(new ComplexFoo(), [new ComplexFoo()]);
-    // @mago-expect analysis:possibly-invalid-argument
+    // @mago-expect analysis:invalid-argument
     $types->sameList(new ComplexFoo(), [new ComplexBar()]);
 
     take_complex_tuple($types->tuple(new ComplexFoo(), new ComplexBar()));
@@ -321,6 +321,7 @@ function exercise_parameter_variable_nested_utilities(
 
     $shape = $types->openShape('foo');
     take_complex_foo($shape['required']);
+    /** @mago-expect analysis:possibly-undefined-string-array-index */
     take_complex_foo($shape['anything']);
 
     take_complex_generic_collection($types->genericIntersection('foo'));

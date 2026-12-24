@@ -269,14 +269,6 @@ impl HasSpan for UnaryPostfixOperator {
     }
 }
 
-impl HasSpan for UnaryPrefix<'_> {
-    fn span(&self) -> Span {
-        self.operator.span().join(self.operand.span())
-    }
-}
+mago_span::span_of_fields!(UnaryPrefix<'_>, operator, operand);
 
-impl HasSpan for UnaryPostfix<'_> {
-    fn span(&self) -> Span {
-        self.operand.span().join(self.operator.span())
-    }
-}
+mago_span::span_of_fields!(UnaryPostfix<'_>, operand, operator);

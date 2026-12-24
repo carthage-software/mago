@@ -65,43 +65,43 @@ class SQLite3Exception extends \Exception {}
 
 class SQLite3
 {
-    public const int OK = UNKNOWN;
-    public const int DENY = UNKNOWN;
-    public const int IGNORE = UNKNOWN;
-    public const int CREATE_INDEX = UNKNOWN;
-    public const int CREATE_TABLE = UNKNOWN;
-    public const int CREATE_TEMP_INDEX = UNKNOWN;
-    public const int CREATE_TEMP_TABLE = UNKNOWN;
-    public const int CREATE_TEMP_TRIGGER = UNKNOWN;
-    public const int CREATE_TEMP_VIEW = UNKNOWN;
-    public const int CREATE_TRIGGER = UNKNOWN;
-    public const int CREATE_VIEW = UNKNOWN;
-    public const int DELETE = UNKNOWN;
-    public const int DROP_INDEX = UNKNOWN;
-    public const int DROP_TABLE = UNKNOWN;
-    public const int DROP_TEMP_INDEX = UNKNOWN;
-    public const int DROP_TEMP_TABLE = UNKNOWN;
-    public const int DROP_TEMP_TRIGGER = UNKNOWN;
-    public const int DROP_TEMP_VIEW = UNKNOWN;
-    public const int DROP_TRIGGER = UNKNOWN;
-    public const int DROP_VIEW = UNKNOWN;
-    public const int INSERT = UNKNOWN;
-    public const int PRAGMA = UNKNOWN;
-    public const int READ = UNKNOWN;
-    public const int SELECT = UNKNOWN;
-    public const int TRANSACTION = UNKNOWN;
-    public const int UPDATE = UNKNOWN;
-    public const int ATTACH = UNKNOWN;
-    public const int DETACH = UNKNOWN;
-    public const int ALTER_TABLE = UNKNOWN;
-    public const int REINDEX = UNKNOWN;
-    public const int ANALYZE = UNKNOWN;
-    public const int CREATE_VTABLE = UNKNOWN;
-    public const int DROP_VTABLE = UNKNOWN;
-    public const int FUNCTION = UNKNOWN;
-    public const int SAVEPOINT = UNKNOWN;
-    public const int COPY = UNKNOWN;
-    public const int RECURSIVE = UNKNOWN;
+    public const int OK = 0;
+    public const int DENY = 1;
+    public const int IGNORE = 2;
+    public const int CREATE_INDEX = 1;
+    public const int CREATE_TABLE = 2;
+    public const int CREATE_TEMP_INDEX = 3;
+    public const int CREATE_TEMP_TABLE = 4;
+    public const int CREATE_TEMP_TRIGGER = 5;
+    public const int CREATE_TEMP_VIEW = 6;
+    public const int CREATE_TRIGGER = 7;
+    public const int CREATE_VIEW = 8;
+    public const int DELETE = 9;
+    public const int DROP_INDEX = 10;
+    public const int DROP_TABLE = 11;
+    public const int DROP_TEMP_INDEX = 12;
+    public const int DROP_TEMP_TABLE = 13;
+    public const int DROP_TEMP_TRIGGER = 14;
+    public const int DROP_TEMP_VIEW = 15;
+    public const int DROP_TRIGGER = 16;
+    public const int DROP_VIEW = 17;
+    public const int INSERT = 18;
+    public const int PRAGMA = 19;
+    public const int READ = 20;
+    public const int SELECT = 21;
+    public const int TRANSACTION = 22;
+    public const int UPDATE = 23;
+    public const int ATTACH = 24;
+    public const int DETACH = 25;
+    public const int ALTER_TABLE = 26;
+    public const int REINDEX = 27;
+    public const int ANALYZE = 28;
+    public const int CREATE_VTABLE = 29;
+    public const int DROP_VTABLE = 30;
+    public const int FUNCTION = 31;
+    public const int SAVEPOINT = 32;
+    public const int COPY = 0;
+    public const int RECURSIVE = 33;
 
     public function __construct(
         string $filename,
@@ -117,6 +117,9 @@ class SQLite3
 
     public function close(): bool {}
 
+    /**
+     * @return array{versionString: string, versionNumber: int}
+     */
     public static function version(): array {}
 
     public function lastInsertRowID(): int {}
@@ -198,14 +201,20 @@ class SQLite3Stmt
 
     public function reset(): bool {}
 
+    #[Mago\AvailableSince(80500)]
     public function busy(): bool {}
 
+    #[Mago\AvailableSince(80500)]
     public const int EXPLAIN_MODE_PREPARED = 0;
+    #[Mago\AvailableSince(80500)]
     public const int EXPLAIN_MODE_EXPLAIN = 1;
+    #[Mago\AvailableSince(80500)]
     public const int EXPLAIN_MODE_EXPLAIN_QUERY_PLAN = 2;
 
+    #[Mago\AvailableSince(80500)]
     public function explain(): int {}
 
+    #[Mago\AvailableSince(80500)]
     public function setExplain(int $mode): bool {}
 }
 
@@ -221,6 +230,7 @@ class SQLite3Result
 
     public function fetchArray(int $mode = SQLITE3_BOTH): array|false {}
 
+    #[Mago\AvailableSince(80500)]
     public function fetchAll(int $mode = SQLITE3_BOTH): array|false {}
 
     public function reset(): bool {}

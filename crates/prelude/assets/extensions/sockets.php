@@ -346,6 +346,18 @@ const SOCKET_EMEDIUMTYPE = 124;
 
 const IPPROTO_IP = 0;
 
+const IPPROTO_ICMP = 1;
+
+const IPPROTO_ICMPV6 = 58;
+
+const IP_DONTFRAG = 28;
+
+const SHUT_RD = 0;
+
+const SHUT_WR = 1;
+
+const SHUT_RDWR = 2;
+
 const IPPROTO_IPV6 = 41;
 
 const SOL_TCP = 6;
@@ -517,9 +529,19 @@ function socket_addrinfo_bind(AddressInfo $address): Socket|false {}
 function socket_addrinfo_explain(AddressInfo $address): array {}
 
 /**
- * @param-out array<array-key, resource> $read
- * @param-out array<array-key, resource> $write
- * @param-out array<array-key, resource> $except
+ * @template R of null|array<array-key, Socket>
+ * @template W of null|array<array-key, Socket>
+ * @template E of null|array<array-key, Socket>
+ *
+ * @param R $read
+ * @param W $write
+ * @param E $except
+ *
+ * @param-out (R is null ? null : array<key-of<R>, value-of<R>>) $read
+ * @param-out (W is null ? null : array<key-of<W>, value-of<W>>) $write
+ * @param-out (E is null ? null : array<key-of<E>, value-of<E>>) $except
+ *
+ * @return false|int<0, max>
  */
 function socket_select(
     ?array &$read,
@@ -635,3 +657,207 @@ function socket_wsaprotocol_info_release(string $info_id): bool {}
 
 #[Mago\AvailableSince(80300)]
 function socket_atmark(Socket $socket): bool {}
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80500)]
+const AF_PACKET = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80500)]
+const ETH_P_ALL = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80500)]
+const ETH_P_IP = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80500)]
+const ETH_P_IPV6 = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80500)]
+const ETH_P_LOOP = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80500)]
+const SO_BUSY_POLL = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80500)]
+const UDP_SEGMENT = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80500)]
+const IP_BINDANY = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80500)]
+const TCP_BBR_ALGORITHM = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80500)]
+const TCP_FUNCTION_ALIAS = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80500)]
+const TCP_FUNCTION_BLK = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80500)]
+const TCP_REUSPORT_LB_NUMA = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80500)]
+const TCP_REUSPORT_LB_NUMA_CURDOM = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80500)]
+const TCP_REUSPORT_LB_NUMA_NODOM = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const AF_UNSPEC = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const TCP_USER_TIMEOUT = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const SO_DETACH_REUSEPORT_BPF = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_BADFLAGS = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_NONAME = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_AGAIN = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_FAIL = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_NODATA = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_FAMILY = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_SOCKTYPE = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_SERVICE = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_ADDRFAMILY = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_SYSTEM = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_OVERFLOW = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_INPROGRESS = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_CANCELED = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_NOTCANCELED = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_ALLDONE = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_INTR = UNKNOWN;
+
+/**
+ * @var int
+ */
+#[Mago\AvailableSince(80600)]
+const EAI_IDN_ENCODE = UNKNOWN;

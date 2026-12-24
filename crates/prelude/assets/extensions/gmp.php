@@ -54,6 +54,7 @@ const GMP_NATIVE_ENDIAN = UNKNOWN;
 
 final class GMP
 {
+    #[Mago\AvailableSince(80200)]
     public function __construct(int|string $num = 0, int $base = 0) {}
 
     public function __serialize(): array {}
@@ -116,6 +117,9 @@ function gmp_pow(GMP|int|string $num, int $exponent): GMP {}
 
 function gmp_powm(GMP|int|string $num, GMP|int|string $exponent, GMP|int|string $modulus): GMP {}
 
+#[Mago\AvailableSince(80600)]
+function gmp_powm_sec(GMP|int|string $num, GMP|int|string $exponent, GMP|int|string $modulus): GMP {}
+
 function gmp_perfect_square(GMP|int|string $num): bool {}
 
 function gmp_perfect_power(GMP|int|string $num): bool {}
@@ -172,5 +176,11 @@ function gmp_popcount(GMP|int|string $num): int {}
 function gmp_hamdist(GMP|int|string $num1, GMP|int|string $num2): int {}
 
 function gmp_nextprime(GMP|int|string $num): GMP {}
+
+/**
+ * @param-out bool $definitely_prime
+ */
+#[Mago\AvailableSince(80600)]
+function gmp_prevprime(GMP|int|string $num, &$definitely_prime = null): GMP {}
 
 function gmp_binomial(GMP|int|string $n, int $k): GMP {}

@@ -8,11 +8,11 @@
 //! The core logic is exposed via [`resolve_sprintf`] so it can be reused by
 //! other providers (e.g. `Psl\Str\format`).
 
+use std::borrow::Cow;
 use std::fmt::Write;
 
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::scalar::TScalar;
-use mago_codex::ttype::get_literal_string;
 use mago_codex::ttype::get_non_empty_string;
 use mago_codex::ttype::get_truthy_string;
 use mago_codex::ttype::union::TUnion;
@@ -42,12 +42,8 @@ impl FunctionReturnTypeProvider for SprintfProvider {
         FunctionTarget::Exact(b"sprintf")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        resolve_sprintf(context, invocation)
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        resolve_sprintf(ctx, call)
     }
 }
 
@@ -63,8 +59,14 @@ pub fn resolve_sprintf(
     let format_type = context.get_expression_type(format_argument)?;
     let format_str = format_type.get_single_literal_string_value()?;
 
-    if let Some(result) = resolve_literal(format_str, context, invocation) {
-        return Some(get_literal_string(word(&result)));
+    if let Some(results) = resolve_literals(format_str, context, invocation) {
+        return Some(TUnion::from_vec(
+            results.iter().map(|result| TAtomic::Scalar(TScalar::literal_string(word(result)))).collect(),
+        ));
+    }
+
+    if prints_one_number(format_str, context, invocation) {
+        return Some(TUnion::from_atomic(TAtomic::Scalar(TScalar::numeric_string())));
     }
 
     let min_len = analyze_min_length(format_str, context, invocation);
@@ -75,6 +77,39 @@ pub fn resolve_sprintf(
     } else {
         None
     }
+}
+
+/// Whether the format is one `d`, `u`, `f`, `F`, `e` or `E` conversion of an int or a finite float, padded with
+/// spaces or zeros: PHP prints a numeric string, like `-5`, `  1.50` or `1.5e+3`.
+fn prints_one_number(
+    format: &[u8],
+    context: &ProviderContext<'_, '_, '_>,
+    invocation: &InvocationInfo<'_, '_, '_>,
+) -> bool {
+    if format.first() != Some(&b'%') {
+        return false;
+    }
+
+    let mut i = 1;
+    if !parse_flags(format, &mut i).is_some_and(|(pad_char, _, _)| matches!(pad_char, ' ' | '0')) {
+        return false;
+    }
+
+    parse_number(format, &mut i);
+    parse_precision(format, &mut i);
+    if i + 1 != format.len() || !matches!(format[i], b'd' | b'u' | b'f' | b'F' | b'e' | b'E') {
+        return false;
+    }
+
+    invocation.get_argument(1, &[]).and_then(|argument| context.get_expression_type(argument)).is_some_and(
+        |argument_type| {
+            argument_type.types.iter().all(|atomic| match atomic {
+                TAtomic::Scalar(TScalar::Integer(_)) => true,
+                TAtomic::Scalar(TScalar::Float(float)) => float.is_finite(),
+                _ => false,
+            })
+        },
+    )
 }
 
 fn argument_string_min_length(
@@ -155,16 +190,35 @@ fn parse_flags(bytes: &[u8], i: &mut usize) -> Option<(char, bool, bool)> {
     Some((pad_char, left_align, show_sign))
 }
 
+/// The widest field folded into a literal; wider ones are valid but not worth building.
+const MAXIMUM_FOLDED_WIDTH: usize = 4096;
+
+/// PHP truncates a float's precision to 53 digits, with a notice.
+const MAXIMUM_FLOAT_PRECISION: usize = 53;
+
 /// Parse a decimal number from `bytes` starting at `i`. Advances `i` past all digits.
 fn parse_number(bytes: &[u8], i: &mut usize) -> usize {
     let len = bytes.len();
     let mut n: usize = 0;
     while *i < len && bytes[*i].is_ascii_digit() {
-        n = n * 10 + (bytes[*i] - b'0') as usize;
+        n = n.saturating_mul(10).saturating_add((bytes[*i] - b'0') as usize);
         *i += 1;
     }
 
     n
+}
+
+/// Skips an argument position such as the `2$` of `*2$`, telling whether there was one.
+fn skip_argument_position(bytes: &[u8], i: &mut usize) -> bool {
+    let start = *i;
+    parse_number(bytes, i);
+    if *i > start && *i < bytes.len() && bytes[*i] == b'$' {
+        *i += 1;
+        return true;
+    }
+
+    *i = start;
+    false
 }
 
 /// Parse optional precision (`.N`). Advances `i` past the precision if present.
@@ -177,12 +231,57 @@ fn parse_precision(bytes: &[u8], i: &mut usize) -> Option<usize> {
     }
 }
 
-/// Try to fully resolve sprintf to a literal string when all arguments are known literals.
-fn resolve_literal(
+/// The most strings a union of literal arguments is folded into.
+const MAXIMUM_FOLDED_RESULTS: usize = 32;
+
+/// Resolves sprintf to the literal strings it gives for each combination of the literals its arguments may be.
+fn resolve_literals(
     format_str: &[u8],
     context: &ProviderContext<'_, '_, '_>,
     invocation: &InvocationInfo<'_, '_, '_>,
-) -> Option<String> {
+) -> Option<Vec<String>> {
+    let mut choices: Vec<Vec<Cow<'_, TUnion>>> = Vec::new();
+    let mut combinations = 1;
+    for index in 1..invocation.argument_count() {
+        let argument_type = context.get_expression_type(invocation.get_argument(index, &[])?)?;
+        let values = if argument_type.types.len() > 1 && argument_type.types.iter().all(TAtomic::is_literal) {
+            argument_type.types.iter().map(|atomic| Cow::Owned(TUnion::from_atomic(atomic.clone()))).collect()
+        } else {
+            vec![Cow::Borrowed(argument_type)]
+        };
+
+        combinations *= values.len();
+        if combinations > MAXIMUM_FOLDED_RESULTS {
+            return None;
+        }
+
+        choices.push(values);
+    }
+
+    let mut results: Vec<String> = Vec::with_capacity(combinations);
+    let mut picked = vec![0; choices.len()];
+    let mut arguments: Vec<&TUnion> = Vec::with_capacity(choices.len());
+    loop {
+        arguments.clear();
+        arguments.extend(choices.iter().zip(&picked).map(|(values, &index)| values[index].as_ref()));
+
+        let result = resolve_literal(format_str, &arguments)?;
+        if !results.contains(&result) {
+            results.push(result);
+        }
+
+        // Moves to the next combination, the last argument first.
+        let Some(position) = picked.iter().zip(&choices).rposition(|(&index, values)| index + 1 < values.len()) else {
+            return Some(results);
+        };
+
+        picked[position] += 1;
+        picked[position + 1..].fill(0);
+    }
+}
+
+/// Try to fully resolve sprintf to a literal string when all arguments are known literals.
+fn resolve_literal(format_str: &[u8], arguments: &[&TUnion]) -> Option<String> {
     let format_str_utf8 = std::str::from_utf8(format_str).ok()?;
     let mut result = String::with_capacity(format_str.len());
     let mut buf = String::new();
@@ -218,17 +317,19 @@ fn resolve_literal(
         let width = parse_number(bytes, &mut i);
         let precision = parse_precision(bytes, &mut i);
 
-        if i >= len {
+        // PHP throws for a width or precision past `i32::MAX`; a huge but valid width is not worth folding.
+        if i >= len || width > MAXIMUM_FOLDED_WIDTH || precision.is_some_and(|precision| precision > i32::MAX as usize)
+        {
             return None;
         }
 
         let specifier = bytes[i];
-        let arg = invocation.get_argument(arg_index, &[])?;
-        let arg_type = context.get_expression_type(arg)?;
+        let arg_type = *arguments.get(arg_index - 1)?;
 
         i += 1;
         arg_index += 1;
 
+        let mut padded = true;
         let needs_buf = width > 0 || specifier == b'e' || specifier == b'E';
         let target = if needs_buf {
             buf.clear();
@@ -259,9 +360,22 @@ fn resolve_literal(
                 let value = arg_type.get_single_literal_int_value()?;
                 let _ = write!(target, "{}", value as u64);
             }
-            b'f' | b'F' => {
+            b'f' | b'F' | b'e' | b'E' if get_float_value(arg_type).is_some_and(|value| !value.is_finite()) => {
+                // PHP prints these bare, whatever the width, precision and sign flag.
                 let value = get_float_value(arg_type)?;
-                let prec = precision.unwrap_or(6);
+                target.push_str(if value.is_nan() {
+                    "NaN"
+                } else if value > 0.0 {
+                    "INF"
+                } else {
+                    "-INF"
+                });
+                padded = false;
+            }
+            b'f' | b'F' => {
+                // PHP drops the sign of `-0.0` and caps the precision at 53 digits.
+                let value = get_float_value(arg_type)? + 0.0;
+                let prec = precision.unwrap_or(6).min(MAXIMUM_FLOAT_PRECISION);
                 if show_sign && value >= 0.0 {
                     target.push('+');
                 }
@@ -269,8 +383,8 @@ fn resolve_literal(
                 let _ = write!(target, "{value:.prec$}");
             }
             b'e' | b'E' => {
-                let value = get_float_value(arg_type)?;
-                let prec = precision.unwrap_or(6);
+                let value = get_float_value(arg_type)? + 0.0;
+                let prec = precision.unwrap_or(6).min(MAXIMUM_FLOAT_PRECISION);
                 if show_sign && value >= 0.0 {
                     target.push('+');
                 }
@@ -309,18 +423,30 @@ fn resolve_literal(
         }
 
         if needs_buf {
-            if width > 0 && buf.len() < width {
+            if padded && width > 0 && buf.len() < width {
                 let padding = width - buf.len();
                 if left_align {
                     result.push_str(&buf);
-                    for _ in 0..padding {
-                        result.push(' ');
-                    }
-                } else {
+                    let pad_char = if pad_char == '0' { ' ' } else { pad_char };
                     for _ in 0..padding {
                         result.push(pad_char);
                     }
-                    result.push_str(&buf);
+                } else {
+                    // Zeros go between a number's sign and its digits: `%05d` of -3 is `-0003`.
+                    let signed = pad_char == '0'
+                        && matches!(specifier, b'd' | b'e' | b'E' | b'f' | b'F')
+                        && buf.starts_with(['+', '-']);
+                    let digits = if signed {
+                        result.push_str(&buf[..1]);
+                        &buf[1..]
+                    } else {
+                        buf.as_str()
+                    };
+
+                    for _ in 0..padding {
+                        result.push(pad_char);
+                    }
+                    result.push_str(digits);
                 }
             } else {
                 result.push_str(&buf);
@@ -388,6 +514,16 @@ fn analyze_min_length(
             continue;
         }
 
+        let position_start = i;
+        let position = parse_number(bytes, &mut i);
+        let position = if i > position_start && i < len && bytes[i] == b'$' {
+            i += 1;
+            Some(position)
+        } else {
+            i = position_start;
+            None
+        };
+
         // Skip flags.
         loop {
             if i >= len {
@@ -406,8 +542,27 @@ fn analyze_min_length(
             }
         }
 
-        let width = parse_number(bytes, &mut i);
-        let precision = parse_precision(bytes, &mut i);
+        let width = if i < len && bytes[i] == b'*' {
+            i += 1;
+            if !skip_argument_position(bytes, &mut i) {
+                arg_index += 1;
+            }
+
+            0
+        } else {
+            parse_number(bytes, &mut i)
+        };
+
+        let precision = if i + 1 < len && bytes[i] == b'.' && bytes[i + 1] == b'*' {
+            i += 2;
+            if !skip_argument_position(bytes, &mut i) {
+                arg_index += 1;
+            }
+
+            Some(0)
+        } else {
+            parse_precision(bytes, &mut i)
+        };
 
         if i >= len {
             return min_len;
@@ -418,7 +573,7 @@ fn analyze_min_length(
 
         let specifier_min = match specifier {
             b's' => {
-                let mut from_arg = argument_string_min_length(context, invocation, arg_index);
+                let mut from_arg = argument_string_min_length(context, invocation, position.unwrap_or(arg_index));
                 if let Some(prec) = precision {
                     from_arg = from_arg.min(prec);
                 }
@@ -429,7 +584,10 @@ fn analyze_min_length(
             _ => 0,
         };
 
-        arg_index += 1;
+        if position.is_none() {
+            arg_index += 1;
+        }
+
         min_len += specifier_min.max(width);
     }
 

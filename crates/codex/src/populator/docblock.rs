@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use foldhash::HashSet;
 use rayon::prelude::*;
@@ -16,17 +17,93 @@ use crate::metadata::CodebaseMetadata;
 use crate::metadata::class_like::TemplateTypes;
 use crate::metadata::flags::MetadataFlags;
 use crate::metadata::function_like::FunctionLikeMetadata;
+use crate::metadata::parameter::FunctionLikeParameterMetadata;
 use crate::metadata::ttype::TypeMetadata;
 use crate::misc::GenericParent;
 use crate::ttype::TType;
 use crate::ttype::TypeRef;
 use crate::ttype::atomic::TAtomic;
+use crate::ttype::atomic::array::TArray;
+use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::callable::TCallable;
+use crate::ttype::atomic::generic::TGenericParameter;
+use crate::ttype::atomic::object::TObject;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
+use crate::ttype::expander;
+use crate::ttype::expander::TypeExpansionOptions;
+use crate::ttype::get_arraykey;
+use crate::ttype::intersect_union_types;
 use crate::ttype::template::TemplateResult;
 use crate::ttype::template::inferred_type_replacer;
 use crate::ttype::union::TUnion;
+
+fn fits_native(atomic: &TAtomic, native: &TUnion, codebase: &CodebaseMetadata) -> bool {
+    let contained = |member: &TUnion| union_comparator::is_contained(codebase, member, native);
+
+    let mut member = TUnion::from_atomic(atomic.clone());
+
+    contained(&member)
+        || matches!(atomic, TAtomic::Object(TObject::Named(late_static)) if late_static.is_static
+            && native.types.iter().any(|native_atomic| matches!(native_atomic, TAtomic::Object(TObject::Named(native_object))
+                if codebase.is_instance_of(native_object.name.as_bytes(), late_static.name.as_bytes()))))
+        || {
+            expander::expand_union(codebase, &mut member, &TypeExpansionOptions::default());
+            contained(&member)
+        }
+}
+
+/// Keeps the members of an inherited docblock type that fit the child's narrower native type,
+/// when some, but not all, of them do.
+fn keep_members_fitting_native(native: &TUnion, docblock: &TUnion, codebase: &CodebaseMetadata) -> Option<TUnion> {
+    let fitting: Vec<TAtomic> =
+        docblock.types.iter().filter(|atomic| fits_native(atomic, native, codebase)).cloned().collect();
+
+    (!fitting.is_empty() && fitting.len() < docblock.types.len()).then(|| TUnion::from_vec(fitting))
+}
+
+/// Narrows an inherited `iterable<K, V>` to `array<K, V>` for a child that declares a native `array`.
+fn narrow_inherited_iterable_to_array(
+    child_native: &TUnion,
+    parent_docblock: &TUnion,
+    codebase: &CodebaseMetadata,
+) -> Option<TUnion> {
+    if !child_native.has_array() || !parent_docblock.has_iterable() {
+        return None;
+    }
+
+    let mut atomics = Vec::with_capacity(parent_docblock.types.len());
+    for atomic in parent_docblock.types.iter() {
+        if let TAtomic::Iterable(iterable) = atomic {
+            let key =
+                intersect_union_types(iterable.get_key_type(), &get_arraykey(), codebase).unwrap_or_else(get_arraykey);
+
+            atomics.push(TAtomic::Array(TArray::Keyed(TKeyedArray::new_with_parameters(
+                Arc::new(key),
+                Arc::new(iterable.get_value_type().clone()),
+            ))));
+        } else if fits_native(atomic, child_native, codebase) {
+            atomics.push(atomic.clone());
+        } else {
+            return None;
+        }
+    }
+
+    Some(TUnion::from_vec(atomics))
+}
+
+/// Whether the parent's type keeps late static binding that the child's native type drops.
+fn drops_late_static(parent: &TUnion, child_native: &TUnion) -> bool {
+    let has_late_static = |union: &TUnion| {
+        union.types.iter().any(|atomic| matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.is_static))
+    };
+
+    has_late_static(parent) && !has_late_static(child_native)
+}
+
+fn is_static_return(union: &TUnion) -> bool {
+    union.types.iter().all(|atomic| matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.is_static))
+}
 
 /// Determines whether to inherit a type from the parent based on variance rules.
 ///
@@ -82,20 +159,19 @@ fn should_inherit_docblock_type(
             return false;
         };
 
-        let parent_docblock_type = &parent_docblock.type_union;
+        let mut flattened_type;
+        let mut parent_docblock_type = &parent_docblock.type_union;
+        if parent_docblock_type.types.iter().any(TAtomic::is_conditional) {
+            flattened_type = parent_docblock_type.clone();
+            expander::expand_union(codebase, &mut flattened_type, &expander::TypeExpansionOptions::default());
+            parent_docblock_type = &flattened_type;
+        }
 
         if covariant {
-            let child_contained_in_parent_docblock = union_comparator::is_contained_by(
-                codebase,
-                child_native,
-                parent_docblock_type,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            );
+            let child_contained_in_parent_docblock =
+                union_comparator::is_contained(codebase, child_native, parent_docblock_type);
 
-            if child_contained_in_parent_docblock {
+            if child_contained_in_parent_docblock && !drops_late_static(parent_docblock_type, child_native) {
                 return false;
             }
 
@@ -105,68 +181,33 @@ fn should_inherit_docblock_type(
                 Cow::Borrowed(parent_docblock_type)
             };
 
-            return union_comparator::is_contained_by(
-                codebase,
-                &docblock_type,
-                child_native,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            );
+            return union_comparator::is_contained(codebase, &docblock_type, child_native)
+                || docblock_type.types.iter().all(|atomic| fits_native(atomic, child_native, codebase))
+                || narrow_inherited_iterable_to_array(child_native, &docblock_type, codebase).is_some()
+                || keep_members_fitting_native(child_native, &docblock_type, codebase).is_some();
         }
 
-        let parent_docblock_contained_in_child = union_comparator::is_contained_by(
-            codebase,
-            parent_docblock_type,
-            child_native,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        );
+        let parent_docblock_contained_in_child =
+            union_comparator::is_contained(codebase, parent_docblock_type, child_native);
 
-        return !parent_docblock_contained_in_child;
+        return parent_docblock_contained_in_child;
     };
 
     if covariant {
-        let child_contained_in_parent = union_comparator::is_contained_by(
-            codebase,
-            child_native,
-            parent_native,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        );
+        let child_contained_in_parent = union_comparator::is_contained(codebase, child_native, parent_native);
 
-        let types_equal = child_contained_in_parent
-            && union_comparator::is_contained_by(
-                codebase,
-                parent_native,
-                child_native,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            );
+        let types_equal = (is_static_return(child_native) && is_static_return(parent_native))
+            || child_contained_in_parent && union_comparator::is_contained(codebase, parent_native, child_native);
 
         if types_equal {
             return true;
         }
 
         if let Some(parent_docblock) = parent_docblock {
-            let child_contained_in_parent_docblock = union_comparator::is_contained_by(
-                codebase,
-                child_native,
-                &parent_docblock.type_union,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            );
+            let child_contained_in_parent_docblock =
+                union_comparator::is_contained(codebase, child_native, &parent_docblock.type_union);
 
-            if child_contained_in_parent_docblock {
+            if child_contained_in_parent_docblock && !drops_late_static(&parent_docblock.type_union, child_native) {
                 return false;
             }
 
@@ -176,41 +217,20 @@ fn should_inherit_docblock_type(
                 Cow::Borrowed(&parent_docblock.type_union)
             };
 
-            let docblock_compatible_with_child = union_comparator::is_contained_by(
-                codebase,
-                &docblock_type,
-                child_native,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            );
+            let docblock_compatible_with_child = union_comparator::is_contained(codebase, &docblock_type, child_native);
 
-            return docblock_compatible_with_child;
+            return docblock_compatible_with_child
+                || docblock_type.types.iter().all(|atomic| fits_native(atomic, child_native, codebase))
+                || narrow_inherited_iterable_to_array(child_native, &docblock_type, codebase).is_some()
+                || keep_members_fitting_native(child_native, &docblock_type, codebase).is_some();
         }
 
         false
     } else {
-        let parent_contained_in_child = union_comparator::is_contained_by(
-            codebase,
-            parent_native,
-            child_native,
-            false,
-            false,
-            false,
-            &mut ComparisonResult::new(),
-        );
+        let parent_contained_in_child = union_comparator::is_contained(codebase, parent_native, child_native);
 
-        let types_equal = parent_contained_in_child
-            && union_comparator::is_contained_by(
-                codebase,
-                child_native,
-                parent_native,
-                false,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            );
+        let types_equal =
+            parent_contained_in_child && union_comparator::is_contained(codebase, child_native, parent_native);
 
         types_equal || !parent_contained_in_child
     }
@@ -310,8 +330,17 @@ fn collect_inheritance_work(
     inheritance_work: &mut Vec<(usize, Word, Word, Word, Word)>,
 ) {
     let depth = class_metadata.all_parent_classes.len() + class_metadata.all_parent_interfaces.len();
+    let constructor_name = word("__construct");
     for (method_name, method_ids) in &class_metadata.overridden_method_ids {
         if !codebase.function_likes.contains_key(&(class_name, *method_name)) {
+            continue;
+        }
+
+        if *method_name == constructor_name
+            && !method_ids.keys().any(|parent| {
+                codebase.class_likes.get(parent).is_some_and(|parent| parent.flags.has_consistent_constructor())
+            })
+        {
             continue;
         }
 
@@ -324,8 +353,14 @@ fn collect_inheritance_work(
 
         let mut candidates: Vec<Word> = Vec::new();
 
+        let mut visited = vec![class_metadata.name];
         let mut current_class = class_metadata.direct_parent_class;
         while let Some(parent_name) = current_class {
+            if visited.contains(&parent_name) {
+                break;
+            }
+
+            visited.push(parent_name);
             if method_ids.contains_key(&parent_name) {
                 candidates.push(parent_name);
             }
@@ -339,8 +374,34 @@ fn collect_inheritance_work(
             .copied()
             .collect();
         if interfaces.len() > 1 {
-            interfaces.sort_unstable();
+            // Prefer a redeclaration on a derived interface over its ancestors.
+            // Alphabetical order alone can select an ancestor's broader PHPDoc.
+            interfaces.sort_unstable_by_key(|interface| {
+                let depth =
+                    codebase.class_likes.get(interface).map_or(0, |metadata| metadata.all_parent_interfaces.len());
+                (std::cmp::Reverse(depth), *interface)
+            });
         }
+        if let Some(first) = candidates.first().or_else(|| interfaces.first()).copied()
+            && let Some(first_method) = codebase.function_likes.get(&(first, *method_name))
+            && has_docblock_types(first_method)
+            && interfaces.iter().any(|other| {
+                *other != first
+                    && !codebase.is_instance_of(first.as_bytes(), other.as_bytes())
+                    && codebase.function_likes.get(&(*other, *method_name)).is_some_and(|other_method| {
+                        has_docblock_types(other_method)
+                            && !documents_same_signature(
+                                codebase,
+                                class_metadata,
+                                (first, first_method),
+                                (*other, other_method),
+                            )
+                    })
+            })
+        {
+            continue;
+        }
+
         candidates.extend(interfaces);
 
         candidates.extend(
@@ -360,17 +421,84 @@ fn collect_inheritance_work(
     }
 }
 
+fn docblock_fits_native(docblock: Option<&TypeMetadata>, native: Option<&TUnion>, codebase: &CodebaseMetadata) -> bool {
+    let (Some(docblock), Some(native)) = (docblock, native) else {
+        return true;
+    };
+
+    docblock.type_union.has_template_types()
+        || docblock.type_union.is_expandable()
+        || union_comparator::is_contained(codebase, &docblock.type_union, native)
+}
+
+fn has_docblock_types(method: &FunctionLikeMetadata) -> bool {
+    method.return_type_metadata.as_ref().is_some_and(|metadata| metadata.from_docblock)
+        || method
+            .parameters
+            .iter()
+            .any(|parameter| parameter.get_type_metadata().is_some_and(|metadata| metadata.from_docblock))
+}
+
+fn documents_same_signature(
+    codebase: &CodebaseMetadata,
+    class_metadata: &crate::metadata::class_like::ClassLikeMetadata,
+    (first_class, first): (Word, &FunctionLikeMetadata),
+    (second_class, second): (Word, &FunctionLikeMetadata),
+) -> bool {
+    let template_result = |owner: Word| {
+        class_metadata.template_extended_parameters.get(&owner).filter(|parameters| !parameters.is_empty()).map(
+            |parameters| {
+                let mut result = TemplateResult::default();
+                for (name, concrete_type) in parameters {
+                    result.add_lower_bound(*name, GenericParent::ClassLike(owner), concrete_type.clone());
+                }
+
+                result
+            },
+        )
+    };
+
+    let first_result = template_result(first_class);
+    let second_result = template_result(second_class);
+    let same = |first_type: Option<&TypeMetadata>, second_type: Option<&TypeMetadata>| match (first_type, second_type) {
+        (Some(first_type), Some(second_type)) => {
+            localize(&first_type.type_union, first_result.as_ref(), codebase)
+                == localize(&second_type.type_union, second_result.as_ref(), codebase)
+        }
+        (first_type, second_type) => first_type.is_none() && second_type.is_none(),
+    };
+
+    first.parameters.len() == second.parameters.len()
+        && first.parameters.iter().zip(&second.parameters).all(|(first_parameter, second_parameter)| {
+            same(first_parameter.get_type_metadata(), second_parameter.get_type_metadata())
+        })
+        && same(first.return_type_metadata.as_ref(), second.return_type_metadata.as_ref())
+}
+
+fn localize<'union>(
+    union: &'union TUnion,
+    result: Option<&TemplateResult>,
+    codebase: &CodebaseMetadata,
+) -> Cow<'union, TUnion> {
+    match result {
+        Some(result) => Cow::Owned(inferred_type_replacer::replace(union, result, codebase)),
+        None => Cow::Borrowed(union),
+    }
+}
+
 struct MethodInheritance {
     child_method_id: (Word, Word),
     return_type: Option<TypeMetadata>,
     params_to_inherit: Vec<bool>,
     param_types: Vec<Option<(TUnion, Span, bool)>>,
+    param_out_types: Vec<Option<TypeMetadata>>,
     template_types: Option<TemplateTypes>,
     thrown_types: Option<Vec<TypeMetadata>>,
     clear_inferred_assertions: bool,
     assertions: Option<BTreeMap<Word, Vec<Assertion>>>,
     if_true_assertions: Option<BTreeMap<Word, Vec<Assertion>>>,
     if_false_assertions: Option<BTreeMap<Word, Vec<Assertion>>>,
+    extra_parameters: Vec<FunctionLikeParameterMetadata>,
 }
 
 /// Sorts and applies docblock inheritance work items.
@@ -546,14 +674,19 @@ fn resolve_method_inheritance(
     let parent_parameters = &parent_method.parameters;
     let parent_template_types = &parent_method.template_types;
     let parent_thrown_types = &parent_method.thrown_types;
-    let parent_assertions = &parent_method.assertions;
-    let parent_if_true_assertions = &parent_method.if_true_assertions;
-    let parent_if_false_assertions = &parent_method.if_false_assertions;
+    // Assertions mago inferred from the parent's body describe that body, not an override's.
+    let no_assertions = BTreeMap::new();
+    let (parent_assertions, parent_if_true_assertions, parent_if_false_assertions) =
+        if parent_method.assertions_inferred {
+            (&no_assertions, &no_assertions, &no_assertions)
+        } else {
+            (&parent_method.assertions, &parent_method.if_true_assertions, &parent_method.if_false_assertions)
+        };
 
     let child_class = codebase.class_likes.get(&class_name)?;
 
     let parent_template_params = child_class.template_extended_parameters.get(&parent_class);
-    let template_result = parent_template_params.filter(|parameters| !parameters.is_empty()).map(|parent_params| {
+    let mut template_result = parent_template_params.filter(|parameters| !parameters.is_empty()).map(|parent_params| {
         let mut template_result = TemplateResult::default();
         for (template_name, concrete_type) in parent_params {
             template_result.add_lower_bound(
@@ -564,6 +697,24 @@ fn resolve_method_inheritance(
         }
         template_result
     });
+
+    if let Some(child_method) = codebase.function_likes.get(&child_method_id) {
+        for (template_name, parent_template) in parent_template_types {
+            let Some(child_template) = child_method.template_types.get(template_name) else {
+                continue;
+            };
+
+            template_result.get_or_insert_with(TemplateResult::default).add_lower_bound(
+                *template_name,
+                parent_template.defining_entity,
+                TUnion::from_atomic(TAtomic::GenericParameter(TGenericParameter::new(
+                    *template_name,
+                    Arc::new(child_template.constraint.clone()),
+                    child_template.defining_entity,
+                ))),
+            );
+        }
+    }
 
     let substitute_type = |metadata: &TypeMetadata| {
         if let Some(template_result) = template_result.as_ref() {
@@ -618,15 +769,18 @@ fn resolve_method_inheritance(
                     return false;
                 };
 
+                let parent_docblock = parent_param.type_metadata.as_ref().filter(|m| m.from_docblock);
+                let child_native = child_param.type_declaration_metadata.as_ref().map(|m| &m.type_union);
+
                 should_inherit_docblock_type(
                     parent_param.type_declaration_metadata.as_ref().map(|m| &m.type_union),
-                    parent_param.type_metadata.as_ref().filter(|m| m.from_docblock),
-                    child_param.type_declaration_metadata.as_ref().map(|m| &m.type_union),
+                    parent_docblock,
+                    child_native,
                     child_param.type_metadata.as_ref().filter(|m| m.from_docblock),
                     false,
                     has_explicit_inherit_doc,
                     codebase,
-                )
+                ) && docblock_fits_native(parent_docblock, child_native, codebase)
             })
             .collect();
 
@@ -662,8 +816,19 @@ fn resolve_method_inheritance(
         )
     };
 
-    if !should_inherit_return
+    // An `@method` tag that lists fewer parameters than the real method it overrides keeps the rest of them.
+    let extra_parameters = codebase
+        .function_likes
+        .get(&child_method_id)
+        .filter(|child_method| child_method.flags.is_magic_method())
+        .and_then(|child_method| parent_parameters.get(child_method.parameters.len()..))
+        .map(<[FunctionLikeParameterMetadata]>::to_vec)
+        .unwrap_or_default();
+
+    if extra_parameters.is_empty()
+        && !should_inherit_return
         && !params_to_inherit.iter().any(|inherit| *inherit)
+        && !parent_parameters.iter().any(|parameter| parameter.out_type.is_some())
         && !should_inherit_templates
         && !should_inherit_thrown
         && !should_inherit_assertions
@@ -674,10 +839,28 @@ fn resolve_method_inheritance(
         return None;
     }
 
+    let renamed_parameters: Vec<(Word, Word)> = codebase
+        .function_likes
+        .get(&child_method_id)
+        .map(|child_method| {
+            parent_parameters
+                .iter()
+                .zip(&child_method.parameters)
+                .map(|(parent, child)| (parent.get_name().0, child.get_name().0))
+                .filter(|(parent, child)| parent != child)
+                .collect()
+        })
+        .unwrap_or_default();
+
     let substituted_return_type = parent_return_type.filter(|_| should_inherit_return).map(|metadata| {
         let metadata = metadata.into_owned();
+        let type_union = if renamed_parameters.is_empty() {
+            metadata.type_union
+        } else {
+            rename_conditional_parameters(&metadata.type_union, &renamed_parameters)
+        };
 
-        (metadata.type_union, metadata.span, metadata.from_docblock)
+        (type_union, metadata.span, metadata.from_docblock)
     });
 
     let substituted_param_types: Vec<Option<(TUnion, Span, bool)>> = parent_parameters
@@ -689,6 +872,18 @@ fn resolve_method_inheritance(
                 .as_ref()
                 .filter(|_| *inherit)
                 .map(|metadata| (substitute_type(metadata), metadata.span, metadata.from_docblock))
+        })
+        .collect();
+
+    let substituted_param_out_types: Vec<Option<TypeMetadata>> = parent_parameters
+        .iter()
+        .map(|parameter| {
+            parameter.out_type.as_ref().map(|metadata| TypeMetadata {
+                type_union: substitute_type(metadata),
+                span: metadata.span,
+                from_docblock: true,
+                inferred: true,
+            })
         })
         .collect();
 
@@ -742,31 +937,34 @@ fn resolve_method_inheritance(
                 );
 
                 let child_matches_parent_native = parent_native_return_type.is_some_and(|parent_native_return| {
-                    union_comparator::is_contained_by(
-                        codebase,
-                        &child_native_return.type_union,
-                        &parent_native_return.type_union,
-                        false,
-                        false,
-                        false,
-                        &mut ComparisonResult::new(),
-                    ) && union_comparator::is_contained_by(
-                        codebase,
-                        &parent_native_return.type_union,
-                        &child_native_return.type_union,
-                        false,
-                        false,
-                        false,
-                        &mut ComparisonResult::new(),
-                    )
+                    (is_static_return(&child_native_return.type_union)
+                        && is_static_return(&parent_native_return.type_union))
+                        || union_comparator::is_contained(
+                            codebase,
+                            &child_native_return.type_union,
+                            &parent_native_return.type_union,
+                        ) && union_comparator::is_contained(
+                            codebase,
+                            &parent_native_return.type_union,
+                            &child_native_return.type_union,
+                        )
                 });
 
-                if child_is_more_specific && !child_matches_parent_native {
+                if child_is_more_specific
+                    && !child_matches_parent_native
+                    && !drops_late_static(&type_union, &child_native_return.type_union)
+                {
                     child_native_return.type_union.clone()
-                } else if !child_native_return.type_union.accepts_null() && type_union.has_null() {
-                    type_union.to_non_nullable()
                 } else {
-                    type_union
+                    let type_union = if !child_native_return.type_union.accepts_null() && type_union.has_null() {
+                        type_union.to_non_nullable()
+                    } else {
+                        type_union
+                    };
+
+                    narrow_inherited_iterable_to_array(&child_native_return.type_union, &type_union, codebase)
+                        .or_else(|| keep_members_fitting_native(&child_native_return.type_union, &type_union, codebase))
+                        .unwrap_or(type_union)
                 }
             } else {
                 type_union
@@ -782,19 +980,53 @@ fn resolve_method_inheritance(
         return_type: narrowed_return,
         params_to_inherit,
         param_types: substituted_param_types,
+        param_out_types: substituted_param_out_types,
         template_types: parent_templates_to_apply,
         thrown_types: parent_thrown_to_apply,
         clear_inferred_assertions: should_clear_inferred_assertions,
         assertions: parent_assertions_to_apply,
         if_true_assertions: parent_if_true_assertions_to_apply,
         if_false_assertions: parent_if_false_assertions_to_apply,
+        extra_parameters,
     })
+}
+
+/// A conditional return type reads parameters by name, so an override that renames them needs the new names.
+fn rename_conditional_parameters(union: &TUnion, renamed: &[(Word, Word)]) -> TUnion {
+    union.clone_with_types(
+        union
+            .types
+            .iter()
+            .map(|atomic| match atomic {
+                TAtomic::Variable(name) => renamed
+                    .iter()
+                    .find(|(parent, _)| parent == name)
+                    .map_or_else(|| atomic.clone(), |(_, child)| TAtomic::Variable(*child)),
+                TAtomic::Conditional(conditional) => {
+                    let mut conditional = conditional.clone();
+                    for part in [
+                        &mut conditional.subject,
+                        &mut conditional.target,
+                        &mut conditional.then,
+                        &mut conditional.otherwise,
+                    ] {
+                        *part = Arc::new(rename_conditional_parameters(part, renamed));
+                    }
+
+                    TAtomic::Conditional(conditional)
+                }
+                atomic => atomic.clone(),
+            })
+            .collect::<Vec<_>>(),
+    )
 }
 
 fn apply_method_inheritance(codebase: &mut CodebaseMetadata, inheritance: MethodInheritance) {
     let Some(child_method) = codebase.function_likes.get_mut(&inheritance.child_method_id) else {
         return;
     };
+
+    child_method.parameters.extend(inheritance.extra_parameters);
 
     if let Some(narrowed_return) = inheritance.return_type {
         child_method.return_type_metadata = Some(narrowed_return);
@@ -807,6 +1039,15 @@ fn apply_method_inheritance(codebase: &mut CodebaseMetadata, inheritance: Method
         {
             child_param.type_metadata = Some(TypeMetadata { type_union, span, from_docblock, inferred: true });
             child_param.add_null_from_null_default();
+        }
+    }
+
+    for (child_param, parent_out_type) in child_method.parameters.iter_mut().zip(inheritance.param_out_types) {
+        if let Some(parent_out_type) = parent_out_type
+            && child_param.out_type.is_none()
+            && !child_param.type_metadata.as_ref().is_some_and(|metadata| metadata.from_docblock && !metadata.inferred)
+        {
+            child_param.out_type = Some(parent_out_type);
         }
     }
 
@@ -901,8 +1142,14 @@ fn collect_property_inheritance_work(
     let depth = class_metadata.all_parent_classes.len() + class_metadata.all_parent_interfaces.len();
     for (property_name, parent_ids) in &class_metadata.overridden_property_ids {
         let mut parent_class = None;
+        let mut visited = vec![class_metadata.name];
         let mut current = class_metadata.direct_parent_class;
         while let Some(name) = current {
+            if visited.contains(&name) {
+                break;
+            }
+
+            visited.push(name);
             if parent_ids.contains(&name) {
                 parent_class = Some(name);
                 break;
@@ -956,11 +1203,50 @@ fn apply_property_inheritance_work(codebase: &mut CodebaseMetadata, inheritance_
             result
         });
 
-        let substituted_type = if let Some(template_result) = template_result.as_ref() {
+        let mut substituted_type = if let Some(template_result) = template_result.as_ref() {
             inferred_type_replacer::replace(&parent_docblock.type_union, template_result, codebase)
         } else {
             parent_docblock.type_union.clone()
         };
+
+        let self_class = if parent_metadata.kind.is_trait() {
+            child_metadata.all_parent_classes.iter().copied().find(|ancestor| {
+                codebase.class_likes.get(ancestor).is_some_and(|ancestor| ancestor.used_traits.contains(&parent_class))
+            })
+        } else {
+            Some(parent_class)
+        }
+        .and_then(|self_class| codebase.class_likes.get(&self_class));
+
+        let names_self = |name: &[u8]| {
+            name.eq_ignore_ascii_case(b"self")
+                || (parent_metadata.kind.is_trait() && name.eq_ignore_ascii_case(parent_metadata.name.as_bytes()))
+        };
+
+        if let Some(self_class) = self_class
+            && substituted_type.types.iter().any(|atomic| {
+                matches!(atomic, TAtomic::Object(TObject::Named(named))
+                    if names_self(named.name.as_bytes()) || named.name.as_bytes().eq_ignore_ascii_case(b"parent"))
+            })
+        {
+            let parent_of_self = self_class
+                .direct_parent_class
+                .and_then(|parent| codebase.class_likes.get(&parent))
+                .map(|parent| parent.original_name);
+
+            for atomic in substituted_type.types.to_mut() {
+                if let TAtomic::Object(TObject::Named(named)) = atomic {
+                    if names_self(named.name.as_bytes()) {
+                        named.name = self_class.original_name;
+                    } else if named.name.as_bytes().eq_ignore_ascii_case(b"parent")
+                        && let Some(parent_of_self) = parent_of_self
+                    {
+                        named.name = parent_of_self;
+                    }
+                }
+            }
+        }
+
         let mut inherited = TypeMetadata::from_docblock(substituted_type, parent_docblock.span);
 
         if !should_inherit_docblock_type(
@@ -979,7 +1265,17 @@ fn apply_property_inheritance_work(codebase: &mut CodebaseMetadata, inheritance_
         let Some(child_property) = child_metadata.properties.get_mut(&property_name) else { continue };
 
         inherited.inferred = true;
-        child_property.type_metadata = Some(inherited);
+        let is_promoted = child_property.flags.is_promoted_property();
+        child_property.type_metadata = Some(inherited.clone());
+
+        if is_promoted
+            && let Some(constructor) = codebase.function_likes.get_mut(&(class_name, word("__construct")))
+            && let Some(parameter) =
+                constructor.parameters.iter_mut().find(|parameter| parameter.name.0 == property_name)
+            && !parameter.type_metadata.as_ref().is_some_and(|metadata| metadata.from_docblock)
+        {
+            parameter.type_metadata = Some(inherited);
+        }
     }
 }
 

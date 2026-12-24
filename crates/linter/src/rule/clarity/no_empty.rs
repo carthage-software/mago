@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -23,30 +22,13 @@ pub struct NoEmptyRule {
     cfg: NoEmptyConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoEmptyConfig {
-    pub level: Level,
-}
-
-impl Default for NoEmptyConfig {
-    fn default() -> Self {
-        Self { level: Level::Error }
-    }
-}
-
-impl Config for NoEmptyConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoEmptyConfig, Level::Error);
 
 impl LintRule for NoEmptyRule {
     type Config = NoEmptyConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Empty",
             code: "no-empty",
             description: indoc! {"
@@ -73,15 +55,11 @@ impl LintRule for NoEmptyRule {
             category: Category::Clarity,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::EmptyConstruct];
-
-        TARGETS
+        &[NodeKind::EmptyConstruct]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

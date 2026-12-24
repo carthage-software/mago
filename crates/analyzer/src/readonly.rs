@@ -101,6 +101,9 @@ pub(crate) fn check_property_write<A>(
         && context.settings.version.is_supported(Feature::ReadonlyPropertyReinitializationInClone)
         && function_like.name.as_bytes().eq_ignore_ascii_case(b"__clone");
 
+    let is_unserialize =
+        function_like.method_metadata.is_some() && function_like.name.as_bytes().eq_ignore_ascii_case(b"__unserialize");
+
     let is_class_initializer = function_like.method_metadata.is_some()
         && context
             .codebase
@@ -121,10 +124,16 @@ pub(crate) fn check_property_write<A>(
         } else {
             LocalInitializationState::Uninitialized
         }
-    } else if is_clone_reinitialization {
+    } else if is_clone_reinitialization || is_unserialize {
         LocalInitializationState::Uninitialized
     } else {
         LocalInitializationState::EntryDependent
+    };
+
+    let write_kind = if is_clone_reinitialization && write_kind == PropertyWriteKind::Mutation {
+        PropertyWriteKind::Direct
+    } else {
+        write_kind
     };
 
     if write_kind == PropertyWriteKind::Direct
@@ -552,11 +561,14 @@ fn method_is_exclusive_to_reachable_set<A>(
 where
     A: Arena,
 {
-    if !context
-        .codebase
-        .get_method_visibility(class_metadata.name.as_bytes(), target_method.as_bytes())
-        .is_some_and(|visibility| visibility.is_private())
-    {
+    if !context.codebase.get_method_visibility(class_metadata.name.as_bytes(), target_method.as_bytes()).is_some_and(
+        |visibility| {
+            visibility.is_private()
+                || (visibility.is_protected()
+                    && class_metadata.flags.is_final()
+                    && class_metadata.direct_parent_class.is_none())
+        },
+    ) {
         return false;
     }
 

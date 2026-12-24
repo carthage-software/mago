@@ -51,7 +51,7 @@ impl LintRule for TooManyMethodsRule {
     type Config = TooManyMethodsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Too Many Methods",
             code: "too-many-methods",
             description: indoc::indoc! {r"
@@ -97,9 +97,7 @@ impl LintRule for TooManyMethodsRule {
             "},
             category: Category::Maintainability,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {

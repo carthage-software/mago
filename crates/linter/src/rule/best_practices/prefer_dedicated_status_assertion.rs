@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -29,30 +28,13 @@ pub struct PreferDedicatedStatusAssertionRule {
     cfg: PreferDedicatedStatusAssertionConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct PreferDedicatedStatusAssertionConfig {
-    pub level: Level,
-}
-
-impl Default for PreferDedicatedStatusAssertionConfig {
-    fn default() -> Self {
-        Self { level: Level::Note }
-    }
-}
-
-impl Config for PreferDedicatedStatusAssertionConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(PreferDedicatedStatusAssertionConfig, Level::Note);
 
 impl LintRule for PreferDedicatedStatusAssertionRule {
     type Config = PreferDedicatedStatusAssertionConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Dedicated Status Assertion",
             code: "prefer-dedicated-status-assertion",
             description: indoc! {"
@@ -72,15 +54,11 @@ impl LintRule for PreferDedicatedStatusAssertionRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::Integration(Integration::Laravel),
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::MethodCall];
-
-        TARGETS
+        &[NodeKind::MethodCall]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

@@ -56,13 +56,15 @@ where
     is_left_parenthesized: bool,
     is_right_parenthesized: bool,
     right_prefix: Option<Document<'arena, A>>,
+    /// The flattened binary whose left operand is `right`, entered while `right` is printed.
+    right_parent: Option<&'arena Expression<'arena>>,
 }
 
 enum NullCoalescePart<'arena, A>
 where
     A: Arena,
 {
-    Expression(&'arena Expression<'arena>),
+    Expression(&'arena Expression<'arena>, Option<&'arena Expression<'arena>>),
     Operator(BinaryishOperator<'arena>),
     Leading(Document<'arena, A>),
 }
@@ -398,6 +400,8 @@ where
                 // Emit placed leading comments for the intermediate Binary node
                 // that won't go through wrap! due to flatten.
                 let placed = f.take_placed_leading(left.span());
+                f.enter_node(Node::Expression(left));
+                f.enter_node(Node::Binary(binary));
                 let mut result = print_binaryish_expression_parts(
                     f,
                     binary.lhs,
@@ -406,6 +410,8 @@ where
                     is_inside_parenthesis,
                     true,
                 );
+                f.leave_node();
+                f.leave_node();
                 if let Some(doc) = placed {
                     result.insert(0, doc);
                 }
@@ -469,6 +475,7 @@ where
             is_left_parenthesized,
             is_right_parenthesized,
             right_prefix: None,
+            right_parent: None,
         },
     );
 
@@ -515,27 +522,27 @@ where
     A: Arena,
 {
     let mut pending = vec_in![f.arena;
-        NullCoalescePart::Expression(right),
+        NullCoalescePart::Expression(right, None),
         NullCoalescePart::Operator(operator),
-        NullCoalescePart::Expression(left),
+        NullCoalescePart::Expression(left, None),
     ];
     let mut flattened = vec_in![f.arena];
 
     while let Some(part) = pending.pop() {
         match part {
-            NullCoalescePart::Expression(expression) => {
+            NullCoalescePart::Expression(expression, parent) => {
                 let expression = unwrap_parenthesized(expression);
                 if let Expression::Binary(binary) = expression
                     && binary.operator.is_null_coalesce()
                 {
-                    pending.push(NullCoalescePart::Expression(binary.rhs));
+                    pending.push(NullCoalescePart::Expression(binary.rhs, None));
                     pending.push(NullCoalescePart::Operator(BinaryishOperator::Binary(&binary.operator)));
-                    pending.push(NullCoalescePart::Expression(binary.lhs));
+                    pending.push(NullCoalescePart::Expression(binary.lhs, Some(expression)));
                     if let Some(leading) = f.take_placed_leading(expression.span()) {
                         pending.push(NullCoalescePart::Leading(leading));
                     }
                 } else {
-                    flattened.push(NullCoalescePart::Expression(expression));
+                    flattened.push(NullCoalescePart::Expression(expression, parent));
                 }
             }
             NullCoalescePart::Operator(operator) => flattened.push(NullCoalescePart::Operator(operator)),
@@ -545,9 +552,9 @@ where
 
     let mut flattened = flattened.into_iter();
     let mut first_prefix = vec_in![f.arena];
-    let first = loop {
+    let (first, first_parent) = loop {
         match flattened.next() {
-            Some(NullCoalescePart::Expression(first)) => break first,
+            Some(NullCoalescePart::Expression(first, parent)) => break (first, parent),
             Some(NullCoalescePart::Leading(leading)) => first_prefix.push(leading),
             _ => unreachable!(),
         }
@@ -557,9 +564,9 @@ where
 
     while let Some(NullCoalescePart::Operator(operator)) = flattened.next() {
         let mut right_prefix = vec_in![f.arena];
-        let right = loop {
+        let (right, right_parent) = loop {
             match flattened.next() {
-                Some(NullCoalescePart::Expression(right)) => break right,
+                Some(NullCoalescePart::Expression(right, parent)) => break (right, parent),
                 Some(NullCoalescePart::Leading(leading)) => right_prefix.push(leading),
                 _ => unreachable!(),
             }
@@ -583,6 +590,7 @@ where
             is_left_parenthesized: false,
             is_right_parenthesized: false,
             right_prefix: if right_prefix.is_empty() { None } else { Some(Document::Array(right_prefix)) },
+            right_parent,
         });
         current_left = right;
     }
@@ -591,7 +599,7 @@ where
     f.is_in_inlined_binary_chain = false;
 
     let mut parts = first_prefix;
-    parts.push(first.format(f));
+    parts.push(format_in_parent(f, first, first_parent));
     for operation in operations {
         push_binaryish_operation(f, &mut parts, operation);
     }
@@ -599,6 +607,28 @@ where
     f.is_in_inlined_binary_chain = old_inlined_chain_state;
 
     parts
+}
+
+/// Formats an operand of a flattened chain with the binary it belongs to on the node stack.
+fn format_in_parent<'arena, A>(
+    f: &mut FormatterState<'_, 'arena, A>,
+    operand: &'arena Expression<'arena>,
+    parent: Option<&'arena Expression<'arena>>,
+) -> Document<'arena, A>
+where
+    A: Arena,
+{
+    let Some(parent @ Expression::Binary(binary)) = parent else {
+        return operand.format(f);
+    };
+
+    f.enter_node(Node::Expression(parent));
+    f.enter_node(Node::Binary(binary));
+    let document = operand.format(f);
+    f.leave_node();
+    f.leave_node();
+
+    document
 }
 
 fn push_binaryish_operation<'arena, A>(
@@ -645,10 +675,11 @@ fn push_binaryish_operation<'arena, A>(
         Document::Line(if has_space_around { Line::default() } else { Line::soft() })
     });
 
+    let right = format_in_parent(f, operation.right, operation.right_parent);
     let right = if let Some(prefix) = operation.right_prefix {
-        Document::Array(vec_in![f.arena; prefix, operation.right.format(f)])
+        Document::Array(vec_in![f.arena; prefix, right])
     } else {
-        operation.right.format(f)
+        right
     };
 
     right_document.push(if operation.should_inline && !operation.rhs_is_parenthesized_lassoc_subchain {
@@ -809,26 +840,31 @@ where
     }
 }
 
-fn has_own_line_comment_in_left_chain<A>(f: &FormatterState<'_, '_, A>, expr: &Expression) -> bool
+fn has_own_line_comment_in_left_chain<A>(f: &mut FormatterState<'_, '_, A>, expr: &Expression) -> bool
 where
     A: Arena,
 {
-    let expr = unwrap_parenthesized(expr);
-    match expr {
-        Expression::Binary(binary) => {
-            let lhs = unwrap_parenthesized(binary.lhs);
-            let rhs = unwrap_parenthesized(binary.rhs);
-            f.has_placed_trailing_line_comment(lhs.span())
-                || f.has_placed_leading_own_line_comment(rhs.span())
-                || has_own_line_comment_in_left_chain(f, binary.lhs)
-        }
-        Expression::Conditional(Conditional { then: None, condition, r#else, .. }) => {
-            let cond = unwrap_parenthesized(condition);
-            let else_expr = unwrap_parenthesized(r#else);
-            f.has_placed_trailing_line_comment(cond.span())
-                || f.has_placed_leading_own_line_comment(else_expr.span())
-                || has_own_line_comment_in_left_chain(f, condition)
-        }
-        _ => false,
+    if !f.placed_comments.has_placed_comments() {
+        return false;
     }
+
+    let expr = unwrap_parenthesized(expr);
+    let (left, right) = match expr {
+        Expression::Binary(binary) => (binary.lhs, binary.rhs),
+        Expression::Conditional(Conditional { then: None, condition, r#else, .. }) => (*condition, *r#else),
+        _ => return false,
+    };
+
+    let span = expr.span();
+    if let Some(result) = f.left_chain_comments.get(&span) {
+        return *result;
+    }
+
+    let result = f.has_placed_trailing_line_comment(unwrap_parenthesized(left).span())
+        || f.has_placed_leading_own_line_comment(unwrap_parenthesized(right).span())
+        || has_own_line_comment_in_left_chain(f, left);
+
+    f.left_chain_comments.insert(span, result);
+
+    result
 }

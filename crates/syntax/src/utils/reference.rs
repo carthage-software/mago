@@ -1,6 +1,3 @@
-use mago_span::HasSpan;
-use mago_span::Span;
-
 use crate::cst::Argument;
 use crate::cst::ArgumentList;
 use crate::cst::Array;
@@ -68,16 +65,13 @@ impl<'arena> MethodReference<'arena> {
     }
 }
 
-impl HasSpan for MethodReference<'_> {
-    fn span(&self) -> Span {
-        match self {
-            MethodReference::MethodCall(call) => call.span(),
-            MethodReference::StaticMethodCall(call) => call.span(),
-            MethodReference::MethodPartialApplication(partial_app) => partial_app.span(),
-            MethodReference::StaticMethodPartialApplication(partial_app) => partial_app.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(
+    MethodReference<'_>,
+    MethodCall,
+    StaticMethodCall,
+    MethodPartialApplication,
+    StaticMethodPartialApplication
+);
 
 pub fn find_method_references_in_block<'arena, F>(
     block: &'arena Block<'arena>,

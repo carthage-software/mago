@@ -116,8 +116,4 @@ pub struct Binary<'arena> {
     pub rhs: &'arena Expression<'arena>,
 }
 
-impl HasSpan for Binary<'_> {
-    fn span(&self) -> Span {
-        self.lhs.span().join(self.rhs.span())
-    }
-}
+mago_span::span_of_fields!(Binary<'_>, lhs, rhs);

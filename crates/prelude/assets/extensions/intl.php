@@ -305,6 +305,16 @@ class Locale
 
     public static function getDisplayVariant(string $locale, ?string $displayLocale = null): string|false {}
 
+    #[Mago\AvailableSince(80600)]
+    public static function getDisplayKeyword(string $keyword, ?string $displayLocale = null): string|false {}
+
+    #[Mago\AvailableSince(80600)]
+    public static function getDisplayKeywordValue(
+        string $locale,
+        string $keyword,
+        ?string $displayLocale = null,
+    ): string|false {}
+
     public static function composeLocale(array $subtags): string|false {}
 
     public static function parseLocale(string $locale): ?array {}
@@ -388,6 +398,8 @@ class IntlDateFormatter
     public const NONE = -1;
     public const GREGORIAN = 1;
     public const TRADITIONAL = 0;
+    #[Mago\AvailableSince(80600)]
+    public const PROLEPTIC_GREGORIAN = -16;
     public const RELATIVE_FULL = 128;
     public const RELATIVE_LONG = 129;
     public const RELATIVE_MEDIUM = 130;
@@ -551,7 +563,7 @@ class IntlDateFormatter
     public function parseToCalendar(string $string, &$offset = null): int|float|false {}
 }
 
-class ResourceBundle implements IteratorAggregate, Countable
+class ResourceBundle implements IteratorAggregate, ArrayAccess, Countable
 {
     /**
      * @pure
@@ -590,6 +602,32 @@ class ResourceBundle implements IteratorAggregate, Countable
      * @pure
      */
     public function getIterator(): Iterator {}
+
+    /**
+     * @param string|int $offset
+     *
+     * @pure
+     */
+    public function offsetExists($offset): bool {}
+
+    /**
+     * @param string|int $offset
+     *
+     * @return ResourceBundle|array|string|int|null
+     *
+     * @pure
+     */
+    public function offsetGet($offset) {}
+
+    /**
+     * @param string|int $offset
+     */
+    public function offsetSet($offset, mixed $value): void {}
+
+    /**
+     * @param string|int $offset
+     */
+    public function offsetUnset($offset): void {}
 }
 
 class Transliterator
@@ -650,6 +688,12 @@ class Spoofchecker
     public const ADD_CASE_MAPPINGS = 4;
     public const SIMPLE_CASE_INSENSITIVE = 6;
 
+    #[Mago\AvailableSince(80600)]
+    public const LTR = 0;
+
+    #[Mago\AvailableSince(80600)]
+    public const RTL = 1;
+
     /**
      * @pure
      */
@@ -672,6 +716,18 @@ class Spoofchecker
     public function setRestrictionLevel(int $level): void {}
 
     public function setAllowedChars(string $pattern, int $patternOptions = 0): void {}
+
+    #[Mago\AvailableSince(80600)]
+    public function getSkeleton(string $string): string|false {}
+
+    #[Mago\AvailableSince(80600)]
+    public function getBidiSkeleton(int $direction, string $string): string|false {}
+
+    /**
+     * @param-out int $errorCode
+     */
+    #[Mago\AvailableSince(80600)]
+    public function areBidiConfusable(int $direction, string $string1, string $string2, &$errorCode = null): bool {}
 }
 
 class IntlGregorianCalendar extends IntlCalendar
@@ -1166,6 +1222,35 @@ final class IntlListFormatter
     public function getErrorMessage(): string {}
 }
 
+#[Mago\AvailableSince(80600)]
+final class IntlNumberRangeFormatter
+{
+    public const int COLLAPSE_AUTO = 0;
+    public const int COLLAPSE_NONE = 1;
+    public const int COLLAPSE_UNIT = 2;
+    public const int COLLAPSE_ALL = 3;
+
+    public const int IDENTITY_FALLBACK_SINGLE_VALUE = 0;
+    public const int IDENTITY_FALLBACK_APPROXIMATELY_OR_SINGLE_VALUE = 1;
+    public const int IDENTITY_FALLBACK_APPROXIMATELY = 2;
+    public const int IDENTITY_FALLBACK_RANGE = 3;
+
+    private function __construct() {}
+
+    public static function createFromSkeleton(
+        string $skeleton,
+        string $locale,
+        int $collapse,
+        int $identityFallback,
+    ): IntlNumberRangeFormatter {}
+
+    public function format(int|float $start, int|float $end): string {}
+
+    public function getErrorCode(): int {}
+
+    public function getErrorMessage(): string {}
+}
+
 /**
  * @pure
  */
@@ -1316,6 +1401,12 @@ function locale_set_default(string $locale): bool {}
  */
 function locale_get_primary_language(string $locale): ?string {}
 
+#[Mago\AvailableSince(80500)]
+function locale_add_likely_subtags(string $locale): string|false {}
+
+#[Mago\AvailableSince(80500)]
+function locale_minimize_subtags(string $locale): string|false {}
+
 /**
  * @pure
  */
@@ -1355,6 +1446,22 @@ function locale_get_display_language(string $locale, ?string $displayLocale = nu
  * @pure
  */
 function locale_get_display_variant(string $locale, ?string $displayLocale = null): string|false {}
+
+/**
+ * @pure
+ */
+#[Mago\AvailableSince(80600)]
+function locale_get_display_keyword(string $keyword, ?string $displayLocale = null): string|false {}
+
+/**
+ * @pure
+ */
+#[Mago\AvailableSince(80600)]
+function locale_get_display_keyword_value(
+    string $locale,
+    string $keyword,
+    ?string $displayLocale = null,
+): string|false {}
 
 /**
  * @param string[] $subtags
@@ -1559,43 +1666,43 @@ function grapheme_strlen(string $string): int|false|null {}
  *
  * @pure
  */
-function grapheme_strpos(string $haystack, string $needle, int $offset = 0): int|false {}
+function grapheme_strpos(string $haystack, string $needle, int $offset = 0, #[Mago\AvailableSince(80500)] string $locale = ''): int|false {}
 
 /**
  * @return int<0, max>|false
  *
  * @pure
  */
-function grapheme_stripos(string $haystack, string $needle, int $offset = 0): int|false {}
+function grapheme_stripos(string $haystack, string $needle, int $offset = 0, #[Mago\AvailableSince(80500)] string $locale = ''): int|false {}
 
 /**
  * @return int<0, max>|false
  *
  * @pure
  */
-function grapheme_strrpos(string $haystack, string $needle, int $offset = 0): int|false {}
+function grapheme_strrpos(string $haystack, string $needle, int $offset = 0, #[Mago\AvailableSince(80500)] string $locale = ''): int|false {}
 
 /**
  * @return int<0, max>|false
  *
  * @pure
  */
-function grapheme_strripos(string $haystack, string $needle, int $offset = 0): int|false {}
+function grapheme_strripos(string $haystack, string $needle, int $offset = 0, #[Mago\AvailableSince(80500)] string $locale = ''): int|false {}
 
 /**
  * @pure
  */
-function grapheme_substr(string $string, int $offset, ?int $length = null): string|false {}
+function grapheme_substr(string $string, int $offset, ?int $length = null, #[Mago\AvailableSince(80500)] string $locale = ''): string|false {}
 
 /**
  * @pure
  */
-function grapheme_strstr(string $haystack, string $needle, bool $beforeNeedle = false): string|false {}
+function grapheme_strstr(string $haystack, string $needle, bool $beforeNeedle = false, #[Mago\AvailableSince(80500)] string $locale = ''): string|false {}
 
 /**
  * @pure
  */
-function grapheme_stristr(string $haystack, string $needle, bool $beforeNeedle = false): string|false {}
+function grapheme_stristr(string $haystack, string $needle, bool $beforeNeedle = false, #[Mago\AvailableSince(80500)] string $locale = ''): string|false {}
 
 /**
  * @pure
@@ -1613,6 +1720,7 @@ function grapheme_levenshtein(
     int $insertionCost = 1,
     int $replacementCost = 1,
     int $deletionCost = 1,
+    string $locale = '',
 ): int {}
 
 /**
@@ -2430,6 +2538,8 @@ const IDNA_ERROR_LEADING_HYPHEN = 8;
 
 const IDNA_ERROR_HYPHEN_3_4 = 32;
 
+const IDNA_ERROR_TRAILING_HYPHEN = 16;
+
 const IDNA_ERROR_LEADING_COMBINING_MARK = 64;
 
 const IDNA_ERROR_DISALLOWED = 128;
@@ -2546,46 +2656,6 @@ class IntlRuleBasedBreakIterator extends IntlBreakIterator implements Traversabl
      * @pure
      */
     public function __construct(string $rules, bool $compiled = false) {}
-
-    /**
-     * @param string|null $locale
-     *
-     * @return IntlRuleBasedBreakIterator
-     */
-    public static function createCharacterInstance($locale = null) {}
-
-    /**
-     * @return IntlRuleBasedBreakIterator
-     */
-    public static function createCodePointInstance() {}
-
-    /**
-     * @param string|null $locale
-     *
-     * @return IntlRuleBasedBreakIterator
-     */
-    public static function createLineInstance($locale = null) {}
-
-    /**
-     * @param string|null $locale
-     *
-     * @return IntlRuleBasedBreakIterator
-     */
-    public static function createSentenceInstance($locale = null) {}
-
-    /**
-     * @param string|null $locale
-     *
-     * @return IntlRuleBasedBreakIterator
-     */
-    public static function createTitleInstance($locale = null) {}
-
-    /**
-     * @param string|null $locale
-     *
-     * @return IntlRuleBasedBreakIterator
-     */
-    public static function createWordInstance($locale = null) {}
 
     /**
      * @pure
@@ -2759,7 +2829,8 @@ class UConverter
 
 class IntlChar
 {
-    public const UNICODE_VERSION = 13.0;
+    /** @var non-empty-string */
+    public const UNICODE_VERSION = '16.0';
     public const CODEPOINT_MIN = 0;
     public const CODEPOINT_MAX = 1114111;
     public const FOLD_CASE_DEFAULT = 0;
@@ -3571,4 +3642,10 @@ class IntlDatePatternGenerator
     public static function create(?string $locale = null): ?IntlDatePatternGenerator {}
 
     public function getBestPattern(string $skeleton): string|false {}
+
+    #[Mago\AvailableSince(80600)]
+    public static function getSkeleton(string $pattern): string|false {}
+
+    #[Mago\AvailableSince(80600)]
+    public static function getBaseSkeleton(string $pattern): string|false {}
 }

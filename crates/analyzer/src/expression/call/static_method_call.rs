@@ -1,9 +1,13 @@
 use mago_allocator::Arena;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
+use mago_codex::ttype::get_mixed;
+use mago_codex::ttype::get_void;
 use mago_span::HasSpan;
+use mago_syntax::cst::Access;
 use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::StaticMethodCall;
+use mago_syntax::cst::Variable;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
@@ -23,6 +27,7 @@ use crate::plugin::ExpressionHookResult;
 use crate::plugin::context::HookContext;
 use crate::resolver::static_method::resolve_static_method_targets;
 use crate::utils::expression::expression_is_nullsafe;
+use crate::utils::symbol_existence::method_exists_key;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
     #[allow(clippy::expect_used)]
@@ -55,6 +60,37 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
         }
 
         if block_context.flags.collect_initializations()
+            && matches!(self.class, Expression::Self_(_) | Expression::Static(_))
+            && let ClassLikeMemberSelector::Identifier(method) = &self.method
+        {
+            let method_name = mago_word::ascii_lowercase_word(method.value);
+            block_context.definitely_called_methods.insert(method_name);
+            block_context.called_methods.insert(method_name);
+        }
+
+        if let Expression::Access(Access::StaticProperty(access)) = self.class
+            && let (Expression::Parent(_), Variable::Direct(property)) = (access.class, &access.property)
+            && let ClassLikeMemberSelector::Identifier(hook) = &self.method
+            && block_context.scope.get_property_hook().is_some()
+            && let Some(parent) = block_context.scope.get_class_like().and_then(|class| class.direct_parent_class)
+            && let Some(parent_property) = context.codebase.get_declaring_property(parent.as_bytes(), property.name)
+        {
+            for argument in &self.argument_list.arguments {
+                argument.value().analyze(context, block_context, artifacts)?;
+            }
+
+            let result = if hook.value.eq_ignore_ascii_case(b"get") {
+                parent_property.type_metadata.as_ref().map_or_else(get_mixed, |metadata| metadata.type_union.clone())
+            } else {
+                get_void()
+            };
+
+            artifacts.set_expression_type(&self.span(), result);
+
+            return Ok(());
+        }
+
+        if block_context.flags.collect_initializations()
             && let Expression::Parent(_) = self.class
             && let ClassLikeMemberSelector::Identifier(method_ident) = &self.method
         {
@@ -77,8 +113,6 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
 
         let mut method_resolution =
             resolve_static_method_targets(context, block_context, artifacts, self.class, &self.method, self.span())?;
-        let undocumented_template_result =
-            (!method_resolution.undocumented_methods.is_empty()).then(|| method_resolution.template_result.clone());
 
         let mut invocation_targets = vec![];
         for resolved_method in method_resolution.resolved_methods {
@@ -97,12 +131,18 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                 resolved_method.method_identifier.get_class_name(),
                 resolved_method.method_identifier.get_method_name(),
             );
-            crate::utils::availability::check_method_availability(
-                context,
-                method_metadata,
-                &method_display,
-                self.span(),
-            );
+            if method_metadata.is_available_in_version(context.settings.version)
+                || !block_context
+                    .known_functions
+                    .contains(&method_exists_key(resolved_method.method_identifier.get_method_name()))
+            {
+                crate::utils::availability::check_method_availability(
+                    context,
+                    method_metadata,
+                    &method_display,
+                    self.span(),
+                );
+            }
 
             let method_target_context = MethodTargetContext {
                 invocation_kind: MethodInvocationKind::Static,
@@ -150,19 +190,27 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
         }
 
         let class_has_nullsafe_null = artifacts.get_expression_type(self.class).is_some_and(|t| t.has_nullsafe_null());
+        let calls_instance_method = !invocation_targets.is_empty()
+            && invocation_targets.iter().all(|target| {
+                matches!(target, InvocationTarget::FunctionLike { metadata, .. } if metadata.method_metadata.as_ref().is_some_and(|method| !method.is_static))
+            });
+        let this_variable = (calls_instance_method
+            && matches!(self.class, Expression::Self_(_) | Expression::Static(_) | Expression::Parent(_)))
+        .then(|| mago_word::word("$this"))
+        .filter(|this| block_context.locals.contains_key(this));
 
         if has_resolved_methods || method_resolution.undocumented_methods.is_empty() {
             analyze_invocation_targets(
                 context,
                 block_context,
                 artifacts,
-                method_resolution.template_result,
+                Vec::new(),
                 invocation_targets,
                 InvocationArgumentsSource::ArgumentList(&self.argument_list),
                 self.span(),
-                None,
+                this_variable,
                 method_resolution.encountered_mixed,
-                expression_is_nullsafe(self.class) || method_resolution.encountered_null,
+                expression_is_nullsafe(self.class),
                 class_has_nullsafe_null,
             )?;
         }
@@ -173,7 +221,6 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                 block_context,
                 artifacts,
                 method_resolution.undocumented_methods,
-                undocumented_template_result.as_ref().expect("undocumented calls have a template result"),
                 &self.argument_list,
                 self.span(),
                 MethodInvocationKind::Static,
@@ -216,7 +263,7 @@ mod tests {
 
             echo A::go();
         "},
-        issues = [IssueCode::InvalidMethodAccess]
+        issues = [IssueCode::NonDocumentedMethod, IssueCode::MixedArgument]
     }
 
     test_analysis! {
@@ -237,7 +284,7 @@ mod tests {
 
             echo A::go();
         "},
-        issues = [IssueCode::InvalidMethodAccess]
+        issues = [IssueCode::NonDocumentedMethod, IssueCode::MixedArgument]
     }
 
     test_analysis! {
@@ -260,7 +307,7 @@ mod tests {
 
             echo A::go();
         "},
-        issues = [IssueCode::InvalidMethodAccess]
+        issues = [IssueCode::NonDocumentedMethod, IssueCode::MixedArgument]
     }
 
     test_analysis! {

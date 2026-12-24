@@ -54,7 +54,7 @@ function test4(int $k): array
 }
 
 /**
- * @return array{'str': 'hello', ...<int|string, 1|'other'>}
+ * @return array{'str': 'hello'|'other', ...<int|string, 1|'other'>}
  */
 function test5(string $v, int $k): array
 {
@@ -98,7 +98,7 @@ function test42(int $k): array
 }
 
 /**
- * @return list{array{'str': 'hello', ...<int|string, 1|'other'>}}
+ * @return list{array{'str': 'hello'|'other', ...<int|string, 1|'other'>}}
  */
 function test52(string $v, int $k): array
 {

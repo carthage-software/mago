@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_php_version::PHPVersion;
 use mago_php_version::PHPVersionRange;
@@ -25,24 +24,7 @@ pub struct NoUnderscoreClassRule {
     cfg: NoUnderscoreClassConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoUnderscoreClassConfig {
-    pub level: Level,
-}
-
-impl Default for NoUnderscoreClassConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for NoUnderscoreClassConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoUnderscoreClassConfig, Level::Warning);
 
 impl LintRule for NoUnderscoreClassRule {
     type Config = NoUnderscoreClassConfig;
@@ -74,9 +56,7 @@ impl LintRule for NoUnderscoreClassRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Class, NodeKind::Interface, NodeKind::Trait, NodeKind::Enum];
-
-        TARGETS
+        &[NodeKind::Class, NodeKind::Interface, NodeKind::Trait, NodeKind::Enum]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

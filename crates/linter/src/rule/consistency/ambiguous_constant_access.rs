@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -12,7 +11,6 @@ use mago_syntax::cst::NodeKind;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule_meta::RuleMeta;
 use crate::settings::RuleSettings;
@@ -23,34 +21,13 @@ pub struct AmbiguousConstantAccessRule {
     cfg: AmbiguousConstantAccessConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct AmbiguousConstantAccessConfig {
-    pub level: Level,
-}
-
-impl Default for AmbiguousConstantAccessConfig {
-    fn default() -> Self {
-        Self { level: Level::Help }
-    }
-}
-
-impl Config for AmbiguousConstantAccessConfig {
-    fn default_enabled() -> bool {
-        false
-    }
-
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(AmbiguousConstantAccessConfig, Level::Help, disabled);
 
 impl LintRule for AmbiguousConstantAccessRule {
     type Config = AmbiguousConstantAccessConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Ambiguous Constant Access",
             code: "ambiguous-constant-access",
             description: indoc! {"
@@ -86,15 +63,11 @@ impl LintRule for AmbiguousConstantAccessRule {
             "#},
             category: Category::Consistency,
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::ConstantAccess];
-
-        TARGETS
+        &[NodeKind::ConstantAccess]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

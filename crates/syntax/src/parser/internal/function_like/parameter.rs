@@ -49,7 +49,7 @@ where
     ) -> Result<Option<FunctionLikeParameterDefaultValue<'arena>>, ParseError> {
         Ok(if self.stream.is_at(T!["="])? {
             let equals = self.stream.eat_span(T!["="])?;
-            Some(FunctionLikeParameterDefaultValue { equals, value: self.parse_expression()? })
+            Some(FunctionLikeParameterDefaultValue { equals, value: self.parse_expression_before_hooks()? })
         } else {
             None
         })

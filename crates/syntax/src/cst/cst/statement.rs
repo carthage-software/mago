@@ -184,11 +184,7 @@ impl Statement<'_> {
     }
 }
 
-impl HasSpan for ExpressionStatement<'_> {
-    fn span(&self) -> Span {
-        self.expression.span().join(self.terminator.span())
-    }
-}
+mago_span::span_of_fields!(ExpressionStatement<'_>, expression, terminator);
 
 impl HasSpan for Statement<'_> {
     fn span(&self) -> Span {

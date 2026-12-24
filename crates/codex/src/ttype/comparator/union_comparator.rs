@@ -1,5 +1,9 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use mago_word::Word;
+
+use crate::consts::MAX_ENUM_CASES_FOR_ANALYSIS;
 use crate::metadata::CodebaseMetadata;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::array::TArray;
@@ -12,11 +16,21 @@ use crate::ttype::combiner::CombinerOptions;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::atomic_comparator;
 use crate::ttype::comparator::iterable_comparator;
+use crate::ttype::get_false;
+use crate::ttype::get_true;
 use crate::ttype::template::TemplateBound;
 use crate::ttype::union::TUnion;
 use crate::ttype::wrap_atomic;
 
 use super::integer_comparator;
+
+/// Whether `input_type` is contained by `container_type`, without ignoring `null` or `false`
+/// and outside of an assertion.
+#[inline]
+#[must_use]
+pub fn is_contained(codebase: &CodebaseMetadata, input_type: &TUnion, container_type: &TUnion) -> bool {
+    is_contained_by(codebase, input_type, container_type, false, false, false, &mut ComparisonResult::new())
+}
 
 #[inline]
 #[allow(clippy::too_many_arguments)]
@@ -36,7 +50,63 @@ pub fn is_contained_by(
     let container_has_template = container_type.has_template_or_static();
     let mut all_matched = true;
 
+    let container_arrays = container_type.types.iter().filter(|atomic| atomic.is_array()).count();
     for input_type_part in input_type.types.as_ref() {
+        if let TAtomic::Object(TObject::Enum(r#enum)) = input_type_part
+            && r#enum.case.is_none()
+            && let Some(cases) = get_enum_cases_named_by(codebase, r#enum.name, container_type)
+        {
+            all_matched &= is_contained_by(
+                codebase,
+                &cases,
+                container_type,
+                ignore_null,
+                ignore_false,
+                inside_assertion,
+                union_comparison_result,
+            );
+
+            continue;
+        }
+
+        if let TAtomic::Alias(alias) = input_type_part
+            && container_type.types.len() > 1
+            && let Some(resolved) = alias.resolve(codebase)
+            && resolved.types.len() > 1
+            && !atomic_comparator::alias_names_itself(codebase, input_type_part, resolved, &mut Vec::new())
+        {
+            all_matched &= is_contained_by(
+                codebase,
+                resolved,
+                container_type,
+                ignore_null,
+                ignore_false,
+                inside_assertion,
+                union_comparison_result,
+            );
+
+            continue;
+        }
+
+        if container_arrays > 1
+            && let Some(variants) = split_shape_variants(input_type_part)
+            && variants.iter().all(|variant| {
+                is_contained_by_atomic(
+                    codebase,
+                    &TUnion::from_atomic(variant.clone()),
+                    variant,
+                    container_type,
+                    container_has_template,
+                    ignore_null,
+                    ignore_false,
+                    inside_assertion,
+                    &mut ComparisonResult::new(),
+                )
+            })
+        {
+            continue;
+        }
+
         all_matched &= is_contained_by_atomic(
             codebase,
             input_type,
@@ -97,7 +167,7 @@ fn replace_erased_template_arguments(input_type: &TUnion, container_type: &TUnio
             continue;
         };
 
-        let Some(input_parameters) = input_type.types.iter().find_map(|input_atomic| {
+        let Some(input_parameters) = input_type.types.iter().flat_map(atomic_with_its_bound).find_map(|input_atomic| {
             let TAtomic::Object(TObject::Named(input_object)) = input_atomic else {
                 return None;
             };
@@ -123,6 +193,15 @@ fn replace_erased_template_arguments(input_type: &TUnion, container_type: &TUnio
     replaced.then_some(relaxed)
 }
 
+fn atomic_with_its_bound(atomic: &TAtomic) -> impl Iterator<Item = &TAtomic> {
+    let bound = match atomic {
+        TAtomic::GenericParameter(parameter) => parameter.constraint.types.as_ref(),
+        _ => &[],
+    };
+
+    std::iter::once(atomic).chain(bound)
+}
+
 #[inline]
 pub fn is_return_type_contained_by(
     codebase: &CodebaseMetadata,
@@ -133,6 +212,157 @@ pub fn is_return_type_contained_by(
 ) -> bool {
     (input_type.is_void() && container_type.accepts_null())
         || is_contained_by(codebase, input_type, container_type, false, ignore_false, false, union_comparison_result)
+}
+
+/// Splits a sealed shape or list into the shapes it may be: each optional key present or absent,
+/// and a small union of literals at a key one literal at a time. `None` when there is nothing to
+/// split or the split grows past a few variants.
+/// The cases of an enum, when the container names some of them one by one.
+fn get_enum_cases_named_by(codebase: &CodebaseMetadata, enum_name: Word, container: &TUnion) -> Option<TUnion> {
+    if !container.types.iter().any(|atomic| {
+        matches!(atomic, TAtomic::Object(TObject::Enum(r#enum)) if r#enum.case.is_some() && r#enum.name.as_bytes().eq_ignore_ascii_case(enum_name.as_bytes()))
+    }) {
+        return None;
+    }
+
+    let metadata = codebase.get_enum(enum_name.as_bytes())?;
+    if metadata.enum_cases.is_empty() || metadata.enum_cases.len() > MAX_ENUM_CASES_FOR_ANALYSIS {
+        return None;
+    }
+
+    Some(TUnion::from_vec(
+        metadata
+            .enum_cases
+            .keys()
+            .map(|case| TAtomic::Object(TObject::new_enum_case(metadata.original_name, *case)))
+            .collect(),
+    ))
+}
+
+fn split_shape_variants(atomic: &TAtomic) -> Option<Vec<TAtomic>> {
+    const MAXIMUM_VARIANTS: usize = 16;
+
+    let is_literal = |atomic: &TAtomic| {
+        atomic.get_literal_string_value().is_some()
+            || atomic.get_literal_int_value().is_some()
+            || atomic.is_true()
+            || atomic.is_false()
+            || atomic.is_null()
+    };
+
+    let split_values = |value: &TUnion| -> Vec<TUnion> {
+        if value.types.len() > 1 && value.types.iter().all(is_literal) {
+            value.types.iter().map(|atomic| TUnion::from_atomic(atomic.clone())).collect()
+        } else if let [TAtomic::Scalar(TScalar::Bool(bool))] = value.types.as_ref()
+            && bool.is_general()
+        {
+            vec![get_true(), get_false()]
+        } else {
+            vec![value.clone()]
+        }
+    };
+
+    match atomic {
+        TAtomic::Array(TArray::Keyed(keyed)) if keyed.parameters.is_none() => {
+            let items = keyed.known_items.as_deref()?;
+            let mut variants = vec![BTreeMap::new()];
+            for (key, (optional, value)) in items {
+                let values = split_values(value);
+
+                let mut next = Vec::with_capacity(variants.len() * (values.len() + 1));
+                for variant in &variants {
+                    if *optional {
+                        next.push(variant.clone());
+                    }
+
+                    for value in &values {
+                        let mut variant = variant.clone();
+                        variant.insert(*key, (false, value.clone()));
+                        next.push(variant);
+                    }
+                }
+
+                if next.len() > MAXIMUM_VARIANTS {
+                    return None;
+                }
+
+                variants = next;
+            }
+
+            (variants.len() > 1).then(|| {
+                variants
+                    .into_iter()
+                    .map(|items| {
+                        TAtomic::Array(TArray::Keyed(TKeyedArray {
+                            non_empty: !items.is_empty(),
+                            known_items: (!items.is_empty()).then(|| items.into()),
+                            parameters: None,
+                            known_non_list: keyed.known_non_list,
+                        }))
+                    })
+                    .collect()
+            })
+        }
+        TAtomic::Array(TArray::List(list)) if list.element_type.is_never() => {
+            let elements = list.known_elements.as_deref()?;
+            let Some(first_optional) = elements.iter().find(|(_, (optional, _))| *optional).map(|(index, _)| *index)
+            else {
+                let mut variants = vec![BTreeMap::new()];
+                for (index, (_, value)) in elements {
+                    let values = split_values(value);
+                    let mut next = Vec::with_capacity(variants.len() * values.len());
+                    for variant in &variants {
+                        for value in &values {
+                            let mut variant = variant.clone();
+                            variant.insert(*index, (false, value.clone()));
+                            next.push(variant);
+                        }
+                    }
+
+                    if next.len() > MAXIMUM_VARIANTS {
+                        return None;
+                    }
+
+                    variants = next;
+                }
+
+                return (variants.len() > 1).then(|| {
+                    variants
+                        .into_iter()
+                        .map(|elements| {
+                            let mut variant = list.clone();
+                            variant.known_elements = Some(elements.into());
+                            TAtomic::Array(TArray::List(variant))
+                        })
+                        .collect()
+                });
+            };
+            if elements.len() - first_optional + 1 > MAXIMUM_VARIANTS {
+                return None;
+            }
+
+            Some(
+                (first_optional..=elements.len())
+                    .map(|length| {
+                        let mut variant = list.clone();
+                        variant.known_elements = Some(
+                            elements
+                                .iter()
+                                .filter(|(index, _)| **index < length)
+                                .map(|(index, (_, value))| (*index, (false, value.clone())))
+                                .collect::<BTreeMap<_, _>>()
+                                .into(),
+                        );
+                        variant.non_empty = length > 0;
+                        variant.known_count = Some(length);
+
+                        TAtomic::Array(TArray::List(variant))
+                    })
+                    .collect(),
+            )
+        }
+        _ => None,
+    }
 }
 
 #[inline]
@@ -166,7 +396,16 @@ fn is_contained_by_atomic(
             return true;
         }
         TAtomic::GenericParameter(TGenericParameter { intersection_types: None, constraint, .. })
-            if !container_has_template =>
+            if !container_has_template
+                || !container_type.types.iter().any(|container_type_part| {
+                    atomic_comparator::is_contained_by(
+                        codebase,
+                        input_type_part,
+                        container_type_part,
+                        inside_assertion,
+                        &mut ComparisonResult::new(),
+                    )
+                }) =>
         {
             let mut all_matched = true;
             for constraint_type_part in constraint.types.as_ref() {
@@ -180,7 +419,17 @@ fn is_contained_by_atomic(
                     ignore_false,
                     inside_assertion,
                     union_comparison_result,
-                );
+                ) || (container_has_template
+                    && matches!(constraint_type_part, TAtomic::Object(TObject::Enum(_)))
+                    && is_contained_by(
+                        codebase,
+                        &TUnion::from_atomic(constraint_type_part.clone()),
+                        container_type,
+                        ignore_null,
+                        ignore_false,
+                        inside_assertion,
+                        union_comparison_result,
+                    ));
             }
 
             return all_matched;
@@ -194,33 +443,61 @@ fn is_contained_by_atomic(
     let mut some_type_coerced = false;
     let mut some_type_coerced_from_nested_mixed = false;
 
-    if matches!(input_type_part, TAtomic::Scalar(TScalar::ArrayKey)) {
-        if container_type.has_int_and_string() {
-            return true;
-        }
+    if let TAtomic::Scalar(TScalar::String(input_string)) = input_type_part
+        && input_string.literal.is_none()
+        && !input_string.is_non_empty
+        && !input_string.is_truthy
+        && container_atomic_types.iter().any(|atomic| atomic.get_literal_string_value().is_some_and(<[u8]>::is_empty))
+        && container_atomic_types.iter().any(|atomic| {
+            matches!(atomic, TAtomic::Scalar(TScalar::String(container_string))
+                if container_string.literal.is_none()
+                    && container_string.is_non_empty
+                    && !container_string.is_truthy
+                    && (!container_string.is_numeric || input_string.is_numeric)
+                    && (!container_string.is_callable || input_string.is_callable)
+                    && (container_string.casing.is_unspecified() || container_string.casing == input_string.casing))
+        })
+    {
+        return true;
+    }
 
-        let mut has_int = false;
-        let mut has_string = false;
+    if matches!(input_type_part, TAtomic::Scalar(TScalar::ArrayKey))
+        && [TScalar::int(), TScalar::string()].into_iter().all(|scalar| {
+            let part = TAtomic::Scalar(scalar);
+            let fits = |container_atomic_type: &TAtomic| {
+                atomic_comparator::is_contained_by(
+                    codebase,
+                    &part,
+                    container_atomic_type,
+                    inside_assertion,
+                    &mut ComparisonResult::new(),
+                )
+            };
 
-        for container_atomic_type in container_atomic_types {
-            if let TAtomic::GenericParameter(TGenericParameter { constraint, .. }) = container_atomic_type {
-                if constraint.has_int_and_string() {
-                    return true;
-                }
+            container_atomic_types.iter().any(|container_atomic_type| match container_atomic_type {
+                TAtomic::GenericParameter(TGenericParameter { constraint, .. }) => constraint.types.iter().any(fits),
+                _ => fits(container_atomic_type),
+            })
+        })
+    {
+        return true;
+    }
 
-                if constraint.has_int() {
-                    has_int = true;
-                }
-
-                if constraint.has_string() {
-                    has_string = true;
-                }
-            }
-        }
-
-        if has_int && has_string {
-            return true;
-        }
+    if matches!(input_type_part, TAtomic::Scalar(TScalar::Numeric))
+        && [TScalar::int(), TScalar::float(), TScalar::numeric_string()].into_iter().all(|scalar| {
+            let part = TAtomic::Scalar(scalar);
+            container_atomic_types.iter().any(|container_atomic_type| {
+                atomic_comparator::is_contained_by(
+                    codebase,
+                    &part,
+                    container_atomic_type,
+                    inside_assertion,
+                    &mut ComparisonResult::new(),
+                )
+            })
+        })
+    {
+        return true;
     }
 
     if matches!(input_type_part, TAtomic::Scalar(TScalar::Generic))
@@ -233,7 +510,8 @@ fn is_contained_by_atomic(
     if let TAtomic::Iterable(_) = input_type_part
         && !container_type.has_iterable()
         && container_type.has_array()
-        && container_type.has_traversable(codebase)
+        && (container_type.has_traversable(codebase)
+            || container_atomic_types.iter().any(|atomic| matches!(atomic, TAtomic::Object(TObject::Any))))
     {
         let mut matched_all = true;
         for container_atomic_type in container_atomic_types {
@@ -420,6 +698,13 @@ fn get_combined_keyed_array_union_container(
         non_empty,
         known_non_list,
     })))
+}
+
+/// Whether two types can hold an identical value, outside of an assertion and without type coercion.
+#[inline]
+#[must_use]
+pub fn can_be_identical(codebase: &CodebaseMetadata, type1: &TUnion, type2: &TUnion) -> bool {
+    can_expression_types_be_identical(codebase, type1, type2, false, false)
 }
 
 #[must_use]

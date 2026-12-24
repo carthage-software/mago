@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::r#type::Type;
@@ -12,11 +11,7 @@ pub struct IndexAccessType<'arena> {
     pub right_bracket: Span,
 }
 
-impl HasSpan for IndexAccessType<'_> {
-    fn span(&self) -> Span {
-        self.target.span().join(self.right_bracket)
-    }
-}
+mago_span::span_of_fields!(IndexAccessType<'_>, target, right_bracket);
 
 impl std::fmt::Display for IndexAccessType<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

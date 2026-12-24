@@ -1,8 +1,5 @@
 use strum::Display;
 
-use mago_span::HasSpan;
-use mago_span::Span;
-
 pub use crate::cst::statement::apply::*;
 pub use crate::cst::statement::autoescape::*;
 pub use crate::cst::statement::block::*;
@@ -119,34 +116,31 @@ pub enum Statement<'arena> {
     Unknown(Unknown<'arena>),
 }
 
-impl HasSpan for Statement<'_> {
-    fn span(&self) -> Span {
-        match self {
-            Statement::Text(n) => n.span(),
-            Statement::Print(n) => n.span(),
-            Statement::Verbatim(n) => n.span(),
-            Statement::If(n) => n.span(),
-            Statement::For(n) => n.span(),
-            Statement::Set(n) => n.span(),
-            Statement::Block(n) => n.span(),
-            Statement::Extends(n) => n.span(),
-            Statement::Use(n) => n.span(),
-            Statement::Include(n) => n.span(),
-            Statement::Embed(n) => n.span(),
-            Statement::Import(n) => n.span(),
-            Statement::From(n) => n.span(),
-            Statement::Macro(n) => n.span(),
-            Statement::With(n) => n.span(),
-            Statement::Apply(n) => n.span(),
-            Statement::Autoescape(n) => n.span(),
-            Statement::Sandbox(n) => n.span(),
-            Statement::Deprecated(n) => n.span(),
-            Statement::Do(n) => n.span(),
-            Statement::Flush(n) => n.span(),
-            Statement::Guard(n) => n.span(),
-            Statement::Cache(n) => n.span(),
-            Statement::Types(n) => n.span(),
-            Statement::Unknown(n) => n.span(),
-        }
-    }
-}
+mago_span::span_of_variants!(
+    Statement<'_>,
+    Text,
+    Print,
+    Verbatim,
+    If,
+    For,
+    Set,
+    Block,
+    Extends,
+    Use,
+    Include,
+    Embed,
+    Import,
+    From,
+    Macro,
+    With,
+    Apply,
+    Autoescape,
+    Sandbox,
+    Deprecated,
+    Do,
+    Flush,
+    Guard,
+    Cache,
+    Types,
+    Unknown
+);

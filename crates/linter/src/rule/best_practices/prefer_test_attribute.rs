@@ -56,7 +56,7 @@ impl LintRule for PreferTestAttributeRule {
     type Config = PreferTestAttributeConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "Prefer Test Attribute",
             code: "prefer-test-attribute",
             description: indoc! {r#"
@@ -89,13 +89,11 @@ impl LintRule for PreferTestAttributeRule {
             "},
             category: Category::BestPractices,
             requirements: RuleRequirements::Integration(Integration::PHPUnit),
-        };
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Method];
-        TARGETS
+        &[NodeKind::Method]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

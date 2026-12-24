@@ -6,8 +6,10 @@ namespace Mago\Sdk\Internal\Analyzer;
 
 use Mago\Sdk\Analyzer\AfterAnalysisHook;
 use Mago\Sdk\Analyzer\AfterFileAnalysisHook;
+use Mago\Sdk\Analyzer\AttributedClassInitializer;
 use Mago\Sdk\Analyzer\AttributedEntryPoint;
 use Mago\Sdk\Analyzer\BeforeAnalysisHook;
+use Mago\Sdk\Analyzer\ClassInitializer;
 use Mago\Sdk\Analyzer\ClassInitializerProvider;
 use Mago\Sdk\Analyzer\ClassLikeAnalysisHook;
 use Mago\Sdk\Analyzer\ClassLikeTarget;
@@ -52,6 +54,8 @@ final class RegisteredPlugin
      * @param list<RegisteredTargetedCallback<ClassInitializerProvider, ClassTarget>> $classInitializerProviders
      * @param list<MethodTarget> $entryPoints
      * @param list<AttributedEntryPoint> $attributedEntryPoints
+     * @param list<ClassInitializer> $classInitializers
+     * @param list<AttributedClassInitializer> $attributedClassInitializers
      * @param list<RegisteredTargetedCallback<IssueFilterHook, string>> $issueFilterHooks
      * @param list<InitializationHook> $initializationHooks
      * @param list<RegisteredTargetedCallback<CodebaseScanHook, string>> $codebaseScanHooks
@@ -82,6 +86,8 @@ final class RegisteredPlugin
         public readonly array $classInitializerProviders,
         public readonly array $entryPoints,
         public readonly array $attributedEntryPoints,
+        public readonly array $classInitializers,
+        public readonly array $attributedClassInitializers,
         public readonly array $issueFilterHooks,
         public readonly array $initializationHooks,
         public readonly array $codebaseScanHooks,

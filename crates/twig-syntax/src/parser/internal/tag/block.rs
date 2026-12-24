@@ -2,13 +2,13 @@ use crate::cst::Block;
 use crate::cst::BlockBody;
 use crate::cst::BlockLong;
 use crate::cst::BlockShort;
+use crate::cst::Keyword;
 use crate::cst::Statement;
 use crate::error::ParseError;
 use crate::parser::Parser;
 use crate::parser::internal::BlockTerminator;
-use crate::token::TwigToken;
-use crate::token::TwigTokenKind;
 use mago_allocator::prelude::*;
+use mago_span::Span;
 
 impl<'arena, A> Parser<'_, 'arena, A>
 where
@@ -16,11 +16,9 @@ where
 {
     pub(crate) fn parse_block(
         &mut self,
-        open_tag_tok: TwigToken<'arena>,
-        keyword_tok: TwigToken<'arena>,
+        open_tag: Span,
+        keyword: Keyword<'arena>,
     ) -> Result<Statement<'arena>, ParseError<'arena>> {
-        let open_tag = self.stream.span_of(&open_tag_tok);
-        let keyword = self.keyword_from(&keyword_tok);
         let name = self.expect_flexible_identifier(b"expected block name")?;
 
         if !self.stream.is_block_end()? {
@@ -48,18 +46,12 @@ where
         }
         let end_keyword = self.keyword_from(&end_kw_tok);
 
-        let end_name = if let Some(closing_tok) = self.stream.try_consume(TwigTokenKind::Name)? {
-            if closing_tok.value != name.value {
-                return Err(ParseError::MismatchedEndTag {
-                    expected: name.value,
-                    got: closing_tok.value,
-                    span: self.stream.span_of(&closing_tok),
-                });
-            }
-            Some(self.identifier_from(&closing_tok))
-        } else {
-            None
-        };
+        let end_name = self.try_flexible_identifier()?;
+        if let Some(closing) = end_name
+            && closing.value != name.value
+        {
+            return Err(ParseError::MismatchedEndTag { expected: name.value, got: closing.value, span: closing.span });
+        }
         let end_close_tag = self.stream.expect_block_end()?;
 
         Ok(Statement::Block(Block {

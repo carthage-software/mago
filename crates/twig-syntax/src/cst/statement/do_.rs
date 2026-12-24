@@ -1,4 +1,3 @@
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::cst::Keyword;
@@ -13,8 +12,4 @@ pub struct Do<'arena> {
     pub close_tag: Span,
 }
 
-impl HasSpan for Do<'_> {
-    fn span(&self) -> Span {
-        self.open_tag.join(self.close_tag)
-    }
-}
+mago_span::span_of_fields!(Do<'_>, open_tag, close_tag);

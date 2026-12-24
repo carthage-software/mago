@@ -66,6 +66,10 @@ where
         flags |= MetadataFlags::READONLY;
     }
 
+    if parameter.modifiers.iter().any(|modifier| matches!(modifier, Modifier::PublicSet(_))) {
+        flags |= MetadataFlags::PUBLIC_SET;
+    }
+
     if parameter.modifiers.contains_abstract() {
         flags |= MetadataFlags::ABSTRACT;
     }
@@ -105,8 +109,14 @@ where
 
     if let Some(hook_list) = &parameter.hooks {
         for hook in &hook_list.hooks {
-            let mut hook_metadata =
-                scan_property_hook(hook, &property_metadata, context, scope, Some(class_like_metadata.original_name));
+            let mut hook_metadata = scan_property_hook(
+                hook,
+                &property_metadata,
+                context,
+                scope,
+                Some(class_like_metadata.original_name),
+                type_context,
+            );
             class_like_metadata.issues.extend(hook_metadata.take_issues());
             property_metadata.hooks.insert(hook_metadata.name, hook_metadata);
         }
@@ -210,6 +220,10 @@ where
 
                     if plain_property.modifiers.contains_readonly() {
                         item_flags |= MetadataFlags::READONLY;
+                    }
+
+                    if plain_property.modifiers.iter().any(|modifier| matches!(modifier, Modifier::PublicSet(_))) {
+                        item_flags |= MetadataFlags::PUBLIC_SET;
                     }
 
                     if plain_property.modifiers.contains_abstract() {
@@ -337,8 +351,14 @@ where
             }
 
             for hook in &hooked_property.hook_list.hooks {
-                let mut hook_metadata =
-                    scan_property_hook(hook, &metadata, context, scope, Some(class_like_metadata.original_name));
+                let mut hook_metadata = scan_property_hook(
+                    hook,
+                    &metadata,
+                    context,
+                    scope,
+                    Some(class_like_metadata.original_name),
+                    type_context,
+                );
                 class_like_metadata.issues.extend(hook_metadata.take_issues());
                 metadata.hooks.insert(hook_metadata.name, hook_metadata);
             }
@@ -365,6 +385,7 @@ fn scan_property_hook<'arena, A>(
     context: &mut Context<'_, 'arena, A>,
     scope: &NamespaceScope,
     classname: Option<Word>,
+    type_context: &TypeResolutionContext,
 ) -> PropertyHookMetadata
 where
     A: Arena,
@@ -394,6 +415,7 @@ where
 
     let mut has_docblock = false;
     let mut return_type_metadata = None;
+    let mut thrown_types = Vec::new();
     let mut issues = Vec::new();
 
     if let Some(document) = parse_docblock(context, hook) {
@@ -470,6 +492,21 @@ where
                 }
             }
         }
+
+        for tag in document.tags() {
+            let TagValue::Throws(thrown) = &tag.value else {
+                continue;
+            };
+
+            match get_type_metadata_from_type(thrown.r#type, classname, type_context, scope) {
+                Ok(thrown_type) => thrown_types.push(thrown_type),
+                Err(typing_error) => issues.push(typing_error_issue(
+                    "Invalid `@throws` type string.",
+                    ScanningIssueKind::InvalidThrowsTag,
+                    &typing_error,
+                )),
+            }
+        }
     }
 
     PropertyHookMetadata {
@@ -481,6 +518,7 @@ where
         is_abstract,
         attributes,
         return_type_metadata,
+        thrown_types,
         has_docblock,
         issues,
     }

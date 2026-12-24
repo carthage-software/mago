@@ -1,6 +1,5 @@
 use indoc::indoc;
 use mago_allocator::Arena;
-use schemars::JsonSchema;
 
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -13,7 +12,6 @@ use mago_syntax::cst::NodeKind;
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
-use crate::rule::Config;
 use crate::rule::LintRule;
 use crate::rule_meta::RuleMeta;
 use crate::settings::RuleSettings;
@@ -24,30 +22,13 @@ pub struct NoMultiAssignmentsRule {
     cfg: NoMultiAssignmentsConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct NoMultiAssignmentsConfig {
-    pub level: Level,
-}
-
-impl Default for NoMultiAssignmentsConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for NoMultiAssignmentsConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(NoMultiAssignmentsConfig, Level::Warning);
 
 impl LintRule for NoMultiAssignmentsRule {
     type Config = NoMultiAssignmentsConfig;
 
     fn meta() -> &'static RuleMeta {
-        const META: RuleMeta = RuleMeta {
+        &RuleMeta {
             name: "No Multi Assignments",
             code: "no-multi-assignments",
             description: indoc! {r"
@@ -68,15 +49,11 @@ impl LintRule for NoMultiAssignmentsRule {
             category: Category::Clarity,
 
             requirements: RuleRequirements::None,
-        };
-
-        &META
+        }
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::Assignment];
-
-        TARGETS
+        &[NodeKind::Assignment]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {

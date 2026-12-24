@@ -1,5 +1,6 @@
 <?php
 
+#[AllowDynamicProperties]
 class SimpleXMLElement implements Traversable, ArrayAccess, Countable, Iterator, Stringable, RecursiveIterator
 {
     /**
@@ -13,19 +14,20 @@ class SimpleXMLElement implements Traversable, ArrayAccess, Countable, Iterator,
         bool $isPrefix = false,
     ) {}
 
-    /**
-     * @param string $name child name
-     *
-     * @return static
-     */
-    private function __get($name) {}
+    public function __get(string $name): static {}
+
+    public function __set(string $name, string|int|float|bool|null|SimpleXMLElement $value): void {}
+
+    public function __isset(string $name): bool {}
+
+    public function __unset(string $name): void {}
 
     public function asXML(?string $filename = null): string|bool {}
 
     public function saveXML(?string $filename = null): string|bool {}
 
     /**
-     * @return list<SimpleXMLElement>|false|null
+     * @return list<static>|false|null
      */
     public function xpath(string $expression): array|false|null {}
 
@@ -53,6 +55,9 @@ class SimpleXMLElement implements Traversable, ArrayAccess, Countable, Iterator,
 
     public function __toString(): string {}
 
+    #[Mago\AvailableSince(80300)]
+    public function __debugInfo(): ?array {}
+
     /**
      * @return int<0, max>
      */
@@ -68,7 +73,7 @@ class SimpleXMLElement implements Traversable, ArrayAccess, Countable, Iterator,
     /**
      * @param string|int $offset
      *
-     * @return static
+     * @return static|null
      */
     public function offsetGet($offset) {}
 
@@ -90,10 +95,7 @@ class SimpleXMLElement implements Traversable, ArrayAccess, Countable, Iterator,
 
     public function valid(): bool {}
 
-    /**
-     * @return SimpleXMLElement|null
-     */
-    public function current(): ?static {}
+    public function current(): static {}
 
     public function key(): string {}
 
@@ -101,6 +103,9 @@ class SimpleXMLElement implements Traversable, ArrayAccess, Countable, Iterator,
 
     public function hasChildren(): bool {}
 
+    /**
+     * @return static|null
+     */
     public function getChildren(): ?SimpleXMLElement {}
 }
 

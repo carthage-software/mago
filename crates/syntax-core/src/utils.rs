@@ -297,6 +297,7 @@ pub fn parse_literal_integer(bytes: &[u8]) -> Option<u64> {
 /// base detection of [`parse_literal_integer`].
 #[inline]
 #[must_use]
+#[allow(clippy::float_arithmetic, clippy::suboptimal_flops)]
 pub fn parse_literal_integer_as_float(bytes: &[u8]) -> Option<f64> {
     if bytes.is_empty() {
         return None;
@@ -314,7 +315,7 @@ pub fn parse_literal_integer_as_float(bytes: &[u8]) -> Option<f64> {
         return parse_literal_float(bytes);
     }
 
-    let mut result: u128 = 0;
+    let mut result = 0f64;
     let mut has_digits = false;
 
     for &b in &bytes[start..] {
@@ -337,17 +338,14 @@ pub fn parse_literal_integer_as_float(bytes: &[u8]) -> Option<f64> {
         }
 
         has_digits = true;
-        result = match result.checked_mul(radix).and_then(|value| value.checked_add(digit)) {
-            Some(value) => value,
-            None => return Some(f64::INFINITY),
-        };
+        result = result * radix as f64 + digit as f64;
     }
 
     if !has_digits {
         return None;
     }
 
-    Some(result as f64)
+    Some(result)
 }
 
 /// Lookup table for identifier start characters (a-z, A-Z, _)

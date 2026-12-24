@@ -43,13 +43,9 @@ impl FunctionReturnTypeProvider for TypeStructureProvider {
         FunctionTarget::Exact(b"flow\\types\\dsl\\type_structure")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let elements = invocation.get_argument(0, &[b"elements"])?;
-        let elements_type = context.get_expression_type(elements)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let elements = call.get_argument(0, &[b"elements"])?;
+        let elements_type = ctx.get_expression_type(elements)?;
 
         let elements_array = if let Some(elements_array) = elements_type.get_single_array()
             && elements_array.is_sealed()
@@ -59,23 +55,21 @@ impl FunctionReturnTypeProvider for TypeStructureProvider {
             return None;
         };
 
-        let optional_elements_array =
-            if let Some(optional_elements) = invocation.get_argument(1, &[b"optional_elements"]) {
-                let optional_elements_type = context.get_expression_type(optional_elements)?;
-                if let Some(optional_array) = optional_elements_type.get_single_array()
-                    && optional_array.is_sealed()
-                {
-                    Some(optional_array)
-                } else {
-                    None
-                }
+        let optional_elements_array = if let Some(optional_elements) = call.get_argument(1, &[b"optional_elements"]) {
+            let optional_elements_type = ctx.get_expression_type(optional_elements)?;
+            if let Some(optional_array) = optional_elements_type.get_single_array()
+                && optional_array.is_sealed()
+            {
+                Some(optional_array)
             } else {
                 None
-            };
+            }
+        } else {
+            None
+        };
 
-        let allows_extra_fields = if let Some(argument) = invocation.get_argument(2, &[b"allow_extra"]) {
-            context
-                .get_expression_type(argument)
+        let allows_extra_fields = if let Some(argument) = call.get_argument(2, &[b"allow_extra"]) {
+            ctx.get_expression_type(argument)
                 .and_then(|union| union.get_single_bool())
                 .filter(|boolean| !boolean.is_general())
                 .map(mago_codex::ttype::atomic::scalar::bool::TBool::is_true)?

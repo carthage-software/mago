@@ -39,20 +39,8 @@ impl HasSpan for OpeningTag<'_> {
     }
 }
 
-impl HasSpan for FullOpeningTag<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(FullOpeningTag<'_>, span);
 
-impl HasSpan for ShortOpeningTag {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ShortOpeningTag, span);
 
-impl HasSpan for ClosingTag {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ClosingTag, span);

@@ -298,6 +298,10 @@ final class TypeCodec
             FloatTypeKind::General => 1,
             FloatTypeKind::UnspecifiedLiteral => 2,
             FloatTypeKind::Literal => 3,
+            FloatTypeKind::Finite => 4,
+            FloatTypeKind::PositiveInfinite => 5,
+            FloatTypeKind::NegativeInfinite => 6,
+            FloatTypeKind::Nan => 7,
         });
 
         if ($type->kind === FloatTypeKind::Literal) {
@@ -629,6 +633,7 @@ final class TypeCodec
             ReferenceSelectorKind::StartsWith => 3,
             ReferenceSelectorKind::EndsWith => 4,
             ReferenceSelectorKind::Fallback => 5,
+            ReferenceSelectorKind::Contains => 6,
         });
 
         if ($selector !== ReferenceSelectorKind::Wildcard) {
@@ -892,6 +897,10 @@ final class TypeCodec
             1 => new FloatType(FloatTypeKind::General),
             2 => new FloatType(FloatTypeKind::UnspecifiedLiteral),
             3 => new FloatType(FloatTypeKind::Literal, $reader->readF64()),
+            4 => new FloatType(FloatTypeKind::Finite),
+            5 => new FloatType(FloatTypeKind::PositiveInfinite),
+            6 => new FloatType(FloatTypeKind::NegativeInfinite),
+            7 => new FloatType(FloatTypeKind::Nan),
             default => throw new ProtocolException("Unknown analyzer float type kind {$kind}."),
         };
     }
@@ -1155,6 +1164,7 @@ final class TypeCodec
             3 => [$reader->readBytes(), ReferenceSelectorKind::StartsWith, null],
             4 => [$reader->readBytes(), ReferenceSelectorKind::EndsWith, null],
             5 => [$reader->readBytes(), ReferenceSelectorKind::Fallback, $reader->readBytes()],
+            6 => [$reader->readBytes(), ReferenceSelectorKind::Contains, null],
             default => throw new ProtocolException("Unknown reference selector kind {$kind}."),
         };
     }

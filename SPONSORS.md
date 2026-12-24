@@ -5,7 +5,7 @@ A heartfelt thank you to the generous individuals and organizations listed below
 To become a sponsor, please visit [the sponsorship page](https://github.com/sponsors/azjezz).
 
 ---
-<a href="https://opensource.check24.de/project/mago/" title="CHECK24"><kbd><img src="https://carthage.software/media/01a01a1f-9b15-5cd1-1205-96a7452e17cb" width="80" height="80" alt="CHECK24" /></kbd></a>
+<a href="https://monbillet.ch/" title="monbillet.ch"><kbd><img src="https://carthage.software/media/01a1dcca-6b65-941f-d4f1-ca4aa685f023" width="80" height="80" alt="monbillet.ch" /></kbd></a><a href="https://opensource.check24.de/project/mago/" title="CHECK24"><kbd><img src="https://carthage.software/media/01a01a1f-9b15-5cd1-1205-96a7452e17cb" width="80" height="80" alt="CHECK24" /></kbd></a>
 
 ---
 
@@ -13,7 +13,7 @@ To become a sponsor, please visit [the sponsorship page](https://github.com/spon
 
 ---
 
-<a href="https://lets-book.com/" title="Let's Book"><kbd><img src="https://avatars.githubusercontent.com/u/60887869?v=4&s=160" width="80" height="80" alt="Let's Book" /></kbd></a><a href="https://heysora.net/" title="HeySora"><kbd><img src="https://avatars.githubusercontent.com/u/17962248?u=f648cc7bd2aca843662fc8166e206e0b047f075a&v=4&s=160" width="80" height="80" alt="HeySora" /></kbd></a><a href="https://github.com/kambo-1st" title="Bohuslav Šimek"><kbd><img src="https://avatars.githubusercontent.com/u/6493048?u=5eddf1eb923810745d8bdd62496d245238833d07&v=4&s=160" width="80" height="80" alt="Bohuslav Šimek" /></kbd></a><a href="https://www.ticketswap.com" title="TicketSwap"><kbd><img src="https://avatars.githubusercontent.com/u/5766233?v=4&s=160" width="80" height="80" alt="TicketSwap" /></kbd></a>
+<a href="https://lets-book.com/" title="Let's Book"><kbd><img src="https://avatars.githubusercontent.com/u/60887869?v=4&s=160" width="80" height="80" alt="Let's Book" /></kbd></a><a href="https://heysora.net" title="HeySora"><kbd><img src="https://avatars.githubusercontent.com/u/17962248?u=f648cc7bd2aca843662fc8166e206e0b047f075a&v=4&s=160" width="80" height="80" alt="HeySora" /></kbd></a><a href="https://github.com/kambo-1st" title="Bohuslav Šimek"><kbd><img src="https://avatars.githubusercontent.com/u/6493048?u=5eddf1eb923810745d8bdd62496d245238833d07&v=4&s=160" width="80" height="80" alt="Bohuslav Šimek" /></kbd></a><a href="https://www.ticketswap.com" title="TicketSwap"><kbd><img src="https://avatars.githubusercontent.com/u/5766233?v=4&s=160" width="80" height="80" alt="TicketSwap" /></kbd></a>
 
 ---
 

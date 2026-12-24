@@ -109,7 +109,7 @@ final class TaggedVariadic
 {
     public static function join(string ...$items): string
     {
-        if (array_is_list($items)) { // @mago-expect analysis:redundant-type-comparison,redundant-condition
+        if (array_is_list($items)) { // @mago-expect analysis:redundant-condition-given-docblock-type,redundant-condition-given-docblock-type
             echo 'list';
         }
 

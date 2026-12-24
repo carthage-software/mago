@@ -4,6 +4,7 @@ use std::collections::hash_map::Entry;
 use std::rc::Rc;
 
 use foldhash::HashSet;
+use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
@@ -17,6 +18,7 @@ use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::combiner::CombinerOptions;
+use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -29,16 +31,21 @@ use mago_syntax::cst::Try;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
+use crate::artifacts::CheckpointAction;
 use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
+use crate::context::block::PossiblyThrownGenericException;
 use crate::context::scope::control_action::ControlAction;
 use crate::context::scope::control_action::ControlActionSet;
 use crate::context::scope::finally_scope::FinallyScope;
 use crate::context::scope::loop_scope::LoopScope;
 use crate::context::utils::inherit_branch_context_properties;
+use crate::context::utils::inherit_thrown_exceptions;
+use crate::context::utils::is_plain_variable_id;
 use crate::error::AnalysisError;
 use crate::statement::analyze_statements;
+use crate::statement::r#loop::record_jump;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
     fn analyze<'ctx, A>(
@@ -65,21 +72,56 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             catch_actions.push(actions);
         }
 
+        let pre_try_clauses =
+            (!all_catches_leave && !self.catch_clauses.is_empty()).then(|| block_context.clauses.clone());
+
         let existing_thrown_exceptions = std::mem::take(&mut block_context.possibly_thrown_exceptions);
+        let existing_thrown_generic_exceptions = std::mem::take(&mut block_context.possibly_thrown_generic_exceptions);
+        let existing_too_wide_thrown_exceptions =
+            std::mem::take(&mut block_context.possibly_thrown_exceptions_for_too_wide);
+        let existing_too_wide_thrown_generic_exceptions =
+            std::mem::take(&mut block_context.possibly_thrown_generic_exceptions_for_too_wide);
         let old_block_context_locals = block_context.locals.clone();
+        let entry_clauses = self.finally_clause.is_some().then(|| block_context.clauses.clone());
         let loop_final_actions = artifacts.loop_scope.as_ref().map(snapshot_loop_final_actions);
         let mut try_block_context = block_context.clone();
 
         if self.finally_clause.is_some() {
-            try_block_context.finally_scope = Some(Rc::new(RefCell::new(FinallyScope::new())));
+            let entry_locals = block_context
+                .locals
+                .iter()
+                .filter(|(variable_id, _)| {
+                    !variable_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
+                })
+                .map(|(variable_id, variable_type)| (*variable_id, Rc::clone(variable_type)))
+                .collect();
+
+            try_block_context.finally_scope = Some(Rc::new(RefCell::new(FinallyScope {
+                locals: entry_locals,
+                break_depth: block_context.break_types.len(),
+                jumps: Vec::new(),
+                constructor_returns: Vec::new(),
+            })));
         }
 
         let assigned_variable_ids = std::mem::take(&mut block_context.assigned_variable_ids);
 
+        let outer_finally_scope = if self.finally_clause.is_some() {
+            Some(std::mem::replace(&mut block_context.finally_scope, try_block_context.finally_scope.clone()))
+        } else {
+            None
+        };
+
+        let catch_scope = (!self.catch_clauses.is_empty()).then(|| Rc::new(RefCell::new(FinallyScope::new())));
+        let outer_catch_scope = catch_scope.as_ref().map(|scope| block_context.catch_scope.replace(Rc::clone(scope)));
+
         let was_inside_try = block_context.flags.inside_try();
         block_context.flags.set_inside_try(true);
         let mut exception_entry_locals: WordMap<Vec<WordSet>> = WordMap::default();
-        if self.catch_clauses.is_empty() || !context.settings.check_throws {
+        let mut generic_exception_entry_locals: Vec<(PossiblyThrownGenericException, WordSet)> = Vec::new();
+        if self.catch_clauses.is_empty()
+            || (!context.settings.check_throws && !context.settings.find_overly_wide_throw_types)
+        {
             analyze_statements(self.block.statements.as_slice(), context, block_context, artifacts)?;
         } else {
             for statement in &self.block.statements {
@@ -93,22 +135,63 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                         })
                     })
                     .collect::<WordSet>();
-                let thrown_exception_counts = block_context
+                let mut thrown_generic_exceptions = block_context.possibly_thrown_generic_exceptions.clone();
+                thrown_generic_exceptions
+                    .extend(block_context.possibly_thrown_generic_exceptions_for_too_wide.iter().cloned());
+
+                let mut thrown_exception_counts = WordMap::default();
+                for (exception, spans) in block_context
                     .possibly_thrown_exceptions
                     .iter()
-                    .map(|(exception, spans)| (*exception, spans.len()))
-                    .collect::<WordMap<_>>();
+                    .chain(block_context.possibly_thrown_exceptions_for_too_wide.iter())
+                {
+                    *thrown_exception_counts.entry(*exception).or_insert(0) += spans.len();
+                }
 
                 analyze_statements(std::slice::from_ref(statement), context, block_context, artifacts)?;
 
-                for (exception, spans) in &block_context.possibly_thrown_exceptions {
-                    if spans.len() > thrown_exception_counts.get(exception).copied().unwrap_or_default() {
+                let mut newly_thrown_exceptions = WordSet::default();
+                for (exception, _) in block_context
+                    .possibly_thrown_exceptions
+                    .iter()
+                    .chain(block_context.possibly_thrown_exceptions_for_too_wide.iter())
+                {
+                    if !newly_thrown_exceptions.insert(*exception) {
+                        continue;
+                    }
+
+                    let total_span_count = block_context
+                        .possibly_thrown_exceptions
+                        .get(exception)
+                        .map_or(0, HashSet::len)
+                        + block_context.possibly_thrown_exceptions_for_too_wide.get(exception).map_or(0, HashSet::len);
+
+                    if total_span_count > thrown_exception_counts.get(exception).copied().unwrap_or_default() {
                         exception_entry_locals.entry(*exception).or_default().push(definitely_defined_locals.clone());
+                    }
+                }
+
+                let current_generic_exceptions = block_context
+                    .possibly_thrown_generic_exceptions
+                    .iter()
+                    .chain(block_context.possibly_thrown_generic_exceptions_for_too_wide.iter());
+                for thrown_generic in current_generic_exceptions {
+                    if !thrown_generic_exceptions.contains(thrown_generic) {
+                        generic_exception_entry_locals
+                            .push((thrown_generic.clone(), definitely_defined_locals.clone()));
                     }
                 }
             }
         }
         block_context.flags.set_inside_try(was_inside_try);
+        if let Some(outer_finally_scope) = outer_finally_scope {
+            block_context.finally_scope = outer_finally_scope;
+        }
+
+        if let Some(outer_catch_scope) = outer_catch_scope {
+            block_context.catch_scope = outer_catch_scope;
+        }
+
         if !self.catch_clauses.is_empty() {
             block_context.flags.set_has_returned(false);
         }
@@ -184,15 +267,26 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
         }
 
         try_block_context.possibly_thrown_exceptions = block_context.possibly_thrown_exceptions.clone();
+        try_block_context.possibly_thrown_generic_exceptions = block_context.possibly_thrown_generic_exceptions.clone();
+        try_block_context.possibly_thrown_exceptions_for_too_wide =
+            block_context.possibly_thrown_exceptions_for_too_wide.clone();
+        try_block_context.possibly_thrown_generic_exceptions_for_too_wide =
+            block_context.possibly_thrown_generic_exceptions_for_too_wide.clone();
         try_block_context.variables_possibly_in_scope = block_context.variables_possibly_in_scope.clone();
         let has_untracked_throw_source = context.settings.check_throws
-            && has_untracked_throw_source(context, &self.block, &try_block_context.possibly_thrown_exceptions);
+            && has_untracked_throw_source(
+                context,
+                &self.block,
+                &try_block_context.possibly_thrown_exceptions,
+                &try_block_context.possibly_thrown_generic_exceptions,
+            );
 
         let try_leaves_loop = artifacts
             .loop_scope
             .as_ref()
             .is_some_and(|loop_scope| !loop_scope.final_actions.contains(ControlAction::None));
 
+        let try_clauses = (!all_catches_leave).then(|| block_context.clauses.clone());
         if all_catches_leave {
             for assigned_variable_id in newly_assigned_variable_ids.keys() {
                 try_block_context.remove_variable_from_conflicting_clauses(context, *assigned_variable_id, None);
@@ -204,9 +298,16 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
         }
 
         let mut original_block_context = try_block_context.clone();
+        // The try body may have thrown before it read a property or method result, so the catch does not know it.
+        original_block_context.locals.retain(|variable_id, _| {
+            is_plain_variable_id(variable_id.as_bytes())
+                || old_block_context_locals.contains_key(variable_id)
+                || newly_assigned_variable_ids.contains_key(variable_id)
+        });
         let mut definitely_newly_assigned_var_ids = newly_assigned_variable_ids;
-        let mut previously_caught_types = WordSet::default();
+        let mut previously_caught_classes = WordSet::default();
 
+        let mut continuing_catch_seen = false;
         for (i, catch_clause) in self.catch_clauses.iter().enumerate() {
             let mut catch_block_context = original_block_context.clone();
             catch_block_context.flags.set_has_returned(false);
@@ -229,6 +330,26 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                 }
             }
 
+            if let Some(catch_scope) = &catch_scope {
+                for (variable_id, thrown_type) in &catch_scope.borrow().locals {
+                    let catch_type = match catch_block_context.locals.get(variable_id) {
+                        Some(existing_type) => ttype::combine_union_types(
+                            existing_type,
+                            thrown_type,
+                            context.codebase,
+                            CombinerOptions::default(),
+                        ),
+                        None => {
+                            let mut possibly_undefined_type = (**thrown_type).clone();
+                            possibly_undefined_type.set_possibly_undefined(true, Some(true));
+                            possibly_undefined_type
+                        }
+                    };
+
+                    catch_block_context.locals.insert(*variable_id, Rc::new(catch_type));
+                }
+            }
+
             for caught in &caught_classes {
                 if context.codebase.is_instance_of(caught.as_bytes(), b"Error") {
                     context.collector.report_with_code(
@@ -248,11 +369,17 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             }
 
             let possibly_thrown_exceptions = std::mem::take(&mut catch_block_context.possibly_thrown_exceptions);
+            let possibly_thrown_exceptions_for_too_wide =
+                std::mem::take(&mut catch_block_context.possibly_thrown_exceptions_for_too_wide);
             let is_covered_by_previous_catch = caught_classes.iter().all(|caught| {
-                previously_caught_types
+                previously_caught_classes
                     .iter()
                     .any(|previous| context.codebase.is_instance_of(caught.as_bytes(), previous.as_bytes()))
             });
+            let catches_generic_throw = catch_block_context
+                .possibly_thrown_generic_exceptions
+                .iter()
+                .any(|generic_throw| generic_throw_is_caught(context, generic_throw, &caught_classes));
             if context.settings.check_throws
                 && context.settings.check_dead_catch
                 && has_valid_caught_classes
@@ -260,7 +387,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                     || (!has_untracked_throw_source
                         && !possibly_thrown_exceptions.keys().any(|thrown| {
                             caught_classes.iter().any(|caught| could_be_caught(context, *thrown, *caught))
-                        })))
+                        })
+                        && !catches_generic_throw))
             {
                 context.collector.report_with_code(
                     IssueCode::DeadCatch,
@@ -284,7 +412,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             let mut caught_exception_types = WordSet::default();
             let mut definitely_defined_locals: Option<WordSet> = None;
             for caught_class in &caught_classes {
-                for possibly_thrown_exception in possibly_thrown_exceptions.keys() {
+                for possibly_thrown_exception in
+                    possibly_thrown_exceptions.keys().chain(possibly_thrown_exceptions_for_too_wide.keys())
+                {
                     if possibly_thrown_exception.as_bytes().eq_ignore_ascii_case(caught_class.as_bytes())
                         || context
                             .codebase
@@ -299,10 +429,60 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                         }
 
                         original_block_context.possibly_thrown_exceptions.remove(possibly_thrown_exception);
+                        original_block_context
+                            .possibly_thrown_exceptions_for_too_wide
+                            .remove(possibly_thrown_exception);
                         block_context.possibly_thrown_exceptions.remove(possibly_thrown_exception);
+                        block_context.possibly_thrown_exceptions_for_too_wide.remove(possibly_thrown_exception);
                         catch_block_context.possibly_thrown_exceptions.remove(possibly_thrown_exception);
+                        catch_block_context.possibly_thrown_exceptions_for_too_wide.remove(possibly_thrown_exception);
                     }
                 }
+            }
+
+            let mut fully_caught_classes = previously_caught_classes.clone();
+            fully_caught_classes.extend(caught_classes.iter().copied());
+            let caught_type = TUnion::new(
+                fully_caught_classes
+                    .iter()
+                    .map(|caught_class| TAtomic::Object(TObject::new_named(*caught_class)))
+                    .collect(),
+            );
+            let caught_generic_exceptions = catch_block_context
+                .possibly_thrown_generic_exceptions
+                .iter()
+                .chain(catch_block_context.possibly_thrown_generic_exceptions_for_too_wide.iter())
+                .filter(|generic_throw| {
+                    generic_throw_is_contained_by(context, generic_throw, &caught_type, &fully_caught_classes)
+                })
+                .cloned()
+                .collect::<Vec<_>>();
+
+            for generic_throw in caught_generic_exceptions {
+                for (_, entry_locals) in
+                    generic_exception_entry_locals.iter().filter(|(thrown_generic, _)| thrown_generic == &generic_throw)
+                {
+                    intersect_definitely_defined_locals(&mut definitely_defined_locals, entry_locals);
+                }
+
+                original_block_context
+                    .possibly_thrown_generic_exceptions
+                    .retain(|thrown_generic| thrown_generic != &generic_throw);
+                original_block_context
+                    .possibly_thrown_generic_exceptions_for_too_wide
+                    .retain(|thrown_generic| thrown_generic != &generic_throw);
+                block_context
+                    .possibly_thrown_generic_exceptions
+                    .retain(|thrown_generic| thrown_generic != &generic_throw);
+                block_context
+                    .possibly_thrown_generic_exceptions_for_too_wide
+                    .retain(|thrown_generic| thrown_generic != &generic_throw);
+                catch_block_context
+                    .possibly_thrown_generic_exceptions
+                    .retain(|thrown_generic| thrown_generic != &generic_throw);
+                catch_block_context
+                    .possibly_thrown_generic_exceptions_for_too_wide
+                    .retain(|thrown_generic| thrown_generic != &generic_throw);
             }
 
             if let Some(definitely_defined_locals) = definitely_defined_locals {
@@ -369,8 +549,31 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                 let end_action_only =
                     try_block_control_actions.len() == 1 && try_block_control_actions.contains(ControlAction::End);
 
+                let first_continuing_catch = !continuing_catch_seen;
+                continuing_catch_seen = true;
+
+                if end_action_only && !first_continuing_catch {
+                    let missing_here = block_context
+                        .locals
+                        .keys()
+                        .filter(|variable_id| {
+                            !catch_block_context.locals.contains_key(*variable_id)
+                                && !old_block_context_locals.contains_key(*variable_id)
+                        })
+                        .copied()
+                        .collect::<Vec<_>>();
+
+                    for variable_id in missing_here {
+                        if let Some(variable_type) = block_context.locals.get_mut(&variable_id) {
+                            Rc::make_mut(variable_type).set_possibly_undefined(true, None);
+                        }
+
+                        block_context.possibly_undefined_variable_ids.insert(variable_id);
+                    }
+                }
+
                 for (variable_id, variable_type) in &catch_block_context.locals {
-                    if end_action_only {
+                    if end_action_only && first_continuing_catch {
                         block_context.locals.insert(*variable_id, Rc::clone(variable_type));
                     } else if let Some(existing_type) = block_context.locals.get(variable_id) {
                         block_context.locals.insert(
@@ -382,10 +585,27 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                                 CombinerOptions::default(),
                             )),
                         );
+                    } else if is_plain_variable_id(variable_id.as_bytes()) {
+                        let mut possibly_undefined_type = (**variable_type).clone();
+                        possibly_undefined_type.set_possibly_undefined(true, None);
+                        block_context.locals.insert(*variable_id, Rc::new(possibly_undefined_type));
+                        block_context.possibly_undefined_variable_ids.insert(*variable_id);
                     }
                 }
 
+                // A property or offset the catch no longer knows, for example after reassigning its object, is unknown after it.
+                block_context.locals.retain(|variable_id, _| {
+                    is_plain_variable_id(variable_id.as_bytes()) || catch_block_context.locals.contains_key(variable_id)
+                });
+
+                for variable_id in new_catch_assigned_variables_ids.keys() {
+                    block_context.remove_variable_from_conflicting_clauses(context, *variable_id, None);
+                }
+
                 block_context.variables_possibly_in_scope.extend(catch_block_context.variables_possibly_in_scope);
+                block_context
+                    .possibly_assigned_variable_ids
+                    .extend(catch_block_context.possibly_assigned_variable_ids.iter().copied());
             } else if self.finally_clause.is_some() {
                 block_context.variables_possibly_in_scope.extend(catch_block_context.variables_possibly_in_scope);
             }
@@ -417,8 +637,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             }
 
             if has_valid_caught_classes {
-                previously_caught_types.extend(caught_classes.iter().copied());
+                previously_caught_classes.extend(caught_classes.iter().copied());
             }
+        }
+
+        if all_catches_leave && let Some(try_clauses) = try_clauses {
+            block_context.clauses = try_clauses;
         }
 
         if !try_leaves_loop && let Some(loop_scope) = artifacts.loop_scope.as_mut() {
@@ -456,7 +680,21 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             let mut finally_block_context = block_context.clone();
             finally_block_context.assigned_variable_ids = WordMap::default();
             finally_block_context.possibly_assigned_variable_ids = WordSet::default();
+            let finally_entry_locals = finally_scope.locals.clone();
             finally_block_context.locals = finally_scope.locals;
+            finally_block_context.clauses = entry_clauses
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|clause| {
+                    clause.possibilities.keys().all(|variable_id| {
+                        match (finally_block_context.locals.get(variable_id), old_block_context_locals.get(variable_id))
+                        {
+                            (Some(finally_type), Some(entry_type)) => finally_type == entry_type,
+                            _ => false,
+                        }
+                    })
+                })
+                .collect();
             for var_id in finally_block_context.locals.keys() {
                 if !old_block_context_locals.contains_key(var_id) {
                     finally_block_context.possibly_undefined_variable_ids.insert(*var_id);
@@ -471,8 +709,182 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                 artifacts,
             )?;
 
+            if ControlAction::from_statements(
+                finally_clause.block.statements.iter().collect(),
+                vec![],
+                Some(artifacts),
+                true,
+            )
+            .contains(ControlAction::None)
+            {
+                inherit_thrown_exceptions(context, block_context, &finally_block_context);
+            } else {
+                let finally_span = finally_clause.span();
+                let thrown_in_finally = |exceptions: &WordMap<HashSet<Span>>| -> WordMap<HashSet<Span>> {
+                    exceptions
+                        .iter()
+                        .filter_map(|(exception, spans)| {
+                            let spans: HashSet<Span> =
+                                spans.iter().filter(|span| finally_span.contains(&span.start)).copied().collect();
+
+                            (!spans.is_empty()).then_some((*exception, spans))
+                        })
+                        .collect()
+                };
+
+                block_context.possibly_thrown_exceptions =
+                    thrown_in_finally(&finally_block_context.possibly_thrown_exceptions);
+                block_context.possibly_thrown_exceptions_for_too_wide =
+                    thrown_in_finally(&finally_block_context.possibly_thrown_exceptions_for_too_wide);
+                block_context.possibly_thrown_generic_exceptions = finally_block_context
+                    .possibly_thrown_generic_exceptions
+                    .iter()
+                    .filter(|exception| finally_span.contains(&exception.span.start))
+                    .cloned()
+                    .collect();
+                block_context.possibly_thrown_generic_exceptions_for_too_wide = finally_block_context
+                    .possibly_thrown_generic_exceptions_for_too_wide
+                    .iter()
+                    .filter(|exception| finally_span.contains(&exception.span.start))
+                    .cloned()
+                    .collect();
+            }
+
             finally_has_returned = finally_block_context.flags.has_returned();
+
+            let finally_initialized_properties: Vec<Word> = finally_block_context
+                .definitely_initialized_properties
+                .difference(&block_context.definitely_initialized_properties)
+                .copied()
+                .collect();
+            let finally_called_methods: Vec<Word> = finally_block_context
+                .definitely_called_methods
+                .difference(&block_context.definitely_called_methods)
+                .copied()
+                .collect();
+
+            for (return_span, mut initialized_properties, mut called_methods) in finally_scope.constructor_returns {
+                initialized_properties.extend(finally_initialized_properties.iter().copied());
+                called_methods.extend(finally_called_methods.iter().copied());
+
+                match &block_context.finally_scope {
+                    Some(outer_finally_scope) => outer_finally_scope.borrow_mut().constructor_returns.push((
+                        return_span,
+                        initialized_properties,
+                        called_methods,
+                    )),
+                    None => {
+                        if let Some(FunctionLikeIdentifier::Method(class_name, _)) =
+                            block_context.scope.get_function_like_identifier()
+                        {
+                            artifacts
+                                .constructor_returns
+                                .insert((class_name, return_span), (initialized_properties, called_methods));
+                        }
+                    }
+                }
+            }
+
+            block_context.definitely_initialized_properties.extend(finally_initialized_properties);
+            block_context.definitely_called_methods.extend(finally_called_methods);
+            block_context
+                .possibly_initialized_properties
+                .extend(finally_block_context.possibly_initialized_properties.iter().copied());
+
+            let finally_assigned_variable_ids: Vec<Word> = finally_block_context
+                .possibly_assigned_variable_ids
+                .iter()
+                .filter(|variable_id| !variable_id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':')))
+                .copied()
+                .collect();
+
+            let completion_locals = if finally_assigned_variable_ids.is_empty() || finally_has_returned {
+                None
+            } else {
+                let mut completion_context = block_context.clone();
+                if self.catch_clauses.is_empty() {
+                    for variable_type in completion_context.locals.values_mut() {
+                        if variable_type.possibly_undefined_from_try() {
+                            Rc::make_mut(variable_type).set_possibly_undefined(false, Some(false));
+                        }
+                    }
+                }
+
+                completion_context.assigned_variable_ids = WordMap::default();
+                completion_context.possibly_assigned_variable_ids = WordSet::default();
+                completion_context.flags.set_has_returned(false);
+
+                artifacts.begin_expression_type_checkpoint();
+                let (result, _) = context.record(|context| {
+                    analyze_statements(
+                        finally_clause.block.statements.as_slice(),
+                        context,
+                        &mut completion_context,
+                        artifacts,
+                    )
+                });
+                artifacts.finish_expression_type_checkpoint(if result.is_ok() {
+                    CheckpointAction::Rollback
+                } else {
+                    CheckpointAction::Keep
+                });
+                result?;
+
+                Some(completion_context.locals)
+            };
+
+            for jump in finally_scope.jumps {
+                let mut jump_locals = jump.locals;
+                for variable_id in &finally_assigned_variable_ids {
+                    match finally_block_context.locals.get(variable_id) {
+                        Some(variable_type) => jump_locals.insert(*variable_id, Rc::clone(variable_type)),
+                        None => jump_locals.remove(variable_id),
+                    };
+                }
+
+                let block_locals = std::mem::replace(&mut block_context.locals, jump_locals);
+                record_jump(context, block_context, artifacts, jump.target_index, jump.is_continue);
+                block_context.locals = block_locals;
+            }
+
             block_context.possibly_undefined_variable_ids.extend(finally_block_context.possibly_undefined_variable_ids);
+
+            for variable_id in &finally_assigned_variable_ids {
+                block_context.remove_access_paths_of(*variable_id);
+            }
+
+            for variable_id in &finally_block_context.possibly_assigned_variable_ids {
+                if !finally_block_context.locals.contains_key(variable_id)
+                    && !variable_id.as_bytes().contains(&b'[')
+                    && !variable_id.as_bytes().contains(&b'-')
+                    && !variable_id.as_bytes().contains(&b':')
+                {
+                    block_context.remove_variable(variable_id.as_bytes(), true, context);
+                }
+            }
+
+            for (variable_id, finally_type) in &finally_block_context.locals {
+                if finally_block_context.assigned_variable_ids.contains_key(variable_id)
+                    || finally_entry_locals.get(variable_id) == Some(finally_type)
+                {
+                    continue;
+                }
+
+                let Some(current_type) = block_context.locals.get(variable_id) else {
+                    continue;
+                };
+
+                if current_type != finally_type
+                    && union_comparator::is_contained(context.codebase, finally_type, current_type)
+                {
+                    let mut narrowed_type = (**finally_type).clone();
+                    narrowed_type.set_possibly_undefined(
+                        current_type.possibly_undefined(),
+                        Some(current_type.possibly_undefined_from_try()),
+                    );
+                    block_context.locals.insert(*variable_id, Rc::new(narrowed_type));
+                }
+            }
 
             for (variable_id, _) in finally_block_context.assigned_variable_ids {
                 let finally_variable_type = finally_block_context.locals.remove(&variable_id);
@@ -480,6 +892,23 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                     block_context.locals.insert(variable_id, finally_variable_type);
                 }
             }
+
+            if let Some(mut completion_locals) = completion_locals {
+                for variable_id in finally_assigned_variable_ids {
+                    match completion_locals.remove(&variable_id) {
+                        Some(variable_type) => {
+                            block_context.locals.insert(variable_id, variable_type);
+                        }
+                        None => block_context.remove_variable(variable_id.as_bytes(), true, context),
+                    }
+                }
+            }
+        }
+
+        if let Some(pre_try_clauses) = pre_try_clauses
+            && !all_catches_leave
+        {
+            block_context.clauses.retain(|clause| pre_try_clauses.contains(clause));
         }
 
         for (variable_id, _) in definitely_newly_assigned_var_ids {
@@ -499,6 +928,22 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
 
         for (possibly_thrown_exception, throw_spans) in existing_thrown_exceptions {
             block_context.possibly_thrown_exceptions.entry(possibly_thrown_exception).or_default().extend(throw_spans);
+        }
+
+        for thrown_generic in existing_thrown_generic_exceptions {
+            block_context.possibly_thrown_generic_exceptions.insert(thrown_generic);
+        }
+
+        for (possibly_thrown_exception, throw_spans) in existing_too_wide_thrown_exceptions {
+            block_context
+                .possibly_thrown_exceptions_for_too_wide
+                .entry(possibly_thrown_exception)
+                .or_default()
+                .extend(throw_spans);
+        }
+
+        for thrown_generic in existing_too_wide_thrown_generic_exceptions {
+            block_context.possibly_thrown_generic_exceptions_for_too_wide.insert(thrown_generic);
         }
 
         block_context.flags.set_has_returned(
@@ -771,10 +1216,69 @@ where
     false
 }
 
+fn generic_throw_is_caught<A>(
+    context: &Context<'_, '_, A>,
+    generic_throw: &PossiblyThrownGenericException,
+    caught_classes: &WordSet,
+) -> bool
+where
+    A: Arena,
+{
+    let caught_type = TUnion::new(
+        caught_classes.iter().map(|caught_class| TAtomic::Object(TObject::new_named(*caught_class))).collect(),
+    );
+
+    generic_throw_is_contained_by(context, generic_throw, &caught_type, caught_classes)
+        || generic_throw.object_names.iter().any(|thrown_name| {
+            caught_classes.iter().any(|caught_class| could_be_caught(context, *thrown_name, *caught_class))
+        })
+}
+
+fn generic_throw_is_contained_by<A>(
+    context: &Context<'_, '_, A>,
+    generic_throw: &PossiblyThrownGenericException,
+    caught_type: &TUnion,
+    caught_classes: &WordSet,
+) -> bool
+where
+    A: Arena,
+{
+    let thrown_type = TUnion::from_atomic(generic_throw.atomic_type.clone());
+    if union_comparator::is_contained(context.codebase, &thrown_type, caught_type) {
+        return true;
+    }
+
+    !generic_throw.object_names.is_empty()
+        && generic_throw.object_names.iter().all(|thrown_name| {
+            if thrown_name.as_bytes().eq_ignore_ascii_case(b"Throwable") {
+                return caught_classes_cover_throwable(context, caught_classes);
+            }
+
+            caught_classes
+                .iter()
+                .any(|caught_class| context.codebase.is_instance_of(thrown_name.as_bytes(), caught_class.as_bytes()))
+        })
+}
+
+fn caught_classes_cover_throwable<A>(context: &Context<'_, '_, A>, caught_classes: &WordSet) -> bool
+where
+    A: Arena,
+{
+    let catches_supertype = |supertype: &[u8]| {
+        caught_classes.iter().any(|caught_class| {
+            supertype.eq_ignore_ascii_case(caught_class.as_bytes())
+                || context.codebase.is_instance_of(supertype, caught_class.as_bytes())
+        })
+    };
+
+    catches_supertype(b"Throwable") || (catches_supertype(b"Exception") && catches_supertype(b"Error"))
+}
+
 fn has_untracked_throw_source<'arena, A>(
     context: &Context<'_, 'arena, A>,
     block: &mago_syntax::cst::Block<'arena>,
     possibly_thrown_exceptions: &WordMap<HashSet<Span>>,
+    possibly_thrown_generic_exceptions: &HashSet<PossiblyThrownGenericException>,
 ) -> bool
 where
     A: Arena,
@@ -783,7 +1287,7 @@ where
         .filter_map(|node| match node {
             Node::Call(call) => {
                 let span = call.span();
-                if has_tracked_throw_span(possibly_thrown_exceptions, span) {
+                if has_tracked_throw_span(possibly_thrown_exceptions, possibly_thrown_generic_exceptions, span) {
                     return None;
                 }
 
@@ -814,7 +1318,7 @@ where
             }
             Node::Instantiation(instantiation) => {
                 let span = instantiation.span();
-                if has_tracked_throw_span(possibly_thrown_exceptions, span) {
+                if has_tracked_throw_span(possibly_thrown_exceptions, possibly_thrown_generic_exceptions, span) {
                     return None;
                 }
 
@@ -840,8 +1344,13 @@ where
         .any(|_| true)
 }
 
-fn has_tracked_throw_span(possibly_thrown_exceptions: &WordMap<HashSet<Span>>, span: Span) -> bool {
+fn has_tracked_throw_span(
+    possibly_thrown_exceptions: &WordMap<HashSet<Span>>,
+    possibly_thrown_generic_exceptions: &HashSet<PossiblyThrownGenericException>,
+    span: Span,
+) -> bool {
     possibly_thrown_exceptions.values().any(|spans| spans.contains(&span))
+        || possibly_thrown_generic_exceptions.iter().any(|generic_throw| generic_throw.span == span)
 }
 
 fn has_untracked_throwable_constructor(codebase: &CodebaseMetadata, class_name: &[u8]) -> bool {

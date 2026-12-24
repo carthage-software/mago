@@ -4,16 +4,13 @@ use mago_syntax::cst::Terminator;
 use crate::FingerprintOptions;
 use crate::Fingerprintable;
 use std::hash::Hash;
+use std::hash::Hasher;
 
 impl Fingerprintable for Terminator<'_> {
     #[inline]
-    fn fingerprint_with_hasher<H>(
-        &self,
-        hasher: &mut H,
-        _resolved_names: &ResolvedNames,
-        _options: &FingerprintOptions<'_>,
-    ) where
-        H: std::hash::Hasher,
+    fn fingerprint_with_hasher<H>(&self, hasher: &mut H, _names: &ResolvedNames, _opts: &FingerprintOptions<'_>)
+    where
+        H: Hasher,
     {
         "terminator".hash(hasher);
     }
@@ -55,6 +52,7 @@ mod tests {
         let closing_tag = Terminator::ClosingTag(ClosingTag { span: make_span(0, 2) });
         let tag_pair = Terminator::TagPair(
             ClosingTag { span: make_span(0, 2) },
+            None,
             OpeningTag::Short(ShortOpeningTag { span: make_span(2, 2) }),
         );
 

@@ -104,8 +104,4 @@ impl HasSpan for AssignmentOperator {
     }
 }
 
-impl HasSpan for Assignment<'_> {
-    fn span(&self) -> Span {
-        self.lhs.span().join(self.rhs.span())
-    }
-}
+mago_span::span_of_fields!(Assignment<'_>, lhs, rhs);

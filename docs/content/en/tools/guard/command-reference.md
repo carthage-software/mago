@@ -66,4 +66,4 @@ Rules:
 - The flag can be repeated to substitute several files at once.
 - Conflicts with `--stdin-input`.
 
-Under the hood, `TEMP` is added to host paths and `ORIG` is added to excludes for this run, so dependency analysis continues to see the mutation. Reported issues reference `TEMP` rather than `ORIG`.
+Under the hood, `TEMP` is added to host paths and `ORIG` is added to excludes for this run, so dependency analysis continues to see the mutation. Issues are reported under the path of `ORIG`, as if the mutation were in that file.

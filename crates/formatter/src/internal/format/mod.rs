@@ -252,7 +252,20 @@ where
         let was_in_script_terminating_statement = f.in_script_terminating_statement;
         let capture = f.begin_range(self.span(), NodeKind::Statement);
 
-        f.in_script_terminating_statement = !self.is_closing_tag() && self.terminates_scripting();
+        f.in_script_terminating_statement = if self.is_closing_tag() {
+            matches!(
+                f.current_node(),
+                Node::IfStatementBody(_)
+                    | Node::IfStatementBodyElseIfClause(_)
+                    | Node::IfStatementBodyElseClause(_)
+                    | Node::WhileBody(_)
+                    | Node::ForBody(_)
+                    | Node::ForeachBody(_)
+                    | Node::DeclareBody(_)
+            )
+        } else {
+            self.terminates_scripting()
+        };
 
         let result = wrap!(f, self, Statement, {
             match self {
@@ -1210,7 +1223,7 @@ where
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
         wrap!(f, self, Terminator, {
             match self {
-                Terminator::Semicolon(_) | Terminator::TagPair(_, _) => Document::String(b";"),
+                Terminator::Semicolon(_) | Terminator::TagPair(..) => Document::String(b";"),
                 Terminator::ClosingTag(t) => {
                     Document::Array(vec_in![f.arena; Document::Space(Space::soft()), t.format(f)])
                 }
@@ -1478,8 +1491,14 @@ where
             let mut contents = vec_in![f.arena; self.r#return.format(f)];
 
             if let Some(value) = &self.value {
-                contents.push(Document::space());
-                contents.push(format_return_value(f, value));
+                if f.is_heredoc_after_same_line_comment(value.start_offset()) {
+                    contents.push(Document::Indent(
+                        vec_in![f.arena; Document::Line(Line::hard()), format_return_value(f, value)],
+                    ));
+                } else {
+                    contents.push(Document::space());
+                    contents.push(format_return_value(f, value));
+                }
             }
 
             let terminator = self.terminator.format(f);
@@ -1520,33 +1539,7 @@ where
 {
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
         wrap!(f, self, Echo, {
-            // A single expandable value owns its continuation indentation. Breaking
-            // its arguments must not also break between `echo` and the value.
-            let hugging_value = self.values.first().filter(|value| {
-                self.values.len() == 1
-                    && misc::is_expandable_expression(value, true)
-                    && !f.has_leading_own_line_comment(value.span())
-                    && !f.has_same_line_trailing_comment(self.echo.span())
-            });
-            let mut contents = vec_in![f.arena; self.echo.format(f)];
-
-            if let Some(value) = hugging_value {
-                contents.push(Document::space());
-                contents.push(value.format(f));
-            } else {
-                let values_group_id = f.next_id();
-                let values_group = Document::Group(
-                    Group::new(Document::join(f.arena, self.values.iter().map(|v| v.format(f)), Separator::CommaLine))
-                        .with_id(values_group_id),
-                );
-                contents.push(Document::IndentIfBreak(IndentIfBreak::new(
-                    values_group_id,
-                    vec_in![f.arena;
-                        Document::Line(Line::default()),
-                        values_group,
-                    ],
-                )));
-            }
+            let mut contents = misc::print_keyword_values(f, &self.echo, self.values.nodes);
 
             // A closing tag terminates the statement *and* leaves PHP mode, so it reads as the end
             // of the block and gets its own line; a semicolon belongs to the last value.
@@ -1950,6 +1943,7 @@ where
         wrap!(f, self, PropertyHookList, {
             let can_inline = f.settings.inline_abstract_property_hooks
                 && !self.hooks.is_empty()
+                && !f.has_inner_comment(self.span())
                 && self.hooks.iter().all(|hook| {
                     hook.attribute_lists.is_empty()
                         && hook.modifiers.is_empty()

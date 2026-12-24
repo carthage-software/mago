@@ -9,6 +9,7 @@ use mago_codex::ttype::get_non_empty_string;
 use mago_codex::ttype::get_null;
 use mago_codex::ttype::get_true;
 use mago_syntax::cst::Literal;
+use mago_syntax_core::utils::parse_literal_integer_as_float;
 use mago_word::ascii_lowercase_word;
 use mago_word::word;
 
@@ -59,7 +60,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Literal<'arena> {
                 Literal::Integer(literal_integer) => match literal_integer.value {
                     Some(value) => {
                         if value > i64::MAX as u64 {
-                            get_literal_float(value as f64)
+                            get_literal_float(
+                                parse_literal_integer_as_float(literal_integer.raw).unwrap_or(value as f64),
+                            )
                         } else {
                             get_literal_int(value as i64)
                         }

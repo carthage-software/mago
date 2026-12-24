@@ -36,13 +36,9 @@ impl FunctionReturnTypeProvider for OptionalProvider {
         FunctionTarget::Exact(b"psl\\type\\optional")
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let type_interface = invocation.get_argument(0, &[b"inner_type"])?;
-        let type_interface_type = context.get_expression_type(type_interface)?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let type_interface = call.get_argument(0, &[b"inner_type"])?;
+        let type_interface_type = ctx.get_expression_type(type_interface)?;
 
         let mut inner_type = type_interface_type
             .get_single_named_object()?

@@ -40,6 +40,9 @@ pub struct TemplateBound {
     pub bound_type: TUnion,
     pub appearance_depth: usize,
     pub argument_offset: Option<usize>,
+    /// The template is a subtype of this bound (it was met in a contravariant position, like the
+    /// `T` of a `Sink<T>` given a `Sink<int>`), instead of a supertype of it.
+    pub is_upper: bool,
 }
 
 impl GenericTemplate {
@@ -127,6 +130,6 @@ impl TemplateResult {
 impl TemplateBound {
     #[must_use]
     pub fn new(bound_type: TUnion, appearance_depth: usize, argument_offset: Option<usize>) -> Self {
-        Self { bound_type, appearance_depth, argument_offset }
+        Self { bound_type, appearance_depth, argument_offset, is_upper: false }
     }
 }

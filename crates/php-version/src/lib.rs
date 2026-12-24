@@ -87,26 +87,29 @@ impl PHPVersion {
     /// The PHP 8.6 version.
     pub const PHP86: PHPVersion = PHPVersion::new(8, 6, 0);
 
+    /// The PHP 8.7 version.
+    pub const PHP87: PHPVersion = PHPVersion::new(8, 7, 0);
+
     /// Represents the latest stable PHP version actively supported or targeted by this crate.
     ///
-    /// **Warning:** The specific PHP version this constant points to (e.g., `PHPVersion::PHP84`)
+    /// **Warning:** The specific PHP version this constant points to (e.g., `PHPVersion::PHP86`)
     /// is subject to change frequently, potentially even in **minor or patch releases**
     /// of this crate, as new PHP versions are released and our support baseline updates.
     ///
     /// **Do NOT rely on this constant having a fixed value across different crate versions.**
     /// It is intended for features that should target "the most current PHP we know of now."
-    pub const LATEST: PHPVersion = PHPVersion::PHP85;
+    pub const LATEST: PHPVersion = PHPVersion::PHP86;
 
     /// Represents an upcoming, future, or "next" PHP version that this crate is
     /// anticipating or for which experimental support might be in development.
     ///
-    /// **Warning:** The specific PHP version this constant points to (e.g., `PHPVersion::PHP85`)
+    /// **Warning:** The specific PHP version this constant points to (e.g., `PHPVersion::PHP87`)
     /// is highly volatile and **WILL CHANGE frequently**, potentially even in **minor or patch
     /// releases** of this crate, reflecting shifts in PHP's release cycle or our development focus.
     ///
     /// **Do NOT rely on this constant having a fixed value across different crate versions.**
     /// Use with caution, primarily for internal or forward-looking features.
-    pub const NEXT: PHPVersion = PHPVersion::PHP86;
+    pub const NEXT: PHPVersion = PHPVersion::PHP87;
 
     /// Creates a new `PHPVersion` from the provided `major`, `minor`, and `patch` values.
     ///
@@ -283,6 +286,7 @@ impl PHPVersion {
             Feature::FinalConstants
             | Feature::ReadonlyProperties
             | Feature::Enums
+            | Feature::RestrictedGlobalsUsage
             | Feature::PureIntersectionTypes
             | Feature::TentativeReturnTypes
             | Feature::NeverTypeHint
@@ -293,6 +297,7 @@ impl PHPVersion {
             | Feature::StrSplitReturnsEmptyArray
             | Feature::DisjunctiveNormalForm
             | Feature::ReadonlyClasses
+            | Feature::AllowDynamicPropertiesAttribute
             | Feature::NeverReturnTypeInArrowFunction
             | Feature::PregCaptureOnlyNamedGroups
             | Feature::TrueTypeHint
@@ -310,7 +315,8 @@ impl PHPVersion {
             | Feature::HighlightStringDoesNotReturnFalse
             | Feature::PropertyHooks
             | Feature::NewWithoutParentheses
-            | Feature::DeprecatedAttribute => self.0 >= 0x08_04_00,
+            | Feature::DeprecatedAttribute
+            | Feature::AllowDynamicPropertiesRejectsEnums => self.0 >= 0x08_04_00,
             Feature::ClosureInConstantExpressions
             | Feature::ConstantAttributes
             | Feature::NoDiscardAttribute
@@ -318,20 +324,26 @@ impl PHPVersion {
             | Feature::CloneWith
             | Feature::AsymmetricVisibilityForStaticProperties
             | Feature::ClosureCreationInConstantExpressions
+            | Feature::CastInConstantExpressions
+            | Feature::EmptyStatementsBeforeStrictTypes
             | Feature::PipeOperator => self.0 >= 0x08_05_00,
             Feature::CallableInstanceMethods
             | Feature::LegacyConstructor
             | Feature::UnsetCast
+            | Feature::CurlyBraceOffsetAccess
             | Feature::CaseInsensitiveConstantNames
             | Feature::ArrayFunctionsReturnNullWithNonArray
             | Feature::SubstrReturnFalseInsteadOfEmptyString
             | Feature::CurlUrlOptionCheckingFileSchemeWithOpenBasedir
             | Feature::EmptyStringValidAliasForNoneInMbSubstituteCharacter
-            | Feature::NumericStringValidArgInMbSubstituteCharacter => self.0 < 0x08_00_00,
+            | Feature::NumericStringValidArgInMbSubstituteCharacter
+            | Feature::UnparenthesizedNestedTernary => self.0 < 0x08_00_00,
             Feature::InterfaceConstantImplicitlyFinal => self.0 < 0x08_01_00,
             Feature::PassNoneEncodings => self.0 < 0x07_03_00,
             Feature::ImplicitlyNullableParameterTypes => self.0 < 0x09_00_00,
-            Feature::PartialFunctionApplication => self.0 >= 0x08_06_00,
+            Feature::PartialFunctionApplication
+            | Feature::ReadonlyPropertyDefaultValues
+            | Feature::EnumDebugInfoMagicMethod => self.0 >= 0x08_06_00,
             _ => true,
         }
     }

@@ -10,6 +10,13 @@ use foldhash::fast::FixedState;
 use indexmap::IndexMap;
 
 use mago_codex::assertion::Assertion;
+use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::atomic::object::r#enum::TEnum;
+use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::int::TInteger;
+use mago_codex::ttype::atomic::scalar::string::TString;
+use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
 use mago_span::Span;
 use mago_word::Word;
 use mago_word::WordSet;
@@ -19,6 +26,7 @@ use crate::clause::Clause;
 
 pub mod assertion_set;
 pub mod clause;
+pub mod saturated;
 
 /// An ordered assertion map keyed by interned names or assertion hashes.
 pub type AssertionMap<K, V> = IndexMap<K, V, FixedState>;
@@ -28,6 +36,10 @@ pub type ActiveTruths = AssertionMap<Word, HashSet<usize>>;
 
 /// Default maximum clauses during CNF saturation.
 pub const DEFAULT_SATURATION_COMPLEXITY: u16 = 8_192;
+
+/// From this many clauses, saturation finds resolution and absorption partners through an index of literals
+/// instead of comparing every pair.
+const INDEXED_SATURATION_LENGTH: usize = 32;
 
 /// Default maximum clauses per side in disjunction operations.
 pub const DEFAULT_DISJUNCTION_COMPLEXITY: u16 = 4_096;
@@ -290,15 +302,40 @@ fn saturate_clause_handles<'clause>(
         // Link clauses with matching key sets in input order. Hash collisions still
         // reach the exact comparison below. Resolution needs at least two variables.
         let hasher = FixedState::default();
+        let indexed = unique_clauses_len >= INDEXED_SATURATION_LENGTH;
         let mut next_matching_clause = vec![usize::MAX; unique_clauses_len];
+        let mut key_groups = if indexed { vec![None; unique_clauses_len] } else { Vec::new() };
         let mut first_by_keys = HashMap::default();
         for (index, clause) in unique_clauses.iter().enumerate().rev() {
             if clause.reconcilable && !clause.wedge && clause.possibilities.len() > 1 {
                 let hash = clause.possibilities.keys().fold(0, |hash, key| hash ^ hasher.hash_one(key));
-                next_matching_clause[index] =
-                    first_by_keys.insert((clause.possibilities.len(), hash), index).unwrap_or(usize::MAX);
+                let key_group = (clause.possibilities.len(), hash);
+                if indexed {
+                    key_groups[index] = Some(key_group);
+                }
+
+                next_matching_clause[index] = first_by_keys.insert(key_group, index).unwrap_or(usize::MAX);
             }
         }
+
+        // For many clauses, the clauses that hold each single literal, so resolution only looks at the clauses that
+        // hold the negation of one of its literals.
+        let single_literal_clauses = indexed.then(|| {
+            let mut single_literal_clauses: HashMap<(Word, u64), Vec<usize>> = HashMap::default();
+            for (index, clause) in unique_clauses.iter().enumerate() {
+                if key_groups[index].is_none() {
+                    continue;
+                }
+
+                for (&variable, assertions) in &clause.possibilities {
+                    if let Some((&hash, _)) = assertions.first().filter(|_| assertions.len() == 1) {
+                        single_literal_clauses.entry((variable, hash)).or_default().push(index);
+                    }
+                }
+            }
+
+            single_literal_clauses
+        });
 
         // Pre-built index of every (var, possibility-hash) pair that appears
         // anywhere in the input clauses. Unit propagation needs to know
@@ -308,13 +345,19 @@ fn saturate_clause_handles<'clause>(
         // match expressions where every arm condition contributes a unit
         // clause that has no negation in the set.
         let mut literal_index: HashSet<(Word, u64)> = HashSet::with_capacity(unique_clauses_len * 2);
+        let mut single_value_variables = WordSet::default();
         for clause in &unique_clauses {
             if !clause.reconcilable || clause.wedge {
                 continue;
             }
+            let is_disjunction = clause.possibilities.len() > 1
+                || clause.possibilities.values().any(|possibilities| possibilities.len() > 1);
             for (var_id, possibilities) in &clause.possibilities {
-                for hash in possibilities.keys() {
+                for (hash, assertion) in possibilities {
                     literal_index.insert((*var_id, *hash));
+                    if is_disjunction && single_value(assertion).is_some() {
+                        single_value_variables.insert(*var_id);
+                    }
                 }
             }
         }
@@ -335,17 +378,28 @@ fn saturate_clause_handles<'clause>(
                     continue;
                 };
 
-                let Some(only_type) = var_possibilities.values().next() else {
+                let Some((&only_hash, only_type)) = var_possibilities.iter().next() else {
                     continue;
                 };
 
-                let negated_hash = only_type.negated_hash();
+                let negated_hash = cached_negated_hash(only_hash, only_type);
+                // A type that cannot be null also rules out `is null` on the same variable.
+                let null_hash = excludes_null(only_type).then(is_null_hash);
+                let only_value = single_value(only_type).filter(|_| single_value_variables.contains(&clause_var));
+                let contradicts = |hash: u64| hash == negated_hash || null_hash == Some(hash);
+                let rules_out = |assertion: &Assertion| {
+                    only_value
+                        .is_some_and(|only_value| single_value(assertion).is_some_and(|value| value != only_value))
+                };
 
                 // Fast path: if no clause anywhere in the set contains the
                 // negation of this literal, the inner scan can't possibly do
                 // anything. This collapses the dominant O(N^2) cost to O(N)
                 // when most simple clauses have no contradicting partner.
-                if !literal_index.contains(&(clause_var, negated_hash)) {
+                if !literal_index.contains(&(clause_var, negated_hash))
+                    && !null_hash.is_some_and(|hash| literal_index.contains(&(clause_var, hash)))
+                    && only_value.is_none()
+                {
                     continue;
                 }
 
@@ -364,21 +418,29 @@ fn saturate_clause_handles<'clause>(
                         continue;
                     };
 
-                    if !matching_clause_possibilities.contains_key(&negated_hash) {
+                    let contradicted = matching_clause_possibilities
+                        .iter()
+                        .filter(|&(&hash, assertion)| contradicts(hash) || rules_out(assertion))
+                        .count();
+                    if contradicted == 0
+                        || (contradicted == matching_clause_possibilities.len()
+                            && clause_b.possibilities.len() == 1
+                            && !matching_clause_possibilities.keys().any(|&hash| contradicts(hash)))
+                    {
                         continue;
                     }
 
                     removed_indices[clause_b_idx] = true;
                     propagated_units = true;
 
-                    if matching_clause_possibilities.len() == 1 {
+                    if matching_clause_possibilities.len() == contradicted {
                         if let Some(updated_clause) = clause_b.remove_possibilities(clause_var) {
                             added_clauses.push(updated_clause);
                         }
                     } else {
                         let clause_var_possibilities = matching_clause_possibilities
                             .iter()
-                            .filter(|(hash, _)| **hash != negated_hash)
+                            .filter(|&(&hash, assertion)| !contradicts(hash) && !rules_out(assertion))
                             .map(|(&hash, assertion)| (hash, assertion.clone()))
                             .collect();
                         let updated_clause = clause_b.add_possibility(clause_var, clause_var_possibilities);
@@ -386,18 +448,14 @@ fn saturate_clause_handles<'clause>(
                     }
                 }
             } else {
-                let mut next = next_matching_clause[clause_a_idx];
-                'inner: while next != usize::MAX {
-                    let clause_b_idx = next;
-                    next = next_matching_clause[clause_b_idx];
+                let mut resolves_completely = |clause_b_idx: usize| {
                     if removed_indices[clause_b_idx] {
-                        continue;
+                        return false;
                     }
 
                     let clause_b = &unique_clauses[clause_b_idx];
 
                     let mut opposing_key = None;
-                    let mut mismatch = false;
                     for (index, (&key, a_possibilities)) in clause_a.possibilities.iter().enumerate() {
                         let b_possibilities = clause_b
                             .possibilities
@@ -406,45 +464,69 @@ fn saturate_clause_handles<'clause>(
                             .map(|(_, possibilities)| possibilities)
                             .or_else(|| clause_b.possibilities.get(&key));
 
-                        if let Some(b_possibilities) = b_possibilities {
-                            if index_keys_match(a_possibilities, b_possibilities) {
-                                continue;
-                            }
+                        let Some(b_possibilities) = b_possibilities else {
+                            return false;
+                        };
 
-                            if a_possibilities.len() == 1
-                                && b_possibilities.len() == 1
-                                && a_possibilities.values().next().is_some_and(|a| {
-                                    b_possibilities.values().next().is_some_and(|b| a.is_negation_of(b))
-                                })
-                            {
-                                if opposing_key.is_some() {
-                                    mismatch = true;
-                                    break;
-                                }
-                                opposing_key = Some(key);
-                            } else {
-                                mismatch = true;
-                                break;
-                            }
-                        } else {
-                            mismatch = true;
-                            break;
+                        if index_keys_match(a_possibilities, b_possibilities) {
+                            continue;
+                        }
+
+                        if a_possibilities.len() != 1
+                            || b_possibilities.len() != 1
+                            || !a_possibilities
+                                .values()
+                                .next()
+                                .is_some_and(|a| b_possibilities.values().next().is_some_and(|b| a.is_negation_of(b)))
+                            || opposing_key.replace(key).is_some()
+                        {
+                            return false;
                         }
                     }
 
-                    if mismatch {
-                        continue 'inner;
-                    }
+                    let Some(key_to_remove) = opposing_key else {
+                        return false;
+                    };
 
-                    if let Some(key_to_remove) = opposing_key {
-                        removed_indices[clause_a_idx] = true;
-                        let maybe_new_clause = clause_a.remove_possibilities(key_to_remove);
-
-                        if let Some(new_clause) = maybe_new_clause {
+                    removed_indices[clause_a_idx] = true;
+                    match clause_a.remove_possibilities(key_to_remove) {
+                        Some(new_clause) => {
                             added_clauses.push(new_clause);
-                        } else {
-                            // If removing the possibility makes the clause empty, it's a success,
-                            // but no new clause is added.
+                            false
+                        }
+                        None => true,
+                    }
+                };
+
+                if let Some(single_literal_clauses) = &single_literal_clauses {
+                    let mut candidates = clause_a
+                        .possibilities
+                        .iter()
+                        .filter_map(|(&variable, assertions)| {
+                            let (&hash, assertion) = assertions.first().filter(|_| assertions.len() == 1)?;
+
+                            single_literal_clauses.get(&(variable, cached_negated_hash(hash, assertion)))
+                        })
+                        .flatten()
+                        .copied()
+                        .filter(|&clause_b_idx| {
+                            clause_b_idx > clause_a_idx && key_groups[clause_b_idx] == key_groups[clause_a_idx]
+                        })
+                        .collect::<Vec<_>>();
+                    candidates.sort_unstable();
+                    candidates.dedup();
+
+                    for clause_b_idx in candidates {
+                        if resolves_completely(clause_b_idx) {
+                            continue 'outer;
+                        }
+                    }
+                } else {
+                    let mut next = next_matching_clause[clause_a_idx];
+                    while next != usize::MAX {
+                        let clause_b_idx = next;
+                        next = next_matching_clause[clause_b_idx];
+                        if resolves_completely(clause_b_idx) {
                             continue 'outer;
                         }
                     }
@@ -496,32 +578,60 @@ fn saturate_clause_handles<'clause>(
                         .fold(0, |mask, key| mask | 1u64.rotate_left(hasher.hash_one(key) as u32))
                 })
                 .collect();
+            // A clause is redundant if a strictly smaller clause is a subset of it.
+            let absorbs = |clause_a_idx: usize, clause_b_idx: usize| {
+                let clause_a = &combined_clauses[clause_a_idx];
+                let clause_b = &combined_clauses[clause_b_idx];
+
+                clause_a_idx != clause_b_idx
+                    && clause_b.reconcilable
+                    && !clause_b.wedge
+                    && clause_b.possibilities.len() < clause_a.possibilities.len()
+                    && variable_masks[clause_a_idx] & variable_masks[clause_b_idx] == variable_masks[clause_b_idx]
+                    && clause_a.contains(clause_b)
+            };
+
             let mut redundant_indices = vec![false; combined_clauses.len()];
-            for (clause_a_idx, clause_a) in combined_clauses.iter().enumerate() {
-                if clause_a.wedge {
-                    continue;
-                }
-
-                // Check if any smaller clause is a subset of clause_a
+            if combined_clauses.len() >= INDEXED_SATURATION_LENGTH {
+                // A clause contains another only if it holds the other's first literal.
+                let mut first_literal_clauses: HashMap<(Word, u64), Vec<usize>> = HashMap::default();
+                let mut clauses_without_literal = Vec::new();
                 for (clause_b_idx, clause_b) in combined_clauses.iter().enumerate() {
-                    if std::ptr::eq(clause_a, clause_b) {
-                        continue;
-                    }
-
                     if !clause_b.reconcilable || clause_b.wedge {
                         continue;
                     }
 
-                    // Only check if clause_b is strictly smaller
-                    if clause_b.possibilities.len() >= clause_a.possibilities.len()
-                        || variable_masks[clause_a_idx] & variable_masks[clause_b_idx] != variable_masks[clause_b_idx]
+                    match clause_b
+                        .possibilities
+                        .first()
+                        .and_then(|(&variable, assertions)| assertions.keys().next().map(|&hash| (variable, hash)))
                     {
+                        Some(literal) => first_literal_clauses.entry(literal).or_default().push(clause_b_idx),
+                        None => clauses_without_literal.push(clause_b_idx),
+                    }
+                }
+
+                let first_literal_clauses = &first_literal_clauses;
+                for (clause_a_idx, clause_a) in combined_clauses.iter().enumerate() {
+                    if clause_a.wedge {
                         continue;
                     }
 
-                    if clause_a.contains(clause_b) {
-                        redundant_indices[clause_a_idx] = true;
-                        break;
+                    redundant_indices[clause_a_idx] = clauses_without_literal
+                        .iter()
+                        .chain(clause_a.possibilities.iter().flat_map(|(&variable, assertions)| {
+                            assertions
+                                .keys()
+                                .filter_map(move |&hash| first_literal_clauses.get(&(variable, hash)))
+                                .flatten()
+                        }))
+                        .any(|&clause_b_idx| absorbs(clause_a_idx, clause_b_idx));
+                }
+            } else {
+                for (clause_a_idx, clause_a) in combined_clauses.iter().enumerate() {
+                    if !clause_a.wedge {
+                        redundant_indices[clause_a_idx] =
+                            (0..combined_clauses.len()).any(|clause_b_idx| absorbs(clause_a_idx, clause_b_idx));
                     }
                 }
             }
@@ -557,12 +667,19 @@ fn saturate_clause_handles<'clause>(
                 .collect();
 
             for (clause_a_idx, clause_a) in simplified_clauses.iter().enumerate() {
-                for (clause_b_idx, clause_b) in simplified_clauses.iter().enumerate().skip(clause_a_idx + 1) {
-                    if singleton_masks[clause_a_idx] & singleton_masks[clause_b_idx] == 0 {
+                'pairs: for (clause_b_idx, clause_b) in simplified_clauses.iter().enumerate().skip(clause_a_idx + 1) {
+                    if singleton_masks[clause_a_idx] & singleton_masks[clause_b_idx] == 0
+                        || !clause_a.reconcilable
+                        || clause_a.wedge
+                        || !clause_b.reconcilable
+                        || clause_b.wedge
+                        || removed_hashes.contains(&clause_a.hash)
+                        || removed_hashes.contains(&clause_b.hash)
+                    {
                         continue;
                     }
 
-                    let mut common_negated_keys: HashSet<Word> = HashSet::default();
+                    let mut negated_key = None;
                     for (index, (&common_key, a_possibilities)) in clause_a.possibilities.iter().enumerate() {
                         if a_possibilities.len() != 1 {
                             continue;
@@ -583,17 +700,18 @@ fn saturate_clause_handles<'clause>(
                                 .values()
                                 .next()
                                 .is_some_and(|a| b_possibilities.values().next().is_some_and(|b| a.is_negation_of(b)))
+                            && negated_key.replace(common_key).is_some()
                         {
-                            common_negated_keys.insert(common_key);
+                            continue 'pairs;
                         }
                     }
 
-                    if !common_negated_keys.is_empty() {
+                    if let Some(negated_key) = negated_key {
                         let mut new_possibilities: AssertionMap<Word, AssertionMap<u64, Assertion>> =
                             AssertionMap::default();
 
                         for (var_id, possibilities) in &clause_a.possibilities {
-                            if !common_negated_keys.contains(var_id) {
+                            if *var_id != negated_key {
                                 new_possibilities
                                     .entry(*var_id)
                                     .or_default()
@@ -602,7 +720,7 @@ fn saturate_clause_handles<'clause>(
                         }
 
                         for (var_id, possibilities) in &clause_b.possibilities {
-                            if !common_negated_keys.contains(var_id) {
+                            if *var_id != negated_key {
                                 new_possibilities
                                     .entry(*var_id)
                                     .or_default()
@@ -791,80 +909,69 @@ pub fn disjoin_clauses(
         return vec![];
     }
 
+    let Some((last_right_clause, other_right_clauses)) = right_clauses.split_last() else {
+        return left_clauses;
+    };
+
     let mut clauses = Vec::with_capacity(left_clauses_len.saturating_mul(right_clauses_len));
-    let mut has_wedge = false;
 
     // This is creating the cartesian product of two CNF formulas, which is correct for (F1 ∨ F2).
     // (A ∧ B) ∨ (C ∧ D) becomes (A ∨ C) ∧ (A ∨ D) ∧ (B ∨ C) ∧ (B ∨ D).
     for left_clause in left_clauses {
-        for right_clause in &right_clauses {
-            if left_clause.wedge && right_clause.wedge {
-                has_wedge = true;
-                continue;
-            }
-
-            if left_clause.wedge {
-                clauses.push(right_clause.clone());
-                continue;
-            }
-
-            if right_clause.wedge {
-                clauses.push(left_clause.clone());
-                continue;
-            }
-
-            let mut possibilities = left_clause.possibilities.clone();
-            for (var, possible_types) in &right_clause.possibilities {
-                match possibilities.get_mut(var) {
-                    Some(existing) => {
-                        existing.extend(possible_types.iter().map(|(&k, v)| (k, v.clone())));
-                    }
-                    None => {
-                        possibilities.insert(*var, possible_types.clone());
-                    }
-                }
-            }
-
-            // If a combined clause contains `A` and `!A`, it's a tautology (always true)
-            // and can be removed from a CNF formula.
-            let is_tautology = possibilities.values().any(|var_possibilities| {
-                if var_possibilities.len() > 1 {
-                    let vals = var_possibilities.values().collect::<Vec<_>>();
-                    // This is a naive check; a better one would check all pairs.
-                    for (i, v1) in vals.iter().enumerate() {
-                        for v2 in &vals[i + 1..] {
-                            if v1.is_negation_of(v2) {
-                                return true;
-                            }
-                        }
-                    }
-                }
-
-                false
-            });
-
-            if is_tautology {
-                continue;
-            }
-
-            clauses.push(Clause::new(
-                possibilities,
-                conditional_object_id,
-                conditional_object_id,
-                Some(false),
-                Some(left_clause.reconcilable && right_clause.reconcilable),
-                Some(true),
-            ));
+        for right_clause in other_right_clauses {
+            clauses.extend(disjoin_clause(left_clause.clone(), right_clause, conditional_object_id));
         }
-    }
 
-    if has_wedge {
-        // If there was `(A ∨ wedge) ∧ (B ∨ wedge)`, result is just `(A ∨ B)` which is handled, but what about just `wedge`?
-        // Let's assume a wedge means "an impossible path", so combining with OR is a no-op on the other side.
-        // The current logic of skipping seems reasonable.
+        clauses.extend(disjoin_clause(left_clause, last_right_clause, conditional_object_id));
     }
 
     clauses
+}
+
+/// The clause `left_clause ∨ right_clause`, or none when it always holds.
+fn disjoin_clause(left_clause: Clause, right_clause: &Clause, conditional_object_id: Span) -> Option<Clause> {
+    if left_clause.wedge {
+        return (!right_clause.wedge).then(|| right_clause.clone());
+    }
+
+    if right_clause.wedge {
+        return Some(left_clause);
+    }
+
+    let reconcilable = left_clause.reconcilable && right_clause.reconcilable;
+    let mut possibilities = left_clause.possibilities;
+    for (var, possible_types) in &right_clause.possibilities {
+        match possibilities.get_mut(var) {
+            Some(existing) => {
+                existing.extend(possible_types.iter().map(|(&k, v)| (k, v.clone())));
+            }
+            None => {
+                possibilities.insert(*var, possible_types.clone());
+            }
+        }
+    }
+
+    // If a combined clause contains `A` and `!A`, it's a tautology (always true)
+    // and can be removed from a CNF formula.
+    let is_tautology = possibilities.values().any(|var_possibilities| {
+        var_possibilities.len() > 1
+            && var_possibilities.iter().enumerate().any(|(index, (&hash, assertion))| {
+                var_possibilities.get_full(&cached_negated_hash(hash, assertion)).is_some_and(
+                    |(negation_index, _, negation)| negation_index > index && assertion.is_negation_of(negation),
+                )
+            })
+    });
+
+    (!is_tautology).then(|| {
+        Clause::new(
+            possibilities,
+            conditional_object_id,
+            conditional_object_id,
+            Some(false),
+            Some(reconcilable),
+            Some(true),
+        )
+    })
 }
 
 /// Computes the logical negation of a formula in Conjunctive Normal Form (CNF).
@@ -1040,6 +1147,50 @@ where
         && (map1.keys().eq(map2.keys()) || (map1.len() > 1 && map1.keys().all(|k| map2.contains_key(k))))
 }
 
+fn single_value(assertion: &Assertion) -> Option<&TAtomic> {
+    match assertion {
+        Assertion::IsIdentical(
+            atomic @ (TAtomic::Scalar(
+                TScalar::Integer(TInteger::Literal(_))
+                | TScalar::String(TString { literal: Some(TStringLiteral::Value(_)), .. }),
+            )
+            | TAtomic::Object(TObject::Enum(TEnum { case: Some(_), .. }))),
+        )
+        | Assertion::IsType(atomic @ TAtomic::Object(TObject::Enum(TEnum { case: Some(_), .. }))) => Some(atomic),
+        _ => None,
+    }
+}
+
+const fn excludes_null(assertion: &Assertion) -> bool {
+    matches!(
+        assertion,
+        Assertion::IsType(
+            TAtomic::Scalar(_)
+                | TAtomic::Array(_)
+                | TAtomic::Object(_)
+                | TAtomic::Iterable(_)
+                | TAtomic::Callable(_)
+                | TAtomic::Resource(_)
+        )
+    )
+}
+
+fn is_null_hash() -> u64 {
+    thread_local! {
+        static IS_NULL_HASH: u64 = Assertion::IsType(TAtomic::Null).to_hash();
+    }
+
+    IS_NULL_HASH.with(|hash| *hash)
+}
+
+fn cached_negated_hash(hash: u64, assertion: &Assertion) -> u64 {
+    thread_local! {
+        static NEGATED_HASHES: std::cell::RefCell<HashMap<u64, u64>> = std::cell::RefCell::new(HashMap::default());
+    }
+
+    NEGATED_HASHES.with(|cache| *cache.borrow_mut().entry(hash).or_insert_with(|| assertion.negated_hash()))
+}
+
 #[cfg(test)]
 mod tests {
     use std::rc::Rc;
@@ -1053,6 +1204,7 @@ mod tests {
     use super::ActiveTruths;
     use super::AlgebraThresholds;
     use super::SatisfyingAssignments;
+    use super::disjoin_clauses;
     use super::find_satisfying_assignments;
     use super::saturate_clauses;
     use super::saturate_shared_clauses;
@@ -1352,13 +1504,25 @@ mod tests {
     }
 
     #[test]
-    fn consensus_removes_every_shared_negated_variable() {
+    fn consensus_keeps_a_clause_implied_only_by_a_double_clash() {
         let first = clause(1, &[("$x", Assertion::Truthy), ("$y", Assertion::Truthy), ("$p", Assertion::Truthy)]);
         let second = clause(2, &[("$x", Assertion::Falsy), ("$y", Assertion::Falsy), ("$q", Assertion::Truthy)]);
         let consensus = clause(3, &[("$p", Assertion::Truthy), ("$q", Assertion::Truthy)]);
-        let expected = [first.clone(), second.clone()];
+        let expected = [first.clone(), second.clone(), consensus.clone()];
 
         assert_exact(&saturate_clauses(&[first, second, consensus], &AlgebraThresholds::default()), &expected);
+    }
+
+    #[test]
+    fn consensus_does_not_remove_a_parent_of_a_removed_clause() {
+        let first = clause(1, &[("$p", Assertion::Truthy), ("$v", Assertion::Truthy)]);
+        let second = clause(2, &[("$v", Assertion::Falsy), ("$u", Assertion::Truthy)]);
+        let third = clause(3, &[("$p", Assertion::Truthy), ("$u", Assertion::Truthy)]);
+        let fourth = clause(4, &[("$u", Assertion::Falsy), ("$v", Assertion::Truthy)]);
+        let input = [first, second, third, fourth];
+        let output = saturate_clauses(&input, &AlgebraThresholds::default());
+
+        assert_eq!(output.len(), 3);
     }
 
     #[test]
@@ -1389,5 +1553,52 @@ mod tests {
         assert!(Rc::ptr_eq(&output[0], &unit));
         assert!(!Rc::ptr_eq(&output[1], &compound));
         assert_eq!(compound.possibilities.len(), 2);
+    }
+
+    #[test]
+    fn disjunction_drops_clauses_holding_an_assertion_and_its_negation() {
+        let counts = (0..10).map(|count| ("$x", Assertion::HasExactCount(count))).collect::<Vec<_>>();
+        let left = vec![clause(1, &counts), clause(3, &[("$y", Assertion::Truthy)])];
+        let right = vec![
+            clause(5, &[("$x", Assertion::DoesNotHaveExactCount(5))]),
+            clause(7, &[("$x", Assertion::DoesNotHaveExactCount(10))]),
+        ];
+        let output = disjoin_clauses(left, right, Span::dummy(0, 1), &AlgebraThresholds::default());
+
+        assert_eq!(output.len(), 3);
+        assert!(output.iter().all(|clause| {
+            clause.possibilities.get(&word("$x")).is_none_or(|assertions| {
+                !assertions.contains_key(&Assertion::HasExactCount(5).to_hash())
+                    || !assertions.contains_key(&Assertion::DoesNotHaveExactCount(5).to_hash())
+            })
+        }));
+    }
+
+    #[test]
+    fn large_saturation_resolves_and_absorbs_like_small_saturation() {
+        let pair = |count: usize, flag: Assertion| clause(1, &[("$x", Assertion::HasExactCount(count)), ("$p", flag)]);
+        let interacting = [
+            pair(100, Assertion::Truthy),
+            pair(100, Assertion::Falsy),
+            clause(1, &[("$y", Assertion::HasExactCount(7))]),
+            clause(3, &[("$y", Assertion::HasExactCount(7)), ("$z", Assertion::Truthy)]),
+        ];
+        let filler = (0..40).map(|count| {
+            clause(1, &[("$x", Assertion::HasExactCount(count)), ("$w", Assertion::HasExactCount(count))])
+        });
+        let thresholds = AlgebraThresholds::default();
+        let small = saturate_clauses(&interacting, &thresholds);
+        let large = saturate_clauses(&filler.chain(interacting.iter().cloned()).collect::<Vec<_>>(), &thresholds);
+
+        let resolved = clause(1, &[("$x", Assertion::HasExactCount(100))]);
+        for output in [&small, &large] {
+            assert!(output.iter().any(|clause| clause.hash == resolved.hash));
+            assert!(
+                output.iter().all(|clause| clause.hash != interacting[0].hash && clause.hash != interacting[1].hash)
+            );
+            assert!(output.iter().all(|clause| clause.hash != interacting[3].hash));
+        }
+
+        assert_eq!(large.len(), small.len() + 40);
     }
 }

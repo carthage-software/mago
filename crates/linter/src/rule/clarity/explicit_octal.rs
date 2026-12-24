@@ -1,7 +1,6 @@
 use indoc::indoc;
 use mago_allocator::Arena;
 use mago_text_edit::TextEdit;
-use schemars::JsonSchema;
 
 use mago_php_version::PHPVersion;
 use mago_php_version::PHPVersionRange;
@@ -26,24 +25,7 @@ pub struct ExplicitOctalRule {
     cfg: ExplicitOctalConfig,
 }
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(default, rename_all = "kebab-case", deny_unknown_fields))]
-pub struct ExplicitOctalConfig {
-    pub level: Level,
-}
-
-impl Default for ExplicitOctalConfig {
-    fn default() -> Self {
-        Self { level: Level::Warning }
-    }
-}
-
-impl Config for ExplicitOctalConfig {
-    fn level(&self) -> Level {
-        self.level
-    }
-}
+level_config!(ExplicitOctalConfig, Level::Warning);
 
 impl LintRule for ExplicitOctalRule {
     type Config = ExplicitOctalConfig;
@@ -73,9 +55,7 @@ impl LintRule for ExplicitOctalRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] = &[NodeKind::LiteralInteger];
-
-        TARGETS
+        &[NodeKind::LiteralInteger]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {
@@ -111,7 +91,50 @@ impl LintRule for ExplicitOctalRule {
             .with_help("Replace the leading `0` with `0o` to make the octal intent explicit.");
 
         ctx.collector.propose(issue, |edits| {
-            edits.push(TextEdit::insert(literal_integer.start_offset() + 1, "o"));
+            let offset = literal_integer.start_offset() + 1;
+            if literal_text[1] == b'_' {
+                edits.push(TextEdit::replace(offset..offset + 1, "o"));
+            } else {
+                edits.push(TextEdit::insert(offset, "o"));
+            }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use indoc::indoc;
+
+    use super::ExplicitOctalRule;
+    use crate::test_lint_fix;
+
+    test_lint_fix! {
+        name = implicit_octal_is_fixed,
+        rule = ExplicitOctalRule,
+        code = indoc! {r"
+            <?php
+
+            $a = 0123;
+        "},
+        fixed = indoc! {r"
+            <?php
+
+            $a = 0o123;
+        "}
+    }
+
+    test_lint_fix! {
+        name = implicit_octal_with_separator_after_zero_is_fixed,
+        rule = ExplicitOctalRule,
+        code = indoc! {r"
+            <?php
+
+            $a = 0_124;
+        "},
+        fixed = indoc! {r"
+            <?php
+
+            $a = 0o124;
+        "}
     }
 }

@@ -4,7 +4,6 @@ use serde::Serialize;
 use mago_allocator::Arena;
 use mago_allocator::copy::CopyInto;
 use mago_allocator::copy::copy_slice_into;
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use crate::ir::r#type::annotation::NamedTypeAnnotation;
@@ -136,44 +135,16 @@ impl CopyInto for MixinAnnotation<'_> {
     }
 }
 
-impl HasSpan for ImplementsAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ImplementsAnnotation<'_>, span);
 
-impl HasSpan for ExtendsAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(ExtendsAnnotation<'_>, span);
 
-impl HasSpan for SealedAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(SealedAnnotation<'_>, span);
 
-impl HasSpan for RequireExtendsAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(RequireExtendsAnnotation<'_>, span);
 
-impl HasSpan for RequireImplementsAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(RequireImplementsAnnotation<'_>, span);
 
-impl HasSpan for MixinAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(MixinAnnotation<'_>, span);
 
-impl HasSpan for UseAnnotation<'_> {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(UseAnnotation<'_>, span);

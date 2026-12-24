@@ -2,7 +2,6 @@
 use serde::Serialize;
 
 use mago_allocator::Arena;
-use mago_span::HasSpan;
 use mago_span::Span;
 
 use mago_allocator::copy::CopyInto;
@@ -92,14 +91,6 @@ impl CopyInto for ModifierKind {
     }
 }
 
-impl HasSpan for Visibility {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Visibility, span);
 
-impl HasSpan for Modifier {
-    fn span(&self) -> Span {
-        self.span
-    }
-}
+mago_span::span_of_fields!(Modifier, span);

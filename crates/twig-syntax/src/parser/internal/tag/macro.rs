@@ -1,12 +1,13 @@
+use crate::cst::Keyword;
 use crate::cst::Macro;
 use crate::cst::MacroArgument;
 use crate::cst::Statement;
 use crate::error::ParseError;
 use crate::parser::Parser;
 use crate::parser::internal::BlockTerminator;
-use crate::token::TwigToken;
 use crate::token::TwigTokenKind;
 use mago_allocator::prelude::*;
+use mago_span::Span;
 
 impl<'arena, A> Parser<'_, 'arena, A>
 where
@@ -14,11 +15,9 @@ where
 {
     pub(crate) fn parse_macro(
         &mut self,
-        open_tag_tok: TwigToken<'arena>,
-        keyword_tok: TwigToken<'arena>,
+        open_tag: Span,
+        keyword: Keyword<'arena>,
     ) -> Result<Statement<'arena>, ParseError<'arena>> {
-        let open_tag = self.stream.span_of(&open_tag_tok);
-        let keyword = self.keyword_from(&keyword_tok);
         let name = self.expect_flexible_identifier(b"expected macro name")?;
 
         let parameters = self.parse_comma_separated_sequence(
@@ -40,18 +39,12 @@ where
             });
         }
         let end_keyword = self.keyword_from(&end_kw_tok);
-        let end_name = if let Some(closing_tok) = self.stream.try_consume(TwigTokenKind::Name)? {
-            if closing_tok.value != name.value {
-                return Err(ParseError::MismatchedEndTag {
-                    expected: name.value,
-                    got: closing_tok.value,
-                    span: self.stream.span_of(&closing_tok),
-                });
-            }
-            Some(self.identifier_from(&closing_tok))
-        } else {
-            None
-        };
+        let end_name = self.try_flexible_identifier()?;
+        if let Some(closing) = end_name
+            && closing.value != name.value
+        {
+            return Err(ParseError::MismatchedEndTag { expected: name.value, got: closing.value, span: closing.span });
+        }
         let end_close_tag = self.stream.expect_block_end()?;
 
         Ok(Statement::Macro(Macro {
@@ -71,6 +64,7 @@ where
     }
 
     fn parse_macro_argument(&mut self) -> Result<MacroArgument<'arena>, ParseError<'arena>> {
+        let ellipsis = self.stream.try_consume(TwigTokenKind::DotDotDot)?.map(|token| self.stream.span_of(&token));
         let name = self.expect_flexible_identifier(b"expected macro argument name")?;
         let (equal, default) = if let Some(eq_tok) = self.stream.try_consume(TwigTokenKind::Equal)? {
             let value = self.parse_expression()?;
@@ -78,6 +72,6 @@ where
         } else {
             (None, None)
         };
-        Ok(MacroArgument { name, equal, default })
+        Ok(MacroArgument { ellipsis, name, equal, default })
     }
 }

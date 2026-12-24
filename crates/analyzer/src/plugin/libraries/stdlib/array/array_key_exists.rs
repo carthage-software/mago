@@ -40,16 +40,12 @@ impl FunctionReturnTypeProvider for ArrayKeyExistsProvider {
         FunctionTarget::ExactMultiple(&[b"array_key_exists", b"key_exists"])
     }
 
-    fn get_return_type(
-        &self,
-        context: &ProviderContext<'_, '_, '_>,
-        invocation: &InvocationInfo<'_, '_, '_>,
-    ) -> Option<TUnion> {
-        let key_expr = invocation.get_argument(0, &[b"key"])?;
-        let array_expr = invocation.get_argument(1, &[b"array"])?;
+    fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
+        let key_expr = call.get_argument(0, &[b"key"])?;
+        let array_expr = call.get_argument(1, &[b"array"])?;
 
         let literal_key = literal_array_key_from_expression(key_expr)?;
-        let array_type = context.get_expression_type(array_expr)?;
+        let array_type = ctx.get_expression_type(array_expr)?;
 
         if array_type.types.is_empty() {
             return None;
@@ -58,18 +54,25 @@ impl FunctionReturnTypeProvider for ArrayKeyExistsProvider {
         for atomic in array_type.types.as_ref() {
             match atomic {
                 TAtomic::Array(TArray::Keyed(keyed)) => {
-                    if keyed.get_generic_parameters().is_some() {
-                        return None;
+                    match keyed.get_generic_parameters() {
+                        Some((key_parameter, _)) => {
+                            if !matches!(literal_key, ArrayKey::String(_))
+                                || key_parameter.types.iter().any(|key_atomic| !key_atomic.is_int())
+                            {
+                                return None;
+                            }
+                        }
+                        None if keyed.get_known_items().is_none() => return None,
+                        None => {}
                     }
 
-                    match keyed.get_known_items() {
-                        Some(known) if !known.contains_key(&literal_key) => {}
-                        _ => return None,
+                    if keyed.get_known_items().is_some_and(|known| known.contains_key(&literal_key)) {
+                        return None;
                     }
                 }
                 TAtomic::Array(TArray::List(list)) => {
                     let ArrayKey::Integer(i) = literal_key else {
-                        return None;
+                        continue;
                     };
 
                     if i < 0 {

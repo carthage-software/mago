@@ -19,4 +19,6 @@ enum TypeAssertionKind
     case IsNotEqual;
     case InArray;
     case NotInArray;
+    case IsStrictSubclassOf;
+    case IsNotStrictSubclassOf;
 }
