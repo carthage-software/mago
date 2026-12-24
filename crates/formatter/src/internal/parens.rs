@@ -110,6 +110,7 @@ where
             Node::Construct(_) => self.construct_needs_parens(node),
             Node::Yield(_) => self.yield_needs_parens(node),
             Node::Throw(_) => self.following_operator_precedence(node).is_some(),
+            Node::Clone(_) => self.ends_with_number_before_concatenation(node),
             _ => false,
         }
     }
@@ -477,19 +478,8 @@ where
             return true;
         }
 
-        // Without spaces, `-1.'x'` would read `1.` as a float.
-        if let Node::UnaryPrefix(unary) = node
-            && !self.settings.space_around_concatenation_binary_operator
-            && self.is_followed_by_concatenation(node)
-        {
-            let mut operand = unary.operand;
-            while let Expression::UnaryPrefix(inner) = operand {
-                operand = inner.operand;
-            }
-
-            if matches!(operand, Expression::Literal(Literal::Integer(_) | Literal::Float(_))) {
-                return true;
-            }
+        if self.ends_with_number_before_concatenation(node) {
+            return true;
         }
 
         let current_precedence = match node {
@@ -544,6 +534,31 @@ where
     }
 
     /// Whether the printed `node` is directly followed by a `.` operator, including inside a flattened chain.
+    /// Without spaces, `-1.'x'` and `clone 1.'x'` would read `1.` as a float.
+    fn ends_with_number_before_concatenation(&self, node: Node<'arena, 'arena>) -> bool {
+        if self.settings.space_around_concatenation_binary_operator {
+            return false;
+        }
+
+        let mut operand = match node {
+            Node::UnaryPrefix(unary) => unary.operand,
+            Node::Clone(clone) => clone.object,
+            _ => return false,
+        };
+
+        loop {
+            operand = match operand {
+                Expression::UnaryPrefix(unary) => unary.operand,
+                Expression::Clone(clone) => clone.object,
+                Expression::Parenthesized(parenthesized) => parenthesized.expression,
+                Expression::Literal(Literal::Integer(_) | Literal::Float(_)) => {
+                    return self.is_followed_by_concatenation(node);
+                }
+                _ => return false,
+            };
+        }
+    }
+
     fn is_followed_by_concatenation(&self, node: Node<'arena, 'arena>) -> bool {
         let mut is_right_of_concatenation = false;
         for parent in self.stack.iter().rev().skip(2) {
