@@ -149,7 +149,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                             OverloadedOperator::BitwiseNot,
                         );
 
-                        artifacts.set_expression_type(self, bitwise_not_result(&operand_type.types, context));
+                        let mut resulting_type = bitwise_not_result(&operand_type.types, context);
+                        resulting_type.set_from_docblock(operand_type.from_docblock());
+                        artifacts.set_expression_type(self, resulting_type);
                     } else {
                         let (classes_without_bitwise_not, other_types): (Vec<&TAtomic>, Vec<&TAtomic>) =
                             operand_type.types.iter().partition(|atomic| is_class_without_bitwise_not(atomic));
@@ -383,11 +385,14 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                 if resulting_types.is_empty() {
                     artifacts.set_expression_type(self, get_never());
                 } else {
-                    let resulting_type = TUnion::from_vec(combine(
+                    let mut resulting_type = TUnion::from_vec(combine(
                         resulting_types,
                         context.codebase,
                         context.settings.combiner_options(),
                     ));
+                    resulting_type.set_from_docblock(
+                        operand_type.as_ref().is_some_and(|operand_type| operand_type.from_docblock()),
+                    );
                     artifacts.set_expression_type(self, resulting_type);
                 }
             }
@@ -947,6 +952,7 @@ where
     );
 
     let operand_is_never = operand_type.is_never();
+    let from_docblock = operand_type.from_docblock();
     assign_stepped_operand(
         context,
         block_context,
@@ -955,6 +961,7 @@ where
         operation_span,
         possibilities,
         operand_is_never,
+        from_docblock,
         "increment",
     )
 }
@@ -1189,6 +1196,7 @@ where
     );
 
     let operand_is_never = operand_type.is_never();
+    let from_docblock = operand_type.from_docblock();
     assign_stepped_operand(
         context,
         block_context,
@@ -1197,6 +1205,7 @@ where
         operation_span,
         possibilities,
         operand_is_never,
+        from_docblock,
         "decrement",
     )
 }
@@ -1211,16 +1220,19 @@ fn assign_stepped_operand<'ctx, 'arena, A>(
     operation_span: Span,
     possibilities: Vec<TAtomic>,
     operand_is_never: bool,
+    from_docblock: bool,
     verb: &str,
 ) -> Result<Rc<TUnion>, AnalysisError>
 where
     A: Arena,
 {
-    let resulting_type_union = Rc::new(if possibilities.is_empty() {
+    let mut resulting_type_union = if possibilities.is_empty() {
         if operand_is_never { get_never() } else { get_mixed() }
     } else {
         TUnion::from_vec(combine(possibilities, context.codebase, context.settings.combiner_options()))
-    });
+    };
+    resulting_type_union.set_from_docblock(from_docblock);
+    let resulting_type_union = Rc::new(resulting_type_union);
 
     let operand_id = get_block_expression_id(operand, context, block_context);
     if let Some(operand_id) = operand_id {
