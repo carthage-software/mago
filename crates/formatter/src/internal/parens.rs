@@ -478,7 +478,15 @@ where
         // Without a space, `-(-$a)` would read as the pre-decrement `--$a`.
         if let Node::UnaryPrefix(unary) = node
             && !self.settings.space_after_additive_unary_prefix_operator
-            && let Some(Node::UnaryPrefix(parent)) = self.nth_parent_kind(2)
+            && let Some(Node::UnaryPrefix(parent)) = self.stack.iter().rev().skip(1).find(|parent| match parent {
+                Node::Expression(_) => false,
+                // `**` binds tighter than a sign, so `-(--$a ** 2)` also prints the two signs together.
+                Node::Binary(binary) => {
+                    !matches!(binary.operator, BinaryOperator::Exponentiation(_))
+                        || unary.operand.start_position() > binary.operator.start_position()
+                }
+                _ => true,
+            })
             && matches!(
                 (&parent.operator, &unary.operator),
                 (
