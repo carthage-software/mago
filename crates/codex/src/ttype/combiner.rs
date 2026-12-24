@@ -1288,7 +1288,7 @@ fn scrape_type_properties(
             }
         }
 
-        let Some(symbol_type) = codebase.symbols.get_kind(fq_class_name) else {
+        let Some(symbol_type) = codebase.symbols.get_kind(fq_class_name.to_ascii_lowercase()) else {
             combination.value_types.insert(atomic.get_id(), atomic);
             return;
         };
@@ -1315,7 +1315,7 @@ fn scrape_type_properties(
                         false,
                         &mut ComparisonResult::new(),
                     ) {
-                        types_to_remove.push(existing_name);
+                        types_to_remove.push(*key);
                         continue;
                     }
 
@@ -1332,7 +1332,7 @@ fn scrape_type_properties(
                     continue;
                 }
 
-                let Some(existing_symbol_kind) = codebase.symbols.get_kind(existing_object.get_name()) else {
+                let Some(existing_symbol_kind) = codebase.symbols.get_kind(existing_name.to_ascii_lowercase()) else {
                     continue;
                 };
 
@@ -1356,7 +1356,7 @@ fn scrape_type_properties(
                     }
                 } else if matches!(existing_symbol_kind, SymbolKind::Interface) {
                     if codebase.class_implements(existing_name.as_bytes(), fq_class_name.as_bytes()) {
-                        types_to_remove.push(existing_name);
+                        types_to_remove.push(*key);
                         continue;
                     }
 
