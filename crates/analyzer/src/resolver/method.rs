@@ -655,32 +655,31 @@ where
 
     let mut visibility_id = MethodIdentifier::new(class_metadata.original_name, method_name);
     let mut method_id = visibility_id;
-    let function_like_metadata = context
-        .codebase
-        .get_method_by_id(&method_id)
-        .or_else(|| {
-            method_id = context.codebase.get_declaring_method_identifier(&method_id);
-            context.codebase.get_method_by_id(&method_id)
-        })
-        .or_else(|| {
-            let scope_metadata =
-                private_member_scope(context.codebase, class_metadata.name, block_context.scope.get_class_like_name())?;
-            let scope_method_id = MethodIdentifier::new(scope_metadata.original_name, method_name);
-            let scope_method = context.codebase.get_method_by_id(&scope_method_id)?;
-            if !scope_method.method_metadata.as_ref().is_some_and(|metadata| metadata.visibility.is_private()) {
-                return None;
-            }
+    // From inside a class, a private method of that class wins over any method of the same name on a subclass object.
+    let function_like_metadata =
+        private_member_scope(context.codebase, class_metadata.name, block_context.scope.get_class_like_name())
+            .and_then(|scope_metadata| {
+                let scope_method_id = MethodIdentifier::new(scope_metadata.original_name, method_name);
+                let scope_method = context.codebase.get_method_by_id(&scope_method_id)?;
+                if !scope_method.method_metadata.as_ref().is_some_and(|metadata| metadata.visibility.is_private()) {
+                    return None;
+                }
 
-            method_id = scope_method_id;
-            visibility_id = scope_method_id;
+                method_id = scope_method_id;
+                visibility_id = scope_method_id;
 
-            Some(scope_method)
-        })
-        .filter(|metadata| {
-            !has_magic_call
-                || metadata.flags.is_magic_method()
-                || is_method_visible_by_id(context, block_context, &visibility_id)
-        });
+                Some(scope_method)
+            })
+            .or_else(|| context.codebase.get_method_by_id(&method_id))
+            .or_else(|| {
+                method_id = context.codebase.get_declaring_method_identifier(&method_id);
+                context.codebase.get_method_by_id(&method_id)
+            })
+            .filter(|metadata| {
+                !has_magic_call
+                    || metadata.flags.is_magic_method()
+                    || is_method_visible_by_id(context, block_context, &visibility_id)
+            });
 
     if let Some(function_like_metadata) = function_like_metadata {
         if (!has_magic_call || function_like_metadata.flags.is_magic_method())
