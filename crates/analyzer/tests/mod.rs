@@ -4368,6 +4368,7 @@ test_case!(int_range_of_every_int);
 test_case!(division_of_small_int_ranges);
 test_case!(switch_true_keeps_negated_cases);
 test_case!(elseif_keeps_earlier_negations);
+test_case!(ternary_leaving_branch_keeps_condition);
 test_case!(
     throws_intersected_nullable_alias,
     mago_analyzer::settings::Settings { check_throws: true, ..Default::default() }
