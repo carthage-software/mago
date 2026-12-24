@@ -609,6 +609,7 @@ test_case!(idempotency_pint_preset);
 test_case!(idempotency_preserved_chain_first_method);
 test_case!(idempotency_sort_class_methods);
 test_case!(issue_2806);
+test_case!(issue_2916);
 test_case!(issue_3169);
 test_case!(issue_3206);
 test_case!(issue_3206_concatenation);

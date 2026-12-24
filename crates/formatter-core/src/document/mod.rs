@@ -36,7 +36,11 @@ where
     /// It's not practical to constantly check where the line ends to avoid accidentally printing some code at the end of a comment.
     /// `lineSuffix` buffers docs passed to it and flushes them before any new line.
     LineSuffix(Vec<'arena, Document<'arena, A>, A>),
+    /// Flushes any buffered line suffix before the next document, separated by a space.
     LineSuffixBoundary,
+    /// Like [`Document::LineSuffixBoundary`], but puts an indented line break after the flushed
+    /// suffix, for content that must not share a line with a `//` comment, such as a heredoc opener.
+    HardLineSuffixBoundary,
     /// Choose content based on whether the current group breaks.
     IfBreak(IfBreak<'arena, A>),
     /// Force parent groups to break.

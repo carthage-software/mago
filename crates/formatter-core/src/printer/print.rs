@@ -58,6 +58,10 @@ impl<'arena, A: Arena> Printer<'arena, A> {
                         Document::LineSuffixBoundary => {
                             should_remeasure = self.handle_line_suffix_boundary(indentation, mode, should_remeasure);
                         }
+                        Document::HardLineSuffixBoundary => {
+                            should_remeasure =
+                                self.handle_hard_line_suffix_boundary(indentation, mode, should_remeasure);
+                        }
                         Document::IfBreak(if_break) => self.handle_if_break(if_break, indentation, mode),
                         Document::BreakParent => {}
                         Document::Trim(trim) => self.handle_trim(*trim),
