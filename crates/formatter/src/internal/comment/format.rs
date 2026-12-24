@@ -96,6 +96,21 @@ where
         remaining.starts_with(b"//") || (remaining.starts_with(b"#") && !remaining.starts_with(b"#["))
     }
 
+    pub(crate) fn is_heredoc_after_same_line_comment(&self, offset: u32) -> bool {
+        if !self.source_text[offset as usize..].starts_with(b"<<<") {
+            return false;
+        }
+
+        let index = self.all_comments.partition_point(|trivia| trivia.span.end.offset <= offset);
+        let Some(trivia) = index.checked_sub(1).and_then(|index| self.all_comments.get(index)) else {
+            return false;
+        };
+
+        !trivia.kind.is_block_comment()
+            && self.source_text[trivia.span.end.offset as usize..offset as usize].iter().all(u8::is_ascii_whitespace)
+            && !self.has_newline(trivia.span.start.offset, /* backwards */ true)
+    }
+
     pub(crate) fn has_leading_own_line_comment(&self, range: Span) -> bool {
         self.has_comment_with_filter(range, CommentFlags::LEADING, |comment| {
             self.has_newline(comment.end, /* backwards */ false)

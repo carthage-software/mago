@@ -1491,8 +1491,14 @@ where
             let mut contents = vec_in![f.arena; self.r#return.format(f)];
 
             if let Some(value) = &self.value {
-                contents.push(Document::space());
-                contents.push(format_return_value(f, value));
+                if f.is_heredoc_after_same_line_comment(value.start_offset()) {
+                    contents.push(Document::Indent(
+                        vec_in![f.arena; Document::Line(Line::hard()), format_return_value(f, value)],
+                    ));
+                } else {
+                    contents.push(Document::space());
+                    contents.push(format_return_value(f, value));
+                }
             }
 
             let terminator = self.terminator.format(f);

@@ -623,6 +623,7 @@ test_case!(clone_number_before_concatenation);
 test_case!(instanceof_number_after_concatenation);
 test_case!(number_as_accessed_or_called_expression);
 test_case!(issue_3209);
+test_case!(issue_2916);
 
 #[test]
 fn trailing_closing_tag_as_braceless_body() {

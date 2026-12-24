@@ -1686,6 +1686,9 @@ where
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
         wrap!(f, self, YieldValue, {
             match &self.value {
+                Some(v) if f.is_heredoc_after_same_line_comment(v.start_offset()) => Document::Group(Group::new(
+                    vec_in![f.arena; self.r#yield.format(f), Document::Indent(vec_in![f.arena; Document::Line(Line::hard()), v.format(f)])],
+                )),
                 Some(v) => Document::Group(Group::new(
                     vec_in![f.arena; self.r#yield.format(f), Document::space(), v.format(f)],
                 )),
