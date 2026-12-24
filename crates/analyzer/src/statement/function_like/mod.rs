@@ -163,8 +163,8 @@ where
             let generator = TNamedObject::new_with_type_parameters(
                 word("Generator"),
                 Some(vec![
-                    key_type.unwrap_or_else(get_mixed),
-                    value_type.unwrap_or_else(get_mixed),
+                    key_type.unwrap_or_else(get_never),
+                    value_type.unwrap_or_else(get_never),
                     get_mixed(),
                     return_type.unwrap_or_else(get_void),
                 ]),
