@@ -526,7 +526,7 @@ where
         };
 
         let parameter_type = if let Some(mut pt) = parameter_type {
-            filter_array_filter_callback_type(&invocation.target, &mut pt, &analyzed_argument_types);
+            filter_array_filter_callback_type(invocation, &mut pt, &analyzed_argument_types);
             if *argument_offset == 0 && !has_unpacked_arguments {
                 pad_array_map_callback_type(&invocation.target, &mut pt, &analyzed_argument_types);
             }
@@ -902,14 +902,12 @@ where
                 filter_array_map_callback_type(&invocation.target, &mut base_parameter_type, arg_count);
             }
 
-            if analyzed_argument_types.get(2).is_none_or(|mode| {
-                mode.as_ref().is_some_and(|(mode_type, _)| mode_type.get_single_literal_int_value().is_some())
-            }) {
-                filter_array_filter_callback_type(
-                    &invocation.target,
-                    &mut base_parameter_type,
-                    &analyzed_argument_types,
-                );
+            if is_array_filter(&invocation.target)
+                && analyzed_argument_types.get(array_filter_mode_offset(invocation)).is_none_or(|mode| {
+                    mode.as_ref().is_some_and(|(mode_type, _)| mode_type.get_single_literal_int_value().is_some())
+                })
+            {
+                filter_array_filter_callback_type(invocation, &mut base_parameter_type, &analyzed_argument_types);
             }
 
             let final_parameter_type = resolve_parameter_type_for_invocation(
@@ -2504,21 +2502,33 @@ fn extract_class_name_from_atomic(atomic: &TAtomic) -> Option<Word> {
 /// matching the `mode` argument, so closure parameters get the correct inferred type.
 ///
 /// mode 0 (default) → `callable(V): mixed`, mode 1 → `callable(V, K): mixed`, mode 2 → `callable(K): mixed`
+fn is_array_filter(target: &InvocationTarget<'_>) -> bool {
+    target.get_function_like_identifier().is_some_and(
+        |id| matches!(id, FunctionLikeIdentifier::Function(name) if name.as_bytes().eq_ignore_ascii_case(b"array_filter")),
+    )
+}
+
+/// The offset of `array_filter()`'s `$mode` argument: named `mode:`, or the third.
+fn array_filter_mode_offset(invocation: &Invocation<'_, '_, '_>) -> usize {
+    invocation
+        .arguments_source
+        .get_arguments()
+        .iter()
+        .position(|argument| argument.get_named_argument().is_some_and(|named| named.name.value == b"mode"))
+        .unwrap_or(2)
+}
+
 fn filter_array_filter_callback_type(
-    target: &InvocationTarget<'_>,
+    invocation: &Invocation<'_, '_, '_>,
     parameter_type: &mut TUnion,
     analyzed_argument_types: &[Option<(Rc<TUnion>, Span)>],
 ) {
-    let is_array_filter = target.get_function_like_identifier().is_some_and(
-        |id| matches!(id, FunctionLikeIdentifier::Function(name) if name.as_bytes().eq_ignore_ascii_case(b"array_filter")),
-    );
-
-    if !is_array_filter {
+    if !is_array_filter(&invocation.target) {
         return;
     }
 
     let mode = analyzed_argument_types
-        .get(2)
+        .get(array_filter_mode_offset(invocation))
         .and_then(Option::as_ref)
         .and_then(|(mode_type, _)| mode_type.get_single_literal_int_value())
         .unwrap_or(0);
