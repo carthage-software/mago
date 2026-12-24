@@ -4372,6 +4372,7 @@ test_case!(ternary_leaving_branch_keeps_condition);
 test_case!(or_throw_keeps_disjunction);
 test_case!(instanceof_branches_keep_property_narrowing);
 test_case!(switch_case_condition_assignment_reaches_later_cases);
+test_case!(ignored_false_beside_real_false);
 test_case!(
     throws_intersected_nullable_alias,
     mago_analyzer::settings::Settings { check_throws: true, ..Default::default() }

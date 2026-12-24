@@ -1078,6 +1078,12 @@ fn combine_unequal_union_types_cow(
     preserve_array_shapes: bool,
 ) -> TUnion {
     let flags_1 = type_1.flags;
+    let ignore_falsable_issues = keeps_ignore_flag(
+        flags_1.contains(UnionFlags::IGNORE_FALSABLE_ISSUES),
+        type_2.ignore_falsable_issues(),
+        || type_1.types.iter().any(TAtomic::is_falsable),
+        || type_2.types.iter().any(TAtomic::is_falsable),
+    );
     let mut combined_type = if type_1.is_never() || type_1.is_never_template() {
         type_2.clone()
     } else if type_2.is_never() || type_2.is_never_template() {
@@ -1126,7 +1132,7 @@ fn combine_unequal_union_types_cow(
         combined_type.set_possibly_undefined_from_try(true);
     }
 
-    if flags_1.contains(UnionFlags::IGNORE_FALSABLE_ISSUES) || type_2.ignore_falsable_issues() {
+    if ignore_falsable_issues {
         combined_type.set_ignore_falsable_issues(true);
     }
 
@@ -1181,6 +1187,18 @@ fn add_unequal_union_type_inner(
     preserve_array_shapes: bool,
 ) -> TUnion {
     let original_flags = base_type.flags;
+    let ignore_falsable_issues = keeps_ignore_flag(
+        original_flags.contains(UnionFlags::IGNORE_FALSABLE_ISSUES),
+        other_type.ignore_falsable_issues(),
+        || base_type.types.iter().any(TAtomic::is_falsable),
+        || other_type.types.iter().any(TAtomic::is_falsable),
+    );
+    let ignore_nullable_issues = keeps_ignore_flag(
+        original_flags.contains(UnionFlags::IGNORE_NULLABLE_ISSUES),
+        other_type.ignore_nullable_issues(),
+        || base_type.has_null(),
+        || other_type.has_null(),
+    );
     let mut base_type = if base_type.is_vanilla_mixed() && other_type.is_vanilla_mixed() {
         base_type
     } else {
@@ -1202,17 +1220,23 @@ fn add_unequal_union_type_inner(
     if other_type.possibly_undefined_from_try() {
         base_type.set_possibly_undefined_from_try(true);
     }
-    if other_type.ignore_falsable_issues() {
-        base_type.set_ignore_falsable_issues(true);
-    }
-    if other_type.ignore_nullable_issues() {
-        base_type.set_ignore_nullable_issues(true);
-    }
+    base_type.set_ignore_falsable_issues(ignore_falsable_issues);
+    base_type.set_ignore_nullable_issues(ignore_nullable_issues);
     if other_type.from_docblock() {
         base_type.set_from_docblock(true);
     }
 
     base_type
+}
+
+/// An ignored `false` or `null` stays ignored only while the other side has no real one.
+fn keeps_ignore_flag(
+    ignored_1: bool,
+    ignored_2: bool,
+    has_1: impl FnOnce() -> bool,
+    has_2: impl FnOnce() -> bool,
+) -> bool {
+    if ignored_1 { ignored_2 || !has_2() } else { ignored_2 && !has_1() }
 }
 
 /// An object rules out the array half of `iterable`, so `iterable<K, V>&A` is `Traversable<K, V>&A`.
