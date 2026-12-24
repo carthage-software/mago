@@ -3826,7 +3826,7 @@ function array_column(array $array, string|int|null $column_key, string|int|null
  * @param array<K, V> $array
  * @param bool $preserve_keys
  *
- * @return ($array is list<V> ? ($preserve_keys is true ? array<K, V> : list<V>) : array<K, V>)
+ * @return ($preserve_keys is true ? array<K, V> : (K is int ? list<V> : array<K, V>))
  *
  * @pure
  */

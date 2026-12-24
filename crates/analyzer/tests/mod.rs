@@ -4382,6 +4382,7 @@ test_case!(array_write_casts_resource_and_drops_iterable_keys);
 test_case!(constructor_ending_in_never_call_leaves_before_end);
 test_case!(unset_under_int_index_keeps_string_keys);
 test_case!(array_filter_of_falsy_values_and_templates);
+test_case!(array_reverse_renumbers_int_keys);
 test_case!(
     throws_intersected_nullable_alias,
     mago_analyzer::settings::Settings { check_throws: true, ..Default::default() }
