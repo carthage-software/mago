@@ -315,15 +315,27 @@ where
     }
 
     fn binary_node_needs_parens(&self, node: Node<'arena, 'arena>) -> bool {
-        let operator = match node {
-            Node::Binary(e) => &e.operator,
-            _ => return false,
+        let Node::Binary(binary) = node else {
+            return false;
         };
 
+        let operator = &binary.operator;
         let precedence = operator.precedence();
         match self.nth_parent_kind(2) {
             Some(Node::Clone(_) | Node::ArrayAppend(_) | Node::VariadicArrayElement(_) | Node::UnaryPostfix(_)) => true,
             Some(Node::UnaryPrefix(u)) => precedence < u.operator.precedence(),
+            // Without spaces, `$a.1 instanceof B` would read `.1` as a float.
+            Some(Node::Binary(e))
+                if !self.settings.space_around_concatenation_binary_operator
+                    && matches!(e.operator, BinaryOperator::StringConcat(_))
+                    && e.operator.start_offset() < binary.start_offset()
+                    && matches!(
+                        unwrap_parenthesized(binary.lhs),
+                        Expression::Literal(Literal::Integer(_) | Literal::Float(_))
+                    ) =>
+            {
+                true
+            }
             Some(Node::Binary(e)) => {
                 self.binary_child_needs_parens(node, operator, &e.operator)
                     || self.logical_grouping_should_be_preserved(node, operator, e)
