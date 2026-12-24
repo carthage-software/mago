@@ -4375,6 +4375,7 @@ test_case!(switch_case_condition_assignment_reaches_later_cases);
 test_case!(ignored_false_beside_real_false);
 test_case!(self_combined_with_static_stays_self);
 test_case!(coalesce_that_never_returns_narrows_left_bases);
+test_case!(is_callable_guards_the_function_it_names);
 test_case!(
     throws_intersected_nullable_alias,
     mago_analyzer::settings::Settings { check_throws: true, ..Default::default() }
