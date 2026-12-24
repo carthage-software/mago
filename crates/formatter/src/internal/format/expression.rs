@@ -132,6 +132,7 @@ use crate::internal::format::string::print_uppercase_keyword;
 use crate::internal::utils;
 use crate::internal::utils::could_expand_value;
 use crate::internal::utils::unwrap_parenthesized;
+use crate::internal::utils::will_break;
 use crate::settings::BraceStyle;
 use crate::wrap;
 
@@ -1367,13 +1368,24 @@ where
                     let colon_doc = format_token_with_only_leading_comments(f, self.colon, b": ");
                     let else_doc = self.r#else.format(f);
 
-                    let branches = Document::Indent(vec_in![f.arena;
-                        Document::Line(Line::default()),
-                        question_doc,
-                        Document::Group(Group::new(vec_in![f.arena; then_doc]).with_id(then_id)),
-                        colon_transition,
-                        colon_doc,
-                        else_doc,
+                    let then_doc = Document::Group(Group::new(vec_in![f.arena; then_doc]).with_id(then_id));
+
+                    // A binary chain relies on this indent, and can break after a hard line even if the ternary is flat.
+                    let indent_then = then.is_binary() && will_break(&condition_doc);
+                    let indent_else = self.r#else.is_binary() && will_break(&then_doc);
+                    let indent = |always: bool, contents| {
+                        if always {
+                            Document::Indent(contents)
+                        } else {
+                            Document::IndentIfBreak(IndentIfBreak::new(conditional_id, contents))
+                        }
+                    };
+
+                    let branches = Document::Array(vec_in![f.arena;
+                        indent(false, vec_in![f.arena; Document::Line(Line::default()), question_doc]),
+                        indent(indent_then, vec_in![f.arena; then_doc]),
+                        indent(false, vec_in![f.arena; colon_transition, colon_doc]),
+                        indent(indent_else, vec_in![f.arena; else_doc]),
                     ]);
 
                     let has_outer_indent_context = f.grandparent_node().is_some_and(|n| {
