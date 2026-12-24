@@ -476,25 +476,28 @@ function mirror_latest(string $ghPages, ?string $latestStable): void
 
 function write_root_redirect(string $ghPages, string $target): void
 {
-    $body = sprintf(<<<'HTML'
-        <!doctype html>
-        <html lang="en">
-        <head>
-          <meta charset="utf-8">
-          <title>Mago Documentation</title>
-          <meta name="robots" content="noindex">
-          <script>
-            var target = '/%1$s/en/' + location.search + location.hash;
-            location.replace(target);
-          </script>
-          <meta http-equiv="refresh" content="0; url=/%1$s/en/">
-        </head>
-        <body>
-          <p>Redirecting to <a href="/%1$s/en/">/%1$s/en/</a>.</p>
-        </body>
-        </html>
+    $body = sprintf(
+        <<<'HTML'
+            <!doctype html>
+            <html lang="en">
+            <head>
+              <meta charset="utf-8">
+              <title>Mago Documentation</title>
+              <meta name="robots" content="noindex">
+              <script>
+                var target = '/%1$s/en/' + location.search + location.hash;
+                location.replace(target);
+              </script>
+              <meta http-equiv="refresh" content="0; url=/%1$s/en/">
+            </head>
+            <body>
+              <p>Redirecting to <a href="/%1$s/en/">/%1$s/en/</a>.</p>
+            </body>
+            </html>
 
-        HTML, $target);
+            HTML,
+        $target,
+    );
 
     file_put_contents($ghPages . '/index.html', $body);
 }

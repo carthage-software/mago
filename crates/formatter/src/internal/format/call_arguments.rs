@@ -7,6 +7,7 @@ use mago_span::HasSpan;
 use mago_syntax::cst::Argument;
 use mago_syntax::cst::ArgumentList;
 use mago_syntax::cst::Call;
+use mago_syntax::cst::CompositeString;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::PartialArgument;
@@ -663,7 +664,20 @@ where
         return true;
     }
 
+    // A heredoc or nowdoc ends on the line of its closing marker, so the arguments after it would
+    // continue that line instead of each starting their own, however wide it gets.
+    if let Some((_, leading_arguments)) = argument_list.arguments.as_slice().split_last()
+        && leading_arguments.iter().any(|a| a.value().is_some_and(is_document_string))
+    {
+        return true;
+    }
+
     false
+}
+
+#[inline]
+fn is_document_string(expression: &Expression<'_>) -> bool {
+    matches!(unwrap_parenthesized(expression), Expression::CompositeString(CompositeString::Document(_)))
 }
 
 #[inline]
