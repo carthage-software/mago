@@ -48,6 +48,16 @@ command = ["php", ".mago/worker.php", "--project=storefront"]
 
 A bare executable name such as `php`, `node`, or `my-extension-host` is resolved through `PATH`. A relative executable containing a directory component, such as `./tools/extension-host`, resolves from the effective configuration file's directory. Remaining arguments are passed literally; the selected program interprets relative arguments from `working-directory`.
 
+A file shared through [`extends`](/guide/configuration/#sharing-configuration-with-extends) is extended from directories that aren't known when it's written. In its `command`, `%dir%` is the directory of the file with the command, like PHP's `__DIR__`:
+
+```toml
+# vendor/some-org/mago-config/mago.toml
+[extension-hosts.framework]
+command = ["php", "%dir%/resources/worker.php"]
+```
+
+`%dir%` is replaced with an absolute path in every `command` element, in `working-directory` and in every `environment` value when the file is loaded. Such a file is extended with `extends = "composer:some-org/mago-config"`. Mago still starts the worker in `working-directory`, which defaults to the directory of the project's own configuration file.
+
 ## Adaptive and fixed pools
 
 The default `workers = 0` uses an adaptive pool. It starts at most three processes to avoid unnecessary PHP startup and memory costs, then may grow toward the global Mago thread count when sustained request contention and observed callback time justify more processes. An analyzer host with parallel after-file or targeted work may proactively reach half of that capacity, rounded up, before dispatch.
