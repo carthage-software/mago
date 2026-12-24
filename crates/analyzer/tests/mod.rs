@@ -4387,6 +4387,7 @@ test_case!(array_column_skips_null_rows_and_reads_template_rows);
 test_case!(mb_internal_encoding_setter_returns_true);
 test_case!(rand_with_union_bounds);
 test_case!(array_filter_reads_its_mode_by_name);
+test_case!(sprintf_of_values_that_never_print_empty);
 test_case!(
     throws_intersected_nullable_alias,
     mago_analyzer::settings::Settings { check_throws: true, ..Default::default() }
