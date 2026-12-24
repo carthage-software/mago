@@ -10,6 +10,7 @@ use mago_database::file::FileId;
 use mago_database::file::HasFileId;
 use mago_php_version::PHPVersion;
 use mago_php_version::feature::Feature;
+use mago_span::Position;
 use mago_span::Span;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
@@ -617,6 +618,16 @@ where
                 break;
             }
         }
+    }
+
+    /// Print the source between two offsets as is, after the comments before it that are not printed yet.
+    #[must_use]
+    pub(crate) fn print_preserved_source(&mut self, start: u32, end: u32) -> Document<'arena, A> {
+        let span = Span::new(self.file.id, Position::new(start), Position::new(end));
+        let leading_comments = self.print_leading_comments(span);
+        self.skip_comments_until(end);
+
+        self.print_comments(leading_comments, Document::String(self.get_source_slice(start, end)), None)
     }
 
     /// Checks if there's an ignore-next marker before this statement and consumes it.

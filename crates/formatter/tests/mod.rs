@@ -350,6 +350,8 @@ test_case!(class_member_format_ignore_next_hooked_property);
 test_case!(class_member_format_ignore_next_interface_constant);
 test_case!(class_member_format_ignore_next_backed_enum);
 test_case!(class_member_format_ignore_in_nested_anonymous_class);
+test_case!(format_ignore_keeps_preceding_comments);
+test_case!(format_ignore_keeps_preceding_comments_sorted);
 test_case!(align_assignment_like);
 test_case!(align_statement_like);
 test_case!(align_array_like);
