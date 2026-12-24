@@ -533,8 +533,12 @@ fn expand_derived_intersection(
 
                 let mut result = base.clone();
                 if !result.add_intersection_type(additional.clone()) {
-                    return vec![TAtomic::Derived(TDerived::Intersection(intersection.clone()))];
+                    result = additional.clone();
+                    if !result.add_intersection_type(base.clone()) {
+                        return vec![TAtomic::Derived(TDerived::Intersection(intersection.clone()))];
+                    }
                 }
+
                 next_results.push(result);
             }
         }
