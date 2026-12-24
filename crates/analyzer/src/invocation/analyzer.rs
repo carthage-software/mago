@@ -1095,7 +1095,13 @@ where
                     false,
                 );
 
-                infer_parameter_templates_from_default(context, &parameter_type, &default_type, template_result);
+                infer_parameter_templates_from_default(
+                    context,
+                    &parameter_type,
+                    &default_type,
+                    template_result,
+                    !unpacked_arguments.is_empty(),
+                );
             }
 
             let Some(parameter_name) = unused_parameter.get_name() else {

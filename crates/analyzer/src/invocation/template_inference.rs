@@ -1057,6 +1057,7 @@ fn infer_templates_from_input_and_container_types<A>(
                                         input_parameter_type,
                                         &default_type.type_union,
                                         &mut own_bounds,
+                                        true,
                                     );
                                 }
                             }
@@ -1860,6 +1861,7 @@ pub fn infer_parameter_templates_from_default<A>(
     parameter_type: &TUnion,
     default_type: &TUnion,
     template_result: &mut TemplateResult,
+    infer_only_if_new: bool,
 ) where
     A: Arena,
 {
@@ -1868,7 +1870,7 @@ pub fn infer_parameter_templates_from_default<A>(
         parameter_type,
         default_type,
         template_result,
-        InferenceOptions { infer_only_if_new: true, ..Default::default() },
+        InferenceOptions { infer_only_if_new, ..Default::default() },
         &mut Vec::new(),
     );
 }
