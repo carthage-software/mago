@@ -256,7 +256,7 @@ fn parse_position(bytes: &[u8], i: &mut usize, len: usize) -> Option<usize> {
     let start = *i;
     let mut n: usize = 0;
     while *i < len && bytes[*i].is_ascii_digit() {
-        n = n * 10 + (bytes[*i] - b'0') as usize;
+        n = n.saturating_mul(10).saturating_add((bytes[*i] - b'0') as usize);
         *i += 1;
     }
 
@@ -325,7 +325,7 @@ fn parse_star(bytes: &[u8], i: &mut usize, len: usize) -> Option<Option<usize>> 
 fn parse_number(bytes: &[u8], i: &mut usize, len: usize) -> usize {
     let mut n: usize = 0;
     while *i < len && bytes[*i].is_ascii_digit() {
-        n = n * 10 + (bytes[*i] - b'0') as usize;
+        n = n.saturating_mul(10).saturating_add((bytes[*i] - b'0') as usize);
         *i += 1;
     }
 
@@ -723,6 +723,14 @@ mod tests {
 
         assert_eq!(info.placeholder_count, 3);
         assert_eq!(info.required_args, 3);
+    }
+
+    #[test]
+    fn parse_huge_position() {
+        let info = parse_format_string(b"%99999999999999999999$s");
+
+        assert_eq!(info.placeholder_count, 1);
+        assert_eq!(info.required_args, usize::MAX);
     }
 
     #[test]
