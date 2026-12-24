@@ -222,9 +222,10 @@ where
     definitely_initialized.extend(initialized_by_initializers.iter().copied());
 
     // Report uninitialized properties
+    let constructor_end_is_reached = !artifacts.constructors_leaving_before_end.contains(&class_like_metadata.name);
     for (prop_name, prop_metadata) in &uninitialized_properties {
         // prop_name from declaring_property_ids already includes $ prefix
-        if !definitely_initialized.contains(prop_name) {
+        if constructor_end_is_reached && !definitely_initialized.contains(prop_name) {
             // Get the declaring class for this property
             let declaring_class = class_like_metadata.declaring_property_ids.get(prop_name).copied();
             report_uninitialized_property(
