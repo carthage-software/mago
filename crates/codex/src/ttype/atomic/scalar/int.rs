@@ -60,7 +60,9 @@ impl TInteger {
     #[must_use]
     pub const fn normalized(self) -> Self {
         match self {
-            TInteger::From(i64::MIN) | TInteger::To(i64::MAX) => TInteger::Unspecified,
+            TInteger::From(i64::MIN) | TInteger::To(i64::MAX) | TInteger::Range(i64::MIN, i64::MAX) => {
+                TInteger::Unspecified
+            }
             integer => integer,
         }
     }
@@ -74,7 +76,7 @@ impl TInteger {
                 if f == t {
                     TInteger::Literal(f)
                 } else if f < t {
-                    TInteger::Range(f, t)
+                    TInteger::Range(f, t).normalized()
                 } else {
                     TInteger::Unspecified
                 }
