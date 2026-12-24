@@ -438,6 +438,7 @@ where
             has_ending_statements || (!case_actions.is_empty() && !case_actions.contains(ControlAction::None));
 
         let mut case_block_context = original_block_context.clone();
+        copy_condition_assignments(original_block_context, self.block_context, &mut case_block_context);
         let mut condition_assigned_variables = WordSet::default();
 
         let mut case_equality_expression = None;
@@ -538,6 +539,7 @@ where
                 case_condition.analyze(self.context, &mut condition_context, self.artifacts)?;
                 condition_assigned_variables =
                     copy_condition_assignments(original_block_context, &condition_context, &mut case_block_context);
+                copy_condition_assignments(original_block_context, &condition_context, self.block_context);
             } else {
                 case_condition.analyze(self.context, self.block_context, self.artifacts)?;
                 condition_assigned_variables =
