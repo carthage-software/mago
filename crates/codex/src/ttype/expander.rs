@@ -504,19 +504,23 @@ fn expand_derived_intersection(
         expand_union(codebase, &mut expanded_intersection, options);
 
         let mut next_results = Vec::with_capacity(results.len() * expanded_intersection.types.len());
-        for base in results {
+        for base in &results {
             for additional in expanded_intersection.types.as_ref() {
+                let base_traversable = crate::ttype::iterable_beside_object_as_traversable(base, additional);
+                let base = base_traversable.as_ref().unwrap_or(base);
+                let additional_traversable = crate::ttype::iterable_beside_object_as_traversable(additional, base);
+                let additional = additional_traversable.as_ref().unwrap_or(additional);
                 if let Some(string) = base.intersect_strings(additional) {
                     next_results.push(string);
                     continue;
                 }
 
-                if let Some(open_shape) = open_shape_from_intersection(&base, additional) {
+                if let Some(open_shape) = open_shape_from_intersection(base, additional) {
                     next_results.push(open_shape);
                     continue;
                 }
 
-                if let (TAtomic::Array(base_array), TAtomic::Array(additional_array)) = (&base, additional)
+                if let (TAtomic::Array(base_array), TAtomic::Array(additional_array)) = (base, additional)
                     && !base_array.has_known_shape()
                     && !additional_array.has_known_shape()
                 {

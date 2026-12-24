@@ -1215,6 +1215,31 @@ fn add_unequal_union_type_inner(
     base_type
 }
 
+/// An object rules out the array half of `iterable`, so `iterable<K, V>&A` is `Traversable<K, V>&A`.
+pub(crate) fn iterable_beside_object_as_traversable(atomic: &TAtomic, other: &TAtomic) -> Option<TAtomic> {
+    let TAtomic::Iterable(iterable) = atomic else {
+        return None;
+    };
+
+    let is_object =
+        |atomic: &TAtomic| matches!(atomic, TAtomic::Object(_) | TAtomic::Reference(TReference::Symbol { .. }));
+    let other_is_object = is_object(other)
+        || matches!(other, TAtomic::GenericParameter(parameter)
+            if !parameter.constraint.types.is_empty() && parameter.constraint.types.iter().all(is_object));
+
+    if !other_is_object {
+        return None;
+    }
+
+    let mut traversable = TNamedObject::new_with_type_parameters(
+        word("Traversable"),
+        Some(vec![(*iterable.key_type).clone(), (*iterable.value_type).clone()]),
+    );
+    traversable.intersection_types = iterable.intersection_types.clone().map(Box::new);
+
+    Some(TAtomic::Object(TObject::Named(traversable)))
+}
+
 #[must_use]
 pub fn intersect_union_types(type_1: &TUnion, type_2: &TUnion, codebase: &CodebaseMetadata) -> Option<TUnion> {
     if type_1 == type_2 {

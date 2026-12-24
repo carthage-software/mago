@@ -665,14 +665,18 @@ fn intersect_unions(left: TUnion, right: TUnion, ttype: &Type<'_>) -> Result<TUn
     let left_types = left.types.into_owned();
     let right_types = right.types.into_owned();
     let mut intersection_types = vec![];
-    for left_type in left_types {
+    for left_type in &left_types {
         for right_type in &right_types {
+            let left_traversable = iterable_beside_object_as_traversable(left_type, right_type);
+            let left_type = left_traversable.as_ref().unwrap_or(left_type);
+            let right_traversable = iterable_beside_object_as_traversable(right_type, left_type);
+            let right_type = right_traversable.as_ref().unwrap_or(right_type);
             if let Some(string) = left_type.intersect_strings(right_type) {
                 intersection_types.push(string);
                 continue;
             }
 
-            if let Some(open_shape) = open_shape_from_intersection(&left_type, right_type) {
+            if let Some(open_shape) = open_shape_from_intersection(left_type, right_type) {
                 intersection_types.push(open_shape);
                 continue;
             }
