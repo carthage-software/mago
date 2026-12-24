@@ -1338,14 +1338,20 @@ fn scrape_type_properties(
 
                 if matches!(existing_symbol_kind, SymbolKind::Class) {
                     // remove subclasses
-                    if codebase.is_instance_of(existing_name.as_bytes(), fq_class_name.as_bytes()) {
+                    if !named_object.is_static
+                        && codebase.is_instance_of(existing_name.as_bytes(), fq_class_name.as_bytes())
+                    {
                         types_to_remove.push(*key);
+                        continue;
+                    }
+
+                    if existing_object.is_static {
                         continue;
                     }
 
                     if is_class {
                         // if covered by a parent class
-                        if codebase.class_extends(fq_class_name.as_bytes(), existing_name.as_bytes()) {
+                        if codebase.is_instance_of(fq_class_name.as_bytes(), existing_name.as_bytes()) {
                             return;
                         }
                     } else if is_interface {
@@ -1355,12 +1361,15 @@ fn scrape_type_properties(
                         }
                     }
                 } else if matches!(existing_symbol_kind, SymbolKind::Interface) {
-                    if codebase.class_implements(existing_name.as_bytes(), fq_class_name.as_bytes()) {
+                    if !named_object.is_static
+                        && codebase.class_implements(existing_name.as_bytes(), fq_class_name.as_bytes())
+                    {
                         types_to_remove.push(*key);
                         continue;
                     }
 
-                    if (is_class || is_interface)
+                    if !existing_object.is_static
+                        && (is_class || is_interface)
                         && codebase.class_implements(fq_class_name.as_bytes(), existing_name.as_bytes())
                     {
                         return;
