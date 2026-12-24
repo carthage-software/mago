@@ -257,8 +257,12 @@ where
                 .is_some_and(|id| self.running_else_context.locals.get(id).is_some_and(|t| t.is_never()))
             || {
                 let mut final_else_context = original_context.clone();
-                let final_else_clauses: Vec<_> =
-                    final_else_context.clauses.iter().map(|c| (**c).clone()).chain(self.negated_clauses).collect();
+                let final_else_clauses: Vec<_> = final_else_context
+                    .clauses
+                    .iter()
+                    .map(|c| (**c).clone())
+                    .chain(self.negated_clauses.iter().cloned())
+                    .collect();
 
                 let mut final_else_referenced_ids = WordSet::default();
                 let (reconcilable_types, _) = mago_algebra::find_satisfying_assignments(
@@ -293,6 +297,8 @@ where
                     self.block_context.locals.insert(*variable_id, Rc::clone(variable_type));
                 }
             }
+
+            self.block_context.clauses.extend(self.negated_clauses.into_iter().map(Rc::new));
         }
 
         let mut possibly_redefined_vars = self.possibly_redefined_variables.unwrap_or_default();
