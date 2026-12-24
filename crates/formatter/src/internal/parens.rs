@@ -686,7 +686,7 @@ where
 
         !matches!(
             expression,
-            Expression::Literal(_)
+            Expression::Literal(Literal::String(_) | Literal::True(_) | Literal::False(_) | Literal::Null(_))
                 | Expression::Array(_)
                 | Expression::LegacyArray(_)
                 | Expression::ArrayAccess(_)
@@ -713,7 +713,7 @@ where
 
         !matches!(
             expression,
-            Expression::Literal(_)
+            Expression::Literal(Literal::String(_) | Literal::True(_) | Literal::False(_) | Literal::Null(_))
                 | Expression::Array(_)
                 | Expression::LegacyArray(_)
                 | Expression::ArrayAccess(_)
