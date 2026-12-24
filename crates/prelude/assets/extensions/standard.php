@@ -3809,7 +3809,7 @@ function array_count_values(array $array): array {}
  * @template K as array-key
  * @template V
  *
- * @param array<array-key, array<K, V>|object>|list<array<K,V>|object> $array
+ * @param array<array-key, array<K, V>|object|null>|list<array<K,V>|object|null> $array
  * @param K|null $column_key
  * @param K|null $index_key
  *
