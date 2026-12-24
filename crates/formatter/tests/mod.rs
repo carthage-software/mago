@@ -268,6 +268,7 @@ test_case!(indent_binary_expression_continuation);
 test_case!(preserve_breaking_parameter_list_promoted_properties);
 test_case!(hooks_always_break);
 test_case!(inline_abstract_property_hooks);
+test_case!(inline_abstract_property_hooks_with_comments);
 test_case!(do_not_inline_abstract_property_hooks);
 test_case!(comments_are_preserved);
 test_case!(array_comment);
