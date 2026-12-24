@@ -4361,6 +4361,7 @@ test_case!(sprintf_positional_and_star_formats);
 test_case!(sprintf_positional_star_formats);
 test_case!(template_bound_beside_iterable_of_it);
 test_case!(self_bounded_class_template);
+test_case!(conditional_property_type_of_generic_instance);
 test_case!(
     throws_intersected_nullable_alias,
     mago_analyzer::settings::Settings { check_throws: true, ..Default::default() }

@@ -14,6 +14,7 @@ use mago_codex::metadata::property::PropertyMetadata;
 use mago_codex::metadata::ttype::TypeMetadata;
 use mago_codex::misc::GenericParent;
 use mago_codex::ttype::TType;
+use mago_codex::ttype::TypeRef;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
@@ -1425,30 +1426,42 @@ where
             }
         }
 
+        let options = TypeExpansionOptions {
+            self_class: Some(declaring_class_id),
+            static_class_type: StaticClassType::Object(object.clone()),
+            ..Default::default()
+        };
+
+        let TObject::Named(named_object) = object else {
+            expander::expand_union(context.codebase, ty, &options);
+            return;
+        };
+
+        if declaring_class_metadata.template_types.is_empty() {
+            expander::expand_union(context.codebase, ty, &options);
+            return;
+        }
+
         expander::expand_union(
             context.codebase,
             ty,
-            &TypeExpansionOptions {
-                self_class: Some(declaring_class_id),
-                static_class_type: StaticClassType::Object(object.clone()),
-                ..Default::default()
-            },
+            &TypeExpansionOptions { preserve_template_conditionals: true, ..options.clone() },
         );
 
-        if !declaring_class_metadata.template_types.is_empty()
-            && let TObject::Named(named_object) = object
-        {
-            *ty = localize_property_type(
-                context,
-                ty,
-                named_object.get_type_parameters().unwrap_or_default(),
-                if class_id.as_bytes().eq_ignore_ascii_case(declaring_class_id.as_bytes()) {
-                    declaring_class_metadata
-                } else {
-                    context.codebase.get_class_like(class_id.as_bytes()).unwrap_or(declaring_class_metadata)
-                },
-                declaring_class_metadata,
-            );
+        *ty = localize_property_type(
+            context,
+            ty,
+            named_object.get_type_parameters().unwrap_or_default(),
+            if class_id.as_bytes().eq_ignore_ascii_case(declaring_class_id.as_bytes()) {
+                declaring_class_metadata
+            } else {
+                context.codebase.get_class_like(class_id.as_bytes()).unwrap_or(declaring_class_metadata)
+            },
+            declaring_class_metadata,
+        );
+
+        if ty.any_child_node(|node| matches!(node, TypeRef::Atomic(TAtomic::Conditional(_)))) {
+            expander::expand_union(context.codebase, ty, &options);
         }
     };
 
