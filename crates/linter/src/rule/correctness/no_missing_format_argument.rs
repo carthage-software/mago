@@ -231,17 +231,16 @@ fn parse_format_string(format_str: &[u8]) -> FormatInfo {
 
         placeholder_count += 1;
 
-        let pos = parse_position(bytes, &mut i, len);
-        if let Some(p) = pos {
-            has_positional = true;
-            if p > max_position {
-                max_position = p;
+        let position = parse_position(bytes, &mut i, len);
+        let [width, precision] = skip_format_spec(bytes, &mut i, len);
+        for argument in [width, precision, Some(position)].into_iter().flatten() {
+            if let Some(p) = argument {
+                has_positional = true;
+                max_position = max_position.max(p);
+            } else {
+                seq_count += 1;
             }
-        } else {
-            seq_count += 1;
         }
-
-        skip_format_spec(bytes, &mut i, len);
     }
 
     let required_args = if has_positional { max_position.max(seq_count) } else { seq_count };
@@ -271,10 +270,10 @@ fn parse_position(bytes: &[u8], i: &mut usize, len: usize) -> Option<usize> {
     None
 }
 
-fn skip_format_spec(bytes: &[u8], i: &mut usize, len: usize) {
+fn skip_format_spec(bytes: &[u8], i: &mut usize, len: usize) -> [Option<Option<usize>>; 2] {
     loop {
         if *i >= len {
-            return;
+            return [None, None];
         }
 
         match bytes[*i] {
@@ -284,17 +283,20 @@ fn skip_format_spec(bytes: &[u8], i: &mut usize, len: usize) {
             b'\'' => {
                 *i += 2;
                 if *i > len {
-                    return;
+                    return [None, None];
                 }
             }
             _ => break,
         }
     }
 
+    let width = parse_star(bytes, i, len);
     parse_number(bytes, i, len);
 
+    let mut precision = None;
     if *i < len && bytes[*i] == b'.' {
         *i += 1;
+        precision = parse_star(bytes, i, len);
         parse_number(bytes, i, len);
     }
 
@@ -307,6 +309,17 @@ fn skip_format_spec(bytes: &[u8], i: &mut usize, len: usize) {
             _ => {}
         }
     }
+
+    [width, precision]
+}
+
+fn parse_star(bytes: &[u8], i: &mut usize, len: usize) -> Option<Option<usize>> {
+    if *i < len && bytes[*i] == b'*' {
+        *i += 1;
+        return Some(parse_position(bytes, i, len));
+    }
+
+    None
 }
 
 fn parse_number(bytes: &[u8], i: &mut usize, len: usize) -> usize {
@@ -434,6 +447,30 @@ mod tests {
             <?php
 
             $result = sprintf('Hello %s, you have %d messages', $name);
+        "},
+    }
+
+    test_lint_failure! {
+        name = sprintf_missing_star_width_argument,
+        rule = NoMissingFormatArgumentRule,
+        count = 2,
+        code = indoc! {r"
+            <?php
+
+            $a = sprintf('%*d', 5);
+            $b = sprintf('%1$*2$d', 5);
+        "},
+    }
+
+    test_lint_success! {
+        name = sprintf_star_width_arguments_provided,
+        rule = NoMissingFormatArgumentRule,
+        code = indoc! {r"
+            <?php
+
+            $a = sprintf('%*d', 5, 42);
+            $b = sprintf('%1$*2$d', 42, 5);
+            $c = sprintf('%.*f', 2, 1.5);
         "},
     }
 
@@ -685,6 +722,22 @@ mod tests {
         let info = parse_format_string(b"%.2f %5.2f %.0d");
 
         assert_eq!(info.placeholder_count, 3);
+        assert_eq!(info.required_args, 3);
+    }
+
+    #[test]
+    fn parse_star_width_and_precision() {
+        let info = parse_format_string(b"%*d %.*f %*.*s");
+
+        assert_eq!(info.placeholder_count, 3);
+        assert_eq!(info.required_args, 7);
+    }
+
+    #[test]
+    fn parse_positional_star_width_and_precision() {
+        let info = parse_format_string(b"%1$*2$d %1$.*3$f");
+
+        assert_eq!(info.placeholder_count, 2);
         assert_eq!(info.required_args, 3);
     }
 
