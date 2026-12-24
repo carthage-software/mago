@@ -4360,6 +4360,8 @@ test_case!(min_max_of_array_cover_every_element);
 test_case!(sprintf_positional_and_star_formats);
 test_case!(sprintf_positional_star_formats);
 test_case!(template_bound_beside_iterable_of_it);
+test_case!(self_bounded_class_template);
+test_case!(self_bounded_class_template_violation, expected_issue_counts = [("invalid-template-parameter", 1)]);
 test_case!(unpacked_string_keys_into_builtin_variadic);
 test_case!(closure_parameter_null_default_keeps_null);
 test_case!(docblock_callable_reference_parameters);

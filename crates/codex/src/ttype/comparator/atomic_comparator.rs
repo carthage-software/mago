@@ -103,6 +103,16 @@ pub fn is_contained_by(
         return true;
     }
 
+    if let (TAtomic::GenericParameter(input_generic), TAtomic::GenericParameter(container_generic)) =
+        (input_type_part, container_type_part)
+        && input_generic.parameter_name == container_generic.parameter_name
+        && input_generic.defining_entity == container_generic.defining_entity
+        && input_generic.intersection_types.is_none()
+        && container_generic.intersection_types.is_none()
+    {
+        return true;
+    }
+
     // Handle TAtomic::Alias - expand both input and container
     if let TAtomic::Alias(alias) = container_type_part {
         let Some(container_union) = alias.resolve(codebase) else {
@@ -557,14 +567,6 @@ pub fn is_contained_by(
     if let TAtomic::GenericParameter(container_generic) = container_type_part
         && let TAtomic::GenericParameter(input_generic) = input_type_part
     {
-        if input_generic.parameter_name == container_generic.parameter_name
-            && input_generic.defining_entity == container_generic.defining_entity
-            && input_generic.intersection_types.is_none()
-            && container_generic.intersection_types.is_none()
-        {
-            return true;
-        }
-
         if (input_generic.parameter_name == container_generic.parameter_name
             && input_generic.defining_entity == container_generic.defining_entity)
             || is_forwarded_template_parameter(codebase, input_generic, container_generic)

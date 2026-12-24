@@ -167,7 +167,7 @@ fn replace_erased_template_arguments(input_type: &TUnion, container_type: &TUnio
             continue;
         };
 
-        let Some(input_parameters) = input_type.types.iter().find_map(|input_atomic| {
+        let Some(input_parameters) = input_type.types.iter().flat_map(atomic_with_its_bound).find_map(|input_atomic| {
             let TAtomic::Object(TObject::Named(input_object)) = input_atomic else {
                 return None;
             };
@@ -191,6 +191,15 @@ fn replace_erased_template_arguments(input_type: &TUnion, container_type: &TUnio
     }
 
     replaced.then_some(relaxed)
+}
+
+fn atomic_with_its_bound(atomic: &TAtomic) -> impl Iterator<Item = &TAtomic> {
+    let bound = match atomic {
+        TAtomic::GenericParameter(parameter) => parameter.constraint.types.as_ref(),
+        _ => &[],
+    };
+
+    std::iter::once(atomic).chain(bound)
 }
 
 #[inline]
