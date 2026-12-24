@@ -4390,6 +4390,7 @@ test_case!(array_filter_reads_its_mode_by_name);
 test_case!(sprintf_of_values_that_never_print_empty);
 test_case!(interface_has_the_mixins_of_its_parent_interfaces);
 test_case!(variadic_override_does_not_take_a_fixed_parent_parameter_type);
+test_case!(constructor_is_held_to_the_abstract_ancestor_only);
 test_case!(
     throws_intersected_nullable_alias,
     mago_analyzer::settings::Settings { check_throws: true, ..Default::default() }
