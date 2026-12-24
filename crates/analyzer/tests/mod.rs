@@ -4388,6 +4388,7 @@ test_case!(mb_internal_encoding_setter_returns_true);
 test_case!(rand_with_union_bounds);
 test_case!(array_filter_reads_its_mode_by_name);
 test_case!(sprintf_of_values_that_never_print_empty);
+test_case!(interface_has_the_mixins_of_its_parent_interfaces);
 test_case!(
     throws_intersected_nullable_alias,
     mago_analyzer::settings::Settings { check_throws: true, ..Default::default() }
