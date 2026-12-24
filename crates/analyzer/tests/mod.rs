@@ -4396,6 +4396,11 @@ test_case!(reflection_class_constant_value_is_a_constant_value);
 test_case!(unary_operators_keep_docblock_origin);
 test_case!(variadic_takes_the_rest_of_an_unpacked_open_list);
 test_case!(private_method_of_the_calling_class_wins_on_subclass_objects);
+test_case!(unreadable_mixin_property_is_read_through_the_getter, {
+    let mut settings = default_test_settings();
+    settings.version = mago_php_version::PHPVersion::PHP84;
+    settings
+});
 test_case!(
     throws_intersected_nullable_alias,
     mago_analyzer::settings::Settings { check_throws: true, ..Default::default() }
