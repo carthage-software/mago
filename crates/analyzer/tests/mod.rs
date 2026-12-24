@@ -4359,6 +4359,7 @@ test_case!(array_keys_with_filter_value);
 test_case!(min_max_of_array_cover_every_element);
 test_case!(sprintf_positional_and_star_formats);
 test_case!(sprintf_positional_star_formats);
+test_case!(template_bound_beside_iterable_of_it);
 test_case!(unpacked_string_keys_into_builtin_variadic);
 test_case!(closure_parameter_null_default_keeps_null);
 test_case!(docblock_callable_reference_parameters);

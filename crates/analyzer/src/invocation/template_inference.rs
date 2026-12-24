@@ -1951,6 +1951,20 @@ fn resolve_atomic_unbound_templates(atomic: &TAtomic) -> TAtomic {
             };
             TAtomic::Callable(new_callable)
         }
+        TAtomic::Iterable(iterable) => {
+            let mut iterable = iterable.clone();
+            let key_type = resolve_unbound_templates_to_constraints(iterable.get_key_type());
+            let value_type = resolve_unbound_templates_to_constraints(iterable.get_value_type());
+            *iterable.get_key_type_mut() = key_type;
+            *iterable.get_value_type_mut() = value_type;
+            TAtomic::Iterable(iterable)
+        }
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Generic { kind, constraint, .. })) => {
+            TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType {
+                kind: *kind,
+                constraint: Arc::clone(constraint),
+            }))
+        }
         // Free templates may bind to any argument, so an invariant one accepts whatever fits its constraint.
         TAtomic::Object(TObject::Named(named)) if named.type_parameters.is_some() => {
             let mut named = named.clone();
