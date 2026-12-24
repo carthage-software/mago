@@ -42,3 +42,13 @@ interface SelfBoundedBoxRepository
     /** @param class-string<M> $class */
     public function find(string $class): void;
 }
+
+/**
+ * @template Q of SelfBoundedBox<Q&Countable>
+ *
+ * @param Q $box
+ */
+function self_bounded_function_template(SelfBoundedBox $box): Countable
+{
+    return $box->get();
+}
