@@ -102,11 +102,7 @@ where
             }
 
             // Output the preserved source for this region
-            let preserved = f.get_source_slice(region.start, region.end);
-            parts.push(Document::String(preserved));
-
-            // Skip comments within the region
-            f.skip_comments_until(region.end);
+            parts.push(f.print_preserved_source(region.start, region.end));
 
             // Skip all statements that fall within this region
             while i < stmts.len() && stmts[i].span().end.offset <= region.end {
@@ -138,11 +134,7 @@ where
 
             // Preserve the marker comment and statement as-is
             let stmt_end = stmt.span().end.offset;
-            let preserved = f.get_source_slice(marker_start, stmt_end);
-            parts.push(Document::String(preserved));
-
-            // Skip comments within the preserved region
-            f.skip_comments_until(stmt_end);
+            parts.push(f.print_preserved_source(marker_start, stmt_end));
 
             i += 1;
 
