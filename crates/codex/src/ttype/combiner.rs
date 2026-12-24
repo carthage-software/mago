@@ -1279,6 +1279,15 @@ fn scrape_type_properties(
             return;
         }
 
+        if intersection_types.is_some() {
+            let members = intersection_member_ids(named_object);
+            if combination.value_types.values().any(|existing| {
+                matches!(existing, TAtomic::Object(TObject::Named(existing)) if existing.has_intersection_types() && intersection_member_ids(existing) == members)
+            }) {
+                return;
+            }
+        }
+
         let Some(symbol_type) = codebase.symbols.get_kind(fq_class_name) else {
             combination.value_types.insert(atomic.get_id(), atomic);
             return;
@@ -1911,6 +1920,17 @@ fn combine_string_scalars(s1: &TString, s2: TString) -> TString {
     }
 }
 
+fn intersection_member_ids(object: &TNamedObject) -> Vec<Word> {
+    let mut head = object.clone();
+    head.intersection_types = None;
+
+    let mut members: Vec<Word> = std::iter::once(TAtomic::Object(TObject::Named(head)).get_id())
+        .chain(object.get_intersection_types().into_iter().flatten().map(TAtomic::get_id))
+        .collect();
+    members.sort_unstable();
+    members
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -1921,6 +1941,33 @@ mod tests {
     use crate::ttype::atomic::array::list::TList;
     use crate::ttype::atomic::callable::TCallableSignature;
     use crate::ttype::atomic::scalar::TScalar;
+
+    #[test]
+    fn intersections_in_another_order_combine() {
+        let codebase = CodebaseMetadata::default();
+        let intersection = |names: &[&str]| {
+            let mut head = TNamedObject::new(word(names[0]));
+            head.intersection_types = Some(Box::new(
+                names[1..].iter().map(|name| TAtomic::Object(TObject::Named(TNamedObject::new(word(name))))).collect(),
+            ));
+
+            TAtomic::Object(TObject::Named(head))
+        };
+
+        let combined = combine(
+            vec![intersection(&["A", "Data"]), intersection(&["Data", "A"])],
+            &codebase,
+            CombinerOptions::default(),
+        );
+        assert_eq!(combined, vec![intersection(&["A", "Data"])]);
+
+        let combined = combine(
+            vec![intersection(&["Data", "A", "B"]), intersection(&["Data", "B", "A"]), intersection(&["A", "B"])],
+            &codebase,
+            CombinerOptions::default(),
+        );
+        assert_eq!(combined.len(), 2);
+    }
 
     #[test]
     fn partial_callable_names_survive_union_equality_shortcuts() {
