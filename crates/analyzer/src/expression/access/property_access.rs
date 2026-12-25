@@ -305,11 +305,11 @@ where
     A: Arena,
 {
     let is_this = matches!(object, Expression::Variable(Variable::Direct(var)) if var.name == b"$this");
-    if artifacts.editor.is_some() {
-        super::record_cached_receiver(context, block_context, artifacts, object)?;
-        if let ClassLikeMemberSelector::Expression(selector) = property_selector {
-            super::record_cached_receiver(context, block_context, artifacts, selector.expression)?;
-        }
+    super::record_cached_receiver(context, block_context, artifacts, object)?;
+    if artifacts.editor.is_some()
+        && let ClassLikeMemberSelector::Expression(selector) = property_selector
+    {
+        super::record_cached_receiver(context, block_context, artifacts, selector.expression)?;
     }
 
     let selector_type = match property_selector {

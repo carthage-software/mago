@@ -3314,6 +3314,7 @@ test_case!(loop_growing_float_is_widened);
 test_case!(switch_without_default_narrows_after_exiting_cases);
 test_case!(negated_instanceof_static_keeps_open_class);
 test_case!(unset_property_forgets_memoized_method_result);
+test_case!(memoized_property_receiver_nullability);
 test_case!(new_without_constructor_keeps_template_bound);
 test_case!(array_access_write_pins_open_type_arguments);
 test_case!(conditional_on_closure_is_decided_for_non_closures);
