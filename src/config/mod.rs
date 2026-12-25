@@ -565,17 +565,8 @@ impl Configuration {
     ///
     /// This prevents global configuration files from overriding project-local configuration.
     fn find_config_files(root_dir: &Path, fallback_roots: &[Option<PathBuf>]) -> Option<(PathBuf, ConfigFormat)> {
-        let config_files = [CONFIGURATION_FILE_NAME, CONFIGURATION_DIST_FILE_NAME];
-
-        for name in config_files.iter() {
-            for format in ConfigFormat::ALL.iter() {
-                for ext in format.extensions() {
-                    let candidate = root_dir.join(format!("{name}.{ext}"));
-                    if candidate.exists() {
-                        return Some((candidate, *format));
-                    }
-                }
-            }
+        if let Some(found) = Self::find_project_config_file(root_dir) {
+            return Some(found);
         }
 
         for root in fallback_roots.iter().flatten() {
@@ -590,6 +581,20 @@ impl Configuration {
         }
 
         None
+    }
+
+    /// The project's own `mago.<ext>`, or else its `mago.dist.<ext>`, in `root_dir`.
+    pub(crate) fn find_project_config_file(root_dir: &Path) -> Option<(PathBuf, ConfigFormat)> {
+        Self::project_config_candidates(root_dir).find(|(candidate, _)| candidate.exists())
+    }
+
+    /// Every path [`find_project_config_file`](Self::find_project_config_file) checks, in order.
+    pub(crate) fn project_config_candidates(root_dir: &Path) -> impl Iterator<Item = (PathBuf, ConfigFormat)> + '_ {
+        [CONFIGURATION_FILE_NAME, CONFIGURATION_DIST_FILE_NAME].into_iter().flat_map(move |name| {
+            ConfigFormat::ALL.iter().flat_map(move |format| {
+                format.extensions().iter().map(move |ext| (root_dir.join(format!("{name}.{ext}")), *format))
+            })
+        })
     }
 
     /// Apply environment-variable overrides for the small set of documented top-level
