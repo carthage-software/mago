@@ -384,6 +384,7 @@ test_case!(null_type_hint_question_reorders_null_last);
 test_case!(comment_placement_binary);
 test_case!(comment_placement_conditional);
 test_case!(comment_placement_conditional_preserve);
+test_case!(conditional_line_comments);
 test_case!(comment_placement_elvis_chain);
 test_case!(comment_placement_nested_left_chain);
 test_case!(unary_prefix_block_comment);
