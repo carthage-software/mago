@@ -307,6 +307,7 @@ where
                 context,
                 class_like_metadata,
                 Some(function_like_metadata),
+                &mut Vec::new(),
             ))))
         });
     }
@@ -975,7 +976,7 @@ where
         let expression_id = if property_metadata.flags.is_static() {
             concat_word!(class_like_metadata.name.as_bytes(), b"::$", raw_property_name)
         } else {
-            let this_type = get_this_type(context, class_like_metadata, function_like_metadata);
+            let this_type = get_this_type(context, class_like_metadata, function_like_metadata, &mut Vec::new());
 
             property_type = Cow::Owned(localize_property_type(
                 context,
@@ -1035,6 +1036,7 @@ pub fn get_this_type<A>(
     context: &Context<'_, '_, A>,
     class_like_metadata: &ClassLikeMetadata,
     function_like_metadata: Option<&FunctionLikeMetadata>,
+    requiring: &mut Vec<Word>,
 ) -> TObject
 where
     A: Arena,
@@ -1044,12 +1046,18 @@ where
     }
 
     let mut intersections = vec![];
+    requiring.push(class_like_metadata.name);
     for required_interface in &class_like_metadata.require_implements {
         let Some(interface_metadata) = context.codebase.get_interface(required_interface.as_bytes()) else {
             continue;
         };
 
-        let TObject::Named(mut interface_type) = get_this_type(context, interface_metadata, function_like_metadata)
+        if requiring.contains(&interface_metadata.name) {
+            continue;
+        }
+
+        let TObject::Named(mut interface_type) =
+            get_this_type(context, interface_metadata, function_like_metadata, requiring)
         else {
             continue;
         };
@@ -1069,7 +1077,12 @@ where
             continue;
         };
 
-        let TObject::Named(mut parent_type) = get_this_type(context, parent_class_metadata, function_like_metadata)
+        if requiring.contains(&parent_class_metadata.name) {
+            continue;
+        }
+
+        let TObject::Named(mut parent_type) =
+            get_this_type(context, parent_class_metadata, function_like_metadata, requiring)
         else {
             continue;
         };
@@ -1083,6 +1096,7 @@ where
             intersections.extend(*parent_intersections);
         }
     }
+    requiring.pop();
 
     let mut type_parameters = vec![];
     for (template_name, template) in &class_like_metadata.template_types {

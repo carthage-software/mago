@@ -644,7 +644,7 @@ where
                 && (current.name == called_on_class_metadata.name
                     || current.has_parent(called_on_class_metadata.name)) =>
         {
-            StaticClassType::Object(get_metadata_object(context, current, current))
+            StaticClassType::Object(get_metadata_object(context, current, current, &mut Vec::new()))
         }
         _ => get_static_class_type(
             context,
@@ -699,7 +699,7 @@ where
     if let Some(current_class_metadata) = current_class_metadata
         && classname.is_relative()
     {
-        let object = get_metadata_object(context, current_class_metadata, current_class_metadata);
+        let object = get_metadata_object(context, current_class_metadata, current_class_metadata, &mut Vec::new());
 
         StaticClassType::Object(object)
     } else if let ResolutionOrigin::SpecificClassLikeString(class_string) = &classname.origin {
@@ -732,6 +732,7 @@ fn get_metadata_object<'ctx, A>(
     context: &Context<'ctx, '_, A>,
     class_like_metadata: &'ctx ClassLikeMetadata,
     current_class_metadata: &'ctx ClassLikeMetadata,
+    requiring: &mut Vec<Word>,
 ) -> TObject
 where
     A: Arena,
@@ -741,13 +742,18 @@ where
     }
 
     let mut intersections = vec![];
+    requiring.push(class_like_metadata.name);
     for required_interface in &class_like_metadata.require_implements {
         let Some(interface_metadata) = context.codebase.get_interface(required_interface.as_bytes()) else {
             continue;
         };
 
+        if requiring.contains(&interface_metadata.name) {
+            continue;
+        }
+
         let TObject::Named(mut interface_type) =
-            get_metadata_object(context, interface_metadata, current_class_metadata)
+            get_metadata_object(context, interface_metadata, current_class_metadata, requiring)
         else {
             continue;
         };
@@ -767,8 +773,12 @@ where
             continue;
         };
 
+        if requiring.contains(&parent_class_metadata.name) {
+            continue;
+        }
+
         let TObject::Named(mut parent_type) =
-            get_metadata_object(context, parent_class_metadata, current_class_metadata)
+            get_metadata_object(context, parent_class_metadata, current_class_metadata, requiring)
         else {
             continue;
         };
@@ -782,6 +792,7 @@ where
             intersections.extend(*parent_intersections);
         }
     }
+    requiring.pop();
 
     TObject::Named(TNamedObject {
         name: class_like_metadata.original_name,
