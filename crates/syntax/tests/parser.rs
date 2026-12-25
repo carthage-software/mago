@@ -1932,4 +1932,27 @@ mod semantics {
         assert!(program.errors.is_empty(), "{:?}", program.errors);
         assert_eq!(program.statements.get(1).map(|statement| statement.span().start.offset), Some(6));
     }
+
+    #[test]
+    fn deep_type_hints_and_nested_variables_stop_at_the_recursion_limit() {
+        let spawned = std::thread::Builder::new().stack_size(128 * 1024 * 1024).spawn(|| {
+            for code in [
+                format!("<?php function f({}int{} $x) {{}}", "(".repeat(100_000), ")".repeat(100_000)),
+                format!("<?php function f({}int $x) {{}}", "?".repeat(100_000)),
+                format!("<?php echo {}x;", "$".repeat(100_000)),
+            ] {
+                let arena = LocalArena::new();
+                let file = File::ephemeral(Cow::Borrowed(b"deep_nesting".as_slice()), Cow::Owned(code.into_bytes()));
+                let program = parse_file(&arena, &file);
+
+                assert!(
+                    program.errors.iter().any(|error| matches!(error, ParseError::RecursionLimitExceeded(_))),
+                    "{:?}",
+                    program.errors
+                );
+            }
+        });
+
+        assert!(spawned.expect("failed to spawn parser thread").join().is_ok(), "parser thread failed");
+    }
 }

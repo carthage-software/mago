@@ -38,6 +38,10 @@ where
     }
 
     pub(crate) fn parse_type_hint(&mut self) -> Result<Hint<'arena>, ParseError> {
+        self.nested(Self::parse_type_hint_inner)
+    }
+
+    fn parse_type_hint_inner(&mut self) -> Result<Hint<'arena>, ParseError> {
         let token = self.stream.lookahead(0)?.ok_or_else(|| self.stream.unexpected(None, &[]))?;
 
         let hint = match &token.kind {

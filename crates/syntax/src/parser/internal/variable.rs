@@ -69,7 +69,7 @@ where
     pub(crate) fn parse_nested_variable(&mut self) -> Result<NestedVariable<'arena>, ParseError> {
         Ok(NestedVariable {
             dollar: self.stream.eat_span(T!["$"])?,
-            variable: self.arena.alloc(self.parse_variable()?),
+            variable: self.arena.alloc(self.nested(Self::parse_variable)?),
         })
     }
 }
