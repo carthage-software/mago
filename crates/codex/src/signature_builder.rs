@@ -1,7 +1,14 @@
+use std::hash::BuildHasher;
+
+use foldhash::fast::FixedState;
+use memchr::memmem;
+
 use mago_database::file::File;
 use mago_fingerprint::FingerprintOptions;
 use mago_fingerprint::Fingerprintable;
 use mago_names::ResolvedNames;
+use mago_span::HasSpan;
+use mago_syntax::comments::docblock::PrecedingDocblocks;
 use mago_syntax::cst::Class;
 use mago_syntax::cst::ClassLikeConstant;
 use mago_syntax::cst::Constant;
@@ -11,11 +18,15 @@ use mago_syntax::cst::EnumCaseItem;
 use mago_syntax::cst::Function;
 use mago_syntax::cst::Interface;
 use mago_syntax::cst::Method;
+use mago_syntax::cst::Namespace;
 use mago_syntax::cst::Program;
 use mago_syntax::cst::Property;
 use mago_syntax::cst::PropertyItem;
 use mago_syntax::cst::Trait;
 use mago_syntax::cst::Trivia;
+use mago_syntax::cst::Use;
+use mago_syntax::cst::UseItem;
+use mago_syntax::cst::UseItems;
 use mago_syntax::walker::MutWalker;
 use mago_word::ascii_lowercase_constant_name_word;
 use mago_word::ascii_lowercase_word;
@@ -54,6 +65,9 @@ struct SignatureBuilder<'arena> {
     resolved_names: &'arena ResolvedNames<'arena>,
     fingerprint_options: FingerprintOptions<'arena>,
     sig_only_options: FingerprintOptions<'arena>,
+    trivia: &'arena [Trivia<'arena>],
+    /// The alias of each class import, with a hash of the import.
+    imports: Vec<(&'arena [u8], u64)>,
     class_stack: Vec<DefSignatureNode>,
     ast_nodes: Vec<DefSignatureNode>,
 }
@@ -63,7 +77,41 @@ impl<'arena> SignatureBuilder<'arena> {
         let fingerprint_options = FingerprintOptions::default().with_trivia_context(trivia);
         let sig_only_options = FingerprintOptions { signature_only: true, ..fingerprint_options };
 
-        Self { resolved_names, fingerprint_options, sig_only_options, class_stack: Vec::new(), ast_nodes: Vec::new() }
+        Self {
+            resolved_names,
+            fingerprint_options,
+            sig_only_options,
+            trivia,
+            imports: Vec::new(),
+            class_stack: Vec::new(),
+            ast_nodes: Vec::new(),
+        }
+    }
+
+    fn import(&mut self, prefix: &[u8], item: &UseItem<'arena>) {
+        let alias = item.alias.as_ref().map_or_else(|| item.name.last_segment(), |alias| alias.identifier.value);
+
+        self.imports.push((alias, FixedState::default().hash_one((alias, prefix, item.name.value()))));
+    }
+
+    /// Hashes the imports named in the docblocks in front of `start` or between `start` and `end`: an import
+    /// decides which class a docblock name stands for, and the text of the docblock does not show it.
+    fn docblock_imports(&self, start: u32, end: u32) -> u64 {
+        if self.imports.is_empty() {
+            return 0;
+        }
+
+        let first = self.trivia.partition_point(|trivia| trivia.span.start_offset() < start);
+        let inner = self.trivia[first..].iter().take_while(|trivia| trivia.span.start_offset() < end);
+        let docblocks: Vec<_> = PrecedingDocblocks::new(self.trivia, start)
+            .chain(inner.filter(|trivia| trivia.kind.is_docblock()))
+            .map(|docblock| docblock.value)
+            .collect();
+
+        self.imports
+            .iter()
+            .filter(|(alias, _)| docblocks.iter().any(|docblock| memmem::find(docblock, alias).is_some()))
+            .fold(0, |hash, (_, import)| hash ^ import)
     }
 
     fn create_node(
@@ -85,10 +133,27 @@ impl<'arena> SignatureBuilder<'arena> {
 }
 
 impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for SignatureBuilder<'arena> {
+    fn walk_in_namespace(&mut self, _namespace: &'ast Namespace<'arena>, _context: &mut ()) {
+        self.imports.clear();
+    }
+
+    fn walk_in_use(&mut self, r#use: &'ast Use<'arena>, _context: &mut ()) {
+        match &r#use.items {
+            UseItems::Sequence(sequence) => sequence.items.iter().for_each(|item| self.import(b"", item)),
+            UseItems::MixedList(list) => {
+                for item in list.items.iter().filter(|item| item.r#type.is_none()) {
+                    self.import(list.namespace.value(), &item.item);
+                }
+            }
+            UseItems::TypedSequence(_) | UseItems::TypedList(_) => {}
+        }
+    }
+
     fn walk_in_class(&mut self, class: &'ast Class<'arena>, _context: &mut ()) {
         let name = self.resolved_names.get(&class.name);
         let hash = class.fingerprint(self.resolved_names, &self.fingerprint_options);
-        let signature_hash = class.fingerprint(self.resolved_names, &self.sig_only_options);
+        let signature_hash = class.fingerprint(self.resolved_names, &self.sig_only_options)
+            ^ self.docblock_imports(class.start_offset(), class.start_offset());
 
         let node = self.create_node(name, false, false, false, hash, signature_hash);
         self.class_stack.push(node);
@@ -103,7 +168,8 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for SignatureBuilder<'arena> {
     fn walk_in_interface(&mut self, interface: &'ast Interface<'arena>, _context: &mut ()) {
         let name = self.resolved_names.get(&interface.name);
         let hash = interface.fingerprint(self.resolved_names, &self.fingerprint_options);
-        let signature_hash = interface.fingerprint(self.resolved_names, &self.sig_only_options);
+        let signature_hash = interface.fingerprint(self.resolved_names, &self.sig_only_options)
+            ^ self.docblock_imports(interface.start_offset(), interface.start_offset());
 
         let node = self.create_node(name, false, false, false, hash, signature_hash);
         self.class_stack.push(node);
@@ -118,7 +184,8 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for SignatureBuilder<'arena> {
     fn walk_in_trait(&mut self, r#trait: &'ast Trait<'arena>, _context: &mut ()) {
         let name = self.resolved_names.get(&r#trait.name);
         let hash = r#trait.fingerprint(self.resolved_names, &self.fingerprint_options);
-        let signature_hash = r#trait.fingerprint(self.resolved_names, &self.sig_only_options);
+        let signature_hash = r#trait.fingerprint(self.resolved_names, &self.sig_only_options)
+            ^ self.docblock_imports(r#trait.start_offset(), r#trait.start_offset());
 
         let node = self.create_node(name, false, false, false, hash, signature_hash);
         self.class_stack.push(node);
@@ -133,7 +200,8 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for SignatureBuilder<'arena> {
     fn walk_in_enum(&mut self, r#enum: &'ast Enum<'arena>, _context: &mut ()) {
         let name = self.resolved_names.get(&r#enum.name);
         let hash = r#enum.fingerprint(self.resolved_names, &self.fingerprint_options);
-        let signature_hash = r#enum.fingerprint(self.resolved_names, &self.sig_only_options);
+        let signature_hash = r#enum.fingerprint(self.resolved_names, &self.sig_only_options)
+            ^ self.docblock_imports(r#enum.start_offset(), r#enum.start_offset());
 
         let node = self.create_node(name, false, false, false, hash, signature_hash);
         self.class_stack.push(node);
@@ -148,14 +216,16 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for SignatureBuilder<'arena> {
     fn walk_in_function(&mut self, function: &'ast Function<'arena>, _context: &mut ()) {
         let name = self.resolved_names.get(&function.name);
         let hash = function.fingerprint(self.resolved_names, &self.fingerprint_options);
-        let signature_hash = function.fingerprint(self.resolved_names, &self.sig_only_options);
+        let signature_hash = function.fingerprint(self.resolved_names, &self.sig_only_options)
+            ^ self.docblock_imports(function.start_offset(), function.parameter_list.end_offset());
 
         let node = self.create_node(name, true, false, false, hash, signature_hash);
         self.ast_nodes.push(node);
     }
 
     fn walk_in_constant(&mut self, constant: &'ast Constant<'arena>, _context: &mut ()) {
-        let hash = constant.fingerprint(self.resolved_names, &self.fingerprint_options);
+        let hash = constant.fingerprint(self.resolved_names, &self.fingerprint_options)
+            ^ self.docblock_imports(constant.start_offset(), constant.start_offset());
         // Constants don't have bodies — signature_hash == hash
         let signature_hash = hash;
 
@@ -169,7 +239,8 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for SignatureBuilder<'arena> {
     fn walk_in_method(&mut self, method: &'ast Method<'arena>, _context: &mut ()) {
         let name = method.name.value;
         let hash = method.fingerprint(self.resolved_names, &self.fingerprint_options);
-        let signature_hash = method.fingerprint(self.resolved_names, &self.sig_only_options);
+        let signature_hash = method.fingerprint(self.resolved_names, &self.sig_only_options)
+            ^ self.docblock_imports(method.start_offset(), method.parameter_list.end_offset());
 
         let node = self.create_node(name, true, false, false, hash, signature_hash);
 
@@ -180,7 +251,8 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for SignatureBuilder<'arena> {
     }
 
     fn walk_in_property(&mut self, property: &'ast Property<'arena>, _context: &mut ()) {
-        let hash = property.fingerprint(self.resolved_names, &self.fingerprint_options);
+        let hash = property.fingerprint(self.resolved_names, &self.fingerprint_options)
+            ^ self.docblock_imports(property.start_offset(), property.start_offset());
         // Properties don't have traditional "bodies" — signature_hash == hash
         let signature_hash = hash;
 
@@ -208,7 +280,8 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for SignatureBuilder<'arena> {
     }
 
     fn walk_in_class_like_constant(&mut self, constant: &'ast ClassLikeConstant<'arena>, _context: &mut ()) {
-        let hash = constant.fingerprint(self.resolved_names, &self.fingerprint_options);
+        let hash = constant.fingerprint(self.resolved_names, &self.fingerprint_options)
+            ^ self.docblock_imports(constant.start_offset(), constant.start_offset());
         // Class constants don't have bodies — signature_hash == hash
         let signature_hash = hash;
 
@@ -224,7 +297,8 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for SignatureBuilder<'arena> {
     }
 
     fn walk_in_enum_case(&mut self, case: &'ast EnumCase<'arena>, _context: &mut ()) {
-        let hash = case.fingerprint(self.resolved_names, &self.fingerprint_options);
+        let hash = case.fingerprint(self.resolved_names, &self.fingerprint_options)
+            ^ self.docblock_imports(case.start_offset(), case.start_offset());
         // Enum cases don't have bodies — signature_hash == hash
         let signature_hash = hash;
 
