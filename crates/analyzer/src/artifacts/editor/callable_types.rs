@@ -71,12 +71,12 @@ impl BoundSignature {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct CallableTypes {
     entries: Box<[Entry]>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Entry {
     span: (u32, u32),
     targets: Box<[CallableTarget]>,

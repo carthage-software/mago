@@ -32,7 +32,7 @@ pub use callable_types::{BoundParameter, BoundSignature, CallableTarget, Callabl
 pub use variable_types::VariableTypes;
 
 /// Owned editor data from one completed file analysis.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct EditorFileData {
     /// One row per possible target, sorted by selector span.
     pub methods: Box<[MethodReference]>,

@@ -9,13 +9,13 @@ use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::union::TUnion;
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct ArrayTypes {
     entries: Box<[Entry]>,
     types: Box<[TUnion]>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Entry {
     span: (u32, u32),
     type_index: u32,

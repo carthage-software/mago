@@ -45,6 +45,7 @@ use mago_names::resolver::NameResolver;
 use mago_reporting::Issue;
 use mago_reporting::IssueCollection;
 use mago_semantics::SemanticsChecker;
+use mago_span::Span;
 use mago_syntax::parser::parse_file_with_settings;
 use mago_syntax::settings::ParserSettings;
 use mago_word::Word;
@@ -949,6 +950,8 @@ impl IncrementalAnalysisService {
             return Ok(None);
         }
 
+        self.follow_moved_declarations(&new_file_scans);
+
         let body_only = diff.get_changed().is_empty() && deleted_count == 0;
         let mut changed_symbols = HashSet::default();
         let mut changed_class_like_names = WordSet::default();
@@ -1209,6 +1212,102 @@ impl IncrementalAnalysisService {
             &current_file_ids,
             true,
         )))
+    }
+
+    /// Moves what other files know about the place of a declaration along with it: their editor data, the
+    /// notes of their issues, and the constants that classes inherit. An edit that only moves a declaration
+    /// changes no signature, so nothing else updates them.
+    fn follow_moved_declarations(&mut self, new_file_scans: &[(FileId, CodebaseMetadata)]) {
+        // Where each declaration started before the edit and where it starts now.
+        let mut starts: HashMap<FileId, Vec<(u32, u32)>> = HashMap::default();
+        let mut follow = |old: Option<Span>, new: Option<Span>| {
+            if let (Some(old), Some(new)) = (old, new)
+                && old.file_id == new.file_id
+            {
+                starts.entry(old.file_id).or_default().push((old.start.offset, new.start.offset));
+            }
+        };
+        for (_, metadata) in new_file_scans {
+            for (id, function) in &metadata.function_likes {
+                let Some(old) = self.codebase.function_likes.get(id) else { continue };
+                follow(Some(old.span), Some(function.span));
+                follow(old.name_span, function.name_span);
+                for (old, parameter) in old.parameters.iter().zip(&function.parameters) {
+                    follow(Some(old.span), Some(parameter.span));
+                    follow(Some(old.name_span), Some(parameter.name_span));
+                }
+            }
+            for (name, constant) in &metadata.constants {
+                follow(self.codebase.constants.get(name).map(|old| old.span), Some(constant.span));
+            }
+            for (name, class) in &metadata.class_likes {
+                let Some(old) = self.codebase.class_likes.get(name) else { continue };
+                follow(Some(old.span), Some(class.span));
+                follow(old.name_span, class.name_span);
+                for (properties, old) in
+                    [(&class.properties, &old.properties), (&class.magic_properties, &old.magic_properties)]
+                {
+                    for (name, property) in properties {
+                        let Some(old) = old.get(name) else { continue };
+                        follow(old.span, property.span);
+                        follow(old.name_span, property.name_span);
+                    }
+                }
+                for (name, case) in &class.enum_cases {
+                    follow(old.enum_cases.get(name).map(|old| old.name_span), Some(case.name_span));
+                }
+                for (name, constant) in &class.constants {
+                    let declared = old.constants.get(name).filter(|constant| old.span.contains(&constant.span));
+                    follow(declared.map(|old| old.span), Some(constant.span));
+                }
+            }
+        }
+        starts.retain(|_, starts| starts.iter().any(|(old, new)| old != new));
+        if starts.is_empty() {
+            return;
+        }
+
+        for starts in starts.values_mut() {
+            starts.sort_unstable();
+        }
+        let is_stale = |span: &Span| starts.contains_key(&span.file_id);
+        let follow = |span: &mut Span| {
+            let Some(starts) = starts.get(&span.file_id) else { return };
+            let next = starts.partition_point(|(old, _)| *old <= span.start.offset);
+            if let Some((old, new)) = next.checked_sub(1).map(|index| starts[index]) {
+                span.start.offset = span.start.offset - old + new;
+                span.end.offset = span.end.offset - old + new;
+            }
+        };
+
+        let mut inherited = HashSet::default();
+        for class in new_file_scans.iter().flat_map(|(_, metadata)| metadata.class_likes.values()) {
+            let heirs = self.codebase.all_class_like_descendants.get(&class.name).into_iter().flatten();
+            inherited.extend(heirs.flat_map(|heir| class.constants.keys().map(|name| (*heir, *name))));
+        }
+        for (heir, name) in inherited {
+            let heir = self.codebase.class_likes.get_mut(&heir);
+            if let Some(constant) = heir.and_then(|heir| heir.constants.get_mut(&name)) {
+                follow(&mut constant.span);
+            }
+        }
+        self.editor_files.par_iter_mut().filter(|(file_id, _)| !starts.contains_key(file_id)).for_each(|(_, data)| {
+            let methods = data.methods.iter().filter_map(|row| row.declaration.as_ref());
+            if !methods.chain(data.members.iter().filter_map(|row| row.declaration.as_ref())).any(is_stale) {
+                return;
+            }
+            let data = Arc::make_mut(data);
+            data.methods.iter_mut().filter_map(|row| row.declaration.as_mut()).for_each(follow);
+            data.members.iter_mut().filter_map(|row| row.declaration.as_mut()).for_each(follow);
+        });
+        self.file_states.par_iter_mut().filter(|(file_id, _)| !starts.contains_key(file_id)).for_each(|(_, state)| {
+            for issues in [&mut state.unreconciled_analysis_issues, &mut state.codebase_issues] {
+                if issues.iter().flat_map(|issue| &issue.annotations).any(|note| is_stale(&note.span)) {
+                    let issues = Arc::make_mut(issues).iter_mut();
+                    issues.flat_map(|issue| &mut issue.annotations).for_each(|note| follow(&mut note.span));
+                }
+            }
+        });
     }
 
     /// Applies the output of a selective analysis to the cached per-file state.
@@ -2383,6 +2482,60 @@ mod tests {
                         assert_matches_full(&service, &db, &format!("{from} to {to} in {name}, order {order:?}"));
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn test_editor_data_follows_members_that_an_edit_moves() {
+        let library = "<?php\nnamespace App;\n
+            enum Suit: string { case Clubs = 'c'; case Hearts = 'h'; }\n
+            interface Limits { public const int MAX = 9; }\n
+            /** @property int $magic\n * @method int call() */\n
+            abstract class Base implements Limits {\n
+                public const int LIMIT = 3;\n
+                public string $name = '';\n
+                public static int $count = 0;\n
+                public function __construct(public readonly int $size) {}\n
+                public function __get(string $name): int { return 1; }\n
+                public function __call(string $name, array $arguments): int { return 1; }\n
+                public function run(): int { return 1; }\n
+                public static function make(): int { return 2; }\n
+                final public function stop(int $now): void {}\n
+            }\n
+            abstract class Middle extends Base { public const int LIMIT = 5; }\n
+            trait Helps { public function help(): int { return 1; } }\n";
+        let user = "<?php\nnamespace App;\nfunction uses(Child $c, Suit $s): void {\n
+            echo Suit::Hearts->value, Child::LIMIT, Child::MAX, Base::LIMIT, Limits::MAX, $c->name, Child::$count, $c->size;\n
+            echo $c->run(), Child::make(), $c->help(), $c->magic, $c->call(), $s === Suit::Clubs;\n}\n";
+        let mut db = make_database(vec![
+            ("library.php", library),
+            (
+                "child.php",
+                "<?php\nnamespace App;\nfinal class Child extends Middle { use Helps; public function stop(string $now): void {} }\n",
+            ),
+            ("user.php", user),
+        ]);
+        let mut service = make_watch_service(&db);
+        service.analyze().unwrap();
+
+        let edits = [
+            library.replace("enum", "\n\nenum"),
+            library.replace('\n', "\r\n"),
+            library.replace("public ", "/* 𝔘 */ public "),
+            library.replace("case Clubs = 'c'; case Hearts = 'h';", "case Hearts = 'h'; case Clubs = 'c';"),
+            library.replace("return 1;", "return 1 + 0;"),
+            library
+                .replace("trait Helps", "final class Added extends Base { public const int LIMIT = 4; }\ntrait Helps"),
+            library.to_owned(),
+        ];
+        for (step, edit) in edits.into_iter().enumerate() {
+            for (name, source) in [("library.php", edit), ("user.php", format!("{user}// {step}"))] {
+                let id = FileId::new(name.as_bytes());
+                db.update(id, Cow::Owned(source.into_bytes()));
+                service.update_database(db.read_only());
+                service.analyze_incremental(Some(&[id])).unwrap();
+                assert_matches_full(&service, &db, &format!("step {step}, {name}"));
             }
         }
     }
@@ -4473,7 +4626,7 @@ mod tests {
     }
 
     fn make_watch_service(db: &Database<'_>) -> IncrementalAnalysisService {
-        make_service_with_settings(
+        let mut service = make_service_with_settings(
             db,
             Settings {
                 diff: true,
@@ -4482,7 +4635,9 @@ mod tests {
                 check_missing_override: true,
                 ..Default::default()
             },
-        )
+        );
+        service.set_editor_artifacts(true);
+        service
     }
 
     /// Compare incremental analysis against a fresh full analysis.
@@ -4496,6 +4651,22 @@ mod tests {
             only_incr.is_empty() && only_full.is_empty(),
             "[{context}] incremental != full.\n  Only in incremental: {only_incr:?}\n  Only in full: {only_full:?}"
         );
+        let notes = |issues: &IssueCollection| {
+            let mut notes: Vec<_> = issues
+                .iter()
+                .flat_map(|issue| issue.annotations.iter().map(|note| (&issue.code, &issue.message, note.span)))
+                .map(|note| format!("{note:?}"))
+                .collect();
+            notes.sort_unstable();
+            notes
+        };
+        assert_eq!(notes(&incremental_issues), notes(&full.issues), "[{context}] notes");
+        for file in db.files().filter(|_| service.editor_artifacts) {
+            let rows = |service: &IncrementalAnalysisService| {
+                service.editor_file(file.id).map(|data| (data.methods.clone(), data.members.clone()))
+            };
+            assert_eq!(rows(service), rows(&fresh), "[{context}] {}", mago_bytes::BytesDisplay(&file.name));
+        }
     }
 
     #[test]
