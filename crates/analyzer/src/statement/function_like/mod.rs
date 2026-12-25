@@ -1569,12 +1569,18 @@ fn report_unhandled_thrown_types<'ctx, A>(
     let function_name = scope.name();
     let function_kind = scope.kind();
 
-    for (thrown_type, mut thrown_spans) in unhandled_thrown_exceptions {
-        let mut issue = Issue::error(format!("Potentially unhandled exception `{thrown_type}` in `{function_name}`."));
-
-        // The spans come from a hash set, so sort them to report the throw sites
-        // in source order; pragmas are matched against the first primary annotation.
+    // The types and their spans come from hash tables, so sort them to report the throw sites in source
+    // order; pragmas are matched against the first primary annotation of each issue, in reporting order.
+    let mut unhandled_thrown_exceptions: Vec<_> = unhandled_thrown_exceptions.into_iter().collect();
+    for (_, thrown_spans) in &mut unhandled_thrown_exceptions {
         thrown_spans.sort_unstable();
+    }
+    unhandled_thrown_exceptions.sort_unstable_by(|(left, left_spans), (right, right_spans)| {
+        left_spans.first().cmp(&right_spans.first()).then_with(|| left.as_bytes().cmp(right.as_bytes()))
+    });
+
+    for (thrown_type, thrown_spans) in unhandled_thrown_exceptions {
+        let mut issue = Issue::error(format!("Potentially unhandled exception `{thrown_type}` in `{function_name}`."));
 
         for span in thrown_spans {
             issue = issue.with_annotation(Annotation::primary(span).with_message("Exception may be thrown here"));

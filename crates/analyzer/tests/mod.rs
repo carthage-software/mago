@@ -382,6 +382,7 @@ test_case!(docblock_param_basic);
 test_case!(docblock_return_basic);
 test_case!(docblock_throws_exception);
 test_case!(docblock_throws_unhandled);
+test_case!(unhandled_throw_expectations_in_source_order);
 test_case!(issue_2544_backed_enum_from_throws);
 test_case!(
     issue_2503_dead_catch,
