@@ -322,11 +322,11 @@ where
 
                 if !found_parent && self_meta.kind.is_trait() && !self_meta.require_extends.is_empty() {
                     let mut intersections = get_intersections_from_metadata(context, self_meta);
-                    // SAFETY: we know that there is at least one intersection here.
-                    let mut parent_classname = unsafe { intersections.pop().unwrap_unchecked() };
-                    parent_classname.intersections = intersections;
-                    possible_types.push(parent_classname);
-                    found_parent = true;
+                    if let Some(mut parent_classname) = intersections.pop() {
+                        parent_classname.intersections = intersections;
+                        possible_types.push(parent_classname);
+                        found_parent = true;
+                    }
                 }
 
                 if !found_parent && self_meta.kind.is_trait() {
