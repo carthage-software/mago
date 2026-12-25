@@ -2570,9 +2570,9 @@ mod tests {
         for (name, source) in files {
             let id = FileId::new(name.as_bytes());
             let renamed = source
-                .replace("Contract {", "Contrac {")
-                .replace("Failure ext", "Failur ext")
-                .replace("helper()", "helpe()");
+                .replace("Contract {", "Agreement {")
+                .replace("Failure ext", "Defect ext")
+                .replace("helper()", "assist()");
             let moved = source.replace("namespace App;", "namespace Moved;");
             for (step, edit) in [("empty", ""), ("renamed", renamed.as_str()), ("moved", moved.as_str())] {
                 db.update(id, Cow::Owned(edit.as_bytes().to_vec()));
