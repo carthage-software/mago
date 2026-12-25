@@ -376,6 +376,42 @@ pub struct Configuration {
     pub config_file_is_explicit: bool,
 }
 
+/// The command-line options a configuration is loaded with, kept so it can be loaded again.
+#[derive(Debug, Clone, Default)]
+pub struct LoadOptions {
+    pub workspace: Option<PathBuf>,
+    pub file: Option<PathBuf>,
+    pub php_version: Option<PHPVersion>,
+    pub threads: Option<usize>,
+    pub allow_unsupported_php_version: bool,
+    pub no_version_check: bool,
+    pub no_extensions: bool,
+}
+
+impl LoadOptions {
+    /// Load the configuration as [`Configuration::load`] does, without extension hosts when they are disabled.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Configuration::load`].
+    pub fn load(&self) -> Result<Configuration, Error> {
+        let mut configuration = Configuration::load(
+            self.workspace.clone(),
+            self.file.as_deref(),
+            self.php_version,
+            self.threads,
+            self.allow_unsupported_php_version,
+            self.no_version_check,
+        )?;
+
+        if self.no_extensions {
+            configuration.extension_hosts.clear();
+        }
+
+        Ok(configuration)
+    }
+}
+
 impl Configuration {
     /// Locate, parse, merge (`extends` chain), and normalize the configuration.
     ///
