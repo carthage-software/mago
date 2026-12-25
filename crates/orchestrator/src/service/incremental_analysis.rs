@@ -2341,6 +2341,53 @@ mod tests {
     }
 
     #[test]
+    fn test_classes_named_only_by_a_docblock_reach_the_files_that_use_the_declaration() {
+        let files = [
+            (
+                "src/Node.php",
+                "<?php\nnamespace App;\n/** @inheritors Leaf|Branch */\ninterface Node { public function first(): ?Node; }\n
+                    final class Leaf implements Node { public function first(): ?Node { return null; } }\n",
+            ),
+            (
+                "src/Branch.php",
+                "<?php\nnamespace App;\nfinal class Branch implements Node { public function first(): ?Node { return new Leaf(); } }\n",
+            ),
+            ("src/Types.php", "<?php\nnamespace App;\n/** @type Id int */\nfinal class Types {}\n"),
+            (
+                "src/Holder.php",
+                "<?php\nnamespace App;\n/** @import-type Id from Types */\nfinal class Holder { /** @return Id */\npublic function id() { return 1; } }\n",
+            ),
+            (
+                "src/app.php",
+                "<?php\nnamespace App;\nfunction takes(int $value): int { return $value; }\n
+                    function calls(Node $node): ?Node { if ($node instanceof Leaf) { return null; } return $node->first(); }\n
+                    function returns(Node $node): ?Node { if ($node instanceof Leaf) { return null; } return $node; }\n
+                    function id(Holder $holder): int { return takes($holder->id()); }\n",
+            ),
+        ];
+        let mut db = make_database(files.to_vec());
+        let mut service = make_watch_service(&db);
+        service.analyze().unwrap();
+
+        for (class, declaration, user) in
+            [("Branch", "src/Branch.php", "src/Node.php"), ("Types", "src/Types.php", "src/Holder.php")]
+        {
+            for order in [[user, declaration], [declaration, user]] {
+                for (from, to) in [(class, "Renamed"), ("Renamed", class)] {
+                    for name in order {
+                        let id = FileId::new(name.as_bytes());
+                        let source = String::from_utf8(db.get(&id).unwrap().contents.to_vec()).unwrap();
+                        db.update(id, Cow::Owned(source.replace(from, to).into_bytes()));
+                        service.update_database(db.read_only());
+                        service.analyze_incremental(Some(&[id])).unwrap();
+                        assert_matches_full(&service, &db, &format!("{from} to {to} in {name}, order {order:?}"));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn test_removed_symbols_match_full_analysis_in_files_that_depend_on_them() {
         let contract =
             "<?php\nnamespace App;\ninterface Contract { /** @return list<int> */ public function all(): array; }\n";

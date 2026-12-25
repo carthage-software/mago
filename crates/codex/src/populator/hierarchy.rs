@@ -135,6 +135,11 @@ fn populate_class_like_metadata(
         symbol_references.add_symbol_reference_to_symbol(metadata.name, attribute_metadata.name, true);
     }
 
+    let import_sources = metadata.imported_type_aliases.values().map(|(source, _, _)| *source);
+    for named_class in metadata.permitted_inheritors.iter().flatten().copied().chain(import_sources) {
+        symbol_references.add_symbol_reference_to_symbol(metadata.name, named_class, true);
+    }
+
     for property_name in metadata.get_property_names() {
         metadata.add_declaring_property_id(property_name, classlike_name);
     }
