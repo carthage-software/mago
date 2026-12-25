@@ -20,6 +20,19 @@ pub mod php_emulation;
 pub mod symbol_existence;
 pub mod template;
 
+/// Runs `f` on a new stack segment when the current one runs low, so deeply nested expressions do not overflow it.
+#[cfg(not(target_arch = "wasm32"))]
+#[inline]
+pub(crate) fn with_stack<R>(f: impl FnOnce() -> R) -> R {
+    stacker::maybe_grow(1024 * 1024, 8 * 1024 * 1024, f)
+}
+
+#[cfg(target_arch = "wasm32")]
+#[inline]
+pub(crate) fn with_stack<R>(f: impl FnOnce() -> R) -> R {
+    f()
+}
+
 /// Generates a diff between two complex types if both are complex.
 ///
 /// # Arguments

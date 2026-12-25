@@ -30,6 +30,7 @@ use mago_syntax::cst::Expression;
 use mago_syntax::cst::MethodCall;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::NullSafeMethodCall;
+use mago_syntax::cst::NullSafePropertyAccess;
 use mago_syntax::cst::Variable;
 
 use crate::analyzable::Analyzable;
@@ -788,21 +789,21 @@ fn nullsafe_receiver<'ast, 'arena>(mut expression: &'ast Expression<'arena>) -> 
     }
 }
 
-fn nullsafe_chain_may_short_circuit(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> bool {
-    let receiver_may_be_null = |receiver: &Expression<'_>| {
-        artifacts.get_expression_type(receiver).is_some_and(|receiver_type| receiver_type.can_be_null())
-    };
+fn nullsafe_chain_may_short_circuit(mut expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> bool {
+    loop {
+        expression = match expression.unparenthesized() {
+            Expression::Access(Access::NullSafeProperty(NullSafePropertyAccess { object, .. }))
+            | Expression::Call(Call::NullSafeMethod(NullSafeMethodCall { object, .. })) => {
+                if artifacts.get_expression_type(object).is_some_and(TUnion::can_be_null) {
+                    return true;
+                }
 
-    match expression.unparenthesized() {
-        Expression::Access(Access::NullSafeProperty(access)) => {
-            receiver_may_be_null(access.object) || nullsafe_chain_may_short_circuit(access.object, artifacts)
-        }
-        Expression::Call(Call::NullSafeMethod(call)) => {
-            receiver_may_be_null(call.object) || nullsafe_chain_may_short_circuit(call.object, artifacts)
-        }
-        Expression::Access(Access::Property(access)) => nullsafe_chain_may_short_circuit(access.object, artifacts),
-        Expression::Call(Call::Method(call)) => nullsafe_chain_may_short_circuit(call.object, artifacts),
-        _ => false,
+                object
+            }
+            Expression::Access(Access::Property(access)) => access.object,
+            Expression::Call(Call::Method(call)) => call.object,
+            _ => return false,
+        };
     }
 }
 
@@ -812,6 +813,15 @@ mod tests {
 
     use crate::code::IssueCode;
     use crate::test_analysis;
+
+    test_analysis! {
+        name = deep_method_call_chain_does_not_overflow_the_stack,
+        code = format!(
+            "<?php\n\nfinal class Fluent\n{{\n    public function next(): static\n    {{\n        return $this;\n    }}\n}}\n\n$fluent = new Fluent();\n$fluent{};\n",
+            "->next()".repeat(3000),
+        )
+        .leak(),
+    }
 
     test_analysis! {
         name = nullsafe_method_call_on_null,
