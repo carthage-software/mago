@@ -1737,6 +1737,7 @@ dependencies = [
  "mago-twig-linter",
  "mago-twig-syntax",
  "mago-word",
+ "memchr",
  "rayon",
  "tracing",
  "xxhash-rust",

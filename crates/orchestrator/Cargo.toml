@@ -36,4 +36,5 @@ foldhash = { workspace = true }
 tracing = { workspace = true }
 indicatif = { workspace = true }
 rayon = { workspace = true }
+memchr = { workspace = true }
 xxhash-rust = { workspace = true }
