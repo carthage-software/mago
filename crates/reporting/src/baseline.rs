@@ -16,6 +16,7 @@
 //! ensuring baselines created on Windows work on Unix systems and vice versa.
 
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use foldhash::HashMap;
@@ -213,40 +214,14 @@ impl StrictBaseline {
     /// Issues are matched by exact file path, code, and line numbers.
     #[must_use]
     pub fn filter_issues(&self, issues: IssueCollection, read_database: &ReadDatabase) -> IssueCollection {
-        let mut filtered_issues = Vec::new();
+        let matcher = self.matcher();
+        issues.into_iter().filter(|issue| !matcher.matches(issue, read_database)).collect()
+    }
 
-        for issue in issues {
-            let Some(annotation) = baseline_annotation(&issue) else {
-                filtered_issues.push(issue);
-                continue;
-            };
-
-            let Ok(file) = read_database.get(&annotation.span.file_id) else {
-                filtered_issues.push(issue);
-                continue;
-            };
-
-            let normalized_path = normalize_path(&file.name);
-            let Some(baseline_entry) = self.entries.get(normalized_path.as_str()) else {
-                filtered_issues.push(issue);
-                continue;
-            };
-
-            let start_line = file.line_number(annotation.span.start.offset);
-            let end_line = file.line_number(annotation.span.end.offset);
-
-            let baseline_issue = StrictBaselineIssue {
-                code: issue.code.as_ref().unwrap_or(&String::from("unknown")).clone(),
-                start_line,
-                end_line,
-            };
-
-            if !baseline_entry.issues.contains(&baseline_issue) {
-                filtered_issues.push(issue);
-            }
-        }
-
-        IssueCollection::from(filtered_issues)
+    /// Returns a matcher that tests one issue at a time.
+    #[must_use]
+    pub fn matcher(&self) -> BaselineMatcher<'_> {
+        BaselineMatcher(MatcherEntries::Strict(self))
     }
 
     /// Compares this strict baseline with a collection of current issues.
@@ -421,37 +396,17 @@ impl LooseBaseline {
     /// For each (file, code, message) tuple, issues are filtered out up to the count in the baseline.
     #[must_use]
     pub fn filter_issues(&self, issues: IssueCollection, read_database: &ReadDatabase) -> IssueCollection {
-        let mut remaining_counts: HashMap<(String, String, String), u32> =
-            self.issues.iter().map(|i| ((i.file.clone(), i.code.clone(), i.message.clone()), i.count)).collect();
+        let matcher = self.matcher();
+        issues.into_iter().filter(|issue| !matcher.matches(issue, read_database)).collect()
+    }
 
-        let mut filtered_issues = Vec::new();
-
-        for issue in issues {
-            let Some(annotation) = baseline_annotation(&issue) else {
-                filtered_issues.push(issue);
-                continue;
-            };
-
-            let Ok(file) = read_database.get(&annotation.span.file_id) else {
-                filtered_issues.push(issue);
-                continue;
-            };
-
-            let normalized_path = normalize_path(&file.name);
-            let code = issue.code.as_ref().unwrap_or(&String::from("unknown")).clone();
-            let key = (normalized_path, code, issue.message.to_string());
-
-            if let Some(count) = remaining_counts.get_mut(&key)
-                && *count > 0
-            {
-                *count -= 1;
-                continue;
-            }
-
-            filtered_issues.push(issue);
-        }
-
-        IssueCollection::from(filtered_issues)
+    /// Returns a matcher that tests one issue at a time. Use a new one for each pass over the issues.
+    #[must_use]
+    pub fn matcher(&self) -> BaselineMatcher<'_> {
+        let entries = self.issues.iter();
+        BaselineMatcher(MatcherEntries::Loose(
+            entries.map(|i| ((i.file.as_str(), i.code.as_str(), i.message.as_str()), Cell::new(i.count))).collect(),
+        ))
     }
 
     /// Compares this loose baseline with a collection of current issues.
@@ -557,6 +512,46 @@ impl LooseBaseline {
     }
 }
 
+/// Finds the issues that a baseline lists, one at a time.
+#[derive(Debug)]
+pub struct BaselineMatcher<'baseline>(MatcherEntries<'baseline>);
+
+#[derive(Debug)]
+enum MatcherEntries<'baseline> {
+    Strict(&'baseline StrictBaseline),
+    Loose(HashMap<(&'baseline str, &'baseline str, &'baseline str), Cell<u32>>),
+}
+
+impl BaselineMatcher<'_> {
+    /// Whether the baseline lists this issue. A loose entry matches as many issues as its count.
+    #[must_use]
+    pub fn matches<D>(&self, issue: &Issue, database: &D) -> bool
+    where
+        D: DatabaseReader,
+    {
+        let Some(annotation) = baseline_annotation(issue) else { return false };
+        let Ok(file) = database.get_ref(&annotation.span.file_id) else { return false };
+        let path = normalize_path(&file.name);
+        let code = issue.code.as_deref().unwrap_or("unknown");
+
+        match &self.0 {
+            MatcherEntries::Strict(baseline) => baseline.entries.get(path.as_str()).is_some_and(|entry| {
+                let start_line = file.line_number(annotation.span.start.offset);
+                let end_line = file.line_number(annotation.span.end.offset);
+
+                entry.issues.iter().any(|i| i.code == code && i.start_line == start_line && i.end_line == end_line)
+            }),
+            MatcherEntries::Loose(entries) => {
+                entries.get(&(path.as_str(), code, issue.message.as_ref())).is_some_and(|count| {
+                    let left = count.get();
+                    count.set(left.saturating_sub(1));
+                    left > 0
+                })
+            }
+        }
+    }
+}
+
 impl Baseline {
     /// Generates a baseline from a collection of issues using the specified variant.
     #[must_use]
@@ -579,6 +574,15 @@ impl Baseline {
         match self {
             Baseline::Strict(strict) => strict.filter_issues(issues, read_database),
             Baseline::Loose(loose) => loose.filter_issues(issues, read_database),
+        }
+    }
+
+    /// Returns a matcher that tests one issue at a time. Use a new one for each pass over the issues.
+    #[must_use]
+    pub fn matcher(&self) -> BaselineMatcher<'_> {
+        match self {
+            Baseline::Strict(strict) => strict.matcher(),
+            Baseline::Loose(loose) => loose.matcher(),
         }
     }
 

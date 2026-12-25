@@ -8,6 +8,8 @@ nav_section = "实用方案"
 
 把 Mago 用作 [Helix 编辑器](https://helix-editor.com/) 中 PHP 文件的格式化器。
 
+本方案只涉及格式化。如需诊断、补全和导航,请参见实验性的[语言服务器](/tools/language-server/)。
+
 ## 前置条件
 
 - 已安装 Mago。如果还没有,请参阅 [安装指南](/guide/installation/)。

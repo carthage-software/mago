@@ -8,6 +8,8 @@ nav_section = "Recipes"
 
 VS Code does not yet have an official Mago extension, so this recipe wires Mago in through the [Custom Local Formatters](https://marketplace.visualstudio.com/items?itemName=jkillian.custom-local-formatters) extension.
 
+This recipe covers formatting only. For diagnostics, completion and navigation, see the experimental [language server](/tools/language-server/).
+
 ## Prerequisites
 
 - Mago is installed. See the [installation guide](/guide/installation/) if you have not done that yet.

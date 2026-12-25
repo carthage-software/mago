@@ -8,6 +8,8 @@ nav_section = "Recipes"
 
 Use Mago as the formatter for PHP files in the [Helix editor](https://helix-editor.com/).
 
+This recipe covers formatting only. For diagnostics, completion and navigation, see the experimental [language server](/tools/language-server/).
+
 ## Prerequisites
 
 - Mago is installed. See the [installation guide](/guide/installation/) if you have not done that yet.

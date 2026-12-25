@@ -216,6 +216,12 @@ impl IncrementalAnalysisService {
         }
     }
 
+    /// Replaces the analyzer plugins. The next run analyzes everything again.
+    pub fn set_plugin_registry(&mut self, plugin_registry: Arc<PluginRegistry>) {
+        self.plugin_registry = plugin_registry;
+        self.needs_full_rebuild |= self.initialized;
+    }
+
     /// Enables editor data capture. Enabling it after analysis rebuilds data on the next run.
     pub fn set_editor_artifacts(&mut self, enabled: bool) {
         if self.editor_artifacts != enabled {

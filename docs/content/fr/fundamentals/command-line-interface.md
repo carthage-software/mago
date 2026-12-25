@@ -57,6 +57,7 @@ Commandes utilitaires :
 | :--- | :--- |
 | [`mago config`](/guide/configuration/) | Affiche la configuration fusionnée ou son JSON Schema. |
 | [`mago init`](/guide/initialization/) | Génère un `mago.toml` de départ. |
+| [`mago language-server`](/tools/language-server/) | Lance Mago dans votre éditeur. Expérimental jusqu'à la `2.0`. |
 | [`mago list-files`](/guide/list-files/) | Liste les fichiers que Mago va traiter. |
 | [`mago generate-completions`](/guide/generate-completions/) | Affiche les scripts de complétion shell. |
 | [`mago self-update`](/guide/upgrading/) | Remplace le binaire installé par une release plus récente. |
