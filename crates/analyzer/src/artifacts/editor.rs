@@ -23,9 +23,11 @@ use crate::resolver::property::PropertyResolutionResult;
 use crate::resolver::property::find_property_in_mixins;
 use crate::resolver::property::resolve_declared_property;
 
+mod array_types;
 mod callable_types;
 mod variable_types;
 
+pub use array_types::ArrayTypes;
 pub use callable_types::{BoundParameter, BoundSignature, CallableTarget, CallableTypes};
 pub use variable_types::VariableTypes;
 
@@ -40,6 +42,8 @@ pub struct EditorFileData {
     pub expression_classes: Box<[ExpressionClasses]>,
     /// Full types for direct variables, without analyzer `Rc` ownership.
     pub variable_types: VariableTypes,
+    /// Full types for expressions that a `[` follows and whose arrays have known keys.
+    pub array_types: ArrayTypes,
     /// Known callable sources, sorted by the callee expression's end offset.
     pub callable_types: CallableTypes,
 }
@@ -375,6 +379,7 @@ impl AnalysisArtifacts {
             members: members.into_boxed_slice(),
             expression_classes: expression_classes.into_boxed_slice(),
             variable_types: VariableTypes::collect(source, &self.expression_types),
+            array_types: ArrayTypes::collect(source, &self.expression_types),
             callable_types: CallableTypes::collect(&self.expression_types, codebase),
         })
     }
