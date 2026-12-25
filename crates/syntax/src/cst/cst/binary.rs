@@ -320,14 +320,6 @@ impl HasSpan for BinaryOperator<'_> {
 
 impl HasSpan for Binary<'_> {
     fn span(&self) -> Span {
-        fn left_edge_span(mut expression: &Expression<'_>) -> Span {
-            while let Expression::Binary(binary) = expression {
-                expression = binary.lhs;
-            }
-
-            expression.span()
-        }
-
         fn right_edge_span(mut expression: &Expression<'_>) -> Span {
             while let Expression::Binary(binary) = expression {
                 expression = binary.rhs;
@@ -336,6 +328,6 @@ impl HasSpan for Binary<'_> {
             expression.span()
         }
 
-        left_edge_span(self.lhs).join(right_edge_span(self.rhs))
+        self.lhs.left_edge().span().join(right_edge_span(self.rhs))
     }
 }

@@ -13,4 +13,4 @@ pub struct Pipe<'arena> {
     pub callable: &'arena Expression<'arena>,
 }
 
-mago_span::span_of_fields!(Pipe<'_>, input, callable);
+span_from_left_edge!(Pipe<'_>, input, callable);

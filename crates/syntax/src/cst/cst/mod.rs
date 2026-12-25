@@ -227,6 +227,16 @@ pub use crate::cst::cst::r#yield::YieldFrom;
 pub use crate::cst::cst::r#yield::YieldPair;
 pub use crate::cst::cst::r#yield::YieldValue;
 
+macro_rules! span_from_left_edge {
+    ($type:ty, $first:tt, $last:tt) => {
+        impl mago_span::HasSpan for $type {
+            fn span(&self) -> mago_span::Span {
+                self.$first.left_edge().span().join(self.$last.span())
+            }
+        }
+    };
+}
+
 pub mod access;
 pub mod argument;
 pub mod array;

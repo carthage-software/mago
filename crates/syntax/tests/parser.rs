@@ -1919,4 +1919,17 @@ mod semantics {
             assert_eq!(separator, expected, "incorrect span for separator {newline:?}");
         }
     }
+
+    #[test]
+    fn deep_access_chain_span_does_not_recurse() {
+        use mago_span::HasSpan;
+
+        let arena = LocalArena::new();
+        let code = format!("<?php $x{}->p[0];", "->foo()".repeat(100_000));
+        let file = File::ephemeral(Cow::Borrowed(b"deep_chain".as_slice()), Cow::Owned(code.into_bytes()));
+        let program = parse_file(&arena, &file);
+
+        assert!(program.errors.is_empty(), "{:?}", program.errors);
+        assert_eq!(program.statements.get(1).map(|statement| statement.span().start.offset), Some(6));
+    }
 }

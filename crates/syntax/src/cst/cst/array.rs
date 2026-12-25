@@ -205,9 +205,9 @@ impl<'arena> ArrayElement<'arena> {
     }
 }
 
-mago_span::span_of_fields!(ArrayAccess<'_>, array, right_bracket);
+span_from_left_edge!(ArrayAccess<'_>, array, right_bracket);
 
-mago_span::span_of_fields!(ArrayAppend<'_>, array, right_bracket);
+span_from_left_edge!(ArrayAppend<'_>, array, right_bracket);
 
 mago_span::span_of_fields!(List<'_>, list, right_parenthesis);
 

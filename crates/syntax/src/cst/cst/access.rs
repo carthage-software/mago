@@ -60,10 +60,10 @@ mago_span::span_of_fields!(ConstantAccess<'_>, name);
 
 mago_span::span_of_variants!(Access<'_>, Property, NullSafeProperty, StaticProperty, ClassConstant);
 
-mago_span::span_of_fields!(PropertyAccess<'_>, object, property);
+span_from_left_edge!(PropertyAccess<'_>, object, property);
 
-mago_span::span_of_fields!(NullSafePropertyAccess<'_>, object, property);
+span_from_left_edge!(NullSafePropertyAccess<'_>, object, property);
 
-mago_span::span_of_fields!(StaticPropertyAccess<'_>, class, property);
+span_from_left_edge!(StaticPropertyAccess<'_>, class, property);
 
-mago_span::span_of_fields!(ClassConstantAccess<'_>, class, constant);
+span_from_left_edge!(ClassConstantAccess<'_>, class, constant);

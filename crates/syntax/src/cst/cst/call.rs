@@ -71,10 +71,10 @@ impl<'arena> Call<'arena> {
 
 mago_span::span_of_variants!(Call<'_>, Function, Method, NullSafeMethod, StaticMethod);
 
-mago_span::span_of_fields!(FunctionCall<'_>, function, argument_list);
+span_from_left_edge!(FunctionCall<'_>, function, argument_list);
 
-mago_span::span_of_fields!(MethodCall<'_>, object, argument_list);
+span_from_left_edge!(MethodCall<'_>, object, argument_list);
 
-mago_span::span_of_fields!(NullSafeMethodCall<'_>, object, argument_list);
+span_from_left_edge!(NullSafeMethodCall<'_>, object, argument_list);
 
-mago_span::span_of_fields!(StaticMethodCall<'_>, class, argument_list);
+span_from_left_edge!(StaticMethodCall<'_>, class, argument_list);
