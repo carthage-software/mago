@@ -22,6 +22,9 @@ use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
 use crate::rule::LintRule;
+use crate::rule::utils::statement::delete_statement;
+use crate::rule::utils::statement::is_braceless_body;
+use crate::rule::utils::statement::replace_statement;
 use crate::rule_meta::RuleMeta;
 use crate::settings::RuleSettings;
 
@@ -87,19 +90,7 @@ impl LintRule for ConstantConditionRule {
         };
 
         let contents = ctx.source_file.contents.as_ref();
-        let is_braceless_body = matches!(
-            ctx.get_nth_parent(1),
-            Some(
-                Node::WhileBody(_)
-                    | Node::ForBody(_)
-                    | Node::ForeachBody(_)
-                    | Node::DeclareBody(_)
-                    | Node::DoWhile(_)
-                    | Node::IfStatementBody(_)
-                    | Node::IfStatementBodyElseIfClause(_)
-                    | Node::IfStatementBodyElseClause(_)
-            )
-        );
+        let is_braceless_body = is_braceless_body(ctx);
 
         if is_truthy(r#if.condition) {
             let issue = Issue::new(self.cfg.level, "Redundant `if` statement.")
@@ -219,19 +210,6 @@ impl LintRule for ConstantConditionRule {
             });
         }
     }
-}
-
-/// Deletes a statement, except for a closing tag at its end.
-fn delete_statement(contents: &[u8], span: Span) -> TextEdit {
-    replace_statement(contents, span, "")
-}
-
-/// Replaces a statement, except for a closing tag at its end.
-fn replace_statement(contents: &[u8], span: Span, replacement: &str) -> TextEdit {
-    let range = span.to_range();
-    let end = if contents[span.to_range_usize()].ends_with(b"?>") { range.end - 2 } else { range.end };
-
-    TextEdit::replace(range.start..end, replacement)
 }
 
 /// Replaces the start of an alternative syntax body, up to its colon.

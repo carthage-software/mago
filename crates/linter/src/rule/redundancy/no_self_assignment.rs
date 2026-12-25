@@ -11,13 +11,14 @@ use mago_syntax::cst::Expression;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
 use mago_syntax::cst::Variable;
-use mago_text_edit::TextEdit;
 
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
 use crate::rule::Config;
 use crate::rule::LintRule;
+use crate::rule::utils::statement::is_braceless_body;
+use crate::rule::utils::statement::replace_statement;
 use crate::rule_meta::RuleMeta;
 use crate::settings::RuleSettings;
 
@@ -98,9 +99,12 @@ impl LintRule for NoSelfAssignmentRule {
             .with_note("Self-assignments are redundant and typically indicate a mistake or leftover from refactoring.")
             .with_help("Remove this self-assignment statement.");
 
+        let contents = ctx.source_file.contents.as_ref();
+        let is_braceless_body = is_braceless_body(ctx);
+
         ctx.collector.propose(issue, |edits| {
             // Delete the entire statement including the semicolon
-            let edit = TextEdit::delete(statement.span());
+            let edit = replace_statement(contents, statement.span(), if is_braceless_body { "{}" } else { "" });
             edits.push(if is_potentially_unsafe {
                 // Object property access may have side effects through __get/__set or property hooks
                 edit.with_safety(mago_text_edit::Safety::PotentiallyUnsafe)
@@ -159,5 +163,36 @@ fn property_accesses_equal<'arena>(lhs: &Access<'arena>, rhs: &Access<'arena>) -
             }
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use indoc::indoc;
+
+    use super::NoSelfAssignmentRule;
+    use crate::test_lint_fix;
+
+    test_lint_fix! {
+        name = fix_keeps_a_body_for_a_braceless_parent,
+        rule = NoSelfAssignmentRule,
+        code = indoc! {r"
+            <?php
+
+            if ($a) $b = $b;
+            foreach ($c as $d) $d = $d;
+            $a = $a;
+            c();
+            $a = $a ?>
+        "},
+        fixed = indoc! {r"
+            <?php
+
+            if ($a) {}
+            foreach ($c as $d) {}
+
+            c();
+            ?>
+        "}
     }
 }

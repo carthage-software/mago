@@ -21,6 +21,7 @@ use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
 use crate::rule::LintRule;
+use crate::rule::utils::statement::is_braceless_body;
 use crate::rule_meta::RuleMeta;
 use crate::settings::RuleSettings;
 
@@ -116,19 +117,7 @@ impl LintRule for NoEmptyLoopRule {
             .with_note("Empty loops are often a sign of a logic error or dead code.")
             .with_help("Consider removing this loop or adding meaningful logic to its body.");
 
-        let is_braceless_body = matches!(
-            ctx.get_nth_parent(1),
-            Some(
-                Node::WhileBody(_)
-                    | Node::ForBody(_)
-                    | Node::ForeachBody(_)
-                    | Node::DeclareBody(_)
-                    | Node::DoWhile(_)
-                    | Node::IfStatementBody(_)
-                    | Node::IfStatementBodyElseIfClause(_)
-                    | Node::IfStatementBodyElseClause(_)
-            )
-        );
+        let is_braceless_body = is_braceless_body(ctx);
 
         ctx.collector.propose(issue, |edits| {
             let edit =
