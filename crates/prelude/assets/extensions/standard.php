@@ -854,7 +854,7 @@ const PASSWORD_ARGON2_PROVIDER = 'standard';
 
 /**
  * @return array{
- *   'algo': non-empty-string,
+ *   'algo': non-empty-string|null,
  *   'algoName': non-empty-string,
  *   'options': array{'salt'?: int, 'cost'?: int, 'memory_cost'?: int, 'time_cost'?: int, 'threads'?: int, ...},
  * }
@@ -1647,15 +1647,15 @@ function setlocale(int $category, string|int|array $locales, string|array ...$re
  *   currency_symbol: string,
  *   mon_decimal_point: string,
  *   mon_thousands_sep: string,
- *   mon_grouping: string,
+ *   mon_grouping: array<int, int>,
  *   positive_sign: string,
  *   negative_sign: string,
- *   int_frac_digits: string,
- *   frac_digits: string,
- *   p_cs_precedes: bool,
- *   p_sep_by_space: bool,
- *   n_cs_precedes: bool,
- *   n_sep_by_space: bool,
+ *   int_frac_digits: int,
+ *   frac_digits: int,
+ *   p_cs_precedes: int,
+ *   p_sep_by_space: int,
+ *   n_cs_precedes: int,
+ *   n_sep_by_space: int,
  *   p_sign_posn: int,
  *   n_sign_posn: int
  * }
@@ -2918,7 +2918,11 @@ function php_strip_whitespace(string $filename): string {}
 function ini_get(string $option): string|false {}
 
 /**
- * @return array{'global_value': string, 'local_value': string, 'access': int}|false
+ * @return (
+ *   $details is true
+ *     ? array<non-empty-string, array{'global_value': string|null, 'local_value': string|null, 'access': int}>|false
+ *     : array<non-empty-string, string|null>|false
+ * )
  */
 function ini_get_all(?string $extension = null, bool $details = true): array|false {}
 

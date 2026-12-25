@@ -4948,6 +4948,7 @@ test_case!(method_call_on_a_union_keeps_template_arguments_apart);
 test_case!(do_while_condition_keeps_the_outer_loop_state);
 test_case!(callable_argument_binds_templates_through_the_matching_callable);
 test_case!(array_append_in_read_context_analyzes_the_array);
+test_case!(array_shapes_of_getdate_ini_get_all_localeconv_password_get_info);
 
 #[test]
 #[cfg_attr(miri, ignore)]

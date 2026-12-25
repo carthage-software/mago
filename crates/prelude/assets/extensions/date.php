@@ -141,7 +141,7 @@ function localtime(?int $timestamp = null, bool $associative = false): array {}
  *   mon: int,
  *   year: int,
  *   yday: int,
- *   weekday: int,
+ *   weekday: string,
  *   month: string,
  *   0: int
  * }
