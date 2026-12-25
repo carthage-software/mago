@@ -45,6 +45,7 @@ use mago_reporting::IssueCollection;
 use mago_semantics::SemanticsChecker;
 use mago_syntax::parser::parse_file_with_settings;
 use mago_syntax::settings::ParserSettings;
+use mago_word::Word;
 use mago_word::WordSet;
 
 use crate::error::OrchestratorError;
@@ -905,16 +906,26 @@ impl IncrementalAnalysisService {
         // Which methods a class calls on `$this` decides whether a descendant's protected method is used, which
         // properties a trait accesses on `$this` decides whether a property of a class that uses it is used, and
         // neither is re-checked for an edit inside a method body.
-        let this_calls_changed = new_file_scans.iter().any(|(_, metadata)| {
+        let decides_unused_member = new_file_scans.iter().any(|(_, metadata)| {
             metadata.class_likes.iter().any(|(name, class_like)| {
                 self.codebase.class_likes.get(name).is_some_and(|previous| {
-                    previous.methods_called_on_this != class_like.methods_called_on_this
-                        || previous.properties_accessed_on_this != class_like.properties_accessed_on_this
+                    let methods: Vec<_> = previous
+                        .methods_called_on_this
+                        .symmetric_difference(&class_like.methods_called_on_this)
+                        .copied()
+                        .collect();
+                    let properties: Vec<_> = previous
+                        .properties_accessed_on_this
+                        .symmetric_difference(&class_like.properties_accessed_on_this)
+                        .copied()
+                        .collect();
+
+                    self.declares_inherited_member(*name, &methods, &properties)
                 })
             })
         });
 
-        if this_calls_changed {
+        if decides_unused_member {
             return Ok(None);
         }
 
@@ -1291,6 +1302,26 @@ impl IncrementalAnalysisService {
                         child.name.is_empty() || codebase.safe_symbol_members.contains(&(node.name, child.name))
                     })
             })
+        })
+    }
+
+    /// Whether a class that extends or uses `ancestor` declares one of `methods` or `properties`.
+    fn declares_inherited_member(&self, ancestor: Word, methods: &[Word], properties: &[Word]) -> bool {
+        if methods.is_empty() && properties.is_empty() {
+            return false;
+        }
+
+        self.codebase.class_likes.values().any(|class_like| {
+            (methods.iter().any(|name| class_like.methods.contains(name))
+                || properties.iter().any(|name| class_like.properties.contains_key(name)))
+                && (class_like.all_parent_classes.contains(&ancestor)
+                    || class_like.used_traits.contains(&ancestor)
+                    || class_like.all_parent_classes.iter().any(|parent| {
+                        self.codebase
+                            .class_likes
+                            .get(parent)
+                            .is_some_and(|parent| parent.used_traits.contains(&ancestor))
+                    }))
         })
     }
 
@@ -2107,6 +2138,45 @@ mod tests {
             db.update(base_id, Cow::Owned(source.as_bytes().to_vec()));
             service.update_database(db.read_only());
             assert_eq!(reports_unused_method(&service.analyze_incremental(Some(&[base_id])).unwrap().issues), unused);
+        }
+    }
+
+    #[test]
+    fn test_this_calls_and_properties_that_no_descendant_declares_keep_other_files() {
+        let base = |body: &str| format!("<?php\nabstract class Base {{ public function run(): mixed {{ {body} }} }}\n");
+        let shared = |body: &str| format!("<?php\ntrait Shared {{ public function read(): mixed {{ {body} }} }}\n");
+        let child = "<?php\nfinal class Child extends Base {
+            use Shared;
+            private int $kept = 1;
+            protected function resolve(): string { return 'ok'; }
+        }\n";
+        let base_id = FileId::new(b"src/Base.php");
+        let shared_id = FileId::new(b"src/Shared.php");
+        let child_id = FileId::new(b"src/Child.php");
+        let (base_source, shared_source) = (base("return null;"), shared("return null;"));
+        let mut db = make_database(vec![
+            ("src/Base.php", base_source.as_str()),
+            ("src/Shared.php", shared_source.as_str()),
+            ("src/Child.php", child),
+        ]);
+        let mut service = make_watch_service(&db);
+        service.analyze().unwrap();
+
+        for (id, source, reused) in [
+            (base_id, base("return $this->resol();"), true),
+            (base_id, base("return $this->resolve();"), false),
+            (base_id, base("return $this->resolver();"), false),
+            (base_id, base("return $this->resolvers();"), true),
+            (shared_id, shared("return $this->kep;"), true),
+            (shared_id, shared("return $this->kept;"), false),
+            (shared_id, shared("return $this->keptt;"), false),
+        ] {
+            let cached = Arc::clone(&service.file_states[&child_id].analysis_issues);
+            db.update(id, Cow::Owned(source.clone().into_bytes()));
+            service.update_database(db.read_only());
+            service.analyze_incremental(Some(&[id])).unwrap();
+            assert_matches_full(&service, &db, &source);
+            assert_eq!(Arc::ptr_eq(&cached, &service.file_states[&child_id].analysis_issues), reused, "{source}");
         }
     }
 
