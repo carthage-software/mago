@@ -250,15 +250,17 @@ mod tests {
     #[test]
     fn deeply_nested_type_does_not_overflow() {
         let spawned = std::thread::Builder::new().stack_size(128 * 1024 * 1024).spawn(|| {
-            let arena = LocalArena::new();
-            let input = "(".repeat(5000);
-            let span = Span::new(FileId::zero(), Position::new(0), Position::new(input.len() as u32));
-            let mut parser = PHPDocParser::new(&arena, input.as_bytes(), span);
+            for input in ["(".repeat(5000), format!("{}1", "-".repeat(200_000)), format!("{}1", "+".repeat(200_000))] {
+                let arena = LocalArena::new();
+                let span = Span::new(FileId::zero(), Position::new(0), Position::new(input.len() as u32));
+                let mut parser = PHPDocParser::new(&arena, input.as_bytes(), span);
 
-            assert!(
-                matches!(parser.parse_type(), Err(ParseError::RecursionLimitExceeded(_))),
-                "expected RecursionLimitExceeded for deeply nested parentheses"
-            );
+                assert!(
+                    matches!(parser.parse_type(), Err(ParseError::RecursionLimitExceeded(_))),
+                    "expected RecursionLimitExceeded for {}",
+                    &input[..1]
+                );
+            }
         });
 
         let Ok(handle) = spawned else {
