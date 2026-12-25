@@ -6,10 +6,13 @@ use mago_reporting::Issue;
 use mago_reporting::Level;
 use mago_span::HasSpan;
 use mago_syntax::cst::Argument;
+use mago_syntax::cst::Expression;
 use mago_syntax::cst::FunctionCall;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
 use mago_syntax::cst::UnaryPrefixOperator;
+use mago_syntax::token::GetPrecedence;
+use mago_syntax::token::Precedence;
 use mago_text_edit::TextEdit;
 
 use crate::category::Category;
@@ -114,10 +117,20 @@ impl LintRule for NoIsNullRule {
         }
 
         ctx.collector.propose(issue, |edits| {
-            let arg_text =
-                mago_bytes::BytesDisplay(&ctx.source_file.contents[arguments[0].value().span().to_range_usize()]);
+            let argument = arguments[0].value();
+            let arg_text = mago_bytes::BytesDisplay(&ctx.source_file.contents[argument.span().to_range_usize()]);
             let operator = if context.negated { "!==" } else { "===" };
-            edits.push(TextEdit::replace(context.span, format!("null {operator} {arg_text}")));
+            let mut comparison = if binds_looser_than_comparison(argument) {
+                format!("null {operator} ({arg_text})")
+            } else {
+                format!("null {operator} {arg_text}")
+            };
+
+            if context.is_operand {
+                comparison = format!("({comparison})");
+            }
+
+            edits.push(TextEdit::replace(context.span, comparison));
         });
     }
 }
@@ -128,6 +141,8 @@ struct SurroundingContext {
     span: mago_span::Span,
     /// `true` when an odd number of `!` operators wrap the call.
     negated: bool,
+    /// `true` when an operator around the call would take only a part of a bare comparison.
+    is_operand: bool,
 }
 
 /// Walk up from the `is_null(...)` call collecting consecutive `!` operators
@@ -142,6 +157,7 @@ where
 {
     let mut span = function_call.span();
     let mut negated = false;
+    let mut is_operand = false;
     let mut n = 0;
 
     while let Some(parent) = ctx.get_nth_parent(n) {
@@ -158,11 +174,36 @@ where
                 negated = !negated;
                 n += 1;
             }
-            _ => break,
+            _ => {
+                is_operand = match parent {
+                    Node::Binary(binary) => binary.operator.precedence() >= Precedence::Equality,
+                    Node::UnaryPrefix(_) | Node::Pipe(_) => true,
+                    _ => false,
+                };
+
+                break;
+            }
         }
     }
 
-    SurroundingContext { span, negated }
+    SurroundingContext { span, negated, is_operand }
+}
+
+/// Whether `null === <argument>` would compare only a part of the argument, or let it take what follows the call.
+fn binds_looser_than_comparison(argument: &Expression<'_>) -> bool {
+    match argument {
+        Expression::Binary(binary) => {
+            binary.operator.precedence() <= Precedence::Equality || binds_looser_than_comparison(binary.rhs)
+        }
+        Expression::UnaryPrefix(unary) => binds_looser_than_comparison(unary.operand),
+        Expression::Assignment(_)
+        | Expression::Conditional(_)
+        | Expression::ArrowFunction(_)
+        | Expression::Yield(_)
+        | Expression::Throw(_)
+        | Expression::Construct(_) => true,
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -353,6 +394,77 @@ mod tests {
             <?php
 
             $r = null === $value;
+        "#}
+    }
+
+    test_lint_fix! {
+        name = fix_keeps_a_looser_argument_together,
+        rule = NoIsNullRule,
+        code = indoc! {r#"
+            <?php
+
+            $a = is_null($row['name'] ?? null);
+            $b = is_null($user = find($id)) || $user->disabled;
+            $c = is_null($flag ? $x : $y);
+            $d = !is_null($x === $y);
+            $e = is_null(include 'config.php') && $flag;
+            $f = is_null($prefix . $name = 'x') || $flag;
+        "#},
+        fixed = indoc! {r#"
+            <?php
+
+            $a = null === ($row['name'] ?? null);
+            $b = null === ($user = find($id)) || $user->disabled;
+            $c = null === ($flag ? $x : $y);
+            $d = null !== ($x === $y);
+            $e = null === (include 'config.php') && $flag;
+            $f = null === ($prefix . $name = 'x') || $flag;
+        "#}
+    }
+
+    test_lint_fix! {
+        name = fix_keeps_the_comparison_together_inside_a_tighter_operator,
+        rule = NoIsNullRule,
+        code = indoc! {r#"
+            <?php
+
+            $a = is_null($x) === is_null($y);
+            $b = 'null: ' . is_null($x);
+            $c = (int) is_null($x);
+            $d = !is_null($x) == true;
+            $e = (is_null($x)) + 1;
+            $f = is_null($x) |> var_dump(...);
+        "#},
+        fixed = indoc! {r#"
+            <?php
+
+            $a = (null === $x) === (null === $y);
+            $b = 'null: ' . (null === $x);
+            $c = (int) (null === $x);
+            $d = (null !== $x) == true;
+            $e = (null === $x) + 1;
+            $f = (null === $x) |> var_dump(...);
+        "#}
+    }
+
+    test_lint_fix! {
+        name = fix_adds_no_needless_parentheses,
+        rule = NoIsNullRule,
+        code = indoc! {r#"
+            <?php
+
+            $a = is_null($x) && !is_null($y);
+            $b = is_null($x) ? 1 : 2;
+            $c = is_null($x['a']->b) || is_null($y + 1);
+            $d = is_null(($x ?? $y));
+        "#},
+        fixed = indoc! {r#"
+            <?php
+
+            $a = null === $x && null !== $y;
+            $b = null === $x ? 1 : 2;
+            $c = null === $x['a']->b || null === $y + 1;
+            $d = null === ($x ?? $y);
         "#}
     }
 }
