@@ -1406,6 +1406,11 @@ fn check_class_like_extends<'ctx, 'arena, A>(
             if let Some(required_interface) =
                 class_like_metadata.get_missing_required_interface(extended_class_metadata)
             {
+                let required_interface = context
+                    .codebase
+                    .get_class_like_by_name(*required_interface)
+                    .map_or(*required_interface, |metadata| metadata.original_name);
+
                 context.collector.report_with_code(
                     IssueCode::MissingRequiredInterface,
                     Issue::error(format!("Class `{using_name}` must implement required interface `{required_interface}`"))
@@ -1696,6 +1701,11 @@ fn check_class_like_use<'ctx, 'arena, A>(
         }
 
         if let Some(required_interface) = class_like_metadata.get_missing_required_interface(used_trait_metadata) {
+            let required_interface = context
+                .codebase
+                .get_class_like_by_name(*required_interface)
+                .map_or(*required_interface, |metadata| metadata.original_name);
+
             context.collector.report_with_code(
                 IssueCode::MissingRequiredInterface,
                 Issue::error(format!("{using_kind_capitalized} `{using_name}` must implement required interface `{required_interface}`"))
@@ -1707,6 +1717,11 @@ fn check_class_like_use<'ctx, 'arena, A>(
         }
 
         if let Some(required_class) = class_like_metadata.get_missing_required_extends(used_trait_metadata) {
+            let required_class = context
+                .codebase
+                .get_class_like_by_name(*required_class)
+                .map_or(*required_class, |metadata| metadata.original_name);
+
             context.collector.report_with_code(
                 IssueCode::MissingRequiredParent,
                 Issue::error(format!(
