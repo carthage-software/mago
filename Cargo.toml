@@ -381,7 +381,6 @@ codegen-units = 1
 rpath = true
 
 [profile.release.package]
-mago.opt-level = "s"
 mago-composer.opt-level = "s"
 mago-server.opt-level = "s"
 clap_builder.opt-level = "z"
