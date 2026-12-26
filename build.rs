@@ -9,6 +9,7 @@ const PRELUDE_FRAMES: usize = 4;
 pub fn main() -> io::Result<()> {
     println!("cargo:rustc-env=TARGET={}", std::env::var("TARGET").unwrap());
     println!("cargo:rerun-if-changed=crates/prelude/assets");
+    println!("cargo:rerun-if-changed=src/config/schemas.json");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=CARGO_ENCODED_RUSTFLAGS");
     println!("cargo:rustc-check-cfg=cfg(mago_instrumented)");
@@ -25,6 +26,9 @@ pub fn main() -> io::Result<()> {
 
     let out_dir = std::env::var("OUT_DIR").expect("OUT_DIR environment variable not set");
     let out_dir = Path::new(&out_dir);
+
+    let schemas = fs::read("src/config/schemas.json")?;
+    fs::write(out_dir.join("schemas.zst"), zstd::bulk::compress(&schemas, 19)?)?;
 
     let prelude = std::thread::Builder::new()
         .stack_size(36 * 1024 * 1024)

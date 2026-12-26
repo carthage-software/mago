@@ -16,6 +16,10 @@ regen-analyzer-issue-codes:
 regen-sdk-node-kinds:
     php scripts/regen-sdk-node-kinds.php
 
+# Regenerate the configuration schemas that `mago config --schema` prints.
+regen-schemas:
+    REGENERATE_SCHEMAS=1 cargo test --bin mago the_schemas_are_up_to_date
+
 # Builds the library in release mode.
 build:
     cargo build --release

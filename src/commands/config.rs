@@ -30,9 +30,7 @@ use std::process::ExitCode;
 
 use clap::Parser;
 use clap::ValueEnum;
-use schemars::schema_for;
-
-use mago_reporting::baseline::Baseline;
+use serde_json::Value;
 
 use crate::config::Configuration;
 use crate::config::analyzer::AnalyzerConfiguration;
@@ -45,6 +43,7 @@ use crate::config::twig::TwigConfiguration;
 use crate::config::twig_formatter::TwigFormatterConfiguration;
 use crate::config::twig_linter::TwigLinterConfiguration;
 use crate::consts::CURRENT_DIR;
+use crate::consts::LOGICAL_CPUS;
 use crate::error::Error;
 
 /// Configuration sections that can be displayed individually.
@@ -66,6 +65,20 @@ enum ConfigSection {
     Analyzer,
     Parser,
     Baseline,
+}
+
+/// The schemas that `just regen-schemas` generates, compressed by the build script.
+static SCHEMAS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/schemas.zst"));
+
+fn schema(section: Option<ConfigSection>) -> Result<String, Error> {
+    let schemas = zstd::decode_all(SCHEMAS).expect("Failed to decompress the embedded schemas");
+    let schemas: Value = serde_json::from_slice(&schemas)?;
+    let name = section.as_ref().and_then(ValueEnum::to_possible_value);
+    let schema = &schemas[name.as_ref().map_or("configuration", |name| name.get_name())];
+
+    Ok(serde_json::to_string_pretty(schema)?
+        .replace("\"@threads\"", &LOGICAL_CPUS.to_string())
+        .replace("\"@workspace\"", &serde_json::to_string(&*CURRENT_DIR)?))
 }
 
 /// Display the final, merged configuration that Mago is using.
@@ -144,54 +157,7 @@ impl ConfigCommand {
     /// This format is both human-readable and machine-parseable.
     pub fn execute(self, configuration: Configuration) -> Result<ExitCode, Error> {
         let json = if self.schema {
-            // Generate JSON schema instead of actual config values
-            if let Some(section) = self.show {
-                match section {
-                    ConfigSection::Source => {
-                        let schema = schema_for!(SourceConfiguration);
-                        serde_json::to_string_pretty(&schema)?
-                    }
-                    ConfigSection::ExtensionHosts => {
-                        let schema = schema_for!(std::collections::BTreeMap<String, ExtensionHostConfiguration>);
-                        serde_json::to_string_pretty(&schema)?
-                    }
-                    ConfigSection::Linter => {
-                        let schema = schema_for!(LinterConfiguration);
-                        serde_json::to_string_pretty(&schema)?
-                    }
-                    ConfigSection::Formatter => {
-                        let schema = schema_for!(FormatterConfiguration);
-                        serde_json::to_string_pretty(&schema)?
-                    }
-                    ConfigSection::Twig => {
-                        let schema = schema_for!(TwigConfiguration);
-                        serde_json::to_string_pretty(&schema)?
-                    }
-                    ConfigSection::TwigFormatter => {
-                        let schema = schema_for!(TwigFormatterConfiguration);
-                        serde_json::to_string_pretty(&schema)?
-                    }
-                    ConfigSection::TwigLinter => {
-                        let schema = schema_for!(TwigLinterConfiguration);
-                        serde_json::to_string_pretty(&schema)?
-                    }
-                    ConfigSection::Analyzer => {
-                        let schema = schema_for!(AnalyzerConfiguration);
-                        serde_json::to_string_pretty(&schema)?
-                    }
-                    ConfigSection::Parser => {
-                        let schema = schema_for!(ParserConfiguration);
-                        serde_json::to_string_pretty(&schema)?
-                    }
-                    ConfigSection::Baseline => {
-                        let schema = schema_for!(Baseline);
-                        serde_json::to_string_pretty(&schema)?
-                    }
-                }
-            } else {
-                let schema = schema_for!(Configuration);
-                serde_json::to_string_pretty(&schema)?
-            }
+            schema(self.show)?
         } else if let Some(section) = self.show {
             match section {
                 ConfigSection::Source => {
@@ -273,5 +239,49 @@ impl ConfigCommand {
         println!("{}", json);
 
         Ok(ExitCode::SUCCESS)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::fs;
+    use std::path::Path;
+
+    use mago_reporting::baseline::Baseline;
+    use schemars::schema_for;
+
+    use super::*;
+
+    #[test]
+    fn the_schemas_are_up_to_date() {
+        let mut schemas = serde_json::json!({
+            "configuration": schema_for!(Configuration),
+            "source": schema_for!(SourceConfiguration),
+            "extension-hosts": schema_for!(BTreeMap<String, ExtensionHostConfiguration>),
+            "linter": schema_for!(LinterConfiguration),
+            "formatter": schema_for!(FormatterConfiguration),
+            "twig": schema_for!(TwigConfiguration),
+            "twig.formatter": schema_for!(TwigFormatterConfiguration),
+            "twig.linter": schema_for!(TwigLinterConfiguration),
+            "analyzer": schema_for!(AnalyzerConfiguration),
+            "parser": schema_for!(ParserConfiguration),
+            "baseline": schema_for!(Baseline),
+        });
+        for section in ConfigSection::value_variants() {
+            assert!(schemas[section.to_possible_value().unwrap().get_name()].is_object());
+        }
+
+        schemas["configuration"]["properties"]["threads"]["default"] = "@threads".into();
+        let workspace = serde_json::to_string(&*CURRENT_DIR).unwrap();
+        let schemas = serde_json::to_string_pretty(&schemas).unwrap().replace(&workspace, "\"@workspace\"") + "\n";
+
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/config/schemas.json");
+        if std::env::var_os("REGENERATE_SCHEMAS").is_some() {
+            fs::write(&path, &schemas).unwrap();
+        }
+
+        let current = fs::read_to_string(&path).unwrap_or_default();
+        assert!(current == schemas, "`src/config/schemas.json` is out of date: run `just regen-schemas`.");
     }
 }
