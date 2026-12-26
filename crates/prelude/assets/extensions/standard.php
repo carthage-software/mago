@@ -3817,7 +3817,7 @@ function array_count_values(array $array): array {}
  * @param K|null $column_key
  * @param K|null $index_key
  *
- * @return ($column_key is null ? array<array-key, mixed> : array<array-key, V>)
+ * @return ($index_key is null ? ($column_key is null ? list<mixed> : list<V>) : ($column_key is null ? array<array-key, mixed> : array<array-key, V>))
  *
  * @pure
  */

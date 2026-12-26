@@ -18,15 +18,15 @@ Le nom a un double sens utile. En espagnol et en italien, « mago » signifie «
 
 `/ˈmɑːɡoʊ/`, « ma-go ». Deux syllabes : « ma » comme dans « maman », « go » comme dans « go ».
 
-## Mago implémentera-t-il un LSP ?
+## Mago a-t-il un serveur de langage (LSP) ?
 
-Oui. L'implémentation du Language Server Protocol est prévue pour la `2.0.0`. Elle était initialement planifiée pour la `1.0.0`, mais a été décalée afin que le LSP arrive complet plutôt que comme une première version minimale.
+Il en a un : lancez [`mago language-server`](/tools/language-server/). Il est expérimental et n'est pas stable. Ses fonctions, ses drapeaux et son comportement peuvent changer à chaque version. Il deviendra stable avec la `2.0`.
 
-Pour le détail, voir le billet de blog [Why Mago 1.0.0 Won't Ship With an LSP](https://carthage.software/en/blog/article/Why-Mago-1-0-0-Won-t-Ship-With-an-LSP).
+Pour savoir pourquoi la `1.0.0` est sortie sans lui, voir le billet de blog [Why Mago 1.0.0 Won't Ship With an LSP](https://carthage.software/en/blog/article/Why-Mago-1-0-0-Won-t-Ship-With-an-LSP).
 
 ## Mago proposera-t-il des extensions d'éditeur (VS Code, etc.) ?
 
-Non. Le projet se concentrera sur l'implémentation du standard LSP et ne maintiendra pas d'extensions spécifiques à un éditeur. Les éditeurs qui prennent en charge l'intégration LSP (Helix, Neovim via lspconfig, VS Code avec un client générique) fonctionneront avec Mago. Nous encourageons la communauté à construire des wrappers spécifiques à un éditeur et serons heureux de mettre en avant les plus appréciés sur le site.
+Non. Le projet se concentrera sur l'implémentation du standard LSP et ne maintiendra pas d'extensions spécifiques à un éditeur. Les éditeurs dotés d'un client LSP (Helix, Neovim, ou VS Code avec un client générique) fonctionnent avec le [serveur de langage](/tools/language-server/#editor-setup). Nous encourageons la communauté à construire des wrappers spécifiques à un éditeur et serons heureux de mettre en avant les plus appréciés sur le site.
 
 ## Mago prendra-t-il en charge des plugins d'analyseur ?
 

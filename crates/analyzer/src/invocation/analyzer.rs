@@ -1267,6 +1267,29 @@ where
 
                     number_of_provided_parameters += minimum_unpacked_size.unwrap_or(0);
 
+                    if !has_keyed_array_with_named_args
+                        && invocation.target.get_function_like_metadata().is_some_and(|m| m.flags.is_built_in())
+                        && !forwards_named_arguments(&invocation.target)
+                    {
+                        let fills_fixed_parameters = invocation
+                            .arguments_source
+                            .iter_arguments()
+                            .take_while(|argument| {
+                                argument.value().is_none_or(|value| !std::ptr::eq(value, argument_expression))
+                            })
+                            .filter(|argument| !argument.is_unpacked() && argument.get_named_argument().is_none())
+                            .count()
+                            >= last_parameter_offset;
+
+                        report_unpacked_string_keys(
+                            context,
+                            &argument_value_type,
+                            argument_expression,
+                            &invocation.target,
+                            fills_fixed_parameters,
+                        );
+                    }
+
                     let is_last_argument =
                         invocation.arguments_source.iter_arguments().last().is_some_and(|last| {
                             last.value().is_some_and(|value| std::ptr::eq(value, argument_expression))
@@ -2727,4 +2750,63 @@ fn forwards_named_arguments(target: &InvocationTarget<'_>) -> bool {
         }
         _ => false,
     }
+}
+
+/// Reports an unpacked array whose keys may be strings, passed to a native variadic that takes no unknown named arguments.
+fn report_unpacked_string_keys<A>(
+    context: &mut Context<'_, '_, A>,
+    argument_type: &TUnion,
+    argument_expression: &Expression<'_>,
+    target: &InvocationTarget<'_>,
+    fills_fixed_parameters: bool,
+) where
+    A: Arena,
+{
+    fn may_be_string(key: &TAtomic) -> bool {
+        match key {
+            TAtomic::GenericParameter(parameter) => parameter.constraint.types.iter().any(may_be_string),
+            _ => key.is_any_string() || key.is_array_key() || key.is_mixed(),
+        }
+    }
+
+    if argument_type.is_never() {
+        return;
+    }
+
+    let key_types = argument_type.types.iter().map(|atomic| match atomic {
+        TAtomic::Array(TArray::Keyed(keyed)) => keyed.get_generic_parameters().map(|(key_type, _)| key_type),
+        _ => None,
+    });
+
+    let all_strings = key_types.clone().all(|key_type| key_type.is_some_and(TUnion::is_any_string));
+    if all_strings && target.get_function_like_metadata().is_some_and(|m| m.flags.forbids_named_arguments()) {
+        return;
+    }
+
+    let (code, issue) = if fills_fixed_parameters && all_strings {
+        (IssueCode::InvalidNamedArgument, Issue::error("Unpacked array passes its string keys as named arguments."))
+    } else if key_types.flatten().any(|key_type| key_type.types.iter().any(may_be_string)) {
+        (
+            IssueCode::PossiblyInvalidNamedArgument,
+            Issue::warning("Unpacked array may pass string keys as named arguments."),
+        )
+    } else {
+        return;
+    };
+
+    let target_name = target.guess_name(context);
+    context.collector.report_with_code(
+        code,
+        issue
+            .with_annotation(
+                Annotation::primary(argument_expression.span()).with_message(format!(
+                    "This array has type `{}`",
+                    argument_type.get_id()
+                )),
+            )
+            .with_note(format!(
+                "PHP passes string keys of an unpacked array as named arguments, and `{target_name}` accepts none here: it throws an `ArgumentCountError` for any such key."
+            ))
+            .with_help("Unpack a list instead, for example `...array_values($array)`."),
+    );
 }

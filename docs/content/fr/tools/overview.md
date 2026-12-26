@@ -31,3 +31,7 @@ Applique les règles de dépendance et les conventions structurelles. Utile lors
 ## [Linter Twig](/tools/twig-linter/)
 
 `mago twig:lint` vérifie Twig avec ses propres règles et réglages. Il prend en charge rapports, baselines, pragmas, fichiers indexés, stdin et corrections sûres. Les commandes PHP ne lancent pas les règles du linter Twig.
+
+## [Serveur de langage](/tools/language-server/)
+
+`mago language-server` lance l'analyseur, le linter, le guard et le formateur dans votre éditeur. Il est expérimental et peut changer à chaque version jusqu'à Mago `2.0`.
