@@ -8,6 +8,8 @@ use mago_syntax::cst::NodeKind;
 use crate::context::LintContext;
 use crate::integration::IntegrationSet;
 use crate::rule_meta::RuleMeta;
+#[cfg(feature = "serde")]
+use crate::settings::ExternalRuleSettings;
 use crate::settings::RuleSettings;
 #[cfg(feature = "serde")]
 use crate::settings::RulesSettings;
@@ -42,6 +44,22 @@ macro_rules! level_config {
 
             fn level(&self) -> mago_reporting::Level {
                 self.level
+            }
+
+            #[cfg(feature = "serde")]
+            fn parse_settings(
+                value: serde_json::Value,
+            ) -> Result<$crate::settings::RuleSettings<Self>, serde_json::Error> {
+                $crate::rule::parse_level_settings(value, $enabled, $level).map(|(enabled, exclude, level)| {
+                    $crate::settings::RuleSettings { enabled, exclude, config: Self { level } }
+                })
+            }
+
+            #[cfg(feature = "serde")]
+            fn settings_to_value(
+                settings: &$crate::settings::RuleSettings<Self>,
+            ) -> Result<serde_json::Value, serde_json::Error> {
+                $crate::rule::level_settings_to_value(settings.enabled, &settings.exclude, settings.config.level)
             }
         }
     };
@@ -82,6 +100,81 @@ pub trait Config: Default + serde::de::DeserializeOwned {
 
     /// The severity level of the rule.
     fn level(&self) -> Level;
+
+    /// Parses the settings of the rule.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a field is unknown or invalid.
+    fn parse_settings(value: serde_json::Value) -> Result<RuleSettings<Self>, serde_json::Error> {
+        RuleSettings::<Self>::deserialize(value)
+    }
+
+    /// Converts the settings of the rule to JSON.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the configuration of the rule fails to serialize.
+    fn settings_to_value(settings: &RuleSettings<Self>) -> Result<serde_json::Value, serde_json::Error>
+    where
+        Self: serde::Serialize,
+    {
+        RuleSettings::<Self>::serialize(settings, serde_json::value::Serializer)
+    }
+}
+
+/// Parses the settings of a rule that only configures its level. All such rules share this code.
+#[cfg(feature = "serde")]
+fn parse_level_settings(
+    value: serde_json::Value,
+    enabled: bool,
+    level: Level,
+) -> Result<(bool, Vec<String>, Level), serde_json::Error> {
+    // A table first, as the derived code would also accept an array of the fields.
+    let table: serde_json::Map<String, serde_json::Value> = serde_json::from_value(value)?;
+    let settings: ExternalRuleSettings = serde_json::from_value(table.into())?;
+
+    Ok((settings.enabled.unwrap_or(enabled), settings.exclude, settings.level.unwrap_or(level)))
+}
+
+#[cfg(feature = "serde")]
+fn level_settings_to_value(
+    enabled: bool,
+    exclude: &[String],
+    level: Level,
+) -> Result<serde_json::Value, serde_json::Error> {
+    let mut table = serde_json::Map::new();
+    table.insert("enabled".to_owned(), enabled.into());
+    if !exclude.is_empty() {
+        table.insert("exclude".to_owned(), exclude.into());
+    }
+    table.insert("level".to_owned(), serde_json::to_value(level)?);
+
+    Ok(table.into())
+}
+
+#[cfg(feature = "serde")]
+fn insert_settings<C: Config + serde::Serialize>(
+    table: &mut serde_json::Map<String, serde_json::Value>,
+    module: &str,
+    settings: &RuleSettings<C>,
+) -> Result<(), serde_json::Error> {
+    table.insert(module.replace('_', "-"), C::settings_to_value(settings)?);
+
+    Ok(())
+}
+
+#[cfg(feature = "serde")]
+fn take_settings<C: Config>(
+    table: &mut serde_json::Map<String, serde_json::Value>,
+    module: &str,
+    settings: &mut RuleSettings<C>,
+) -> Result<(), serde_json::Error> {
+    if let Some(value) = table.remove(&module.replace('_', "-")) {
+        *settings = C::parse_settings(value)?;
+    }
+
+    Ok(())
 }
 
 #[cfg(not(feature = "serde"))]
@@ -210,6 +303,46 @@ macro_rules! define_rules {
             }
         }
 
+        #[cfg(feature = "serde")]
+        impl RulesSettings {
+            /// Converts the settings to JSON, only for the rules that apply to `target` if there is one.
+            pub(crate) fn to_table(
+                &self,
+                target: Option<(PHPVersion, IntegrationSet)>,
+            ) -> Result<serde_json::Map<String, serde_json::Value>, serde_json::Error> {
+                let mut table = serde_json::Map::new();
+                $(
+                    if target.is_none_or(|(version, integrations)| $rule::is_enabled_for(version, integrations)) {
+                        insert_settings(&mut table, stringify!($module), &self.$module)?;
+                    }
+                )*
+
+                for (code, settings) in &self.extensions {
+                    table.insert(code.clone(), serde_json::to_value(settings)?);
+                }
+
+                Ok(table)
+            }
+
+            pub(crate) fn from_table(
+                mut table: serde_json::Map<String, serde_json::Value>,
+            ) -> Result<Self, serde_json::Error> {
+                let mut settings = Self::default();
+                $( take_settings(&mut table, stringify!($module), &mut settings.$module)?; )*
+
+                if let Some(code) = table.keys().next() {
+                    let codes = [$( stringify!($module) ),*].map(|module| format!("`{}`", module.replace('_', "-")));
+
+                    return Err(serde::de::Error::custom(format_args!(
+                        "unknown field `{code}`, expected one of {}",
+                        codes.join(", ")
+                    )));
+                }
+
+                Ok(settings)
+            }
+        }
+
         /// Filters rule settings based on PHP version and integration requirements.
         ///
         /// Returns a JSON map containing only rules whose requirements are met
@@ -221,25 +354,7 @@ macro_rules! define_rules {
             php_version: PHPVersion,
             integrations: IntegrationSet,
         ) -> serde_json::Map<String, serde_json::Value> {
-            let mut map = serde_json::Map::new();
-            $(
-                if $rule::is_enabled_for(php_version, integrations) {
-                    if let Ok(value) = serde_json::to_value(&rules.$module) {
-                        map.insert(
-                            stringify!($module).replace('_', "-"),
-                            value,
-                        );
-                    }
-                }
-            )*
-
-            for (code, settings) in &rules.extensions {
-                if let Ok(value) = serde_json::to_value(settings) {
-                    map.insert(code.clone(), value);
-                }
-            }
-
-            map
+            rules.to_table(Some((php_version, integrations))).unwrap_or_default()
         }
     }
 }
