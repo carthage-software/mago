@@ -43,7 +43,7 @@ Mago ships rule sets specific to popular PHP frameworks, libraries, and testing 
 
 - Drupal: use the official [`drupal/mago` extension](/recipes/drupal/) instead.
 - Magento
-- WordPress
+- WordPress: for broader WordPress standards and analysis, see the community-maintained [`mago-wordpress` extension](/recipes/wordpress/).
 
 ### ORM
 
