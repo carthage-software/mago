@@ -127,6 +127,10 @@
             "enabled": true,
             "level": "Warning"
           },
+          "no-only": {
+            "enabled": true,
+            "level": "Error"
+          },
           "array-style": {
             "enabled": true,
             "level": "Note",
@@ -153,6 +157,10 @@
             "enabled": true,
             "level": "Help",
             "psr": false
+          },
+          "no-legacy-constructor": {
+            "enabled": true,
+            "level": "Warning"
           },
           "combine-consecutive-issets": {
             "enabled": true,
@@ -189,16 +197,16 @@
             "threshold": 100,
             "count-only-code-lines": false
           },
+          "excessive-npath-complexity": {
+            "enabled": false,
+            "level": "Warning",
+            "threshold": 200
+          },
           "excessive-nesting": {
             "enabled": true,
             "level": "Warning",
             "threshold": 7,
             "function-like-threshold": null
-          },
-          "excessive-npath-complexity": {
-            "enabled": false,
-            "level": "Warning",
-            "threshold": 200
           },
           "excessive-parameter-list": {
             "enabled": true,
@@ -284,9 +292,9 @@
             "enabled": true,
             "level": "Error"
           },
-          "prepared-sql": {
-            "enabled": false,
-            "level": "Error"
+          "prefer-interface": {
+            "enabled": true,
+            "level": "Note"
           },
           "prefer-anonymous-migration": {
             "enabled": true,
@@ -307,14 +315,6 @@
           "prefer-dedicated-status-assertion": {
             "enabled": true,
             "level": "Note"
-          },
-          "prefer-array-spread": {
-            "enabled": false,
-            "level": "Warning"
-          },
-          "prefer-explode-over-preg-split": {
-            "enabled": false,
-            "level": "Warning"
           },
           "prefer-fake-helper": {
             "enabled": true,
@@ -462,10 +462,6 @@
             "enabled": true,
             "level": "Help"
           },
-          "no-only": {
-            "enabled": true,
-            "level": "Error"
-          },
           "no-multi-assignments": {
             "enabled": true,
             "level": "Warning"
@@ -531,10 +527,6 @@
             "enabled": true,
             "level": "Note"
           },
-          "no-missing-format-argument": {
-            "enabled": true,
-            "level": "Error"
-          },
           "no-empty-comment": {
             "enabled": true,
             "level": "Note",
@@ -561,6 +553,10 @@
           "no-assign-in-argument": {
             "enabled": false,
             "level": "Warning"
+          },
+          "no-missing-format-argument": {
+            "enabled": true,
+            "level": "Error"
           },
           "no-assign-in-condition": {
             "enabled": true,
@@ -601,11 +597,11 @@
             "enabled": true,
             "level": "Warning"
           },
-          "ineffective-format-ignore-region": {
+          "inline-variable-return": {
             "enabled": true,
             "level": "Warning"
           },
-          "inline-variable-return": {
+          "ineffective-format-ignore-region": {
             "enabled": true,
             "level": "Warning"
           },
@@ -622,10 +618,6 @@
             "enabled": true,
             "level": "Note"
           },
-          "no-legacy-constructor": {
-            "enabled": true,
-            "level": "Warning"
-          },
           "file-name": {
             "enabled": true,
             "level": "Warning",
@@ -637,17 +629,26 @@
             "camel": false,
             "either": false
           },
-          "explicit-nullable-param": {
+          "explicit-octal": {
             "enabled": true,
             "level": "Warning"
           },
-          "explicit-octal": {
+          "readable-literal": {
+            "enabled": true,
+            "level": "Warning",
+            "min-digits": 5
+          },
+          "explicit-nullable-param": {
             "enabled": true,
             "level": "Warning"
           },
           "prefer-arrow-function": {
             "enabled": true,
             "level": "Help"
+          },
+          "prepared-sql": {
+            "enabled": false,
+            "level": "Error"
           },
           "prefer-early-continue": {
             "enabled": true,
@@ -658,10 +659,6 @@
             "enabled": false,
             "level": "Help",
             "max_allowed_statements": 0
-          },
-          "prefer-interface": {
-            "enabled": true,
-            "level": "Note"
           },
           "prefer-static-closure": {
             "enabled": true,
@@ -788,6 +785,10 @@
             "enabled": false,
             "level": "Warning"
           },
+          "prefer-array-spread": {
+            "enabled": false,
+            "level": "Warning"
+          },
           "no-ini-set": {
             "enabled": true,
             "level": "Warning"
@@ -896,15 +897,38 @@
             "enabled": true,
             "level": "Warning"
           },
-          "readable-literal": {
-            "enabled": true,
-            "level": "Warning",
-            "min-digits": 5
-          },
           "yoda-conditions": {
             "enabled": false,
             "level": "Help",
             "mode": "require"
+          },
+          "use-wp-functions": {
+            "enabled": true,
+            "level": "Warning"
+          },
+          "no-direct-db-query": {
+            "enabled": true,
+            "level": "Warning"
+          },
+          "no-implicit-model-query": {
+            "enabled": true,
+            "level": "Note"
+          },
+          "no-db-schema-change": {
+            "enabled": true,
+            "level": "Error"
+          },
+          "no-unescaped-output": {
+            "enabled": true,
+            "level": "Error"
+          },
+          "no-roles-as-capabilities": {
+            "enabled": true,
+            "level": "Warning"
+          },
+          "no-literal-namespace-string": {
+            "enabled": false,
+            "level": "Warning"
           },
           "no-short-bool-cast": {
             "enabled": false,
@@ -934,34 +958,6 @@
             "enabled": false,
             "level": "Warning"
           },
-          "no-null-property-init": {
-            "enabled": false,
-            "level": "Help"
-          },
-          "use-wp-functions": {
-            "enabled": true,
-            "level": "Warning"
-          },
-          "no-direct-db-query": {
-            "enabled": true,
-            "level": "Warning"
-          },
-          "no-implicit-model-query": {
-            "enabled": true,
-            "level": "Note"
-          },
-          "no-db-schema-change": {
-            "enabled": true,
-            "level": "Error"
-          },
-          "no-unescaped-output": {
-            "enabled": true,
-            "level": "Error"
-          },
-          "no-roles-as-capabilities": {
-            "enabled": true,
-            "level": "Warning"
-          },
           "missing-docs": {
             "enabled": false,
             "level": "Help",
@@ -988,7 +984,11 @@
               "properties": []
             }
           },
-          "no-literal-namespace-string": {
+          "no-null-property-init": {
+            "enabled": false,
+            "level": "Help"
+          },
+          "prefer-explode-over-preg-split": {
             "enabled": false,
             "level": "Warning"
           }
@@ -1417,6 +1417,10 @@
               "enabled": true,
               "level": "Warning"
             },
+            "no-only": {
+              "enabled": true,
+              "level": "Error"
+            },
             "array-style": {
               "enabled": true,
               "level": "Note",
@@ -1443,6 +1447,10 @@
               "enabled": true,
               "level": "Help",
               "psr": false
+            },
+            "no-legacy-constructor": {
+              "enabled": true,
+              "level": "Warning"
             },
             "combine-consecutive-issets": {
               "enabled": true,
@@ -1479,16 +1487,16 @@
               "threshold": 100,
               "count-only-code-lines": false
             },
+            "excessive-npath-complexity": {
+              "enabled": false,
+              "level": "Warning",
+              "threshold": 200
+            },
             "excessive-nesting": {
               "enabled": true,
               "level": "Warning",
               "threshold": 7,
               "function-like-threshold": null
-            },
-            "excessive-npath-complexity": {
-              "enabled": false,
-              "level": "Warning",
-              "threshold": 200
             },
             "excessive-parameter-list": {
               "enabled": true,
@@ -1574,9 +1582,9 @@
               "enabled": true,
               "level": "Error"
             },
-            "prepared-sql": {
-              "enabled": false,
-              "level": "Error"
+            "prefer-interface": {
+              "enabled": true,
+              "level": "Note"
             },
             "prefer-anonymous-migration": {
               "enabled": true,
@@ -1597,14 +1605,6 @@
             "prefer-dedicated-status-assertion": {
               "enabled": true,
               "level": "Note"
-            },
-            "prefer-array-spread": {
-              "enabled": false,
-              "level": "Warning"
-            },
-            "prefer-explode-over-preg-split": {
-              "enabled": false,
-              "level": "Warning"
             },
             "prefer-fake-helper": {
               "enabled": true,
@@ -1752,10 +1752,6 @@
               "enabled": true,
               "level": "Help"
             },
-            "no-only": {
-              "enabled": true,
-              "level": "Error"
-            },
             "no-multi-assignments": {
               "enabled": true,
               "level": "Warning"
@@ -1821,10 +1817,6 @@
               "enabled": true,
               "level": "Note"
             },
-            "no-missing-format-argument": {
-              "enabled": true,
-              "level": "Error"
-            },
             "no-empty-comment": {
               "enabled": true,
               "level": "Note",
@@ -1851,6 +1843,10 @@
             "no-assign-in-argument": {
               "enabled": false,
               "level": "Warning"
+            },
+            "no-missing-format-argument": {
+              "enabled": true,
+              "level": "Error"
             },
             "no-assign-in-condition": {
               "enabled": true,
@@ -1891,11 +1887,11 @@
               "enabled": true,
               "level": "Warning"
             },
-            "ineffective-format-ignore-region": {
+            "inline-variable-return": {
               "enabled": true,
               "level": "Warning"
             },
-            "inline-variable-return": {
+            "ineffective-format-ignore-region": {
               "enabled": true,
               "level": "Warning"
             },
@@ -1912,10 +1908,6 @@
               "enabled": true,
               "level": "Note"
             },
-            "no-legacy-constructor": {
-              "enabled": true,
-              "level": "Warning"
-            },
             "file-name": {
               "enabled": true,
               "level": "Warning",
@@ -1927,17 +1919,26 @@
               "camel": false,
               "either": false
             },
-            "explicit-nullable-param": {
+            "explicit-octal": {
               "enabled": true,
               "level": "Warning"
             },
-            "explicit-octal": {
+            "readable-literal": {
+              "enabled": true,
+              "level": "Warning",
+              "min-digits": 5
+            },
+            "explicit-nullable-param": {
               "enabled": true,
               "level": "Warning"
             },
             "prefer-arrow-function": {
               "enabled": true,
               "level": "Help"
+            },
+            "prepared-sql": {
+              "enabled": false,
+              "level": "Error"
             },
             "prefer-early-continue": {
               "enabled": true,
@@ -1948,10 +1949,6 @@
               "enabled": false,
               "level": "Help",
               "max_allowed_statements": 0
-            },
-            "prefer-interface": {
-              "enabled": true,
-              "level": "Note"
             },
             "prefer-static-closure": {
               "enabled": true,
@@ -2078,6 +2075,10 @@
               "enabled": false,
               "level": "Warning"
             },
+            "prefer-array-spread": {
+              "enabled": false,
+              "level": "Warning"
+            },
             "no-ini-set": {
               "enabled": true,
               "level": "Warning"
@@ -2186,15 +2187,38 @@
               "enabled": true,
               "level": "Warning"
             },
-            "readable-literal": {
-              "enabled": true,
-              "level": "Warning",
-              "min-digits": 5
-            },
             "yoda-conditions": {
               "enabled": false,
               "level": "Help",
               "mode": "require"
+            },
+            "use-wp-functions": {
+              "enabled": true,
+              "level": "Warning"
+            },
+            "no-direct-db-query": {
+              "enabled": true,
+              "level": "Warning"
+            },
+            "no-implicit-model-query": {
+              "enabled": true,
+              "level": "Note"
+            },
+            "no-db-schema-change": {
+              "enabled": true,
+              "level": "Error"
+            },
+            "no-unescaped-output": {
+              "enabled": true,
+              "level": "Error"
+            },
+            "no-roles-as-capabilities": {
+              "enabled": true,
+              "level": "Warning"
+            },
+            "no-literal-namespace-string": {
+              "enabled": false,
+              "level": "Warning"
             },
             "no-short-bool-cast": {
               "enabled": false,
@@ -2224,34 +2248,6 @@
               "enabled": false,
               "level": "Warning"
             },
-            "no-null-property-init": {
-              "enabled": false,
-              "level": "Help"
-            },
-            "use-wp-functions": {
-              "enabled": true,
-              "level": "Warning"
-            },
-            "no-direct-db-query": {
-              "enabled": true,
-              "level": "Warning"
-            },
-            "no-implicit-model-query": {
-              "enabled": true,
-              "level": "Note"
-            },
-            "no-db-schema-change": {
-              "enabled": true,
-              "level": "Error"
-            },
-            "no-unescaped-output": {
-              "enabled": true,
-              "level": "Error"
-            },
-            "no-roles-as-capabilities": {
-              "enabled": true,
-              "level": "Warning"
-            },
             "missing-docs": {
               "enabled": false,
               "level": "Help",
@@ -2278,7 +2274,11 @@
                 "properties": []
               }
             },
-            "no-literal-namespace-string": {
+            "no-null-property-init": {
+              "enabled": false,
+              "level": "Help"
+            },
+            "prefer-explode-over-preg-split": {
               "enabled": false,
               "level": "Warning"
             }
