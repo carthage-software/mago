@@ -27,7 +27,6 @@ termcolor = { workspace = true }
 strum = { workspace = true }
 blake3 = { workspace = true }
 ariadne = { workspace = true }
-serde-sarif = { workspace = true, optional = true }
 schemars = { workspace = true }
 tracing = { workspace = true }
 regex = { workspace = true }
@@ -37,7 +36,6 @@ default = []
 serde = [
     "dep:serde",
     "dep:serde_json",
-    "dep:serde-sarif",
     "mago-span/serde",
     "mago-text-edit/serde",
 ]
