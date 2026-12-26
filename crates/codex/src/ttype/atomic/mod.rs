@@ -674,7 +674,7 @@ impl TAtomic {
                     if name.as_bytes().eq_ignore_ascii_case(b"Traversable") {
                         let has_kv_pair = type_parameters.len() == 2;
 
-                        if let Some(key_or_value_param) = type_parameters.get_mut(0)
+                        if let Some(key_or_value_param) = type_parameters.first_mut()
                             && matches!(key_or_value_param.get_single(), TAtomic::Placeholder)
                         {
                             *key_or_value_param = if has_kv_pair { get_arraykey() } else { get_mixed() };

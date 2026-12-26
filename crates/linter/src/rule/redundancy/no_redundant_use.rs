@@ -357,8 +357,8 @@ mod utils {
     pub(super) fn is_item_used<'arena, A>(
         decl: &UseDeclaration<'_>,
         used_fqns: &HashSet<'arena, &'arena [u8], A>,
-        docblocks: &Vec<&[u8]>,
-        inline_contents: &Vec<&[u8]>,
+        docblocks: &[&[u8]],
+        inline_contents: &[&[u8]],
     ) -> bool
     where
         A: Arena,
