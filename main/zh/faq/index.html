@@ -349,6 +349,12 @@
         </a>
       </li>
       
+      <li>
+        <a href="../../../main/zh/tools/language-server">
+          <span>语言服务器</span>
+        </a>
+      </li>
+      
     </ul>
     
 
@@ -643,11 +649,11 @@
 <p>这个名字还有一层有用的双关含义。在西班牙语和意大利语中,"mago" 意为"魔术师"或"巫师"。logo 同时呈现这两层含义:一只穿着巫师帽和长袍的耳廓狐,衣服上绣着古迦太基的塔尼特(Tanit)符号。</p>
 <h2 id="how-do-you-pronounce-mago">Mago 怎么读?</h2>
 <p><code>/ˈmɑːɡoʊ/</code>,"mah-go"。两个音节:"ma" 像 "mama" 中的发音,"go" 像 "go" 的发音。</p>
-<h2 id="will-mago-implement-an-lsp">Mago 会实现 LSP 吗?</h2>
-<p>会。Language Server Protocol 实现计划在 <code>2.0.0</code> 版本中推出。最初安排在 <code>1.0.0</code>,但被推后,以便 LSP 能够以功能完整的形态发布,而不是一个最小化的初版。</p>
-<p>更长篇幅的说明请见博客文章 <a href="https://carthage.software/en/blog/article/Why-Mago-1-0-0-Won-t-Ship-With-an-LSP">Why Mago 1.0.0 Won't Ship With an LSP</a>。</p>
+<h2 id="does-mago-have-a-language-server-lsp">Mago 有语言服务器(LSP)吗?</h2>
+<p>有:运行 <a href="../../../main/zh/tools/language-server"><code>mago language-server</code></a>。它目前是实验性的,并不稳定。功能、参数和行为可能在任何版本中改变。它将在 <code>2.0</code> 中稳定。</p>
+<p><code>1.0.0</code> 为什么没有包含它,请见博客文章 <a href="https://carthage.software/en/blog/article/Why-Mago-1-0-0-Won-t-Ship-With-an-LSP">Why Mago 1.0.0 Won't Ship With an LSP</a>。</p>
 <h2 id="will-mago-offer-editor-extensions-vs-code-etc">Mago 会提供编辑器扩展(VS Code 等)吗?</h2>
-<p>不会。本项目将专注于实现 LSP 标准,不会维护编辑器特定的扩展。支持 LSP 集成的编辑器(Helix、通过 lspconfig 的 Neovim、搭配通用客户端的 VS Code)都能与 Mago 协同工作。我们鼓励社区构建编辑器特定的封装,并乐于在网站上展示口碑良好的实现。</p>
+<p>不会。本项目将专注于实现 LSP 标准,不会维护编辑器特定的扩展。带有 LSP 客户端的编辑器(Helix、Neovim,或搭配通用客户端的 VS Code)都可以使用<a href="../../../main/zh/tools/language-server#editor-setup">语言服务器</a>。我们鼓励社区构建编辑器特定的封装,并乐于在网站上展示口碑良好的实现。</p>
 <h2 id="will-mago-support-analyzer-plugins">Mago 会支持分析器插件吗?</h2>
 <p>会,但不会早于 <code>1.0.0</code>。计划是用 Rust 编写插件,编译为 WASM,在运行时由 Mago 加载。这项工作会在 <code>1.0.0</code> 发布之后进行。</p>
 <h2 id="what-other-php-tools-does-mago-plan-to-replace">Mago 还计划替代哪些其他 PHP 工具?</h2>
@@ -681,7 +687,7 @@
     </li>
     
     <li class="doc-toc__item doc-toc__item--lvl2">
-      <a class="doc-toc__link" href="#will-mago-implement-an-lsp">Mago 会实现 LSP 吗?</a>
+      <a class="doc-toc__link" href="#does-mago-have-a-language-server-lsp">Mago 有语言服务器(LSP)吗?</a>
     </li>
     
     <li class="doc-toc__item doc-toc__item--lvl2">

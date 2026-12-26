@@ -68,6 +68,7 @@
                 "tools/guard/configuration-reference",
                 "tools/guard/overview",
                 "tools/guard/usage",
+                "tools/language-server",
                 "tools/linter/command-reference",
                 "tools/linter/configuration-reference",
                 "tools/linter/integrations",

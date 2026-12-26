@@ -63,6 +63,7 @@
   <url><loc>https://mago.carthage.software/main/en/tools/guard/configuration-reference</loc></url>
   <url><loc>https://mago.carthage.software/main/en/tools/guard/overview</loc></url>
   <url><loc>https://mago.carthage.software/main/en/tools/guard/usage</loc></url>
+  <url><loc>https://mago.carthage.software/main/en/tools/language-server</loc></url>
   <url><loc>https://mago.carthage.software/main/en/tools/linter/command-reference</loc></url>
   <url><loc>https://mago.carthage.software/main/en/tools/linter/configuration-reference</loc></url>
   <url><loc>https://mago.carthage.software/main/en/tools/linter/integrations</loc></url>
@@ -110,6 +111,7 @@
   <url><loc>https://mago.carthage.software/main/fr/tools/guard/configuration-reference</loc></url>
   <url><loc>https://mago.carthage.software/main/fr/tools/guard/overview</loc></url>
   <url><loc>https://mago.carthage.software/main/fr/tools/guard/usage</loc></url>
+  <url><loc>https://mago.carthage.software/main/fr/tools/language-server</loc></url>
   <url><loc>https://mago.carthage.software/main/fr/tools/linter/command-reference</loc></url>
   <url><loc>https://mago.carthage.software/main/fr/tools/linter/configuration-reference</loc></url>
   <url><loc>https://mago.carthage.software/main/fr/tools/linter/integrations</loc></url>
@@ -157,6 +159,7 @@
   <url><loc>https://mago.carthage.software/main/zh/tools/guard/configuration-reference</loc></url>
   <url><loc>https://mago.carthage.software/main/zh/tools/guard/overview</loc></url>
   <url><loc>https://mago.carthage.software/main/zh/tools/guard/usage</loc></url>
+  <url><loc>https://mago.carthage.software/main/zh/tools/language-server</loc></url>
   <url><loc>https://mago.carthage.software/main/zh/tools/linter/command-reference</loc></url>
   <url><loc>https://mago.carthage.software/main/zh/tools/linter/configuration-reference</loc></url>
   <url><loc>https://mago.carthage.software/main/zh/tools/linter/integrations</loc></url>

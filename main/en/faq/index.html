@@ -287,6 +287,12 @@
         </a>
       </li>
       
+      <li>
+        <a href="../../../main/en/tools/language-server">
+          <span>Language server</span>
+        </a>
+      </li>
+      
     </ul>
     
 
@@ -855,11 +861,11 @@
 <p>The name has a useful double meaning. In Spanish and Italian, "mago" means "magician" or "wizard". The logo captures both: a fennec fox in a wizard's hat and robe, with the ancient Carthaginian symbol of Tanit on its garments.</p>
 <h2 id="how-do-you-pronounce-mago">How do you pronounce Mago?</h2>
 <p><code>/ˈmɑːɡoʊ/</code>, "mah-go". Two syllables: "ma" as in "mama", "go" as in "go".</p>
-<h2 id="will-mago-implement-an-lsp">Will Mago implement an LSP?</h2>
-<p>Yes. The Language Server Protocol implementation is planned for <code>2.0.0</code>. It was originally scheduled for <code>1.0.0</code> but moved out so the LSP can land feature-complete instead of as a minimal first cut.</p>
-<p>For the longer write-up, see the blog post <a href="https://carthage.software/en/blog/article/Why-Mago-1-0-0-Won-t-Ship-With-an-LSP">Why Mago 1.0.0 Won't Ship With an LSP</a>.</p>
+<h2 id="does-mago-have-a-language-server-lsp">Does Mago have a language server (LSP)?</h2>
+<p>It has one: run <a href="../../../main/en/tools/language-server"><code>mago language-server</code></a>. It is experimental and not stable. Its features, flags and behaviour may change in any release. It becomes stable in <code>2.0</code>.</p>
+<p>For why <code>1.0.0</code> shipped without it, see the blog post <a href="https://carthage.software/en/blog/article/Why-Mago-1-0-0-Won-t-Ship-With-an-LSP">Why Mago 1.0.0 Won't Ship With an LSP</a>.</p>
 <h2 id="will-mago-offer-editor-extensions-vs-code-etc">Will Mago offer editor extensions (VS Code, etc.)?</h2>
-<p>No. The project will focus on implementing the LSP standard and will not maintain editor-specific extensions. Editors that support LSP integration (Helix, Neovim via lspconfig, VS Code with a generic client) will work with Mago. We encourage the community to build editor-specific wrappers and are happy to feature well-regarded ones on the website.</p>
+<p>No. The project will focus on implementing the LSP standard and will not maintain editor-specific extensions. Editors with an LSP client (Helix, Neovim, or VS Code with a generic client) work with the <a href="../../../main/en/tools/language-server#editor-setup">language server</a>. We encourage the community to build editor-specific wrappers and are happy to feature well-regarded ones on the website.</p>
 <h2 id="will-mago-support-analyzer-plugins">Will Mago support analyzer plugins?</h2>
 <p>Yes, but not before <code>1.0.0</code>. The plan is for plugins to be written in Rust, compiled to WASM, and loaded by Mago at runtime. That work happens after <code>1.0.0</code> ships.</p>
 <h2 id="what-other-php-tools-does-mago-plan-to-replace">What other PHP tools does Mago plan to replace?</h2>
@@ -893,7 +899,7 @@
     </li>
     
     <li class="doc-toc__item doc-toc__item--lvl2">
-      <a class="doc-toc__link" href="#will-mago-implement-an-lsp">Will Mago implement an LSP?</a>
+      <a class="doc-toc__link" href="#does-mago-have-a-language-server-lsp">Does Mago have a language server (LSP)?</a>
     </li>
     
     <li class="doc-toc__item doc-toc__item--lvl2">
