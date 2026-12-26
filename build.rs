@@ -75,41 +75,42 @@ fn builtin_symbols(prelude: &Prelude) -> String {
 
     let class_likes = class_like_names()
         .filter(|name| class_like(*name).is_some_and(|class| class.flags.is_built_in()))
-        .map(|name| (name.as_bytes(), ""));
+        .map(|name| name.as_bytes());
     let functions = metadata
         .function_likes
         .iter()
         .filter(|((scope, _), function)| scope.is_empty() && function.flags.is_built_in())
-        .map(|((_, name), _)| (name.as_bytes(), ""));
-    let constants = metadata
-        .constants
-        .iter()
-        .filter(|(_, constant)| constant.flags.is_built_in())
-        .map(|(name, _)| (name.as_bytes(), ""));
-    let classes = class_like_names().filter_map(|name| {
-        let class = class_like(name).filter(|class| class.kind.is_class())?;
-        Some((name.as_bytes(), if class.flags.is_final() { ", true" } else { ", false" }))
-    });
+        .map(|((_, name), _)| name.as_bytes());
+    let constants =
+        metadata.constants.iter().filter(|(_, constant)| constant.flags.is_built_in()).map(|(name, _)| name.as_bytes());
+    let classes = |is_final| {
+        class_like_names().filter(move |name| {
+            class_like(*name).is_some_and(|class| class.kind.is_class() && class.flags.is_final() == is_final)
+        })
+    };
 
     let mut source = String::new();
-    table(&mut source, "BUILTIN_CLASS_LIKES", "&[u8]", class_likes);
-    table(&mut source, "BUILTIN_FUNCTIONS", "&[u8]", functions);
-    table(&mut source, "BUILTIN_CONSTANTS", "&[u8]", constants);
-    table(&mut source, "CLASSES", "(&[u8], bool)", classes);
+    table(&mut source, "BUILTIN_CLASS_LIKES", class_likes);
+    table(&mut source, "BUILTIN_FUNCTIONS", functions);
+    table(&mut source, "BUILTIN_CONSTANTS", constants);
+    table(&mut source, "FINAL_CLASSES", classes(true).map(|name| name.as_bytes()));
+    table(&mut source, "OPEN_CLASSES", classes(false).map(|name| name.as_bytes()));
     source
 }
 
-fn table<'name>(source: &mut String, name: &str, kind: &str, rows: impl Iterator<Item = (&'name [u8], &'static str)>) {
-    let mut rows: Vec<_> = rows.collect();
-    rows.sort_unstable();
-    rows.dedup_by(|a, b| a.0 == b.0);
+fn table<'name>(source: &mut String, name: &str, names: impl Iterator<Item = &'name [u8]>) {
+    let mut names: Vec<_> = names.collect();
+    names.sort_unstable();
+    names.dedup();
 
-    source.push_str(&format!("static {name}: [{kind}; {}] = [\n", rows.len()));
-    for (key, rest) in rows {
-        let literal: String = key.escape_ascii().map(char::from).collect();
-        let open = if rest.is_empty() { "" } else { "(" };
-        let close = if rest.is_empty() { "" } else { ")" };
-        source.push_str(&format!("    {open}b\"{literal}\"{rest}{close},\n"));
-    }
-    source.push_str("];\n");
+    let mut end = 0;
+    let ends: Vec<usize> = names
+        .iter()
+        .map(|name| {
+            end += name.len();
+            end
+        })
+        .collect();
+    let bytes = names.concat().escape_ascii().to_string();
+    source.push_str(&format!("static {name}: Names = Names {{ bytes: b\"{bytes}\", ends: &{ends:?} }};\n"));
 }
