@@ -3310,6 +3310,7 @@ test_case!(intersection_throws_is_caught_as_a_whole);
 test_case!(array_key_exists_string_key_on_int_keyed_array);
 test_case!(unpacked_string_keys_into_no_named_arguments);
 test_case!(unpacked_string_keys_into_native_variadic);
+test_case!(array_column_without_index_key_returns_a_list);
 test_case!(phpstan_sealed_tag_limits_inheritors);
 test_case!(deprecated_enum_case_is_reported);
 test_case!(loop_growing_float_is_widened);
