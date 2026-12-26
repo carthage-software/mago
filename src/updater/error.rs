@@ -6,6 +6,7 @@ pub enum UpdateError {
     Io(std::io::Error),
     Json(serde_json::Error),
     SemVer(semver::Error),
+    #[cfg(windows)]
     Zip(zip::result::ZipError),
     Release(String),
     Update(String),
@@ -18,6 +19,7 @@ impl fmt::Display for UpdateError {
             Self::Io(e) => write!(f, "IO error: {e}"),
             Self::Json(e) => write!(f, "JSON error: {e}"),
             Self::SemVer(e) => write!(f, "version error: {e}"),
+            #[cfg(windows)]
             Self::Zip(e) => write!(f, "zip error: {e}"),
             Self::Release(msg) => write!(f, "{msg}"),
             Self::Update(msg) => write!(f, "{msg}"),
@@ -32,6 +34,7 @@ impl std::error::Error for UpdateError {
             Self::Io(e) => Some(e),
             Self::Json(e) => Some(e),
             Self::SemVer(e) => Some(e),
+            #[cfg(windows)]
             Self::Zip(e) => Some(e),
             _ => None,
         }
@@ -62,6 +65,7 @@ impl From<semver::Error> for UpdateError {
     }
 }
 
+#[cfg(windows)]
 impl From<zip::result::ZipError> for UpdateError {
     fn from(e: zip::result::ZipError) -> Self {
         Self::Zip(e)
