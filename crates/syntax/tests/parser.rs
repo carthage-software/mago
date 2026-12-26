@@ -1921,6 +1921,7 @@ mod semantics {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore)]
     fn deep_access_chain_span_does_not_recurse() {
         use mago_span::HasSpan;
 
@@ -1934,6 +1935,7 @@ mod semantics {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore)]
     fn deep_type_hints_and_nested_variables_stop_at_the_recursion_limit() {
         let spawned = std::thread::Builder::new().stack_size(128 * 1024 * 1024).spawn(|| {
             for code in [
