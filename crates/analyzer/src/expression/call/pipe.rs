@@ -1,10 +1,13 @@
 use mago_allocator::Arena;
 use mago_codex::ttype::template::TemplateResult;
 use mago_span::HasSpan;
+use mago_syntax::cst::Expression;
 use mago_syntax::cst::Pipe;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
+use crate::artifacts::get_expression_range;
+use crate::common::synthetic::new_synthetic_piped_call;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
@@ -22,12 +25,25 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Pipe<'arena> {
     where
         A: Arena,
     {
-        let mut template_result = TemplateResult::default();
+        let outer_pipe_callable = block_context.pipe_callable.replace(self.callable.span());
+        if let Expression::PartialApplication(partial) = self.callable.unparenthesized()
+            && let Some(call) = new_synthetic_piped_call(context.arena, self.input, partial)
+        {
+            let result = call.analyze(context, block_context, artifacts);
+            block_context.pipe_callable = outer_pipe_callable;
+            result?;
 
-        let was_inside_pipe_callable = block_context.flags.inside_pipe_callable();
-        block_context.flags.set_inside_pipe_callable(true);
+            if let Some(call_type) = artifacts.get_rc_expression_type(&call).cloned() {
+                artifacts.remove_expression_type(&get_expression_range(&call));
+                artifacts.set_rc_expression_type(self, call_type);
+            }
+
+            return Ok(());
+        }
+
+        let mut template_result = TemplateResult::default();
         let result = resolve_targets(context, block_context, artifacts, self.callable, &mut template_result);
-        block_context.flags.set_inside_pipe_callable(was_inside_pipe_callable);
+        block_context.pipe_callable = outer_pipe_callable;
         let (invocation_targets, _) = result?;
 
         analyze_invocation_targets(

@@ -14,7 +14,13 @@ use mago_syntax::cst::FunctionCall;
 use mago_syntax::cst::Literal;
 use mago_syntax::cst::LiteralString;
 use mago_syntax::cst::LiteralStringKind;
+use mago_syntax::cst::MethodCall;
+use mago_syntax::cst::NamedArgument;
+use mago_syntax::cst::PartialApplication;
+use mago_syntax::cst::PartialArgument;
+use mago_syntax::cst::PartialArgumentList;
 use mago_syntax::cst::PositionalArgument;
+use mago_syntax::cst::StaticMethodCall;
 use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::UnaryPrefixOperator;
 use mago_syntax::cst::Variable;
@@ -40,6 +46,85 @@ where
             right_parenthesis: Span::zero(),
         },
     }))
+}
+
+/// Turns `$input |> f(?, 1)` into the call it stands for, `f($input, 1)`.
+///
+/// Returns `None` if the input alone does not complete the partial application.
+pub fn new_synthetic_piped_call<'arena, A>(
+    arena: &'arena A,
+    input: &'arena Expression<'arena>,
+    partial: &PartialApplication<'arena>,
+) -> Option<Call<'arena>>
+where
+    A: Arena,
+{
+    let argument_list = new_synthetic_piped_argument_list(arena, input, partial.get_argument_list())?;
+
+    Some(match partial {
+        PartialApplication::Function(partial) => {
+            Call::Function(FunctionCall { function: partial.function, argument_list })
+        }
+        PartialApplication::Method(partial) => Call::Method(MethodCall {
+            object: partial.object,
+            arrow: partial.arrow,
+            method: partial.method.clone(),
+            argument_list,
+        }),
+        PartialApplication::StaticMethod(partial) => Call::StaticMethod(StaticMethodCall {
+            class: partial.class,
+            double_colon: partial.double_colon,
+            method: partial.method.clone(),
+            argument_list,
+        }),
+    })
+}
+
+fn new_synthetic_piped_argument_list<'arena, A>(
+    arena: &'arena A,
+    input: &'arena Expression<'arena>,
+    partial: &PartialArgumentList<'arena>,
+) -> Option<ArgumentList<'arena>>
+where
+    A: Arena,
+{
+    if partial.is_first_class_callable() {
+        return None;
+    }
+
+    let mut has_input = false;
+    let mut arguments = vec_in![arena];
+    for argument in &partial.arguments {
+        arguments.push(match argument {
+            PartialArgument::Positional(argument) => Argument::Positional(argument.clone()),
+            PartialArgument::Named(argument) => Argument::Named(argument.clone()),
+            PartialArgument::VariadicPlaceholder(_) if has_input => continue,
+            PartialArgument::VariadicPlaceholder(_)
+                if arguments
+                    .iter()
+                    .all(|argument: &Argument<'_>| argument.is_positional() && !argument.is_unpacked()) =>
+            {
+                has_input = true;
+                Argument::Positional(PositionalArgument { ellipsis: None, value: input })
+            }
+            PartialArgument::VariadicPlaceholder(_) => return None,
+            PartialArgument::Placeholder(_) | PartialArgument::NamedPlaceholder(_) if has_input => return None,
+            PartialArgument::Placeholder(_) => {
+                has_input = true;
+                Argument::Positional(PositionalArgument { ellipsis: None, value: input })
+            }
+            PartialArgument::NamedPlaceholder(placeholder) => {
+                has_input = true;
+                Argument::Named(NamedArgument { name: placeholder.name, colon: placeholder.colon, value: input })
+            }
+        });
+    }
+
+    has_input.then(|| ArgumentList {
+        left_parenthesis: partial.left_parenthesis,
+        arguments: TokenSeparatedSequence::new(arguments, vec_in![arena]),
+        right_parenthesis: partial.right_parenthesis,
+    })
 }
 
 pub fn new_synthetic_disjunctive_equality<'ast, 'arena, A>(

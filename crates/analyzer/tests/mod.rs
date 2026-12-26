@@ -1256,6 +1256,13 @@ test_case!(pipe_callable_implicit_types_outside_pipe_warns, {
     s.allow_implicit_pipe_callable_types = true;
     s
 });
+test_case!(pipe_callable_implicit_types_input_warns, {
+    let mut s = crate::framework::default_test_settings();
+    s.check_missing_type_hints = true;
+    s.check_arrow_function_missing_type_hints = true;
+    s.allow_implicit_pipe_callable_types = true;
+    s
+});
 test_case!(spread_list);
 test_case!(spl_class_implements_object);
 test_case!(spl_class_name_map_keys);
@@ -4951,6 +4958,12 @@ test_case!(do_while_condition_keeps_the_outer_loop_state);
 test_case!(callable_argument_binds_templates_through_the_matching_callable);
 test_case!(array_append_in_read_context_analyzes_the_array);
 test_case!(array_shapes_of_getdate_ini_get_all_localeconv_password_get_info);
+test_case!(pipe_into_partial_application_keeps_generics);
+test_case!(pipe_into_partial_application_records_throws, {
+    let mut settings = crate::framework::default_test_settings();
+    settings.check_throws = true;
+    settings
+});
 
 #[test]
 #[cfg_attr(miri, ignore)]

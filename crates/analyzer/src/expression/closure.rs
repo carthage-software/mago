@@ -248,7 +248,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Closure<'arena> {
             }
         }
 
-        if !context.settings.allow_implicit_pipe_callable_types || !block_context.flags.inside_pipe_callable() {
+        if !context.settings.allow_implicit_pipe_callable_types || !block_context.is_in_pipe_callable(self.span()) {
             for parameter in &self.parameter_list.parameters {
                 crate::utils::missing_type_hints::check_parameter_type_hint(
                     context,

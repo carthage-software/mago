@@ -78,6 +78,8 @@ pub struct BlockContext<'ctx> {
     pub foreach_variables: WordSet,
     pub closure_captured_variables: WordSet,
     pub closure_writes_static_properties: bool,
+    /// The right side of the pipe under analysis.
+    pub pipe_callable: Option<Span>,
 
     /// Maps a variable holding the result of `get_class($source)` to `$source`, so that
     /// `get_class()` case narrowing on the holder propagates back to the tested variable.
@@ -242,6 +244,7 @@ impl<'ctx> BlockContext<'ctx> {
             foreach_variables: self.foreach_variables,
             closure_captured_variables: self.closure_captured_variables,
             closure_writes_static_properties: self.closure_writes_static_properties,
+            pipe_callable: self.pipe_callable,
             class_string_sources: self.class_string_sources,
             object_alias_sources: self.object_alias_sources,
             possibly_undefined_variable_ids: self.possibly_undefined_variable_ids,
@@ -286,6 +289,13 @@ impl<'ctx> BlockContext<'ctx> {
         self.class_type_relations == other.class_type_relations
     }
 
+    /// Whether a closure at `span` is part of the right side of a pipe.
+    #[inline]
+    #[must_use]
+    pub fn is_in_pipe_callable(&self, span: Span) -> bool {
+        self.pipe_callable.is_some_and(|callable| callable.contains(&span))
+    }
+
     pub fn new(scope: ScopeContext<'ctx>, register_super_globals: bool) -> Self {
         Self {
             scope,
@@ -299,6 +309,7 @@ impl<'ctx> BlockContext<'ctx> {
             foreach_variables: WordSet::default(),
             closure_captured_variables: WordSet::default(),
             closure_writes_static_properties: false,
+            pipe_callable: None,
             class_string_sources: WordMap::default(),
             object_alias_sources: WordMap::default(),
             possibly_undefined_variable_ids: WordSet::default(),
