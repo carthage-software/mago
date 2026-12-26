@@ -91,6 +91,15 @@
       },
       "default": {}
     },
+    "language-server": {
+      "description": "Language server settings for this workspace.",
+      "$ref": "#/$defs/LanguageServerConfiguration",
+      "default": {
+        "disable": [],
+        "hide-zero-reference-code-lenses": false,
+        "restart-on": []
+      }
+    },
     "linter": {
       "description": "Linter service configuration.\n\nControls linting behavior, including enabled/disabled rules, rule-specific\nsettings, and reporting preferences. Defaults to an empty configuration\nif not specified in the config file.",
       "$ref": "#/$defs/LinterConfiguration",
@@ -1309,6 +1318,61 @@
         }
       },
       "additionalProperties": false
+    },
+    "LanguageServerConfiguration": {
+      "description": "Language server settings for this workspace.",
+      "type": "object",
+      "properties": {
+        "disable": {
+          "description": "Providers to disable. Editors learn about a provider enabled after startup\nonly when they restart the server, as with folder changes that enable one.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provider"
+          },
+          "default": []
+        },
+        "hide-zero-reference-code-lenses": {
+          "description": "Hide reference-count code lenses for declarations without references.\nWhen enabled, references are also counted when the editor requests code lenses,\nnot only when it resolves each lens.",
+          "type": "boolean",
+          "default": false
+        },
+        "restart-on": {
+          "description": "Files or directories, relative to the workspace, whose changes reload the workspace\nfrom scratch, such as `composer.lock` or `vendor`. Changes to the configuration\nand to Git ignore rules always reload it.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      },
+      "additionalProperties": false
+    },
+    "Provider": {
+      "description": "A provider name accepted in `[language-server].disable`.",
+      "type": "string",
+      "enum": [
+        "formatting",
+        "range-formatting",
+        "hover",
+        "definition",
+        "type-definition",
+        "document-highlight",
+        "implementation",
+        "type-hierarchy",
+        "call-hierarchy",
+        "references",
+        "rename",
+        "completion",
+        "folding-range",
+        "selection-range",
+        "code-action",
+        "workspace-symbol",
+        "document-symbol",
+        "signature-help",
+        "inlay-hint",
+        "document-link",
+        "code-lens"
+      ]
     },
     "LinterConfiguration": {
       "type": "object",
