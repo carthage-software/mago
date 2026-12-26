@@ -1068,7 +1068,7 @@ where
                 continue;
             }
 
-            if !is_argument_referenceable(argument, &argument_type) {
+            if block_context.is_pipe_input(argument.span()) || !is_argument_referenceable(argument, &argument_type) {
                 continue;
             }
 

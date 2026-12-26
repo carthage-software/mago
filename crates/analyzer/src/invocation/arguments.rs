@@ -146,9 +146,13 @@ where
         return Ok(());
     }
 
+    let is_pipe_input = block_context.is_pipe_input(argument_expression.span());
+    let requires_reference = requires_referenceable_argument(invocation_target, referenced_parameter);
+
     // An unpacked argument that is not a variable is a temporary array: PHP binds its elements by reference.
-    let referenced_parameter =
-        referenced_parameter && (argument_offset != usize::MAX || argument_expression.is_referenceable(false));
+    let referenced_parameter = !is_pipe_input
+        && referenced_parameter
+        && (argument_offset != usize::MAX || argument_expression.is_referenceable(false));
 
     let mut branch_closures = Vec::new();
     if !matches!(argument_expression.unparenthesized(), Expression::Closure(_) | Expression::ArrowFunction(_)) {
@@ -248,14 +252,26 @@ where
         artifacts.get_rc_expression_type(argument_expression).cloned().unwrap_or_else(|| Rc::new(get_mixed()));
 
     if argument_offset != usize::MAX
-        && requires_referenceable_argument(invocation_target, referenced_parameter)
-        && !is_argument_referenceable(argument_expression, &argument_type)
+        && requires_reference
+        && (is_pipe_input || !is_argument_referenceable(argument_expression, &argument_type))
     {
         let target_kind_str = invocation_target.guess_kind();
         let target_name_str = invocation_target.guess_name(context);
         let parameter_label = invocation_target
             .get_effective_parameter_name(argument_offset)
             .map_or_else(|| format!("#{}", argument_offset + 1), |name| format!("`{}`", BytesDisplay(name.as_bytes())));
+
+        let (note, help) = if is_pipe_input {
+            (
+                "The pipe operator passes a value, never a reference, so PHP throws an `Error` here.",
+                "Call the function directly with a variable instead.",
+            )
+        } else {
+            (
+                "You can only pass variables, properties, array elements, or the result of another function that itself returns a reference.",
+                "To fix this, assign this value to a variable first, and then pass that variable to the function.",
+            )
+        };
 
         context.collector.report_with_code(
             IssueCode::InvalidPassByReference,
@@ -266,10 +282,8 @@ where
                 Annotation::primary(argument_expression.span())
                     .with_message("This expression cannot be passed by reference."),
             )
-            .with_note(
-                "You can only pass variables, properties, array elements, or the result of another function that itself returns a reference."
-            )
-            .with_help("To fix this, assign this value to a variable first, and then pass that variable to the function."),
+            .with_note(note)
+            .with_help(help),
         );
     }
 

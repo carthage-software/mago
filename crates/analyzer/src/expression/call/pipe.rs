@@ -25,12 +25,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Pipe<'arena> {
     where
         A: Arena,
     {
-        let outer_pipe_callable = block_context.pipe_callable.replace(self.callable.span());
+        let outer_pipe = block_context.pipe.replace((self.input.span(), self.callable.span()));
         if let Expression::PartialApplication(partial) = self.callable.unparenthesized()
             && let Some(call) = new_synthetic_piped_call(context.arena, self.input, partial)
         {
             let result = call.analyze(context, block_context, artifacts);
-            block_context.pipe_callable = outer_pipe_callable;
+            block_context.pipe = outer_pipe;
             result?;
 
             if let Some(call_type) = artifacts.get_rc_expression_type(&call).cloned() {
@@ -42,11 +42,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Pipe<'arena> {
         }
 
         let mut template_result = TemplateResult::default();
-        let result = resolve_targets(context, block_context, artifacts, self.callable, &mut template_result);
-        block_context.pipe_callable = outer_pipe_callable;
-        let (invocation_targets, _) = result?;
+        let (invocation_targets, _) =
+            resolve_targets(context, block_context, artifacts, self.callable, &mut template_result)?;
 
-        analyze_invocation_targets(
+        let result = analyze_invocation_targets(
             context,
             block_context,
             artifacts,
@@ -58,7 +57,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Pipe<'arena> {
             false,
             false,
             false, // object_has_nullsafe_null - not applicable for pipe expressions
-        )
+        );
+        block_context.pipe = outer_pipe;
+
+        result
     }
 }
 
