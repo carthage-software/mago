@@ -380,6 +380,42 @@ incremental = false
 codegen-units = 1
 rpath = true
 
+[profile.release.package]
+mago.opt-level = "s"
+mago-composer.opt-level = "s"
+mago-server.opt-level = "s"
+clap_builder.opt-level = "z"
+clap_complete.opt-level = "z"
+codespan-reporting.opt-level = "z"
+console.opt-level = "z"
+dialoguer.opt-level = "z"
+diffy.opt-level = "z"
+fluent-uri.opt-level = "z"
+futures-channel.opt-level = "z"
+futures-util.opt-level = "z"
+gen-lsp-types.opt-level = "z"
+http.opt-level = "z"
+httparse.opt-level = "z"
+indicatif.opt-level = "z"
+notify.opt-level = "z"
+pulldown-cmark.opt-level = "z"
+regex-syntax.opt-level = "z"
+rustls.opt-level = "z"
+rustls-webpki.opt-level = "z"
+schemars.opt-level = "z"
+serde_norway.opt-level = "z"
+tar.opt-level = "z"
+tokio.opt-level = "z"
+tokio-util.opt-level = "z"
+toml.opt-level = "z"
+toml_parser.opt-level = "z"
+tower.opt-level = "z"
+tower-lsp-server.opt-level = "z"
+tracing-subscriber.opt-level = "z"
+unsafe-libyaml-norway.opt-level = "z"
+ureq.opt-level = "z"
+ureq-proto.opt-level = "z"
+
 [profile.memory-debug]
 inherits = 'release'
 debug = true
