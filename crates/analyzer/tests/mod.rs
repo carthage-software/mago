@@ -4964,6 +4964,11 @@ test_case!(pipe_into_partial_application_records_throws, {
     settings.check_throws = true;
     settings
 });
+test_case!(partial_application_call_records_throws, {
+    let mut settings = crate::framework::default_test_settings();
+    settings.check_throws = true;
+    settings
+});
 
 #[test]
 #[cfg_attr(miri, ignore)]

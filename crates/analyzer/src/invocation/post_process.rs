@@ -122,6 +122,13 @@ where
     clear_object_property_narrowings(context, block_context, artifacts, invoication, this_variable);
     update_by_reference_argument_types(context, block_context, artifacts, invoication, template_result, parameters)?;
 
+    if (context.settings.check_throws || context.settings.find_overly_wide_throw_types)
+        && let InvocationTarget::Callable { signature, .. } = &invoication.target
+        && let Some(declaration) = signature.invocation_target()
+    {
+        record_callback_throw_types(context, block_context, declaration, invoication.span);
+    }
+
     let Some(identifier) = invoication.target.get_function_like_identifier() else {
         return Ok(());
     };
