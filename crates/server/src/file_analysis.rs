@@ -3,15 +3,14 @@ use std::sync::Arc;
 use mago_allocator::LocalArena;
 use mago_database::file::File as MagoFile;
 use mago_linter::Linter;
-use mago_names::resolver::NameResolver;
 use mago_names::scope::NamespaceScope;
+use mago_orchestrator::local;
 use mago_reporting::Issue;
 use mago_reporting::IssueCollection;
 use mago_semantics::SemanticsChecker;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::*;
-use mago_syntax::parser::parse_file_borrowed_with_settings;
 use mago_syntax::walker::Walker;
 use mago_syntax::walker::walk_program;
 
@@ -104,8 +103,8 @@ pub fn build(
     with_semantics: bool,
 ) -> FileAnalysis {
     let arena = LocalArena::new();
-    let program = parse_file_borrowed_with_settings(&arena, file, linter_ctx.parser_settings);
-    let resolved = NameResolver::new(&arena).resolve(program);
+    let program = local::parse_file(&arena, file, linter_ctx.parser_settings);
+    let resolved = local::resolve_names(&arena, program);
     let scopes = collect_scopes(program, file.size);
 
     let mut lint_issues = IssueCollection::new();
@@ -117,12 +116,13 @@ pub fn build(
     if let Some(registry) = linter_ctx.registry_for(file) {
         let linter = Linter::from_registry(&arena, Arc::clone(registry), linter_ctx.settings.php_version);
         let external = linter_ctx.external.as_ref().filter(|_| linter_ctx.external_failure.get().is_none());
+        let lint = |external| local::lint(&linter, file, program, &resolved, external);
         let issues = external.and_then(|external| {
-            let lint = || linter.lint_with_external(file, program, &resolved, external);
+            let lint = || lint(Some(external));
             // The next request starts a worker again if this one killed it.
             lint().or_else(|_| lint()).map_err(|error| linter_ctx.external_failure.set(error)).ok()
         });
-        lint_issues.extend(issues.unwrap_or_else(|| linter.lint(file, program, &resolved)));
+        lint_issues.extend(issues.or_else(|| lint(None).ok()).unwrap_or_default());
     }
     let guard_issues = guard.map(|guard| guard.check(&arena, file, program, &resolved)).unwrap_or_default();
 

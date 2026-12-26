@@ -4,9 +4,9 @@ use foldhash::HashMap;
 use mago_allocator::LocalArena;
 use mago_database::DatabaseReader;
 use mago_database::file::{File, FileId, FileType};
+use mago_orchestrator::local;
 use mago_span::HasSpan;
 use mago_syntax::cst::*;
-use mago_syntax::parser::parse_file_borrowed_with_settings;
 
 use crate::{CodeActionItem, CodeActionKind, Range, Server, TextReplacement};
 
@@ -24,7 +24,7 @@ pub(super) fn parse<'arena>(
 ) -> Option<&'arena Program<'arena>> {
     let mut settings = server.parser_settings();
     settings.recover_incomplete = false;
-    let program = parse_file_borrowed_with_settings(arena, file, settings);
+    let program = local::parse_file(arena, file, settings);
     (!program.has_errors()).then_some(program)
 }
 

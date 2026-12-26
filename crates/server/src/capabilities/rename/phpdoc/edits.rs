@@ -3,9 +3,9 @@ use mago_allocator::LocalArena;
 use mago_database::DatabaseReader;
 use mago_database::file::{File, FileType};
 use mago_names::{kind::NameKind, scope::NamespaceScope};
+use mago_orchestrator::local;
 use mago_phpdoc_syntax::cst::Document;
 use mago_phpdoc_syntax::cst::r#type::Type;
-use mago_phpdoc_syntax::parser::{PHPDocParser, parse_type};
 use mago_span::Span;
 use mago_syntax::token::{Token, TokenKind};
 
@@ -54,7 +54,7 @@ pub(in super::super) fn alias_locations(
     bindings.include_docblocks(&tokens);
     for token in comments {
         let arena = LocalArena::new();
-        let document = PHPDocParser::parse_without_trivia(&arena, token.value, token.span_for(file.id));
+        let document = local::parse_phpdoc_without_trivia(&arena, token.value, token.span_for(file.id));
         let Names { names, unread } = names(&document, token.value);
         if let Some(part) = unread.into_iter().find(|part| {
             words(token, *part)
@@ -90,7 +90,10 @@ pub(in super::super) fn alias_locations(
             if bindings.is_type_bound(&name, &replacement)
                 || bindings::is_method_template(&name, &replacement, &document)
                 || (matches!(name.kind, super::NameKind::Type { .. })
-                    && !matches!(parse_type(&arena, &replacement, identifier.span), Ok(Type::Reference(_))))
+                    && !matches!(
+                        local::parse_phpdoc_type(&arena, &replacement, identifier.span),
+                        Ok(Type::Reference(_))
+                    ))
             {
                 return Err(doc(DocProblem::Capture, identifier.span));
             }
@@ -136,7 +139,7 @@ pub(in super::super) fn class_locations(
         let imports = &analysis.semantic().imports;
         for token in tokens.iter().filter(|token| token.kind == TokenKind::DocBlockComment) {
             let arena = LocalArena::new();
-            let document = PHPDocParser::parse_without_trivia(&arena, token.value, token.span_for(file.id));
+            let document = local::parse_phpdoc_without_trivia(&arena, token.value, token.span_for(file.id));
             let before = analysis.scope_at(token.start.offset);
             let after = projected_scope(&before, imports, token.start.offset, &rename);
             let Names { names, unread } = names(&document, token.value);

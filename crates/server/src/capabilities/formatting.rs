@@ -3,7 +3,7 @@ use std::sync::Arc;
 use mago_allocator::LocalArena;
 use mago_database::file::File;
 use mago_database::file::FileId;
-use mago_formatter::Formatter;
+use mago_orchestrator::local;
 
 use crate::Server;
 use crate::domain::FormattedDocument;
@@ -15,8 +15,8 @@ impl Server {
     pub fn get_range_formatting(&self, file_id: FileId, range: Range) -> Option<TextReplacement> {
         let file = self.formattable_file(file_id)?;
         let arena = LocalArena::new();
-        let formatter = Formatter::new(&arena, self.php_version, self.formatter);
-        let edit = formatter.format_range(&file, range.start..range.end).ok()??;
+        let edit =
+            local::format_range(&arena, self.php_version, self.formatter, &file, range.start..range.end).ok()??;
         Some(TextReplacement {
             range: Range::new(edit.range.start, edit.range.end),
             new_text: String::from_utf8_lossy(edit.new_text).into_owned(),
@@ -27,9 +27,7 @@ impl Server {
     pub fn get_formatting(&self, file_id: FileId) -> Option<FormattedDocument> {
         let file = self.formattable_file(file_id)?;
         let arena = LocalArena::new();
-        let formatter = Formatter::new(&arena, self.php_version, self.formatter);
-
-        let output = formatter.format_file(&file).ok()?;
+        let output = local::format_file(&arena, self.php_version, self.formatter, &file).ok()?;
         if output == file.contents.as_ref() {
             return None;
         }

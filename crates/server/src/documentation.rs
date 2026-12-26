@@ -4,10 +4,10 @@ use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::metadata::property::PropertyMetadata;
 use mago_database::DatabaseReader;
 use mago_database::file::FileId;
+use mago_orchestrator::local;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::{ClassLikeMember, Node};
-use mago_syntax::parser::parse_file_borrowed_with_settings;
 use mago_word::Word;
 
 use crate::Server;
@@ -115,7 +115,7 @@ impl<'server> Documentation<'server> {
         let settings = self.server.parser_settings();
         let methods = self.native_methods.entry(owner.file_id).or_insert_with(|| {
             let arena = LocalArena::new();
-            let program = parse_file_borrowed_with_settings(&arena, &file, settings);
+            let program = local::parse_file(&arena, &file, settings);
             let mut methods = Vec::new();
             collect_native_methods(Node::Program(program), &mut methods);
             methods

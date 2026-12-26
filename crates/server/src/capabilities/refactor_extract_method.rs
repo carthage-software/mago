@@ -4,7 +4,7 @@ use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::function_like::FunctionLikeMetadata;
 use mago_database::file::{File, FileId};
-use mago_names::resolver::NameResolver;
+use mago_orchestrator::local;
 use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
@@ -40,7 +40,7 @@ pub(super) fn extract_method(server: &Server, file_id: FileId, start: u32, end: 
     {
         return None;
     }
-    let names = NameResolver::new(&arena).resolve(program);
+    let names = local::resolve_names(&arena, program);
     let metadata = server.codebase().get_class_like(names.resolve(&class.name.span.start)?)?;
     if metadata.span != class.span()
         || metadata.has_incomplete_hierarchy()

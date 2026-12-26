@@ -1,7 +1,7 @@
 use foldhash::HashSet;
 use mago_allocator::LocalArena;
 use mago_database::file::FileId;
-use mago_names::resolver::NameResolver;
+use mago_orchestrator::local;
 use mago_php_version::PHPVersion;
 use mago_span::{HasSpan, Span};
 use mago_syntax::cst::*;
@@ -26,7 +26,7 @@ pub(super) fn extract_constant(server: &Server, file_id: FileId, start: u32, end
     if has_docblock_between(program, target.last_member_end, target.close.start.offset) {
         return None;
     }
-    let names = NameResolver::new(&arena).resolve(program);
+    let names = local::resolve_names(&arena, program);
     let class = server.codebase().get_class_like(names.resolve(&target.name.start)?)?;
     if class.span != target.owner.span() {
         return None;

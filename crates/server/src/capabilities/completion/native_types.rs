@@ -1,8 +1,8 @@
 use mago_allocator::LocalArena;
 use mago_database::file::File;
 use mago_names::scope::NamespaceScope;
+use mago_orchestrator::local;
 use mago_syntax::cst::Statement;
-use mago_syntax::parser::parse_file_borrowed_with_settings;
 use mago_syntax::token::{Token, TokenKind};
 
 use crate::Server;
@@ -48,7 +48,7 @@ pub(super) fn items(
     let arena = LocalArena::new();
     let mut settings = server.parser_settings();
     settings.recover_incomplete = false;
-    let program = parse_file_borrowed_with_settings(&arena, &fragment, settings);
+    let program = local::parse_file(&arena, &fragment, settings);
     if program.has_errors() {
         return Vec::new();
     }

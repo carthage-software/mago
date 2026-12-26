@@ -2,8 +2,8 @@ use foldhash::HashSet;
 use mago_allocator::LocalArena;
 use mago_names::kind::NameKind as ResolutionKind;
 use mago_names::scope::NamespaceScope;
+use mago_orchestrator::local;
 use mago_phpdoc_syntax::cst::{Document, TagValue};
-use mago_phpdoc_syntax::parser::PHPDocParser;
 use mago_syntax::cst::{Program, TriviaKind};
 
 use crate::Range;
@@ -38,7 +38,7 @@ pub(crate) fn collect(
         .iter()
         .filter(|trivia| trivia.kind == TriviaKind::DocBlockComment && trivia.value.contains(&b'@'))
     {
-        let document = PHPDocParser::parse_without_trivia(&arena, comment.value, comment.span);
+        let document = local::parse_phpdoc_without_trivia(&arena, comment.value, comment.span);
         declare(&document, &mut declared);
         let start = comment.span.start.offset;
         let scope = scopes.iter().find(|(from, to, _)| (*from..*to).contains(&start)).map_or(&global, |entry| &entry.2);

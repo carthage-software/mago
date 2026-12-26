@@ -1,6 +1,6 @@
 use mago_allocator::LocalArena;
 use mago_database::file::FileId;
-use mago_phpdoc_syntax::PHPDocParser;
+use mago_orchestrator::local;
 use mago_phpdoc_syntax::cst::{Document, Tag, TagValue};
 use mago_span::{HasSpan, Span};
 use pulldown_cmark::{Event, Parser, Tag as MarkdownTag, TagEnd};
@@ -10,7 +10,7 @@ use crate::domain::{DocumentationTag, DocumentationTagKind, Range, SourceDocumen
 pub(super) fn parse(text: String, file_id: FileId) -> SourceDocumentation {
     let arena = LocalArena::new();
     let input = without_code(&text);
-    let document = PHPDocParser::parse(&arena, file_id, &input);
+    let document = local::parse_phpdoc(&arena, file_id, &input);
     let tags = document.tags().filter_map(|tag| checked_header(&text, &input, &document, tag)).collect();
     SourceDocumentation { text, tags }
 }
@@ -57,7 +57,7 @@ pub(super) fn method_description(text: &str, file_id: FileId, name: &[u8]) -> Op
 fn descriptions(text: &str, file_id: FileId, header_end: impl Fn(&Tag<'_>) -> Option<Span>) -> Vec<Option<String>> {
     let arena = LocalArena::new();
     let input = without_code(text);
-    let document = PHPDocParser::parse(&arena, file_id, &input);
+    let document = local::parse_phpdoc(&arena, file_id, &input);
     let mut tags = document.tags().filter(|tag| starts_line(text, tag)).peekable();
     let mut found = Vec::new();
     while let Some(tag) = tags.next() {

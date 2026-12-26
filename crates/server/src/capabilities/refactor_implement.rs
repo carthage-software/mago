@@ -1,6 +1,6 @@
 use mago_allocator::LocalArena;
 use mago_database::file::{File, FileId};
-use mago_names::resolver::NameResolver;
+use mago_orchestrator::local;
 use mago_span::HasSpan;
 use mago_syntax::cst::{Node, Program};
 
@@ -14,7 +14,7 @@ pub(super) fn implement_methods(server: &Server, file_id: FileId, start: u32, en
     let file = host_file(server, file_id, start, end)?;
     let arena = LocalArena::new();
     let program = parse(server, &arena, &file)?;
-    let names = NameResolver::new(&arena).resolve(program);
+    let names = local::resolve_names(&arena, program);
     let mut nodes = vec![Node::Program(program)];
     while let Some(node) = nodes.pop() {
         let selected = match node {

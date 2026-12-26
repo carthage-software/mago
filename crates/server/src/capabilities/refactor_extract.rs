@@ -2,7 +2,7 @@ use foldhash::HashSet;
 use mago_allocator::LocalArena;
 use mago_database::file::FileId;
 use mago_names::ResolvedNames;
-use mago_names::resolver::NameResolver;
+use mago_orchestrator::local;
 use mago_span::{HasSpan, Span};
 use mago_syntax::cst::*;
 
@@ -24,7 +24,7 @@ pub(super) fn extract_local(server: &Server, file_id: FileId, start: u32, end: u
     if is_documented(program, source, target.statement.start.offset) {
         return None;
     }
-    let names = NameResolver::new(&arena).resolve(program);
+    let names = local::resolve_names(&arena, program);
     if depends_on_lines(program)
         || any(target.scope, &mut |node| scope_hazard(node, &names))
         || any(Node::Expression(target.expression), &mut expression_hazard)

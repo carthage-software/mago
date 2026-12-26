@@ -3,9 +3,8 @@ use mago_allocator::LocalArena;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::function_like::FunctionLikeMetadata;
 use mago_database::DatabaseReader;
-use mago_names::resolver::NameResolver;
+use mago_orchestrator::local;
 use mago_syntax::cst::*;
-use mago_syntax::parser::parse_file_borrowed_with_settings;
 
 use crate::Server;
 
@@ -71,11 +70,12 @@ impl Server {
         for (file_id, ids) in by_file {
             let file = self.database().get(&file_id).ok()?;
             let arena = LocalArena::new();
-            let program = parse_file_borrowed_with_settings(&arena, &file, self.parser_settings());
+            let program = local::parse_file(&arena, &file, self.parser_settings());
             if program.has_errors() {
                 return None;
             }
-            let names = NameResolver::new(&arena).resolve(program);
+
+            let names = local::resolve_names(&arena, program);
             let mut nodes = vec![Node::Program(program)];
             while let Some(node) = nodes.pop() {
                 if let Node::Method(method) = node

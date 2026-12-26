@@ -64,7 +64,6 @@ use serde::Serialize;
 use clap::ColorChoice;
 use mago_allocator::LocalArena;
 use mago_database::file::FileId;
-use mago_syntax::parser::parse_file_content_with_settings;
 use mago_syntax::settings::ParserSettings;
 use rayon::iter::IntoParallelIterator;
 use rayon::iter::ParallelIterator;
@@ -75,6 +74,7 @@ use mago_database::ReadDatabase;
 use mago_database::change::ChangeLog;
 use mago_database::file::File;
 use mago_orchestrator::Orchestrator;
+use mago_orchestrator::local;
 use mago_orchestrator::service::format::FileFormatStatus;
 use mago_reporting::ColorChoice as ReportingColorChoice;
 use mago_reporting::IssueCollection;
@@ -1060,5 +1060,5 @@ impl BaselineIssueProcessor {
 ///
 /// * `true` if the code is syntactically valid, `false` otherwise.
 fn check_php_code(arena: &LocalArena, file_id: FileId, code: &[u8], parser_settings: ParserSettings) -> bool {
-    !parse_file_content_with_settings(arena, file_id, code, parser_settings).has_errors()
+    !local::parse_content(arena, file_id, code, parser_settings).has_errors()
 }

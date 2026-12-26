@@ -2,7 +2,7 @@ use foldhash::HashSet;
 use mago_allocator::LocalArena;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_database::file::{File, FileId};
-use mago_names::resolver::NameResolver;
+use mago_orchestrator::local;
 use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
@@ -20,7 +20,7 @@ pub(super) fn generate_method(server: &Server, file_id: FileId, start: u32, end:
     let target = find_in_method(Node::Program(program), None, None, selected, &|node, class, method| {
         unknown_call(node, class, method, selected)
     })?;
-    let names = NameResolver::new(&arena).resolve(program);
+    let names = local::resolve_names(&arena, program);
     let class = server.codebase().get_class_like(names.resolve(&target.class.name.span.start)?)?;
     let name = target.name.value;
     if class.span != target.class.span()

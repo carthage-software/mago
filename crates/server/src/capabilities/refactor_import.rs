@@ -4,7 +4,7 @@ use mago_allocator::LocalArena;
 use mago_database::file::{File, FileId};
 use mago_linter::import_tracker::{ImportKind, ImportResolution, ImportTracker};
 use mago_names::ResolvedNames;
-use mago_names::resolver::NameResolver;
+use mago_orchestrator::local;
 use mago_span::HasSpan;
 use mago_syntax::cst::{Node, Program};
 
@@ -24,7 +24,7 @@ pub(super) fn import_classes(
     let source = std::str::from_utf8(&file.contents).ok()?;
     let arena = LocalArena::new();
     let program = parse(server, &arena, &file)?;
-    let names = NameResolver::new(&arena).resolve(program);
+    let names = local::resolve_names(&arena, program);
     let index = semantic_index::build(program, &names, &file.contents);
     let selected = index.occurrences.iter().find(|entry| {
         !entry.declaration
@@ -152,7 +152,7 @@ fn action_for(
     let changed_file = File::ephemeral(file.name.clone(), changed.into_bytes().into());
     let changed_arena = LocalArena::new();
     let changed_program = parse(server, &changed_arena, &changed_file)?;
-    let changed_names = NameResolver::new(&changed_arena).resolve(changed_program);
+    let changed_names = local::resolve_names(&changed_arena, changed_program);
     for (offset, _, name, _) in names.iter() {
         let shift: i64 = edits
             .iter()

@@ -1,7 +1,7 @@
 use mago_allocator::LocalArena;
 use mago_database::file::File;
+use mago_orchestrator::local;
 use mago_phpdoc_syntax::cst::{AssertSubject, TagValue};
-use mago_phpdoc_syntax::parser::PHPDocParser;
 use mago_span::{Position, Span};
 use mago_syntax::token::TokenKind;
 
@@ -27,7 +27,7 @@ pub(super) fn collect(
     let start = (comment.as_ptr().addr() - file.contents.as_ptr().addr()) as u32;
     let span = Span::new(file.id, Position::new(start), Position::new(start + comment.len() as u32));
     let arena = LocalArena::new();
-    let document = PHPDocParser::parse_without_trivia(&arena, comment, span);
+    let document = local::parse_phpdoc_without_trivia(&arena, comment, span);
     for tag in document.tags() {
         let variable = match tag.value {
             TagValue::Param(value) => value.parameter,
@@ -77,7 +77,7 @@ fn collect_inline(
             continue;
         }
         let arena = LocalArena::new();
-        let document = PHPDocParser::parse_without_trivia(&arena, token.value, token.span_for(file.id));
+        let document = local::parse_phpdoc_without_trivia(&arena, token.value, token.span_for(file.id));
         for tag in document.tags() {
             let variable = match tag.value {
                 TagValue::Var(value) => {

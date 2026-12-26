@@ -2,10 +2,10 @@ use foldhash::HashSet;
 use mago_allocator::LocalArena;
 use mago_database::DatabaseReader;
 use mago_database::file::FileId;
+use mago_orchestrator::local;
 use mago_phpdoc_syntax::cst::r#type::Type;
 use mago_phpdoc_syntax::cst::{AssertPattern, Document, Identifier, TagValue, TemplateTagValue};
 use mago_phpdoc_syntax::error::ParseError;
-use mago_phpdoc_syntax::parser::PHPDocParser;
 use mago_span::{Position, Span};
 use mago_syntax::token::TokenKind;
 use mago_word::Word;
@@ -55,7 +55,7 @@ pub(crate) fn class_at(server: &mut Server, file_id: FileId, offset: u32) -> Opt
         return None;
     }
     let arena = LocalArena::new();
-    let document = PHPDocParser::parse_without_trivia(&arena, token.value, token.span_for(file.id));
+    let document = local::parse_phpdoc_without_trivia(&arena, token.value, token.span_for(file.id));
     let name = names(&document, token.value).names.into_iter().find(|name| {
         !matches!(name.kind, NameKind::Variable)
             && name.identifier.span.start.offset <= offset
