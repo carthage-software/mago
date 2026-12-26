@@ -154,22 +154,28 @@ fn level_settings_to_value(
 }
 
 #[cfg(feature = "serde")]
-fn insert_settings<C: Config + serde::Serialize>(
+fn insert_settings<C>(
     table: &mut serde_json::Map<String, serde_json::Value>,
     module: &str,
     settings: &RuleSettings<C>,
-) -> Result<(), serde_json::Error> {
+) -> Result<(), serde_json::Error>
+where
+    C: Config + serde::Serialize,
+{
     table.insert(module.replace('_', "-"), C::settings_to_value(settings)?);
 
     Ok(())
 }
 
 #[cfg(feature = "serde")]
-fn take_settings<C: Config>(
+fn take_settings<C>(
     table: &mut serde_json::Map<String, serde_json::Value>,
     module: &str,
     settings: &mut RuleSettings<C>,
-) -> Result<(), serde_json::Error> {
+) -> Result<(), serde_json::Error>
+where
+    C: Config,
+{
     if let Some(value) = table.remove(&module.replace('_', "-")) {
         *settings = C::parse_settings(value)?;
     }
