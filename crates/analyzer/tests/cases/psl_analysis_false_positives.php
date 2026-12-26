@@ -27,7 +27,7 @@ function psl_to_array(iterable $iterable): array
  */
 function psl_diff(iterable $first, iterable $second, iterable ...$rest): array
 {
-    return array_diff(psl_to_array($first), psl_to_array($second), ...array_map(psl_to_array(...), $rest));
+    return array_diff(psl_to_array($first), psl_to_array($second), ...array_map(psl_to_array(...), array_values($rest)));
 }
 
 /**

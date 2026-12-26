@@ -100,6 +100,7 @@ final class AnalyzerCodeModuleGenerator
         'paradoxical-condition',
         'possible-method-access-on-null',
         'possibly-invalid-argument',
+        'possibly-invalid-named-argument',
         'false-array-access',
         'possibly-false-array-access',
         'possibly-invalid-array-access',
