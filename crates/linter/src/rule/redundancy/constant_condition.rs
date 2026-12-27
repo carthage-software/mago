@@ -12,6 +12,7 @@ use mago_syntax::utils::condition::is_falsy;
 use mago_syntax::utils::condition::is_truthy;
 use mago_syntax::utils::definition::statement_contains_only_definitions;
 use mago_syntax::utils::definition::statement_sequence_contains_only_definitions;
+use mago_syntax::utils::statement_has_yield;
 use mago_text_edit::TextEdit;
 
 use crate::category::Category;
@@ -125,6 +126,16 @@ impl LintRule for ConstantConditionRule {
         }
 
         if is_falsy(r#if.condition) {
+            // A `yield` makes the function a generator even if it is never reached.
+            let has_yield = match &r#if.body {
+                IfBody::Statement(body) => statement_has_yield(body.statement),
+                IfBody::ColonDelimited(body) => body.statements.iter().any(statement_has_yield),
+            };
+
+            if has_yield {
+                return;
+            }
+
             // Exclude `if (false)` blocks used for IDE stubs.
             match &r#if.body {
                 IfBody::Statement(body)
@@ -181,5 +192,55 @@ impl LintRule for ConstantConditionRule {
                 }
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use indoc::indoc;
+
+    use super::ConstantConditionRule;
+    use crate::test_lint_failure;
+    use crate::test_lint_success;
+
+    test_lint_success! {
+        name = unreachable_yield_that_makes_a_generator_is_kept,
+        rule = ConstantConditionRule,
+        code = indoc! {r"
+            <?php
+
+            function none(): iterable
+            {
+                if (false) {
+                    yield;
+                }
+            }
+
+            function log_only(string $line): Generator
+            {
+                write($line);
+
+                if (false):
+                    $line = yield $line;
+                endif;
+            }
+        "}
+    }
+
+    test_lint_failure! {
+        name = yield_of_a_nested_closure_does_not_count,
+        rule = ConstantConditionRule,
+        code = indoc! {r"
+            <?php
+
+            function f(): void
+            {
+                if (false) {
+                    run(function () {
+                        yield 1;
+                    });
+                }
+            }
+        "}
     }
 }
