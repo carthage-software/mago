@@ -1,3 +1,5 @@
+use memchr::memmem;
+
 use mago_word::Word;
 use mago_word::concat_word;
 
@@ -20,6 +22,7 @@ pub enum TReferenceMemberSelector {
     EndsWith(Word),
     /// A member that contains a specific substring, e.g., `Foo::*bar*`.
     Contains(Word),
+    Pattern(Word),
 }
 
 impl TReferenceMemberSelector {
@@ -33,6 +36,7 @@ impl TReferenceMemberSelector {
             Self::StartsWith(prefix) => name.as_bytes().starts_with(prefix.as_bytes()),
             Self::EndsWith(suffix) => name.as_bytes().ends_with(suffix.as_bytes()),
             Self::Contains(infix) => contains_bytes(name.as_bytes(), infix.as_bytes()),
+            Self::Pattern(pattern) => matches_pattern(name.as_bytes(), pattern.as_bytes()),
         }
     }
 }
@@ -40,6 +44,27 @@ impl TReferenceMemberSelector {
 #[inline]
 fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
     needle.is_empty() || haystack.windows(needle.len()).any(|window| window == needle)
+}
+
+fn matches_pattern(name: &[u8], pattern: &[u8]) -> bool {
+    let mut parts = pattern.split(|byte| *byte == b'*');
+    let Some(mut rest) = parts.next().and_then(|prefix| name.strip_prefix(prefix)) else {
+        return false;
+    };
+
+    let Some(suffix) = parts.next_back() else {
+        return rest.is_empty();
+    };
+
+    for part in parts {
+        let Some(position) = memmem::find(rest, part) else {
+            return false;
+        };
+
+        rest = &rest[position + part.len()..];
+    }
+
+    rest.ends_with(suffix)
 }
 
 /// Selector variants usable for global-constant references.
@@ -191,7 +216,7 @@ impl TType for TReference {
                 TReferenceMemberSelector::Wildcard => {
                     concat_word!(b"unknown-ref(", class_like_name, b"::*)")
                 }
-                TReferenceMemberSelector::Identifier(member_name) => {
+                TReferenceMemberSelector::Identifier(member_name) | TReferenceMemberSelector::Pattern(member_name) => {
                     concat_word!(b"unknown-ref(", class_like_name, b"::", member_name, b")")
                 }
                 TReferenceMemberSelector::StartsWith(member_name) => {

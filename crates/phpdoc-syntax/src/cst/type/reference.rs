@@ -30,6 +30,7 @@ pub enum MemberReferenceSelector<'arena> {
     StartsWith(Identifier<'arena>, Span),
     EndsWith(Span, Identifier<'arena>),
     Contains(Span, Identifier<'arena>, Span),
+    Pattern(Identifier<'arena>),
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
@@ -77,7 +78,9 @@ impl HasSpan for MemberReferenceSelector<'_> {
     fn span(&self) -> Span {
         match self {
             MemberReferenceSelector::Wildcard(span) => *span,
-            MemberReferenceSelector::Identifier(identifier) => identifier.span,
+            MemberReferenceSelector::Identifier(identifier) | MemberReferenceSelector::Pattern(identifier) => {
+                identifier.span
+            }
             MemberReferenceSelector::StartsWith(identifier, span) => identifier.span.join(*span),
             MemberReferenceSelector::EndsWith(span, identifier) => span.join(identifier.span),
             MemberReferenceSelector::Contains(start, _, end) => start.join(*end),
@@ -123,7 +126,9 @@ impl std::fmt::Display for MemberReferenceSelector<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             MemberReferenceSelector::Wildcard(_) => write!(f, "*"),
-            MemberReferenceSelector::Identifier(identifier) => write!(f, "{identifier}"),
+            MemberReferenceSelector::Identifier(identifier) | MemberReferenceSelector::Pattern(identifier) => {
+                write!(f, "{identifier}")
+            }
             MemberReferenceSelector::StartsWith(identifier, _) => write!(f, "{identifier}*"),
             MemberReferenceSelector::EndsWith(_, identifier) => write!(f, "*{identifier}"),
             MemberReferenceSelector::Contains(_, identifier, _) => write!(f, "*{identifier}*"),

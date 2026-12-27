@@ -114,6 +114,7 @@ pub enum MemberReferenceSelector<'arena> {
     StartsWith(Name<'arena>),
     EndsWith(Name<'arena>),
     Contains(Name<'arena>),
+    Pattern(Name<'arena>),
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize))]
@@ -435,6 +436,7 @@ impl CopyInto for MemberReferenceSelector<'_> {
             MemberReferenceSelector::StartsWith(name) => MemberReferenceSelector::StartsWith(name.copy_into(arena)),
             MemberReferenceSelector::EndsWith(name) => MemberReferenceSelector::EndsWith(name.copy_into(arena)),
             MemberReferenceSelector::Contains(name) => MemberReferenceSelector::Contains(name.copy_into(arena)),
+            MemberReferenceSelector::Pattern(name) => MemberReferenceSelector::Pattern(name.copy_into(arena)),
         }
     }
 }

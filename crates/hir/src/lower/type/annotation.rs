@@ -661,6 +661,9 @@ where
             PHPDocMemberReferenceSelector::Contains(_, identifier, _) => {
                 MemberReferenceSelector::Contains(self.phpdoc_name(identifier))
             }
+            PHPDocMemberReferenceSelector::Pattern(identifier) => {
+                MemberReferenceSelector::Pattern(self.phpdoc_name(identifier))
+            }
         }
     }
 

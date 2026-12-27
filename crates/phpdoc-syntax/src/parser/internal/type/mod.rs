@@ -500,7 +500,9 @@ mod tests {
     fn parses_member_reference_wildcard_selectors() {
         let arena = LocalArena::new();
 
-        for input in [&b"self::FOO*"[..], b"self::*FOO", b"self::*FOO*", b"self::*"] {
+        for input in
+            [&b"self::FOO*"[..], b"self::*FOO", b"self::*FOO*", b"self::*", b"self::FOO_*_BAR", b"self::*FOO*BAR*"]
+        {
             let Type::MemberReference(reference) = parse(&arena, input) else {
                 panic!("expected a member reference for {}", String::from_utf8_lossy(input));
             };

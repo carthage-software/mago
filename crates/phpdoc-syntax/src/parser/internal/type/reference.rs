@@ -74,6 +74,7 @@ where
     fn parse_member_reference(&mut self, kind: ReferenceKind<'arena>) -> Result<Type<'arena>, ParseError> {
         let file_id = self.file_id();
         let double_colon = self.stream.consume_span()?;
+        let mut span = self.stream.peek()?.span_for(file_id);
 
         let member = if self.stream.is_at(TokenKind::Asterisk) {
             let asterisk = self.stream.consume_span()?;
@@ -98,6 +99,17 @@ where
                 MemberReferenceSelector::Identifier(member_identifier)
             }
         };
+
+        if !self.is_at_adjacent(TokenKind::Identifier) {
+            return Ok(Type::MemberReference(MemberReferenceType { kind, double_colon, member }));
+        }
+
+        while self.is_at_adjacent(TokenKind::Identifier) || self.is_at_adjacent(TokenKind::Asterisk) {
+            span = span.join(self.stream.consume_span()?);
+        }
+
+        let member =
+            MemberReferenceSelector::Pattern(Identifier { span, value: self.stream.raw_between(span.start, span.end) });
 
         Ok(Type::MemberReference(MemberReferenceType { kind, double_colon, member }))
     }

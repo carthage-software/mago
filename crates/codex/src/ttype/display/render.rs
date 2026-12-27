@@ -379,7 +379,9 @@ impl Renderer<'_> {
                 output.extend_from_slice(b"::");
                 match member_selector {
                     TReferenceMemberSelector::Wildcard => output.push(b'*'),
-                    TReferenceMemberSelector::Identifier(name) => output.extend_from_slice(name.as_bytes()),
+                    TReferenceMemberSelector::Identifier(name) | TReferenceMemberSelector::Pattern(name) => {
+                        output.extend_from_slice(name.as_bytes());
+                    }
                     TReferenceMemberSelector::StartsWith(name) => {
                         output.extend_from_slice(name.as_bytes());
                         output.push(b'*');

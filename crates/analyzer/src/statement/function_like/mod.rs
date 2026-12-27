@@ -2128,7 +2128,9 @@ where
                     IssueCode::NonExistentClassConstant,
                     Issue::error(format!("No constant of `{}` matches `{}`.", class_like.original_name, match member_selector {
                         TReferenceMemberSelector::Wildcard => "*".to_string(),
-                        TReferenceMemberSelector::Identifier(name) => name.to_string(),
+                        TReferenceMemberSelector::Identifier(name) | TReferenceMemberSelector::Pattern(name) => {
+                            name.to_string()
+                        }
                         TReferenceMemberSelector::StartsWith(prefix) => format!("{prefix}*"),
                         TReferenceMemberSelector::EndsWith(suffix) => format!("*{suffix}"),
                         TReferenceMemberSelector::Contains(infix) => format!("*{infix}*"),

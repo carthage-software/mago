@@ -3386,6 +3386,7 @@ test_case!(issue_1001);
 test_case!(issue_1389);
 test_case!(static_closure_and_callable_object_types);
 test_case!(wildcard_types_before_descriptions);
+test_case!(constant_name_patterns);
 test_case!(inherited_trait_method_signature_reported_once);
 test_case!(isset_string_offset_keeps_string);
 test_case!(parent_in_trait);

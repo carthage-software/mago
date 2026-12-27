@@ -2021,7 +2021,7 @@ fn encode_reference_snapshot<'type_info>(
             writer.write_u8(2);
             writer.write_bytes(class_like_name.as_bytes())?;
             match member_selector {
-                TReferenceMemberSelector::Wildcard => writer.write_u8(1),
+                TReferenceMemberSelector::Wildcard | TReferenceMemberSelector::Pattern(_) => writer.write_u8(1),
                 TReferenceMemberSelector::Identifier(name) => {
                     writer.write_u8(2);
                     writer.write_bytes(name.as_bytes())?;
