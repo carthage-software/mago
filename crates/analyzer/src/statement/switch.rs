@@ -1005,6 +1005,8 @@ where
             return;
         }
 
+        self.block_context.merge_references(case_block_context);
+
         let mut removed_var_ids = WordSet::default();
         let case_redefined_vars =
             case_block_context.get_redefined_locals(&original_block_context.locals, false, &mut removed_var_ids);

@@ -194,6 +194,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
 
         if !self.catch_clauses.is_empty() {
             block_context.flags.set_has_returned(false);
+            if !all_catches_leave {
+                block_context.merge_references(&try_block_context);
+            }
         }
 
         let try_block_control_actions = ControlAction::from_statements(
@@ -602,6 +605,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                     block_context.remove_variable_from_conflicting_clauses(context, *variable_id, None);
                 }
 
+                block_context.merge_references(&catch_block_context);
                 block_context.variables_possibly_in_scope.extend(catch_block_context.variables_possibly_in_scope);
                 block_context
                     .possibly_assigned_variable_ids

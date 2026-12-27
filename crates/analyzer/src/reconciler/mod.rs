@@ -129,6 +129,10 @@ pub fn reconcile_keyed_types<'ctx, A>(
 
         block_context.locals.extend(old_locals);
         for (reference, referenced) in &block_context.references_in_scope {
+            if block_context.uncertain_references.contains_key(reference) {
+                continue;
+            }
+
             reference_graph.entry(*reference).or_default().insert(*referenced);
 
             for existing_referenced in

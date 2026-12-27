@@ -4960,6 +4960,7 @@ test_case!(array_append_in_read_context_analyzes_the_array);
 test_case!(array_shapes_of_getdate_ini_get_all_localeconv_password_get_info);
 test_case!(pipe_into_partial_application_keeps_generics);
 test_case!(pipe_into_by_reference_parameter);
+test_case!(writes_reach_variables_sharing_a_reference);
 test_case!(enum_and_bool_have_no_order_php84, {
     let mut settings = default_test_settings();
     settings.version = mago_php_version::PHPVersion::PHP84;

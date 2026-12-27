@@ -54,6 +54,7 @@ use crate::error::AnalysisError;
 use crate::expression::assignment::PropertyWriteKind;
 use crate::expression::assignment::property_assignment;
 use crate::expression::assignment::static_property_assignment;
+use crate::expression::assignment::write_through_references;
 use crate::expression::binary::arithmetic::report_fractional_float_operand;
 use crate::utils::expression::array::ArrayTarget;
 use crate::utils::expression::array::get_array_target_type_given_index;
@@ -226,6 +227,14 @@ where
         block_context.locals.insert(*root_var_id, Rc::clone(&root_array_type));
         block_context.forget_in_array_facts(*root_var_id);
         block_context.assigned_variable_ids.insert(*root_var_id, array_target.span().start_offset());
+        write_through_references(
+            context,
+            block_context,
+            artifacts,
+            *root_var_id,
+            array_target.span().start_offset(),
+            true,
+        );
 
         if let Some(constraint) = block_context.by_reference_constraints.get(root_var_id)
             && let Some(constraint_type) = constraint.constraint_type.as_ref()

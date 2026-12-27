@@ -298,6 +298,7 @@ pub(super) fn same_block(left: &BlockContext<'_>, right: &BlockContext<'_>) -> b
 
 fn same_references(left: &BlockContext<'_>, right: &BlockContext<'_>) -> bool {
     left.references_in_scope == right.references_in_scope
+        && left.uncertain_references == right.uncertain_references
         && left.referenced_counts == right.referenced_counts
         && left.references_to_external_scope == right.references_to_external_scope
         && left.references_possibly_from_confusing_scope == right.references_possibly_from_confusing_scope
