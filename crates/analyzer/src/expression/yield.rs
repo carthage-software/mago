@@ -32,6 +32,8 @@ use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::invocation::arguments::holds_closure;
+use crate::invocation::arguments::register_closure_hints;
 use crate::resolver::property::localize_property_type;
 use crate::utils::expected_type::infer_for_expected_type;
 use crate::utils::get_type_diff;
@@ -102,6 +104,13 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldValue<'arena> {
     where
         A: Arena,
     {
+        let parameters = get_current_generator_parameters(context, block_context, self.span());
+        if let (Some(value), Some((_, expected_type, _, _))) = (self.value, &parameters)
+            && holds_closure(value)
+        {
+            register_closure_hints(context, artifacts, value, expected_type, &mut Vec::new());
+        }
+
         let key_type = get_non_negative_int();
         let value_type = if let Some(value) = self.value.as_ref() {
             let was_inside_call = block_context.flags.inside_call();
@@ -114,7 +123,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldValue<'arena> {
             get_null()
         };
 
-        let Some((k, v, s, _)) = get_current_generator_parameters(context, block_context, self.span()) else {
+        let Some((k, v, s, _)) = parameters else {
             artifacts.inferred_yield_key_types.push(key_type);
             artifacts.inferred_yield_value_types.push(value_type);
 
@@ -185,6 +194,13 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldPair<'arena> {
     where
         A: Arena,
     {
+        let parameters = get_current_generator_parameters(context, block_context, self.span());
+        if let Some((_, expected_type, _, _)) = &parameters
+            && holds_closure(self.value)
+        {
+            register_closure_hints(context, artifacts, self.value, expected_type, &mut Vec::new());
+        }
+
         let key_type = {
             let was_inside_call = block_context.flags.inside_call();
             block_context.flags.set_inside_call(true);
@@ -203,7 +219,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldPair<'arena> {
             artifacts.get_expression_type(&self.value).cloned().unwrap_or_else(get_mixed)
         };
 
-        let Some((k, v, s, _)) = get_current_generator_parameters(context, block_context, self.span()) else {
+        let Some((k, v, s, _)) = parameters else {
             artifacts.inferred_yield_key_types.push(key_type);
             artifacts.inferred_yield_value_types.push(value_type);
 

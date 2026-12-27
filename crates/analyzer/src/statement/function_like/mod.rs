@@ -71,7 +71,8 @@ use crate::context::block::BlockContext;
 use crate::context::block::ReferenceConstraint;
 use crate::context::block::ReferenceConstraintSource;
 use crate::error::AnalysisError;
-use crate::invocation::arguments::closure_signature_hints;
+use crate::invocation::arguments::holds_closure;
+use crate::invocation::arguments::register_closure_hints;
 use crate::resolver::property::get_trait_user;
 use crate::resolver::property::localize_property_type;
 use crate::resolver::property::resolve_declared_property;
@@ -2180,21 +2181,26 @@ pub(crate) fn hint_returned_closure<A>(
 ) where
     A: Arena,
 {
-    if !matches!(value, Expression::Closure(_) | Expression::ArrowFunction(_)) {
+    if !holds_closure(value) {
         return;
     }
 
-    let Some(expected_type) = block_context
-        .scope
-        .get_function_like()
-        .and_then(|function_like| function_like.return_type_metadata.as_ref())
-        .map(|return_type| &return_type.type_union)
-        .or(artifacts.expected_return_type.as_ref())
-    else {
-        return;
+    let declared_type =
+        block_context.scope.get_function_like().and_then(|function_like| function_like.return_type_metadata.as_ref());
+    let expected_type = match declared_type {
+        Some(declared) if declared.from_docblock || artifacts.expected_return_type.is_none() => {
+            let mut declared_type = declared.type_union.clone();
+            expander::expand_union(
+                context.codebase,
+                &mut declared_type,
+                &TypeExpansionOptions { self_class: block_context.scope.get_class_like_name(), ..Default::default() },
+            );
+            Some(declared_type)
+        }
+        _ => artifacts.expected_return_type.clone(),
     };
 
-    let (parameter_types, return_type) = closure_signature_hints(context, expected_type);
-    artifacts.inferred_parameter_types = Some(parameter_types);
-    artifacts.inferred_return_type = return_type;
+    if let Some(expected_type) = expected_type {
+        register_closure_hints(context, artifacts, value, &expected_type, &mut Vec::new());
+    }
 }

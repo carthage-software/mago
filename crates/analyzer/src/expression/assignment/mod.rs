@@ -66,10 +66,14 @@ use crate::error::AnalysisError;
 use crate::expression::find_expression_logic_issues;
 use crate::formula::get_formula;
 use crate::formula::negate_or_synthesize;
+use crate::invocation::arguments::holds_closure;
+use crate::invocation::arguments::register_closure_hints;
 use crate::resolver::function::is_builtin_function_call;
 use crate::utils::docblock::check_docblock_type_incompatibility;
 use crate::utils::docblock::get_type_from_var_docblock;
 use crate::utils::expected_type::creates_object;
+use crate::utils::expected_type::get_written_type;
+use crate::utils::expected_type::infer_for_expected_type;
 use crate::utils::expression::array::get_array_target_type_given_index;
 use crate::utils::expression::expression_has_logic;
 use crate::utils::expression::get_access_base_expressions;
@@ -166,6 +170,15 @@ where
         analyze_assignment_target_indices(target_expression, context, block_context, artifacts)?;
     }
 
+    let mut hinted_closures = Vec::new();
+    if let Some(source_expression) = source_expression
+        && matches!(assignment_operator, None | Some(AssignmentOperator::Coalesce(_)))
+        && holds_closure(source_expression)
+        && let Some(written_type) = get_written_type(context, block_context, artifacts, target_expression)
+    {
+        register_closure_hints(context, artifacts, source_expression, &written_type, &mut hinted_closures);
+    }
+
     let mut assignment_operation_type = None;
     if let Some(source_expression) = source_expression {
         let was_inside_general_use = block_context.flags.inside_general_use();
@@ -226,6 +239,9 @@ where
         }
 
         block_context.flags.set_inside_general_use(was_inside_general_use);
+        for closure in &hinted_closures {
+            artifacts.closure_signature_hints.remove(closure);
+        }
     }
 
     let source_type: Rc<TUnion> = if let Some(source_type) = source_type {
@@ -1040,15 +1056,20 @@ pub fn analyze_assignment_to_variable<'ctx, 'arena, A>(
     if let Some((variable_type, variable_type_span)) =
         get_type_from_var_docblock(context, block_context, artifacts, Some(variable_id.as_bytes()), !destructuring)
     {
-        check_docblock_type_incompatibility(
-            context,
-            Some(variable_id.as_bytes()),
-            variable_span,
-            &assigned_type,
-            &variable_type,
-            variable_type_span,
-            source_expression,
-        );
+        if union_comparator::is_contained(context.codebase, &assigned_type, &variable_type)
+            || source_expression
+                .is_none_or(|source| infer_for_expected_type(context, artifacts, source, &variable_type).is_none())
+        {
+            check_docblock_type_incompatibility(
+                context,
+                Some(variable_id.as_bytes()),
+                variable_span,
+                &assigned_type,
+                &variable_type,
+                variable_type_span,
+                source_expression,
+            );
+        }
 
         let mut variable_type = variable_type;
         variable_type.set_from_docblock(true);

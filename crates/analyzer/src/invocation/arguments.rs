@@ -859,6 +859,27 @@ pub(crate) fn for_each_closure_in_branches(expression: &Expression<'_>, visit: &
     }
 }
 
+pub(crate) fn register_closure_hints<A>(
+    context: &Context<'_, '_, A>,
+    artifacts: &mut AnalysisArtifacts,
+    expression: &Expression<'_>,
+    expected_type: &TUnion,
+    registered: &mut Vec<Span>,
+) where
+    A: Arena,
+{
+    let first = registered.len();
+    for_each_closure_in_branches(expression, &mut |span| registered.push(span));
+    if registered.len() == first {
+        return register_element_closure_hints(context, artifacts, expression, expected_type, registered);
+    }
+
+    let hints = closure_signature_hints(context, expected_type);
+    for span in &registered[first..] {
+        artifacts.closure_signature_hints.insert(*span, hints.clone());
+    }
+}
+
 /// Gives the closures an array-literal argument holds, directly or in nested arrays, the signature of the element
 /// type the parameter expects (`list<callable(T): U>`).
 fn register_element_closure_hints<A>(
@@ -906,13 +927,7 @@ fn register_element_closure_hints<A>(
         let item_type = key.and_then(|key| expected_item_type(context, expected_type, &key));
         let item_type = item_type.as_ref().unwrap_or(&value_type);
 
-        match value.unparenthesized() {
-            closure @ (Expression::Closure(_) | Expression::ArrowFunction(_)) => {
-                artifacts.closure_signature_hints.insert(closure.span(), closure_signature_hints(context, item_type));
-                registered.push(closure.span());
-            }
-            nested => register_element_closure_hints(context, artifacts, nested, item_type, registered),
-        }
+        register_closure_hints(context, artifacts, value, item_type, registered);
     }
 }
 

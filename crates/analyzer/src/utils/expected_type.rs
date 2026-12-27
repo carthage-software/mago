@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use mago_allocator::Arena;
@@ -22,18 +23,26 @@ use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::template::variance::Variance;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
+use mago_syntax::cst::Access;
 use mago_syntax::cst::Argument;
 use mago_syntax::cst::ArrayElement;
+use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Instantiation;
+use mago_syntax::cst::Variable;
+use mago_word::Word;
 use mago_word::concat_word;
 use mago_word::word;
 
 use crate::artifacts::AnalysisArtifacts;
 use crate::context::Context;
+use crate::context::block::BlockContext;
 use crate::expression::assignment::PropertyWriteKind;
 use crate::invocation::arguments::expected_item_type;
 use crate::invocation::arguments::literal_array_key;
+use crate::resolver::property::localize_property_type;
+use crate::resolver::property::resolve_declared_property;
+use crate::utils::docblock::get_type_from_var_docblock;
 use crate::utils::expression::array::ArrayTarget;
 
 pub(crate) fn infer_for_expected_type<A>(
@@ -96,6 +105,133 @@ where
     }
 
     infer_for_expected_type(context, artifacts, source, &expected)
+}
+
+pub(crate) fn get_written_type<'ctx, A>(
+    context: &mut Context<'ctx, '_, A>,
+    block_context: &BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+    target: &Expression<'_>,
+) -> Option<TUnion>
+where
+    A: Arena,
+{
+    if let Expression::Variable(Variable::Direct(variable)) = target.unparenthesized() {
+        return get_type_from_var_docblock(context, block_context, artifacts, Some(variable.name), true)
+            .map(|(variable_type, _)| variable_type);
+    }
+
+    get_declared_type(context, block_context, target)
+}
+
+fn get_declared_type<A>(
+    context: &Context<'_, '_, A>,
+    block_context: &BlockContext<'_>,
+    target: &Expression<'_>,
+) -> Option<TUnion>
+where
+    A: Arena,
+{
+    match target.unparenthesized() {
+        Expression::ArrayAccess(access) => {
+            let array_type = get_declared_type(context, block_context, access.array)?;
+
+            literal_array_key(access.index)
+                .and_then(|key| expected_item_type(context, &array_type, &key))
+                .or_else(|| get_value_type(context, &array_type))
+        }
+        Expression::ArrayAppend(append) => {
+            get_value_type(context, &get_declared_type(context, block_context, append.array)?)
+        }
+        Expression::Access(Access::Property(access)) => {
+            let ClassLikeMemberSelector::Identifier(property) = &access.property else {
+                return None;
+            };
+
+            let object_type = match access.object.unparenthesized() {
+                Expression::Variable(Variable::Direct(variable)) => {
+                    Cow::Borrowed(block_context.locals.get(&word(variable.name))?.as_ref())
+                }
+                object => Cow::Owned(get_declared_type(context, block_context, object)?),
+            };
+
+            let property_name = concat_word!(b"$", property.value);
+            let mut property_type = None;
+            for atomic in object_type.types.iter() {
+                if let TAtomic::Object(TObject::Named(object)) = atomic
+                    && let Some(declared_type) =
+                        get_declared_property_type(context, block_context, object, property_name)
+                {
+                    property_type =
+                        Some(add_optional_union_type(declared_type, property_type.as_ref(), context.codebase));
+                }
+            }
+
+            property_type
+        }
+        Expression::Access(Access::StaticProperty(access)) => {
+            let Variable::Direct(property) = &access.property else {
+                return None;
+            };
+
+            let scope = block_context.scope.get_class_like();
+            let class = match access.class {
+                Expression::Identifier(identifier) => word(context.resolved_names.get(identifier)),
+                Expression::Self_(_) | Expression::Static(_) => scope?.name,
+                Expression::Parent(_) => scope?.direct_parent_class?,
+                _ => return None,
+            };
+
+            get_declared_property_type(context, block_context, &TNamedObject::new(class), word(property.name))
+        }
+        _ => None,
+    }
+}
+
+fn get_value_type<A>(context: &Context<'_, '_, A>, array_type: &TUnion) -> Option<TUnion>
+where
+    A: Arena,
+{
+    array_type.types.iter().find_map(|atomic| get_iterable_value_parameter(atomic, context.codebase))
+}
+
+fn get_declared_property_type<A>(
+    context: &Context<'_, '_, A>,
+    block_context: &BlockContext<'_>,
+    object: &TNamedObject,
+    property_name: Word,
+) -> Option<TUnion>
+where
+    A: Arena,
+{
+    let class = context.codebase.get_class_like(object.name.as_bytes())?;
+    let property = resolve_declared_property(
+        context.codebase,
+        class,
+        property_name,
+        true,
+        block_context.scope.get_class_like_name(),
+    )?;
+
+    let mut property_type = localize_property_type(
+        context,
+        &property.declared_type_for(context.codebase, true),
+        object.type_parameters.as_deref().unwrap_or_default(),
+        class,
+        property.declaring_class,
+    );
+
+    expander::expand_union(
+        context.codebase,
+        &mut property_type,
+        &TypeExpansionOptions {
+            self_class: Some(property.declaring_class.name),
+            static_class_type: StaticClassType::Object(TObject::Named(object.clone())),
+            ..Default::default()
+        },
+    );
+
+    Some(property_type)
 }
 
 pub(crate) fn creates_object(expression: &Expression<'_>) -> bool {
