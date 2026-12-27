@@ -5,13 +5,26 @@ declare(strict_types=1);
 namespace Mago\Tests\Sdk\Unit\Analyzer;
 
 use Mago\Sdk\Analyzer\Type;
+use Mago\Sdk\Analyzer\Type\AliasType;
+use Mago\Sdk\Analyzer\Type\AnyObjectType;
+use Mago\Sdk\Analyzer\Type\CallableSignature;
+use Mago\Sdk\Analyzer\Type\CallableType;
+use Mago\Sdk\Analyzer\Type\ClassLikeStringKind;
+use Mago\Sdk\Analyzer\Type\ClassLikeStringType;
+use Mago\Sdk\Analyzer\Type\ClassLikeStringVariant;
 use Mago\Sdk\Analyzer\Type\FloatType;
 use Mago\Sdk\Analyzer\Type\FloatTypeKind;
+use Mago\Sdk\Analyzer\Type\GenericParent;
+use Mago\Sdk\Analyzer\Type\GenericParentKind;
 use Mago\Sdk\Analyzer\Type\ListType;
 use Mago\Sdk\Analyzer\Type\ReferenceSelectorKind;
 use Mago\Sdk\Analyzer\Type\ReferenceType;
 use Mago\Sdk\Analyzer\Type\ReferenceTypeKind;
 use Mago\Sdk\Analyzer\Type\ScalarType;
+use Mago\Sdk\Analyzer\Type\ScalarTypeKind;
+use Mago\Sdk\Analyzer\Type\StringCasing;
+use Mago\Sdk\Analyzer\Type\StringLiteralKind;
+use Mago\Sdk\Analyzer\Type\StringType;
 use Mago\Sdk\Analyzer\Type\TypeFlags;
 use Mago\Sdk\Internal\Analyzer\TypeCodec;
 use Mago\Sdk\Internal\Protocol\PayloadReader;
@@ -44,6 +57,67 @@ final class TypeEncodingTest extends TestCase
 
         self::assertEquals($reference, $decoded->atomicTypes[0]);
         self::assertSame($type->encode(), $decoded->encode());
+    }
+
+    public function testTypeDetailsRoundTrip(): void
+    {
+        $string = static fn(?bool $decimalInteger): ScalarType => new ScalarType(
+            ScalarTypeKind::String,
+            new StringType(
+                StringLiteralKind::General,
+                null,
+                false,
+                false,
+                false,
+                false,
+                StringCasing::Unspecified,
+                $decimalInteger,
+            ),
+        );
+        $atomicTypes = [
+            $string(null),
+            $string(true),
+            $string(false),
+            new AliasType('App\Aliases', 'Plain'),
+            new CallableType(new CallableSignature(false, true, [], null, null, [], static: true), null),
+            new CallableType(new CallableSignature(false, true, [], null, null, [], pureBody: true), null),
+            new ReferenceType(
+                ReferenceTypeKind::Member,
+                'App\Codes',
+                null,
+                null,
+                null,
+                'ERROR_*_FATAL',
+                ReferenceSelectorKind::Pattern,
+            ),
+            new ScalarType(
+                ScalarTypeKind::ClassLikeString,
+                new ClassLikeStringType(
+                    ClassLikeStringVariant::Generic,
+                    ClassLikeStringKind::Class_,
+                    parameterName: 'T',
+                    definingEntity: new GenericParent(GenericParentKind::ArrayKey, 'array'),
+                    constraint: new AnyObjectType(),
+                ),
+            ),
+            new ScalarType(
+                ScalarTypeKind::ClassLikeString,
+                new ClassLikeStringType(ClassLikeStringVariant::Any, ClassLikeStringKind::ClassOrEnum),
+            ),
+        ];
+
+        foreach ($atomicTypes as $atomicType) {
+            $type = Type::fromAtomic($atomicType);
+            $writer = new PayloadWriter();
+            $writer->writeU32(0);
+            TypeCodec::writeComplete($writer, $type);
+            $reader = new PayloadReader($writer->finish());
+            $decoded = TypeCodec::readComplete($reader);
+            $reader->finish();
+
+            self::assertSame($type->encode(), $decoded->encode());
+            self::assertEquals($atomicType, $decoded->atomicTypes[0]);
+        }
     }
 
     public function testStructuredTypeUsesCompleteEncoding(): void

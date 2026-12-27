@@ -672,6 +672,7 @@ final class MetadataCodec
         return match ($value = $reader->readU8()) {
             1 => new GenericParent(GenericParentKind::ClassLike, $reader->readBytes()),
             2 => new GenericParent(GenericParentKind::FunctionLike, $reader->readBytes(), $reader->readBytes()),
+            3 => new GenericParent(GenericParentKind::ArrayKey, 'array'),
             default => throw new ProtocolException("Unknown metadata generic parent {$value}."),
         };
     }

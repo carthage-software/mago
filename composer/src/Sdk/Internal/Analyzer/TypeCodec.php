@@ -211,6 +211,7 @@ final class TypeCodec
             $writer->writeU8(13);
             $writer->writeBytes($atomic->class);
             $writer->writeBytes($atomic->alias);
+            self::writeOptionalTypes($writer, $atomic->parameters);
             return;
         }
         if ($atomic instanceof SimpleAtomicType) {
@@ -340,6 +341,8 @@ final class TypeCodec
         $bits |= (int) $type->truthy << 1;
         $bits |= (int) $type->nonEmpty << 2;
         $bits |= (int) $type->callable << 3;
+        $bits |= (int) ($type->decimalInteger === true) << 4;
+        $bits |= (int) ($type->decimalInteger === false) << 5;
         $writer->writeU8($bits);
         $writer->writeU8(match ($type->casing) {
             StringCasing::Unspecified => 0,
@@ -406,6 +409,8 @@ final class TypeCodec
         $writer->writeU8(1);
         $writer->writeBoolean($signature->pure);
         $writer->writeBoolean($signature->closure);
+        $writer->writeBoolean($signature->static);
+        $writer->writeBoolean($signature->pureBody);
         $writer->writeCount($signature->parameters);
         foreach ($signature->parameters as $parameter) {
             $writer->writeBoolean($parameter->name !== null);
@@ -634,6 +639,7 @@ final class TypeCodec
             ReferenceSelectorKind::EndsWith => 4,
             ReferenceSelectorKind::Fallback => 5,
             ReferenceSelectorKind::Contains => 6,
+            ReferenceSelectorKind::Pattern => 7,
         });
 
         if ($selector !== ReferenceSelectorKind::Wildcard) {
@@ -691,6 +697,7 @@ final class TypeCodec
             ClassLikeStringKind::Interface => 2,
             ClassLikeStringKind::Enum => 3,
             ClassLikeStringKind::Trait => 4,
+            ClassLikeStringKind::ClassOrEnum => 5,
             null => throw new ProtocolException('A non-literal class-like string requires a kind.'),
         });
     }
@@ -700,7 +707,12 @@ final class TypeCodec
         $writer->writeU8(match ($parent->kind) {
             GenericParentKind::ClassLike => 1,
             GenericParentKind::FunctionLike => 2,
+            GenericParentKind::ArrayKey => 3,
         });
+
+        if ($parent->kind === GenericParentKind::ArrayKey) {
+            return;
+        }
 
         $writer->writeBytes($parent->name);
         if ($parent->kind === GenericParentKind::FunctionLike) {
@@ -849,7 +861,11 @@ final class TypeCodec
                 $reader->readBoolean(),
             ),
             12 => self::readDerived($reader, $references),
-            13 => new AliasType($reader->readBytes(), $reader->readBytes()),
+            13 => new AliasType(
+                $reader->readBytes(),
+                $reader->readBytes(),
+                self::readOptionalTypes($reader, $references),
+            ),
             14 => new SimpleAtomicType(SimpleAtomicTypeKind::Never),
             15 => new SimpleAtomicType(SimpleAtomicTypeKind::Null),
             16 => new SimpleAtomicType(SimpleAtomicTypeKind::Void),
@@ -929,6 +945,12 @@ final class TypeCodec
                 2 => StringCasing::Uppercase,
                 default => throw new ProtocolException("Unknown string casing {$casing}."),
             },
+            match (($bits >> 4) & 3) {
+                0 => null,
+                1 => true,
+                2 => false,
+                default => throw new ProtocolException('A string cannot be both a decimal and a non-decimal integer.'),
+            },
         );
     }
 
@@ -965,6 +987,8 @@ final class TypeCodec
 
         $pure = $reader->readBoolean();
         $closure = $reader->readBoolean();
+        $static = $reader->readBoolean();
+        $pureBody = $reader->readBoolean();
         $parameterCount = $reader->readCount(self::MAXIMUM_MEMBERS);
         $parameters = [];
         for ($index = 0; $index < $parameterCount; ++$index) {
@@ -1002,7 +1026,7 @@ final class TypeCodec
         }
 
         return new CallableType(
-            new CallableSignature($pure, $closure, $parameters, $returnType, $source, $constraints),
+            new CallableSignature($pure, $closure, $parameters, $returnType, $source, $constraints, $static, $pureBody),
             null,
         );
     }
@@ -1165,6 +1189,7 @@ final class TypeCodec
             4 => [$reader->readBytes(), ReferenceSelectorKind::EndsWith, null],
             5 => [$reader->readBytes(), ReferenceSelectorKind::Fallback, $reader->readBytes()],
             6 => [$reader->readBytes(), ReferenceSelectorKind::Contains, null],
+            7 => [$reader->readBytes(), ReferenceSelectorKind::Pattern, null],
             default => throw new ProtocolException("Unknown reference selector kind {$kind}."),
         };
     }
@@ -1220,6 +1245,7 @@ final class TypeCodec
             2 => ClassLikeStringKind::Interface,
             3 => ClassLikeStringKind::Enum,
             4 => ClassLikeStringKind::Trait,
+            5 => ClassLikeStringKind::ClassOrEnum,
             default => throw new ProtocolException("Unknown class-like string kind {$kind}."),
         };
     }
@@ -1229,6 +1255,7 @@ final class TypeCodec
         return match ($kind = $reader->readU8()) {
             1 => new GenericParent(GenericParentKind::ClassLike, $reader->readBytes()),
             2 => new GenericParent(GenericParentKind::FunctionLike, $reader->readBytes(), $reader->readBytes()),
+            3 => new GenericParent(GenericParentKind::ArrayKey, 'array'),
             default => throw new ProtocolException("Unknown generic parent kind {$kind}."),
         };
     }

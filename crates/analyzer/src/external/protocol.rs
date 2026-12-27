@@ -134,7 +134,7 @@ use crate::invocation::MethodTargetContext;
 
 pub const ANALYZER_PROTOCOL_MAGIC: [u8; 4] = *b"MANA";
 pub const ANALYZER_PROTOCOL_MAJOR: u16 = 2;
-pub const ANALYZER_PROTOCOL_MINOR: u16 = 4;
+pub const ANALYZER_PROTOCOL_MINOR: u16 = 5;
 
 const HEADER_LENGTH: usize = 12;
 const INITIAL_MESSAGE_CAPACITY: usize = 256;
@@ -1704,6 +1704,7 @@ fn encode_atomic_snapshot<'type_info>(
             writer.write_u8(SNAPSHOT_ALIAS);
             writer.write_bytes(alias.get_class_name().as_bytes())?;
             writer.write_bytes(alias.get_alias_name().as_bytes())?;
+            encode_optional_unions(writer, alias.get_parameters(), types, depth + 1)?;
         }
         TAtomic::Never => writer.write_u8(SNAPSHOT_NEVER),
         TAtomic::Null => writer.write_u8(SNAPSHOT_NULL),
@@ -1787,6 +1788,8 @@ fn encode_scalar_snapshot<'type_info>(
             flags |= u8::from(string.is_truthy) << 1;
             flags |= u8::from(string.is_non_empty) << 2;
             flags |= u8::from(string.is_callable) << 3;
+            flags |= u8::from(string.is_decimal_int == Some(true)) << 4;
+            flags |= u8::from(string.is_decimal_int == Some(false)) << 5;
             writer.write_u8(flags);
             writer.write_u8(match string.casing {
                 TStringCasing::Unspecified => 0,
@@ -1835,6 +1838,8 @@ fn encode_callable_snapshot<'type_info>(
             writer.write_u8(1);
             writer.write_bool(signature.is_pure);
             writer.write_bool(signature.is_closure);
+            writer.write_bool(signature.is_static);
+            writer.write_bool(signature.has_pure_body);
             write_snapshot_count(writer, signature.parameters.len(), "callable parameters")?;
             for parameter in signature.parameters.iter() {
                 writer.write_bool(parameter.get_name().is_some());
@@ -2021,7 +2026,7 @@ fn encode_reference_snapshot<'type_info>(
             writer.write_u8(2);
             writer.write_bytes(class_like_name.as_bytes())?;
             match member_selector {
-                TReferenceMemberSelector::Wildcard | TReferenceMemberSelector::Pattern(_) => writer.write_u8(1),
+                TReferenceMemberSelector::Wildcard => writer.write_u8(1),
                 TReferenceMemberSelector::Identifier(name) => {
                     writer.write_u8(2);
                     writer.write_bytes(name.as_bytes())?;
@@ -2037,6 +2042,10 @@ fn encode_reference_snapshot<'type_info>(
                 TReferenceMemberSelector::Contains(infix) => {
                     writer.write_u8(6);
                     writer.write_bytes(infix.as_bytes())?;
+                }
+                TReferenceMemberSelector::Pattern(pattern) => {
+                    writer.write_u8(7);
+                    writer.write_bytes(pattern.as_bytes())?;
                 }
             }
         }
@@ -2200,10 +2209,7 @@ pub(super) fn encode_generic_parent(
             writer.write_bytes(name.as_bytes())?;
             writer.write_bytes(member.as_bytes())?;
         }
-        GenericParent::ArrayKey => {
-            writer.write_u8(1);
-            writer.write_bytes(b"array")?;
-        }
+        GenericParent::ArrayKey => writer.write_u8(3),
     }
 
     Ok(())
@@ -2234,10 +2240,11 @@ pub(super) fn encode_function_like_identifier(
 
 fn encode_class_like_string_kind(writer: &mut PayloadWriter, kind: TClassLikeStringKind) {
     writer.write_u8(match kind {
-        TClassLikeStringKind::Class | TClassLikeStringKind::ClassOrEnum => 1,
+        TClassLikeStringKind::Class => 1,
         TClassLikeStringKind::Interface => 2,
         TClassLikeStringKind::Enum => 3,
         TClassLikeStringKind::Trait => 4,
+        TClassLikeStringKind::ClassOrEnum => 5,
     });
 }
 
@@ -2828,7 +2835,9 @@ fn decode_complete_atomic(reader: &mut PayloadReader<'_>, depth: usize) -> Resul
         )),
         SNAPSHOT_DERIVED => TAtomic::Derived(decode_complete_derived(reader, depth + 1)?),
         SNAPSHOT_ALIAS => {
-            TAtomic::Alias(TAlias::new(word(reader.read_bytes("alias class")?), word(reader.read_bytes("alias name")?)))
+            let alias = TAlias::new(word(reader.read_bytes("alias class")?), word(reader.read_bytes("alias name")?));
+
+            TAtomic::Alias(alias.with_parameters(decode_optional_complete_unions(reader, depth + 1)?))
         }
         SNAPSHOT_NEVER => TAtomic::Never,
         SNAPSHOT_NULL => TAtomic::Null,
@@ -2884,14 +2893,20 @@ fn decode_complete_scalar(reader: &mut PayloadReader<'_>, depth: usize) -> Resul
                 2 => TStringCasing::Uppercase,
                 unknown => return Err(protocol(format!("unknown string casing {unknown}"))),
             };
-            TScalar::String(TString::new(
+            let string = TString::new(
                 literal,
                 flags & (1 << 0) != 0,
                 flags & (1 << 1) != 0,
                 flags & (1 << 2) != 0,
                 flags & (1 << 3) != 0,
                 casing,
-            ))
+            );
+            TScalar::String(match (flags >> 4) & 0b11 {
+                0 => string,
+                1 => string.with_decimal_int(true),
+                2 => string.with_decimal_int(false),
+                _ => return Err(protocol("a string type cannot be both a decimal and a non-decimal integer")),
+            })
         }
         8 => TScalar::ClassLikeString(decode_complete_class_like_string(reader, depth + 1)?),
         unknown => return Err(protocol(format!("unknown complete scalar type kind {unknown}"))),
@@ -2927,6 +2942,7 @@ fn decode_class_like_string_kind(
         2 => TClassLikeStringKind::Interface,
         3 => TClassLikeStringKind::Enum,
         4 => TClassLikeStringKind::Trait,
+        5 => TClassLikeStringKind::ClassOrEnum,
         unknown => return Err(protocol(format!("unknown class-like string kind {unknown}"))),
     })
 }
@@ -2943,6 +2959,8 @@ fn decode_complete_callable(reader: &mut PayloadReader<'_>, depth: usize) -> Res
 
     let pure = reader.read_bool("callable pure flag")?;
     let closure = reader.read_bool("callable closure flag")?;
+    let is_static = reader.read_bool("callable static flag")?;
+    let has_pure_body = reader.read_bool("callable pure body flag")?;
     let parameter_count = reader.read_count("callable parameters", MAXIMUM_TYPE_MEMBERS)?;
     let mut parameters = Vec::with_capacity(parameter_count);
     for _ in 0..parameter_count {
@@ -3013,6 +3031,8 @@ fn decode_complete_callable(reader: &mut PayloadReader<'_>, depth: usize) -> Res
 
     Ok(TCallable::Signature(
         TCallableSignature::new(pure, closure)
+            .with_static(is_static)
+            .with_pure_body(has_pure_body)
             .with_parameters(parameters)
             .with_return_type(return_type)
             .with_source(source)
@@ -3167,6 +3187,7 @@ fn decode_complete_reference(
                 3 => TReferenceMemberSelector::StartsWith(word(reader.read_bytes("reference member prefix")?)),
                 4 => TReferenceMemberSelector::EndsWith(word(reader.read_bytes("reference member suffix")?)),
                 6 => TReferenceMemberSelector::Contains(word(reader.read_bytes("reference member infix")?)),
+                7 => TReferenceMemberSelector::Pattern(word(reader.read_bytes("reference member pattern")?)),
                 unknown => return Err(protocol(format!("unknown member reference selector {unknown}"))),
             },
         },
@@ -3296,6 +3317,7 @@ fn decode_generic_parent(reader: &mut PayloadReader<'_>) -> Result<GenericParent
             word(reader.read_bytes("generic parent function-like")?),
             word(reader.read_bytes("generic parent member")?),
         )),
+        3 => GenericParent::ArrayKey,
         unknown => return Err(protocol(format!("unknown generic parent kind {unknown}"))),
     })
 }

@@ -52,16 +52,16 @@ Type::union(Type::null(), Type::namedObject(User::class));
 
 `Type::$atomicTypes` exposes the complete union members. The public atomic DTOs under `Mago\Sdk\Analyzer\Type` cover:
 
-- aliases and references;
+- aliases with their arguments, and references, including constant patterns such as `Foo::A_*_B` (`ReferenceSelectorKind::Pattern`);
 - mixed, scalar, resource, never, void, null, and placeholder atomics;
 - integer ranges and literals;
 - floats: general, finite, `INF`, `-INF`, `NAN`, unspecified literals and literal values (`FloatTypeKind`);
-- refined strings, class-string variants, and literal strings;
+- refined strings, class-string variants, and literal strings; `StringType::$decimalInteger` is `true` for `decimal-int-string`, `false` for `non-decimal-int-string` and `null` when unknown;
 - named objects, enums, any-object, object shapes, and objects with required methods or properties;
 - arrays with explicit keyed items and fallback parameters;
 - lists with element and length constraints;
-- iterables and callables with signatures and constraints;
-- generic parameters and their defining parent;
+- iterables and callables with signatures and constraints; `CallableSignature::$static` marks a `static-closure`, and `$pureBody` a closure without side effects;
+- generic parameters and their defining parent; in `class-string-map<T of Service, T>` and `array<K of 'a'|'b', K>` that parent is `GenericParentKind::ArrayKey`;
 - conditional and variable-dependent types;
 - derived key-of, value-of, integer-mask, properties-of, indexed-access, constructor, template, and intersection forms.
 

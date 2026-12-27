@@ -23,5 +23,7 @@ final class CallableSignature
         public readonly ?Type $returnType,
         public readonly ?FunctionLikeIdentifier $source,
         public readonly array $constraints,
+        public readonly bool $static = false,
+        public readonly bool $pureBody = false,
     ) {}
 }
