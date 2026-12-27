@@ -596,7 +596,7 @@ pub fn verify_argument_type<'arena, A>(
 
                                         arity_fits
                                             && !(rejects_extra_arguments && passes_extra_arguments)
-                                            && (!container_signature.is_pure() || signature.is_pure())
+                                            && (!container_signature.is_pure() || signature.has_no_side_effects())
                                             && variadic_accepts_remaining_parameters(context, &signature, parameters)
                                     }
                                     _ => true,

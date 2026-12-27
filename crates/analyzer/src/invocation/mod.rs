@@ -258,7 +258,7 @@ impl<'ctx> InvocationTarget<'ctx> {
 
     pub const fn is_pure_or_mutation_free(&self) -> bool {
         match self {
-            InvocationTarget::Callable { signature, .. } => signature.is_pure,
+            InvocationTarget::Callable { signature, .. } => signature.has_no_side_effects(),
             InvocationTarget::FunctionLike { metadata, .. } => {
                 metadata.flags.is_pure()
                     || metadata.flags.is_mutation_free()

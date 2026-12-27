@@ -4978,6 +4978,7 @@ test_case!(union_receiver_assertions_keep_the_other_branch);
 test_case!(intersected_shapes_and_invokable_callable);
 test_case!(new_infers_template_through_several_parents);
 test_case!(new_takes_type_arguments_from_context);
+test_case!(issue_453);
 test_case!(preg_match_is_pure, {
     let mut settings = crate::framework::default_test_settings();
     settings.allow_side_effects_in_conditions = false;

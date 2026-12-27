@@ -11,10 +11,14 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::Access;
 use mago_syntax::cst::ArrowFunction;
+use mago_syntax::cst::AssignmentOperator;
 use mago_syntax::cst::Block;
+use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::Closure;
 use mago_syntax::cst::Expression;
+use mago_syntax::cst::ExpressionStatement;
 use mago_syntax::cst::ForBody;
 use mago_syntax::cst::ForeachBody;
 use mago_syntax::cst::Function;
@@ -23,6 +27,7 @@ use mago_syntax::cst::Literal;
 use mago_syntax::cst::Method;
 use mago_syntax::cst::MethodBody;
 use mago_syntax::cst::ModifierSequenceExt;
+use mago_syntax::cst::PropertyAccess;
 use mago_syntax::cst::Statement;
 use mago_syntax::cst::SwitchBody;
 use mago_syntax::cst::SwitchCase;
@@ -81,6 +86,31 @@ use crate::ttype::template::GenericTemplate;
 use crate::ttype::union::TUnion;
 use crate::visibility::Visibility;
 use mago_database::file::FileType;
+
+fn only_assigns_properties(constructor: &Method<'_>, body: &Block<'_>) -> bool {
+    constructor.parameter_list.parameters.iter().all(|parameter| parameter.hooks.is_none())
+        && body.statements.iter().all(|statement| {
+            let Statement::Expression(ExpressionStatement { expression: Expression::Assignment(assignment), .. }) =
+                statement
+            else {
+                return statement.is_noop();
+            };
+
+            matches!(assignment.operator, AssignmentOperator::Assign(_))
+                && matches!(
+                    assignment.lhs,
+                    Expression::Access(Access::Property(PropertyAccess {
+                        object: Expression::Variable(Variable::Direct(object)),
+                        property: ClassLikeMemberSelector::Identifier(_),
+                        ..
+                    })) if object.name == b"$this"
+                )
+                && matches!(
+                    assignment.rhs,
+                    Expression::Variable(Variable::Direct(_)) | Expression::Literal(_) | Expression::ConstantAccess(_)
+                )
+        })
+}
 
 #[inline]
 pub fn scan_method<'arena, A>(
@@ -154,6 +184,10 @@ where
 
         if utils::block_has_throws(block) {
             metadata.flags |= MetadataFlags::HAS_THROW;
+        }
+
+        if method_metadata.is_constructor && only_assigns_properties(method, block) {
+            metadata.flags |= MetadataFlags::ONLY_ASSIGNS_PROPERTIES;
         }
 
         collect_globals_into(block, &mut metadata.globals_accessed);

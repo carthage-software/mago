@@ -56,6 +56,7 @@ impl MetadataFlags {
     pub const ALLOWS_DYNAMIC_PROPERTIES: MetadataFlags = MetadataFlags(1 << 45);
     pub const CALLS_PARENT_CONSTRUCTOR: MetadataFlags = MetadataFlags(1 << 46);
     pub const PUBLIC_SET: MetadataFlags = MetadataFlags(1 << 47);
+    pub const ONLY_ASSIGNS_PROPERTIES: MetadataFlags = MetadataFlags(1 << 48);
 }
 
 impl MetadataFlags {
@@ -108,6 +109,12 @@ impl MetadataFlags {
     #[must_use]
     pub const fn allows_dynamic_properties(self) -> bool {
         self.contains(Self::ALLOWS_DYNAMIC_PROPERTIES)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn only_assigns_properties(self) -> bool {
+        self.contains(Self::ONLY_ASSIGNS_PROPERTIES)
     }
 
     #[inline]

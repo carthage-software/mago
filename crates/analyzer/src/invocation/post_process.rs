@@ -1988,7 +1988,7 @@ fn is_superglobal_index_key(var_id: Word) -> bool {
     is_superglobal_name(&s[..bracket_pos])
 }
 
-fn is_superglobal_name(name: &[u8]) -> bool {
+pub(crate) fn is_superglobal_name(name: &[u8]) -> bool {
     matches!(
         name,
         b"$_SESSION"

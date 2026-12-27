@@ -58,6 +58,7 @@ use mago_span::Span;
 use mago_syntax::comments::docblock::PrecedingDocblocks;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::FunctionLikeParameterList;
+use mago_syntax::cst::Node;
 use mago_syntax::cst::Statement;
 use mago_text_edit::Safety;
 use mago_text_edit::TextEdit;
@@ -78,6 +79,7 @@ use crate::statement::analyze_statements;
 use crate::statement::attributes::AttributeTarget;
 use crate::statement::attributes::analyze_attributes;
 use crate::statement::class_like::property::analyze_property_hook;
+use crate::statement::function_like::purity::PurityChecker;
 use crate::statement::r#return::handle_return_value;
 use crate::statement::r#static::add_captured_types;
 use crate::statement::r#static::infer_static_local_types;
@@ -88,6 +90,7 @@ use crate::utils::template::check_template_arguments;
 use crate::utils::template::check_template_definitions;
 
 pub mod function;
+mod purity;
 pub mod unused_parameter;
 
 #[derive(Debug, Clone, Copy)]
@@ -128,7 +131,8 @@ where
             static_class_type: scope.get_class_like_name().map_or(StaticClassType::None, StaticClassType::Name),
             ..Default::default()
         },
-    );
+    )
+    .with_pure_body(inner_artifacts.has_pure_body && !captures_by_reference);
 
     if function_metadata.template_types.is_empty()
         && !function_metadata
@@ -291,6 +295,9 @@ where
         }
     }
 
+    let is_anonymous = function_like_metadata.kind.is_closure() || function_like_metadata.kind.is_arrow_function();
+    let captured: Vec<Word> = if is_anonymous { block_context.locals.keys().copied().collect() } else { Vec::new() };
+
     add_parameter_types_to_context(
         context,
         block_context,
@@ -442,6 +449,20 @@ where
                     .with_help("Return a value on every path, or make the generator's return type nullable."),
             );
         }
+    }
+
+    if is_anonymous && !function_like_metadata.parameters.iter().any(|parameter| parameter.flags.is_by_reference()) {
+        let checker = PurityChecker {
+            context,
+            artifacts: &artifacts,
+            class_name: block_context.scope.get_class_like_name(),
+            captured: &captured,
+        };
+
+        artifacts.has_pure_body = checker.is_pure(match body {
+            FunctionLikeBody::Statements(statements, _) => statements.iter().map(Node::Statement).collect(),
+            FunctionLikeBody::Expression(expression) => vec![Node::Expression(expression)],
+        });
     }
 
     check_return_type_width(context, block_context, &mut artifacts, function_like_metadata);

@@ -37,6 +37,8 @@ pub struct TCallableSignature {
     /// The source has bound arguments; its full parameter list must not replace this signature.
     #[cfg_attr(feature = "serde", serde(default))]
     pub is_partial: bool,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub has_pure_body: bool,
     /// Ordered list of parameters expected by the callable signature.
     pub parameters: Box<Vec<TCallableParameter>>,
     /// The return type of the callable, if specified. `None` implies `mixed` or unknown.
@@ -53,6 +55,7 @@ impl PartialEq for TCallableSignature {
         self.is_pure == other.is_pure
             && self.is_closure == other.is_closure
             && self.is_partial == other.is_partial
+            && self.has_pure_body == other.has_pure_body
             && self.parameters == other.parameters
             && self.return_type == other.return_type
             && self.source == other.source
@@ -72,6 +75,7 @@ impl Hash for TCallableSignature {
             self.is_pure,
             self.is_closure,
             self.is_partial,
+            self.has_pure_body,
             &self.parameters,
             &self.return_type,
             self.source,
@@ -96,6 +100,7 @@ impl Ord for TCallableSignature {
             .cmp(&other.is_pure)
             .then_with(|| self.is_closure.cmp(&other.is_closure))
             .then_with(|| self.is_partial.cmp(&other.is_partial))
+            .then_with(|| self.has_pure_body.cmp(&other.has_pure_body))
             .then_with(|| self.parameters.cmp(&other.parameters))
             .then_with(|| self.return_type.cmp(&other.return_type))
             .then_with(|| self.source.cmp(&other.source))
@@ -151,6 +156,7 @@ impl TCallableSignature {
             is_pure,
             is_closure,
             is_partial: false,
+            has_pure_body: false,
             parameters: Box::default(),
             return_type: None,
             source: None,
@@ -198,6 +204,12 @@ impl TCallableSignature {
         self.is_pure
     }
 
+    #[inline]
+    #[must_use]
+    pub const fn has_no_side_effects(&self) -> bool {
+        self.is_pure || self.has_pure_body
+    }
+
     /// Checks if this signature specifically represents a closure.
     #[inline]
     #[must_use]
@@ -241,6 +253,13 @@ impl TCallableSignature {
     pub fn with_source(mut self, source: Option<FunctionLikeIdentifier>) -> Self {
         self.source = source;
         self.is_partial = false;
+        self
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn with_pure_body(mut self, has_pure_body: bool) -> Self {
+        self.has_pure_body = has_pure_body;
         self
     }
 

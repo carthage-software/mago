@@ -1557,6 +1557,7 @@ fn scrape_type_properties(
                 if let TAtomic::Callable(TCallable::Signature(previous_signature)) = previous
                     && same_callable_target_and_effects(previous_signature, signature)
                 {
+                    signature.has_pure_body &= previous_signature.has_pure_body;
                     merge_callable_parameter_names(signature, previous_signature);
                     *previous = atomic;
                     return;
@@ -1567,6 +1568,7 @@ fn scrape_type_properties(
             return;
         }
 
+        signature.has_pure_body &= previous.has_pure_body;
         merge_callable_parameter_names(signature, previous);
     }
 

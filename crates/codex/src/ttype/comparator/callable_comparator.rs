@@ -55,7 +55,7 @@ pub(crate) fn is_contained_by(
         return false;
     }
 
-    if container_signature.is_pure() && !input_signature.is_pure() {
+    if container_signature.is_pure() && !input_signature.has_no_side_effects() {
         return false;
     }
 
