@@ -21,5 +21,5 @@ function add_string_key(array $counts, string $name): void
 {
     $counts["name:{$name}"] = 1;
 
-    \Mago\confirm($counts, 'non-empty-array<int|truthy-string, int>');
+    \Mago\confirm($counts, 'non-empty-array<int|truthy-non-decimal-int-string, int>');
 }
