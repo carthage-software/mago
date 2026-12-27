@@ -892,16 +892,16 @@ Type::union(Type::null(), Type::namedObject(User::class));
 <h2 id="complete-atomic-representation">Complete atomic representation</h2>
 <p><code>Type::$atomicTypes</code> exposes the complete union members. The public atomic DTOs under <code>Mago\Sdk\Analyzer\Type</code> cover:</p>
 <ul>
-<li>aliases and references;</li>
+<li>aliases with their arguments, and references, including constant patterns such as <code>Foo::A_*_B</code> (<code>ReferenceSelectorKind::Pattern</code>);</li>
 <li>mixed, scalar, resource, never, void, null, and placeholder atomics;</li>
 <li>integer ranges and literals;</li>
 <li>floats: general, finite, <code>INF</code>, <code>-INF</code>, <code>NAN</code>, unspecified literals and literal values (<code>FloatTypeKind</code>);</li>
-<li>refined strings, class-string variants, and literal strings;</li>
+<li>refined strings, class-string variants, and literal strings; <code>StringType::$decimalInteger</code> is <code>true</code> for <code>decimal-int-string</code>, <code>false</code> for <code>non-decimal-int-string</code> and <code>null</code> when unknown;</li>
 <li>named objects, enums, any-object, object shapes, and objects with required methods or properties;</li>
 <li>arrays with explicit keyed items and fallback parameters;</li>
 <li>lists with element and length constraints;</li>
-<li>iterables and callables with signatures and constraints;</li>
-<li>generic parameters and their defining parent;</li>
+<li>iterables and callables with signatures and constraints; <code>CallableSignature::$static</code> marks a <code>static-closure</code>, and <code>$pureBody</code> a closure without side effects;</li>
+<li>generic parameters and their defining parent; in <code>class-string-map&lt;T of Service, T&gt;</code> and <code>array&lt;K of 'a'|'b', K&gt;</code> that parent is <code>GenericParentKind::ArrayKey</code>;</li>
 <li>conditional and variable-dependent types;</li>
 <li>derived key-of, value-of, integer-mask, properties-of, indexed-access, constructor, template, and intersection forms.</li>
 </ul>
