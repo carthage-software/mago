@@ -7,6 +7,9 @@ use crate::metadata::CodebaseMetadata;
 use crate::ttype::TType;
 use crate::ttype::TypeRef;
 use crate::ttype::atomic::TAtomic;
+use crate::ttype::atomic::object::TObject;
+use crate::ttype::atomic::object::r#enum::TEnum;
+use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::get_array_parameters;
 use crate::ttype::union::TUnion;
 
@@ -48,6 +51,26 @@ impl TKeyOf {
                 }
                 TAtomic::Iterable(iterable) => {
                     key_types.extend(iterable.get_key_type().types.iter().cloned());
+                }
+                TAtomic::Object(TObject::Enum(TEnum { case: Some(case), .. })) => {
+                    key_types.push(TAtomic::Scalar(TScalar::literal_string(*case)));
+                }
+                TAtomic::Object(object) => {
+                    let Some(metadata) = object.get_name().and_then(|name| codebase.get_class_like(name.as_bytes()))
+                    else {
+                        continue;
+                    };
+
+                    if metadata.kind.is_enum() {
+                        key_types.extend(
+                            metadata.enum_cases.keys().map(|case| TAtomic::Scalar(TScalar::literal_string(*case))),
+                        );
+                    } else if metadata.kind.is_interface()
+                        && (metadata.flags.is_enum_interface()
+                            || codebase.is_instance_of(metadata.name.as_bytes(), b"unitenum"))
+                    {
+                        key_types.push(TAtomic::Scalar(TScalar::string()));
+                    }
                 }
                 TAtomic::GenericParameter(parameter) => {
                     if retain_generics {
