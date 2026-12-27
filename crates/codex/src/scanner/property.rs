@@ -616,8 +616,8 @@ fn update_property_metadata_from_docblock(
         }
 
         match &tag.value {
-            TagValue::Readonly(_) => {
-                property_metadata.flags |= MetadataFlags::READONLY;
+            TagValue::Readonly(_) if !property_metadata.flags.is_readonly() => {
+                property_metadata.flags |= MetadataFlags::READONLY | MetadataFlags::DOCBLOCK_READONLY;
             }
             _ => {}
         }

@@ -185,6 +185,7 @@ fn populate_class_like_metadata(
         for property_metadata in metadata.properties.values_mut() {
             if !property_metadata.flags.is_static() {
                 property_metadata.flags |= MetadataFlags::READONLY;
+                property_metadata.flags.set(MetadataFlags::DOCBLOCK_READONLY, false);
             }
         }
     }

@@ -19,6 +19,7 @@ use mago_span::Span;
 use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
+use crate::readonly::DOCUMENTED_READONLY_NOTE;
 use crate::resolver::property::DeclaredProperty;
 use crate::resolver::property::DeclaredPropertyKind;
 use crate::resolver::property::resolve_declared_property;
@@ -514,22 +515,38 @@ fn report_readonly_write_scope_issue<A>(
         None => "from the global scope".to_string(),
     };
 
-    let mut issue =
-        Issue::error(format!("Cannot initialize readonly property `{class_name}::{property_name}` {current_scope}."))
-            .with_annotation(
-                Annotation::primary(member_span.unwrap_or(access_span))
-                    .with_message(format!("Only {allowed_scope} may initialize this readonly property")),
-            )
-            .with_annotation(
-                Annotation::secondary(access_span).with_message(format!("Invalid write occurs here, {current_scope}")),
-            );
+    let is_documented = property.flags.is_docblock_readonly();
+    let (title, primary) = if is_documented {
+        (
+            format!(
+                "Cannot write to `{class_name}::{property_name}` {current_scope}: its docblock marks it read-only."
+            ),
+            format!("Only {allowed_scope} may write to this read-only property"),
+        )
+    } else {
+        (
+            format!("Cannot initialize readonly property `{class_name}::{property_name}` {current_scope}."),
+            format!("Only {allowed_scope} may initialize this readonly property"),
+        )
+    };
+
+    let mut issue = Issue::error(title)
+        .with_annotation(Annotation::primary(member_span.unwrap_or(access_span)).with_message(primary))
+        .with_annotation(
+            Annotation::secondary(access_span).with_message(format!("Invalid write occurs here, {current_scope}")),
+        );
 
     if let Some(definition_span) = property.span.or(property.name_span) {
         issue =
             issue.with_annotation(Annotation::secondary(definition_span).with_message("Property is `readonly` here"));
     }
 
-    let (note, help) = if visibility == Visibility::Private {
+    let (note, help) = if is_documented {
+        (
+            DOCUMENTED_READONLY_NOTE.to_string(),
+            format!("Pass the value to the constructor of `{class_name}`, or add a method there that sets it."),
+        )
+    } else if visibility == Visibility::Private {
         (
             format!(
                 "Before PHP 8.4, a readonly property can only be initialized from the scope of `{class_name}`; every other write throws an `Error` at runtime."
@@ -555,6 +572,10 @@ fn report_readonly_write_scope_issue<A>(
 pub(crate) fn effective_write_visibility(property: &PropertyMetadata, version: PHPVersion) -> Visibility {
     if !property.flags.is_readonly() {
         return property.write_visibility;
+    }
+
+    if property.flags.is_docblock_readonly() {
+        return property.write_visibility.max(Visibility::Protected);
     }
 
     if !version.is_supported(Feature::AsymmetricVisibility) {

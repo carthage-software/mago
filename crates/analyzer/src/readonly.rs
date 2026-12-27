@@ -16,6 +16,8 @@ use crate::expression::assignment::PropertyWriteKind;
 use crate::statement::class_like::initialization::compute_class_initializer_initializations;
 use crate::statement::class_like::initialization::compute_transitive_initializations;
 
+pub(crate) const DOCUMENTED_READONLY_NOTE: &str = "PHP does not enforce read-only docblock tags, so this write succeeds at runtime and changes a value that other code expects to stay the same.";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LocalInitializationState {
     Uninitialized,
@@ -34,6 +36,7 @@ enum EntryContext {
 enum InvalidWriteReason {
     AlreadyInitialized,
     Mutation,
+    Documented,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,7 +55,35 @@ pub(crate) struct PendingReadonlyPropertyWrite {
     access_span: Span,
     member_span: Span,
     definition_span: Option<Span>,
+    is_documented: bool,
     certainty: PendingCertainty,
+}
+
+pub(crate) fn may_write_documented_property<A>(
+    context: &Context<'_, '_, A>,
+    block_context: &BlockContext<'_>,
+    object_id: Option<&[u8]>,
+) -> bool
+where
+    A: Arena,
+{
+    let Some(function_like) = block_context.scope.get_function_like() else {
+        return false;
+    };
+
+    let name = function_like.name.as_bytes();
+
+    function_like.method_metadata.as_ref().is_none_or(|method| method.is_constructor)
+        || [&b"__clone"[..], b"__unserialize", b"__wakeup"].iter().any(|method| name.eq_ignore_ascii_case(method))
+        || block_context
+            .scope
+            .get_class_like()
+            .is_some_and(|metadata| context.is_class_initializer_for(metadata, function_like.name))
+        || object_id.is_some_and(|id| {
+            id != b"$this"
+                && !id.contains(&b'>')
+                && !function_like.parameters.iter().any(|parameter| parameter.name.0.as_bytes() == id)
+        })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -88,6 +119,19 @@ pub(crate) fn check_property_write<A>(
     let Some(function_like) = block_context.scope.get_function_like() else {
         return;
     };
+
+    let is_documented = property_metadata.flags.is_docblock_readonly();
+    if is_documented {
+        let object_id = property_access_id
+            .as_ref()
+            .and_then(|id| id.as_bytes().strip_suffix(&property_name.as_bytes()[1..])?.strip_suffix(b"->"));
+
+        if matches!(write_kind, PropertyWriteKind::ArrayAccessMutation | PropertyWriteKind::Coalesce)
+            || may_write_documented_property(context, block_context, object_id)
+        {
+            return;
+        }
+    }
 
     let property_can_be_null =
         property_metadata.type_declaration_metadata.as_ref().is_none_or(|metadata| metadata.type_union.can_be_null());
@@ -153,6 +197,7 @@ pub(crate) fn check_property_write<A>(
     });
 
     let certainty = match write_kind {
+        _ if is_documented => PendingCertainty::EntryDependent(EntryContext::OrdinaryMethod),
         PropertyWriteKind::ArrayAccessMutation => return,
         PropertyWriteKind::Mutation => PendingCertainty::Invalid(InvalidWriteReason::Mutation),
         PropertyWriteKind::Coalesce if !property_can_be_null || current_value_is_non_null => return,
@@ -185,6 +230,7 @@ pub(crate) fn check_property_write<A>(
         access_span,
         member_span,
         definition_span: property_metadata.span.or(property_metadata.name_span),
+        is_documented,
         certainty,
     });
 }
@@ -214,6 +260,13 @@ pub(crate) fn finalize_class_writes<A>(
         WordSet::default()
     };
 
+    let documented_reachable =
+        artifacts.pending_readonly_property_writes.iter().any(|pending| pending.is_documented).then(|| {
+            let roots = initialization_roots(context, class_metadata).into_iter().chain([word(b"__clone")]);
+
+            collect_reachable_methods(artifacts, class_metadata, roots)
+        });
+
     let pending_writes = std::mem::take(&mut artifacts.pending_readonly_property_writes);
     for pending in pending_writes {
         if pending.current_class != class_metadata.name {
@@ -222,6 +275,19 @@ pub(crate) fn finalize_class_writes<A>(
         }
 
         let certainty = match pending.certainty {
+            PendingCertainty::EntryDependent(_) if pending.is_documented => match &documented_reachable {
+                Some(reachable) if reachable.contains(&pending.current_method) => {
+                    (!method_is_exclusive_to_reachable_set(
+                        context,
+                        artifacts,
+                        class_metadata,
+                        pending.current_method,
+                        reachable,
+                    ))
+                    .then_some(PendingCertainty::Possible)
+                }
+                _ => Some(PendingCertainty::Invalid(InvalidWriteReason::Documented)),
+            },
             PendingCertainty::EntryDependent(EntryContext::ClassInitializer) => {
                 if constructor_initialized.contains(&pending.property_name) {
                     Some(PendingCertainty::Invalid(InvalidWriteReason::AlreadyInitialized))
@@ -303,7 +369,7 @@ fn check_parent_constructor_reinitializations<A>(
     if !class_metadata.properties.iter().any(|(&property_name, property_metadata)| {
         class_metadata.declaring_property_ids.get(&property_name) == Some(&class_metadata.name)
             && property_metadata.flags.is_promoted_property()
-            && property_metadata.flags.is_readonly()
+            && property_metadata.flags.is_native_readonly()
     }) {
         return;
     }
@@ -328,7 +394,7 @@ fn check_parent_constructor_reinitializations<A>(
     for (&property_name, property_metadata) in &class_metadata.properties {
         if class_metadata.declaring_property_ids.get(&property_name) != Some(&class_metadata.name)
             || !property_metadata.flags.is_promoted_property()
-            || !property_metadata.flags.is_readonly()
+            || !property_metadata.flags.is_native_readonly()
             || !parent_constructor_writes.contains(&property_name)
         {
             continue;
@@ -609,6 +675,12 @@ fn report_invalid_write<A>(
             "Compound assignments, increments, references, and writes through an array offset are modifications, not initializing assignments.",
             "Initialize the property with a direct assignment instead of modifying it in place.",
         ),
+        InvalidWriteReason::Documented => (
+            "Cannot modify a property that its docblock marks read-only.",
+            "This write changes a read-only property after construction",
+            DOCUMENTED_READONLY_NOTE,
+            "Move the write to the constructor, or make it on a clone of the object.",
+        ),
     };
 
     let mut issue = Issue::error(title)
@@ -621,9 +693,11 @@ fn report_invalid_write<A>(
         .with_help(help);
 
     if let Some(definition_span) = pending.definition_span {
-        issue = issue.with_annotation(
-            Annotation::secondary(definition_span).with_message("Property is defined as `readonly` here"),
-        );
+        issue = issue.with_annotation(Annotation::secondary(definition_span).with_message(if pending.is_documented {
+            "Property is documented as read-only here"
+        } else {
+            "Property is defined as `readonly` here"
+        }));
     }
 
     context.collector.report_with_code(IssueCode::InvalidPropertyWrite, issue);
@@ -638,29 +712,38 @@ where
         .get_class_like(pending.declaring_class.as_bytes())
         .map_or(pending.declaring_class, |metadata| metadata.original_name);
 
-    let mut issue = Issue::warning(format!(
-        "Readonly property `{declaring_class}::{}` may already be initialized.",
-        pending.property_name
-    ))
-    .with_annotation(
-        Annotation::primary(pending.member_span)
-            .with_message("This assignment succeeds only while the property is uninitialized"),
-    )
-    .with_annotation(
-        Annotation::secondary(pending.access_span)
-            .with_message(format!("Potential repeated initialization in `{}`", pending.current_method)),
-    )
-    .with_note(
-        "PHP permits the first initialization from an allowed write scope, but a repeated assignment throws an `Error` at runtime.",
-    )
-    .with_help(
-        "Initialize the property in `__construct()`, guard a non-nullable property with `isset()` or `??=`, or configure a framework lifecycle method as a class initializer.",
-    );
+    let property = format!("{declaring_class}::{}", pending.property_name);
+    let (title, primary, note, help) = if pending.is_documented {
+        (
+            format!("`{property}`, which its docblock marks read-only, may be modified after construction."),
+            "This write may run after the object is constructed",
+            DOCUMENTED_READONLY_NOTE,
+            "Call this method only while the object is constructed, or make the write on a clone of the object.",
+        )
+    } else {
+        (
+            format!("Readonly property `{property}` may already be initialized."),
+            "This assignment succeeds only while the property is uninitialized",
+            "PHP permits the first initialization from an allowed write scope, but a repeated assignment throws an `Error` at runtime.",
+            "Initialize the property in `__construct()`, guard a non-nullable property with `isset()` or `??=`, or configure a framework lifecycle method as a class initializer.",
+        )
+    };
+
+    let mut issue = Issue::warning(title)
+        .with_annotation(Annotation::primary(pending.member_span).with_message(primary))
+        .with_annotation(
+            Annotation::secondary(pending.access_span)
+                .with_message(format!("Potential repeated initialization in `{}`", pending.current_method)),
+        )
+        .with_note(note)
+        .with_help(help);
 
     if let Some(definition_span) = pending.definition_span {
-        issue = issue.with_annotation(
-            Annotation::secondary(definition_span).with_message("Property is defined as `readonly` here"),
-        );
+        issue = issue.with_annotation(Annotation::secondary(definition_span).with_message(if pending.is_documented {
+            "Property is documented as read-only here"
+        } else {
+            "Property is defined as `readonly` here"
+        }));
     }
 
     context.collector.report_with_code(IssueCode::PossiblyInvalidPropertyWrite, issue);

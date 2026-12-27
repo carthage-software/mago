@@ -994,12 +994,13 @@ impl ClassLikeMetadata {
                 // READONLY, STATIC, ABSTRACT: any mismatch is structural.
                 // FINAL: only an error when removed (vendor has it, patch doesn't);
                 //        adding final via a patch is allowed.
-                let structural_flag_mismatch =
-                    [MetadataFlags::READONLY, MetadataFlags::STATIC, MetadataFlags::ABSTRACT]
+                let structural_flag_mismatch = prop_metadata.flags.is_native_readonly()
+                    != slot.flags.is_native_readonly()
+                    || [MetadataFlags::STATIC, MetadataFlags::ABSTRACT]
                         .iter()
                         .any(|&f| prop_metadata.flags.contains(f) != slot.flags.contains(f))
-                        || (slot.flags.contains(MetadataFlags::FINAL)
-                            && !prop_metadata.flags.contains(MetadataFlags::FINAL));
+                    || (slot.flags.contains(MetadataFlags::FINAL)
+                        && !prop_metadata.flags.contains(MetadataFlags::FINAL));
                 let has_hooks = !prop_metadata.hooks.is_empty();
 
                 if visibility_mismatch || structural_flag_mismatch || has_hooks {

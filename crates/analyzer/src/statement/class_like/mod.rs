@@ -3092,8 +3092,8 @@ fn check_property_compatibility(prop1: &PropertyMetadata, prop2: &PropertyMetada
         return Err(PropertyConflict::Static(prop1.flags.is_static(), prop2.flags.is_static()));
     }
 
-    if prop1.flags.is_readonly() != prop2.flags.is_readonly() {
-        return Err(PropertyConflict::Readonly(prop1.flags.is_readonly(), prop2.flags.is_readonly()));
+    if prop1.flags.is_native_readonly() != prop2.flags.is_native_readonly() {
+        return Err(PropertyConflict::Readonly(prop1.flags.is_native_readonly(), prop2.flags.is_native_readonly()));
     }
 
     let declared1 = prop1.type_declaration_metadata.as_ref().map(|t| normalize_property_type(&t.type_union));
@@ -4132,10 +4132,10 @@ fn check_class_like_properties<'ctx, A>(
             }
 
             // Check readonly modifier consistency
-            if property_metadata.flags.is_readonly() != parent_property.flags.is_readonly()
-                && !(parent_is_abstract_get_only && property_metadata.flags.is_readonly())
+            if property_metadata.flags.is_native_readonly() != parent_property.flags.is_native_readonly()
+                && !(parent_is_abstract_get_only && property_metadata.flags.is_native_readonly())
             {
-                let (child_modifier, parent_modifier) = if property_metadata.flags.is_readonly() {
+                let (child_modifier, parent_modifier) = if property_metadata.flags.is_native_readonly() {
                     ("readonly", "non-readonly")
                 } else {
                     ("non-readonly", "readonly")
@@ -4851,7 +4851,7 @@ fn check_readonly_class_trait_properties<'ctx, 'arena, A>(
                 };
 
                 for (property_name, property) in &trait_metadata.properties {
-                    if !property.flags.is_readonly() {
+                    if !property.flags.is_native_readonly() {
                         context.collector.report_with_code(
                             IssueCode::InvalidTraitUse,
                             Issue::error(format!(

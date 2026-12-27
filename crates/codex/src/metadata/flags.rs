@@ -57,6 +57,7 @@ impl MetadataFlags {
     pub const CALLS_PARENT_CONSTRUCTOR: MetadataFlags = MetadataFlags(1 << 46);
     pub const PUBLIC_SET: MetadataFlags = MetadataFlags(1 << 47);
     pub const ONLY_ASSIGNS_PROPERTIES: MetadataFlags = MetadataFlags(1 << 48);
+    pub const DOCBLOCK_READONLY: MetadataFlags = MetadataFlags(1 << 49);
 }
 
 impl MetadataFlags {
@@ -199,6 +200,18 @@ impl MetadataFlags {
     #[must_use]
     pub const fn is_readonly(self) -> bool {
         self.contains(Self::READONLY)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn is_docblock_readonly(self) -> bool {
+        self.contains(Self::DOCBLOCK_READONLY)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn is_native_readonly(self) -> bool {
+        self.is_readonly() && !self.is_docblock_readonly()
     }
 
     #[inline]
