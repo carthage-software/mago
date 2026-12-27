@@ -1772,9 +1772,9 @@ impl IncrementalAnalysisService {
         let snapshot_ns = AtomicU64::new(0);
         #[cfg(not(target_arch = "wasm32"))]
         let snapshot_count = AtomicU64::new(0);
+        plugin_registry.prepare_external_analyzer().map_err(mago_analyzer::error::AnalysisError::from)?;
         let external_session =
             self.plugin_registry.create_external_analysis_session(self.database.files()).map(Arc::new);
-        plugin_registry.prepare_external_analyzer().map_err(mago_analyzer::error::AnalysisError::from)?;
         let after_file = plugin_registry
             .has_external_after_file_analysis_hooks()
             .map_err(mago_analyzer::error::AnalysisError::from)?;

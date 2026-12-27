@@ -278,12 +278,12 @@ impl AnalysisService {
         #[cfg(not(target_arch = "wasm32"))]
         let analysis_duration_threshold =
             Duration::from_millis(u64::from(self.settings.slow_file_warning_threshold_ms));
+        let codebase_scan_plan =
+            self.plugin_registry.external_codebase_scan_plan().map_err(AnalysisError::from)?.map(Arc::new);
         let external_session =
             self.plugin_registry.create_external_analysis_session(self.database.files()).map(Arc::new);
         let retain_project_references =
             retain_project_references || self.plugin_registry.has_custom_plugins() || external_session.is_some();
-        let codebase_scan_plan =
-            self.plugin_registry.external_codebase_scan_plan().map_err(AnalysisError::from)?.map(Arc::new);
         let parser_settings = ParserSettings {
             elide_detached_whitespace: !self.plugin_registry.has_custom_plugins()
                 && external_session.is_none()

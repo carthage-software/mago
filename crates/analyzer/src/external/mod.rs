@@ -1541,6 +1541,7 @@ pub struct ExternalAnalyzer<T = WorkerPool> {
     backends: Box<[Backend<T>]>,
     extensions: Box<[ExternalExtension]>,
     initialization_stubs: Box<[ExternalStub]>,
+    has_enabled_plugins: bool,
     trace_enabled: bool,
     telemetry: ExternalAnalyzerTelemetry,
     started_at: Option<Instant>,
@@ -1548,6 +1549,7 @@ pub struct ExternalAnalyzer<T = WorkerPool> {
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ExternalAnalyzerCapabilities {
+    pub enabled_plugins: bool,
     pub function_return_types: bool,
     pub method_return_types: bool,
     pub function_throw_types: bool,
@@ -1750,6 +1752,7 @@ impl<T> ExternalAnalyzer<T> {
     pub(crate) fn capabilities(&self) -> ExternalAnalyzerCapabilities {
         let any = |predicate: fn(&Backend<T>) -> bool| self.backends.iter().any(predicate);
         ExternalAnalyzerCapabilities {
+            enabled_plugins: self.has_enabled_plugins,
             function_return_types: any(|backend| !backend.registration.function_providers.is_empty()),
             method_return_types: any(|backend| !backend.registration.method_providers.is_empty()),
             function_throw_types: any(|backend| !backend.registration.function_throw_type_providers.is_empty()),
@@ -3281,6 +3284,7 @@ where
         let mut backends = Vec::new();
         let mut extensions = Vec::new();
         let mut initialization_stubs = Vec::new();
+        let mut has_enabled_plugins = false;
         let mut extension_identifiers = HashSet::new();
         let mut plugin_selectors = HashMap::new();
         for plugin in available_plugins() {
@@ -3345,6 +3349,7 @@ where
                 .filter(|plugin| plugin.is_enabled_by(enabled_plugins, disable_defaults))
                 .map(|plugin| plugin.index)
                 .collect::<HashSet<_>>();
+            has_enabled_plugins |= !enabled.is_empty();
 
             let advertised_function_providers = registration.function_providers.len();
             let advertised_method_providers = registration.method_providers.len();
@@ -3490,6 +3495,7 @@ where
             backends: backends.into_boxed_slice(),
             extensions: extensions.into_boxed_slice(),
             initialization_stubs: initialization_stubs.into_boxed_slice(),
+            has_enabled_plugins,
             trace_enabled,
             telemetry: ExternalAnalyzerTelemetry::default(),
             started_at,
@@ -3881,6 +3887,7 @@ mod tests {
             ExternalAnalyzer::initialize_transports([disabled_transport], PHPVersion::PHP85, false, &[], true)
                 .expect("registration should succeed");
         assert!(disabled.backends[0].registration.function_providers.is_empty());
+        assert!(!disabled.capabilities().enabled_plugins);
 
         let enabled_transport = Arc::new(TestTransport { requests: Mutex::new(Vec::new()) });
         let enabled = ExternalAnalyzer::initialize_transports(
@@ -3892,6 +3899,7 @@ mod tests {
         )
         .expect("registration should succeed");
         assert_eq!(enabled.backends[0].registration.function_providers.len(), 1);
+        assert!(enabled.capabilities().enabled_plugins);
     }
 
     #[test]

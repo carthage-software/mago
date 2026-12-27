@@ -189,7 +189,7 @@ impl PluginRegistry {
     /// Returns whether native or external plugins were added beyond the built-in set.
     #[must_use]
     pub fn has_custom_plugins(&self) -> bool {
-        self.external_analyzer.is_some() || self.registration_count() != self.built_in_registration_count
+        self.has_external_plugins() || self.registration_count() != self.built_in_registration_count
     }
 
     fn registration_count(&self) -> usize {
@@ -235,6 +235,11 @@ impl PluginRegistry {
         let capabilities = analyzer.read(|analyzer| analyzer.capabilities()).map_err(PluginError::from)?;
         let _capabilities = self.external_capabilities.set(capabilities);
         Ok(())
+    }
+
+    #[inline]
+    fn has_external_plugins(&self) -> bool {
+        self.has_external_capability(|capabilities| capabilities.enabled_plugins)
     }
 
     #[inline]
@@ -298,8 +303,7 @@ impl PluginRegistry {
         &self,
         files: impl IntoIterator<Item = Arc<File>>,
     ) -> Option<ExternalAnalysisSession> {
-        self.external_analyzer.as_ref()?;
-        Some(ExternalAnalysisSession::from_files(files))
+        self.has_external_plugins().then(|| ExternalAnalysisSession::from_files(files))
     }
 
     /// Returns whether any enabled external plugin subscribed to per-file completion.
@@ -2108,6 +2112,8 @@ impl PluginRegistry {
 
 #[cfg(test)]
 mod tests {
+    use mago_php_version::PHPVersion;
+
     use super::*;
     use crate::external::ExternalAnalyzerError;
     use crate::plugin::provider::Provider;
@@ -2160,6 +2166,20 @@ mod tests {
 
         let indices = registry.get_function_provider_indices(b"other_func");
         assert!(indices.is_empty());
+    }
+
+    #[test]
+    fn external_analyzer_without_enabled_plugins_is_ignored() {
+        let analyzer = ExternalAnalyzer::initialize([], PHPVersion::PHP85, false, &[], false)
+            .unwrap_or_else(|error| panic!("{error}"));
+        let mut registry = PluginRegistry::new();
+        registry.set_external_analyzer(Arc::new(ExternalAnalyzerHandle::ready(analyzer)));
+        assert!(registry.has_custom_plugins());
+        assert!(registry.create_external_analysis_session([]).is_some());
+
+        registry.prepare_external_analyzer().unwrap_or_else(|error| panic!("{error}"));
+        assert!(!registry.has_custom_plugins());
+        assert!(registry.create_external_analysis_session([]).is_none());
     }
 
     #[test]
