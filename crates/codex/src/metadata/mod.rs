@@ -1603,7 +1603,17 @@ impl CodebaseMetadata {
         }
 
         for key in func_keys {
-            if self.function_likes.contains_key(&key) || !key.0.is_empty() {
+            if self.function_likes.contains_key(&key) {
+                continue;
+            }
+            if !key.0.is_empty() {
+                if self.class_likes.get(&key.0).is_some_and(|class| class.pseudo_methods.contains(&key.1))
+                    && let Some(patch) = self.patch_function_likes.get(&key)
+                {
+                    let mut materialized = patch.clone();
+                    materialized.flags |= MetadataFlags::PATCH;
+                    self.function_likes.insert(key, materialized);
+                }
                 continue;
             }
             if let Some(patch) = self.patch_function_likes.get_mut(&key) {

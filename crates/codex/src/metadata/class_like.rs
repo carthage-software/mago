@@ -947,20 +947,24 @@ impl ClassLikeMetadata {
             }
         }
 
-        for name in patch.pseudo_methods.iter().chain(patch.static_pseudo_methods.iter()) {
-            if let Some(id) = patch.declaring_method_ids.get(name) {
-                self.declaring_method_ids.insert(*name, *id);
-            }
-            if let Some(id) = patch.appearing_method_ids.get(name) {
-                self.appearing_method_ids.insert(*name, *id);
-            }
-            if let Some(id) = patch.inheritable_method_ids.get(name) {
-                self.inheritable_method_ids.insert(*name, *id);
+        for (names, pseudo_methods) in [
+            (&patch.pseudo_methods, &mut self.pseudo_methods),
+            (&patch.static_pseudo_methods, &mut self.static_pseudo_methods),
+        ] {
+            for name in names {
+                if !self.methods.insert(*name) {
+                    continue;
+                }
+
+                let id = MethodIdentifier::new(self.name, *name);
+                self.declaring_method_ids.insert(*name, id);
+                self.appearing_method_ids.insert(*name, id);
+                self.inheritable_method_ids.insert(*name, id);
+                if !inherited_methods.contains(name) {
+                    pseudo_methods.insert(*name);
+                }
             }
         }
-
-        self.pseudo_methods.extend(patch.pseudo_methods.iter().copied());
-        self.static_pseudo_methods.extend(patch.static_pseudo_methods.iter().copied());
     }
 
     /// Refines type annotations on existing properties. New properties are rejected unless
@@ -1306,8 +1310,8 @@ mod tests {
         assert!(vendored.appearing_method_ids.contains_key(&pseudo));
         assert!(vendored.inheritable_method_ids.contains_key(&pseudo));
 
-        // Must not appear as a real method.
-        assert!(!vendored.methods.contains(&pseudo));
+        // Recorded like a tag the scanner finds, so child classes inherit it.
+        assert!(vendored.methods.contains(&pseudo));
 
         // No issues.
         assert!(issues.is_empty());
