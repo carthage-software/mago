@@ -411,7 +411,9 @@ fn replace_atomic(
                 }
             }
             TArray::Keyed(keyed_data) => {
-                if let Some((key_parameter, value_parameter)) = &mut keyed_data.parameters {
+                if !keyed_data.replace_outer_templates(template_result, codebase, polarity)
+                    && let Some((key_parameter, value_parameter)) = &mut keyed_data.parameters
+                {
                     let key = replace_with_polarity(key_parameter, template_result, codebase, polarity);
                     *Arc::make_mut(key_parameter) = integer_string_keys_as_int(&key).unwrap_or(key);
                     *Arc::make_mut(value_parameter) =

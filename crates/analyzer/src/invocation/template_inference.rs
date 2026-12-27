@@ -620,10 +620,17 @@ fn infer_templates_from_input_and_container_types<A>(
                                     }
 
                                     if let Some(input_key_type) = input_key_type {
+                                        let key_template = container_array
+                                            .get_key_template_bound_and_argument(&input_key_type, context.codebase);
+                                        let (container_key, input_key) = key_template.as_ref().map_or(
+                                            (container_parameter.0.as_ref(), input_key_type.as_ref()),
+                                            |(bound, argument)| (bound, argument),
+                                        );
+
                                         infer_templates_from_input_and_container_types(
                                             context,
-                                            &container_parameter.0,
-                                            &input_key_type,
+                                            container_key,
+                                            input_key,
                                             template_result,
                                             options,
                                             violations,
@@ -1927,7 +1934,9 @@ fn resolve_atomic_unbound_templates(atomic: &TAtomic) -> TAtomic {
                 }
                 TArray::Keyed(keyed) => {
                     let mut new_keyed = keyed.clone();
-                    if let Some(params) = &keyed.parameters {
+                    if keyed.get_key_template().is_none()
+                        && let Some(params) = &keyed.parameters
+                    {
                         new_keyed.parameters = Some((
                             Arc::new(resolve_unbound_templates_to_constraints(&params.0)),
                             Arc::new(resolve_unbound_templates_to_constraints(&params.1)),

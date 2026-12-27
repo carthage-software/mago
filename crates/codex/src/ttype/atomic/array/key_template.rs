@@ -14,13 +14,16 @@ use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::generic::TGenericParameter;
 use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::class_like_string::TClassLikeString;
+use crate::ttype::atomic::scalar::class_like_string::TClassLikeStringKind;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
 use crate::ttype::expander;
 use crate::ttype::expander::TypeExpansionOptions;
 use crate::ttype::template::TemplateResult;
 use crate::ttype::template::inferred_type_replacer;
+use crate::ttype::template::variance::Variance;
 use crate::ttype::union::TUnion;
+use crate::ttype::wrap_atomic;
 
 impl TKeyedArray {
     #[must_use]
@@ -112,6 +115,52 @@ impl TKeyedArray {
         }
     }
 
+    pub(in crate::ttype) fn replace_outer_templates(
+        &mut self,
+        template_result: &TemplateResult,
+        codebase: &CodebaseMetadata,
+        polarity: Variance,
+    ) -> bool {
+        let (Some(name), Some((key_type, value_type))) = (self.get_key_template(), &mut self.parameters) else {
+            return false;
+        };
+
+        let replace = |union: &TUnion, template_result: &TemplateResult| {
+            inferred_type_replacer::replace_with_polarity(union, template_result, codebase, polarity)
+        };
+        let bound = replace(&get_key_template_bound(key_type), template_result);
+        let template =
+            TAtomic::GenericParameter(TGenericParameter::new(name, Arc::new(bound.clone()), GenericParent::ArrayKey));
+
+        let mut inner_result = template_result.clone();
+        inner_result.projections.remove(&name);
+        if let Some(bounds) = inner_result.lower_bounds.get_mut(&name) {
+            bounds.remove(&GenericParent::ArrayKey);
+        }
+        inner_result.add_lower_bound(name, GenericParent::ArrayKey, wrap_atomic(template.clone()));
+
+        *Arc::make_mut(value_type) = replace(value_type, &inner_result);
+        *Arc::make_mut(key_type) = if matches!(key_type.types.as_ref(), [TAtomic::GenericParameter(_)]) {
+            wrap_atomic(template)
+        } else {
+            get_class_string_map_key(name, bound)
+        };
+
+        true
+    }
+
+    #[must_use]
+    pub fn get_key_template_bound_and_argument(
+        &self,
+        key: &TUnion,
+        codebase: &CodebaseMetadata,
+    ) -> Option<(TUnion, TUnion)> {
+        self.get_key_template()?;
+        let (key_type, _) = self.parameters.as_ref()?;
+
+        Some((get_key_template_bound(key_type), get_key_template_argument(key_type, key, codebase)?))
+    }
+
     #[must_use]
     pub fn accepts_entry(&self, key: &TUnion, value: &TUnion, codebase: &CodebaseMetadata) -> bool {
         self.specialize(Some(key), codebase).parameters.as_ref().is_some_and(|(key_type, value_type)| {
@@ -141,6 +190,24 @@ impl TArray {
             Self::List(_) => Cow::Borrowed(self),
         }
     }
+}
+
+pub(in crate::ttype) fn get_class_string_map_key(name: Word, bound: TUnion) -> TUnion {
+    TUnion::from_vec(
+        bound
+            .types
+            .into_owned()
+            .into_iter()
+            .map(|constraint| {
+                TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::generic(
+                    TClassLikeStringKind::Class,
+                    name,
+                    GenericParent::ArrayKey,
+                    constraint,
+                )))
+            })
+            .collect(),
+    )
 }
 
 fn replace_bytes(mut haystack: &[u8], needle: &[u8], replacement: &[u8]) -> Vec<u8> {

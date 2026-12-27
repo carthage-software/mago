@@ -17,6 +17,7 @@ use crate::ttype::atomic::alias::TAlias;
 use crate::ttype::atomic::alias::replace_alias_templates;
 use crate::ttype::atomic::array::TArray;
 use crate::ttype::atomic::array::key::ArrayKey;
+use crate::ttype::atomic::array::key_template::get_class_string_map_key;
 use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::array::list::TList;
 use crate::ttype::atomic::callable::TCallable;
@@ -268,23 +269,11 @@ pub fn get_union_from_type(
             };
 
             let name = word(name);
-            let key = bound
-                .types
-                .iter()
-                .map(|constraint| {
-                    TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::generic(
-                        TClassLikeStringKind::Class,
-                        name,
-                        GenericParent::ArrayKey,
-                        constraint.clone(),
-                    )))
-                })
-                .collect();
 
             wrap_atomic(get_key_template_array(
                 name,
-                bound,
-                TUnion::from_vec(key),
+                bound.clone(),
+                get_class_string_map_key(name, bound),
                 &value.inner,
                 false,
                 scope,

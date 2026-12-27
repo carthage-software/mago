@@ -3380,6 +3380,7 @@ test_case!(decimal_int_string_types);
 test_case!(issue_1482);
 test_case!(string_union_absorbs_literals);
 test_case!(class_string_map);
+test_case!(nested_class_string_map);
 test_case!(array_key_template);
 test_case!(issue_2548);
 test_case!(issue_1001);
