@@ -1474,7 +1474,9 @@ fn scrape_type_properties(
         return;
     }
 
-    if let TAtomic::Scalar(TScalar::ClassLikeString(class_string)) = &atomic {
+    if let TAtomic::Scalar(TScalar::ClassLikeString(class_string)) = &atomic
+        && !class_string.is_literal()
+    {
         if combination.value_types.values().any(|existing| {
             matches!(existing, TAtomic::Scalar(TScalar::ClassLikeString(existing)) if existing.covers(class_string))
         }) {
