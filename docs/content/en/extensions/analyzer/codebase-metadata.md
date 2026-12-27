@@ -137,7 +137,9 @@ Metadata is represented by immutable DTOs under `Mago\Sdk\Analyzer\Metadata`:
 | `TypeMetadata` | A semantic `Type` plus source provenance |
 | `VersionRange` | PHP versions in which the declaration is available |
 
-`MetadataFlags::contains()` tests the public constants `ABSTRACT`, `FINAL`, `READONLY`, `DEPRECATED`, `INTERNAL`, `USER_DEFINED`, `BUILTIN`, `MUST_USE`, `PURE`, `BY_REFERENCE`, `VARIADIC`, `PROMOTED_PROPERTY`, `HAS_DEFAULT`, `VIRTUAL_PROPERTY`, `ASYMMETRIC_PROPERTY`, `STATIC`, `WRITEONLY`, `MAGIC_METHOD`, `API`, `MUTATION_FREE`, `EXTERNAL_MUTATION_FREE`, `SUSPENDS_FIBER`, `EXPERIMENTAL`, `POLYFILL`, and `PATCH`.
+`MetadataFlags::contains()` tests the public constants `ABSTRACT`, `FINAL`, `READONLY`, `DEPRECATED`, `INTERNAL`, `USER_DEFINED`, `BUILTIN`, `MUST_USE`, `PURE`, `BY_REFERENCE`, `VARIADIC`, `PROMOTED_PROPERTY`, `HAS_DEFAULT`, `VIRTUAL_PROPERTY`, `ASYMMETRIC_PROPERTY`, `STATIC`, `WRITEONLY`, `MAGIC_METHOD`, `API`, `MUTATION_FREE`, `EXTERNAL_MUTATION_FREE`, `SUSPENDS_FIBER`, `EXPERIMENTAL`, `POLYFILL`, `PATCH`, `DOCBLOCK_READONLY`, `ALLOWS_PRIVATE_MUTATION`, and `INHERITS_DOCBLOCK_READONLY`.
+
+`READONLY` covers both the `readonly` modifier and a `@readonly` docblock. When `DOCBLOCK_READONLY` is also set, only the docblock promises it and PHP does not enforce it. `ALLOWS_PRIVATE_MUTATION` marks a property the class itself may still change, and `INHERITS_DOCBLOCK_READONLY` marks a class whose read-only promise comes from a parent or an interface.
 
 ## Caching and generations
 
