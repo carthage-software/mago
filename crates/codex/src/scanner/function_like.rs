@@ -1,4 +1,5 @@
 use mago_allocator::Arena;
+use mago_names::kind::NameKind;
 use mago_names::scope::NamespaceScope;
 use mago_phpdoc_syntax::cst::AssertPattern;
 use mago_phpdoc_syntax::cst::AssertSubject;
@@ -62,6 +63,7 @@ use crate::scanner::docblock::find_most_trusted_tag;
 use crate::scanner::docblock::for_each_tag_by_ascending_trust;
 use crate::scanner::docblock::parse_docblock;
 use crate::scanner::docblock::parse_docblock_trivia;
+use crate::scanner::docblock::scan_type_alias;
 use crate::scanner::parameter::scan_function_like_parameter;
 use crate::scanner::parameter::scan_function_like_parameter_with_constants;
 use crate::scanner::ttype::get_type_metadata_from_hint;
@@ -527,6 +529,42 @@ fn scan_function_like_docblock<A>(
                     }),
                 ),
             };
+        }
+    }
+
+    for tag in document.tags() {
+        let TagValue::TypeAliasImport(import) = &tag.value else {
+            continue;
+        };
+
+        let source_class = ascii_lowercase_word(&scope.resolve_str(NameKind::Default, import.imported_from.value).0);
+        let type_name = word(import.imported_alias.value);
+        let alias = import.imported_as.as_ref().map_or(type_name, |renamed| word(renamed.local.value));
+
+        type_context = type_context.with_imported_type_alias(alias, source_class, type_name);
+    }
+
+    for reports_errors in [false, true] {
+        for tag in document.tags() {
+            let TagValue::TypeAlias(type_alias) = &tag.value else {
+                continue;
+            };
+
+            match scan_type_alias(type_alias, functionlike_id.1, classname, &type_context, scope) {
+                Ok((templates, type_metadata)) => {
+                    type_context = type_context.with_local_type_alias(
+                        word(type_alias.alias.value),
+                        templates,
+                        type_metadata.type_union,
+                    );
+                }
+                Err(typing_error) if reports_errors => metadata.issues.push(typing_error_issue(
+                    "Could not resolve the type in the `@type` tag.",
+                    ScanningIssueKind::InvalidTypeTag,
+                    &typing_error,
+                )),
+                Err(_) => {}
+            }
         }
     }
 

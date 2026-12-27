@@ -14,6 +14,7 @@ use crate::misc::VariableIdentifier;
 use crate::ttype::TType;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::alias::TAlias;
+use crate::ttype::atomic::alias::replace_alias_templates;
 use crate::ttype::atomic::array::TArray;
 use crate::ttype::atomic::array::key::ArrayKey;
 use crate::ttype::atomic::array::keyed::TKeyedArray;
@@ -351,15 +352,45 @@ pub fn get_union_from_type(
                 && let ReferenceKind::Identifier(identifier) = &reference_type.kind
             {
                 let reference_name_atom = word(identifier.value);
+                let get_arguments = || {
+                    let entries = reference_type.parameters.iter().flat_map(|parameters| parameters.entries.iter());
+                    let arguments =
+                        entries.map(|entry| get_union_from_type(&entry.inner, scope, type_context, classname));
 
-                if let Some((source_class, original_name)) = type_context.get_imported_type_alias(reference_name_atom) {
-                    return Ok(wrap_atomic(TAtomic::Alias(TAlias::new(*source_class, *original_name))));
+                    reference_type.parameters.is_some().then(|| arguments.collect::<Result<Vec<_>, _>>()).transpose()
+                };
+
+                if let Some((templates, body)) = type_context.get_local_type_alias(reference_name_atom) {
+                    let arguments = get_arguments()?;
+                    let given = arguments.as_ref().map_or(0, Vec::len);
+                    let required = templates.values().filter(|template| template.default.is_none()).count();
+                    if given > templates.len() || given < required {
+                        return Err(TypeError::InvalidType(
+                            ttype.to_string(),
+                            format!(
+                                "Type alias `{reference_name_atom}` takes {required} type arguments, but got {given}."
+                            ),
+                            ttype.span(),
+                        ));
+                    }
+
+                    return Ok(if templates.is_empty() {
+                        body.clone()
+                    } else {
+                        replace_alias_templates(body, templates, arguments.as_deref(), &CodebaseMetadata::default())
+                    });
                 }
 
-                if type_context.has_type_alias(reference_name_atom)
-                    && let Some(class_name) = classname
-                {
-                    return Ok(wrap_atomic(TAtomic::Alias(TAlias::new(class_name, reference_name_atom))));
+                let alias = match type_context.get_imported_type_alias(reference_name_atom) {
+                    Some((source_class, original_name)) => Some(TAlias::new(*source_class, *original_name)),
+                    None if type_context.has_type_alias(reference_name_atom) => {
+                        classname.map(|class_name| TAlias::new(class_name, reference_name_atom))
+                    }
+                    None => None,
+                };
+
+                if let Some(alias) = alias {
+                    return Ok(wrap_atomic(TAtomic::Alias(alias.with_parameters(get_arguments()?))));
                 }
             }
 

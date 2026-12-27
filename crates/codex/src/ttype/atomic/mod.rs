@@ -1111,6 +1111,11 @@ pub fn populate_atomic_type(
 
             populate!(union conditional.get_otherwise_mut());
         }
+        TAtomic::Alias(alias) => {
+            for parameter in alias.get_parameters_mut().into_iter().flatten() {
+                populate!(union parameter);
+            }
+        }
         TAtomic::Derived(derived) => match derived {
             TDerived::IntMask(int_mask) => {
                 for value in int_mask.get_values_mut() {

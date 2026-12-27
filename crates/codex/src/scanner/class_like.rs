@@ -58,6 +58,7 @@ use crate::scanner::class_like_constant::scan_class_like_constants;
 use crate::scanner::docblock::apply_class_like_metadata_flag;
 use crate::scanner::docblock::parse_docblock;
 use crate::scanner::docblock::parse_docblock_trivia;
+use crate::scanner::docblock::scan_type_alias;
 use crate::scanner::docblock::tags_by_ascending_trust;
 use crate::scanner::enum_case::scan_enum_case;
 use crate::scanner::property::scan_properties;
@@ -607,9 +608,12 @@ where
             };
 
             let alias_name = word(type_alias.alias.value);
-            match get_type_metadata_from_type(type_alias.r#type, Some(original_name), &type_context, scope) {
-                Ok(type_metadata) => {
+            match scan_type_alias(type_alias, name, Some(original_name), &type_context, scope) {
+                Ok((templates, type_metadata)) => {
                     class_like_metadata.type_aliases.insert(alias_name, type_metadata);
+                    if !templates.is_empty() {
+                        class_like_metadata.type_alias_templates.insert(alias_name, templates);
+                    }
                 }
                 Err(typing_error) => {
                     class_like_metadata.issues.push(typing_error_issue(

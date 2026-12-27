@@ -80,7 +80,16 @@ fn declare<'arena>(document: &Document<'arena>, declared: &mut HashSet<&'arena [
     for tag in document.tags() {
         match tag.value {
             TagValue::Template(template) => declared.extend([template.name.value]),
-            TagValue::TypeAlias(alias) => declared.extend([alias.alias.value]),
+            TagValue::TypeAlias(alias) => {
+                declared.extend([alias.alias.value]);
+                declared.extend(
+                    alias
+                        .templates
+                        .into_iter()
+                        .flat_map(|list| list.entries.iter())
+                        .map(|entry| entry.template.name.value),
+                );
+            }
             TagValue::TypeAliasImport(import) => {
                 declared.extend([import.imported_as.map_or(import.imported_alias, |renamed| renamed.local).value]);
             }

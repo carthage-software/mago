@@ -1790,8 +1790,15 @@ fn expand_alias(alias: &TAlias, codebase: &CodebaseMetadata, options: &TypeExpan
         return vec![TAtomic::Alias(alias.clone())];
     }
 
-    let Some(mut expanded_union) = alias.resolve(codebase).cloned() else {
-        return vec![TAtomic::Alias(alias.clone())];
+    let mut alias = Cow::Borrowed(alias);
+    if alias.get_parameters().is_some() {
+        for parameter in alias.to_mut().get_parameters_mut().into_iter().flatten() {
+            expand_union(codebase, parameter, options);
+        }
+    }
+
+    let Some(mut expanded_union) = alias.instantiate(codebase).map(Cow::into_owned) else {
+        return vec![TAtomic::Alias(alias.into_owned())];
     };
 
     let _guard = AliasExpansionGuard::new(class_name, alias_name);

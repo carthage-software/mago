@@ -142,6 +142,9 @@ pub struct ClassLikeMetadata {
     #[cfg_attr(feature = "serde", serde(default))]
     pub(crate) explicit_docblock_flags: MetadataFlags,
     pub type_aliases: WordMap<TypeMetadata>,
+
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub type_alias_templates: WordMap<TemplateTypes>,
     /// Imported type aliases in the form of (`from_fqcn`, `type_name`, span)
     pub imported_type_aliases: WordMap<(Word, Word, Span)>,
     /// Mixin types from @mixin annotations - these types' methods/properties
@@ -255,6 +258,7 @@ impl ClassLikeMetadata {
             issues: vec![],
             attribute_flags: None,
             type_aliases: WordMap::default(),
+            type_alias_templates: WordMap::default(),
             imported_type_aliases: WordMap::default(),
             mixins: Vec::default(),
             declared_mixin_count: None,
@@ -741,7 +745,13 @@ impl ClassLikeMetadata {
         self.report_enum_cases(patch);
 
         // Type aliases
-        self.type_aliases.extend(patch.type_aliases.iter().map(|(k, v)| (*k, v.clone())));
+        for (name, alias) in &patch.type_aliases {
+            self.type_aliases.insert(*name, alias.clone());
+            match patch.type_alias_templates.get(name) {
+                Some(templates) => self.type_alias_templates.insert(*name, templates.clone()),
+                None => self.type_alias_templates.remove(name),
+            };
+        }
         true
     }
 
@@ -1149,6 +1159,7 @@ impl ClassLikeMetadata {
         self.constants.shrink_to_fit();
         self.enum_cases.shrink_to_fit();
         self.type_aliases.shrink_to_fit();
+        self.type_alias_templates.shrink_to_fit();
     }
 }
 

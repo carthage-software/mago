@@ -5,6 +5,7 @@ use mago_word::WordMap;
 use mago_word::WordSet;
 use mago_word::word;
 use rayon::prelude::*;
+use std::sync::Arc;
 
 use crate::identifier::method::MethodIdentifier;
 use crate::metadata::CodebaseMetadata;
@@ -18,11 +19,14 @@ use crate::ttype::TType;
 use crate::ttype::TypeRef;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::alias::TAlias;
+use crate::ttype::atomic::generic::TGenericParameter;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::populate_atomic_type;
 use crate::ttype::atomic::reference::TReference;
+use crate::ttype::template::GenericTemplate;
 use crate::ttype::union::TUnion;
 use crate::ttype::union::populate_union_type;
+use crate::ttype::wrap_atomic;
 
 use super::merge::merge_interface_metadata_from_parent_interface;
 use super::merge::merge_metadata_from_parent_class_like;
@@ -189,9 +193,26 @@ fn populate_class_like_metadata(
     for (local_name, (source_class_name, imported_type, import_span)) in pending_imports {
         if let Some(source_class) = codebase.get_class_like_by_word(source_class_name) {
             if source_class.type_aliases.contains_key(&imported_type) {
+                let templates = source_class.type_alias_templates.get(&imported_type);
+                let parameters = templates.map(|templates| {
+                    let as_argument = |(name, template): (&Word, &GenericTemplate)| {
+                        wrap_atomic(TAtomic::GenericParameter(TGenericParameter::new(
+                            *name,
+                            Arc::new(template.constraint.clone()),
+                            template.defining_entity,
+                        )))
+                    };
+
+                    templates.iter().map(as_argument).collect()
+                });
+                if let Some(templates) = templates {
+                    metadata.type_alias_templates.insert(local_name, templates.clone());
+                }
+
+                let alias = TAlias::new(source_class_name, imported_type).with_parameters(parameters);
                 let alias_metadata = TypeMetadata {
                     span: import_span,
-                    type_union: TUnion::from_atomic(TAtomic::Alias(TAlias::new(source_class_name, imported_type))),
+                    type_union: TUnion::from_atomic(TAtomic::Alias(alias)),
                     from_docblock: true,
                     inferred: false,
                 };
@@ -728,6 +749,18 @@ pub fn populate_class_like_types(
     {
         if force_repopulation || p.needs_population() {
             populate_union_type(p, codebase_symbols, None, symbol_references, force_repopulation);
+        }
+    }
+
+    for template in metadata.type_alias_templates.values_mut().flat_map(|templates| templates.values_mut()) {
+        for template_type in std::iter::once(&mut template.constraint).chain(&mut template.default) {
+            populate_union_type(
+                template_type,
+                codebase_symbols,
+                Some(&class_like_reference_source),
+                symbol_references,
+                force_repopulation,
+            );
         }
     }
 

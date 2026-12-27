@@ -71,13 +71,13 @@ pub fn is_contained_by(
 
         if let TAtomic::Alias(alias) = input_type_part
             && container_type.types.len() > 1
-            && let Some(resolved) = alias.resolve(codebase)
+            && let Some(resolved) = alias.instantiate(codebase)
             && resolved.types.len() > 1
-            && !atomic_comparator::alias_names_itself(codebase, input_type_part, resolved, &mut Vec::new())
+            && !atomic_comparator::alias_names_itself(codebase, input_type_part, alias, &mut Vec::new())
         {
             all_matched &= is_contained_by(
                 codebase,
-                resolved,
+                &resolved,
                 container_type,
                 ignore_null,
                 ignore_false,

@@ -445,6 +445,11 @@ fn replace_atomic(
                 *parameter = replace_with_polarity(parameter, template_result, codebase, polarity);
             }
         }
+        TAtomic::Alias(alias) => {
+            for parameter in alias.get_parameters_mut().into_iter().flatten() {
+                *parameter = replace_with_polarity(parameter, template_result, codebase, polarity);
+            }
+        }
         TAtomic::Object(TObject::WithProperties(shape)) => {
             for (_, property_type) in shape.known_properties.values_mut() {
                 *property_type = replace_with_polarity(property_type, template_result, codebase, polarity);

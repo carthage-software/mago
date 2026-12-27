@@ -395,6 +395,21 @@ fn parses_type_alias() {
 }
 
 #[test]
+fn parses_generic_type_alias() {
+    let arena = LocalArena::new();
+    let document = parse(&arena, b"/** @phpstan-type Pair<A of int, B = A> array{A, B} */");
+    let TagValue::TypeAlias(alias) = &first_tag(&document).value else { panic!() };
+    let names: Vec<_> =
+        alias.templates.iter().flat_map(|list| list.entries.iter()).map(|entry| entry.template).collect();
+
+    assert_eq!(alias.alias.value, b"Pair");
+    assert_eq!(names.iter().map(|template| template.name.value).collect::<Vec<_>>(), [b"A", b"B"]);
+    assert!(names[0].bound.is_some());
+    assert!(names[1].default.is_some());
+    assert!(matches!(alias.r#type, Type::Shape(_)));
+}
+
+#[test]
 fn parses_prefixed_callable_alias_with_named_parameter_without_equals() {
     let arena = LocalArena::new();
     for source in [

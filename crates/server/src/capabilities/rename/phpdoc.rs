@@ -235,7 +235,12 @@ fn collect<'arena>(value: TagValue<'arena>, names: &mut Vec<Name<'arena>>) -> Op
             }
         }
         TagValue::Where(value) => types::collect(value.r#type, names)?,
-        TagValue::TypeAlias(value) => types::collect(value.r#type, names)?,
+        TagValue::TypeAlias(value) => {
+            for parameter in value.templates.iter().flat_map(|templates| templates.entries.iter()) {
+                template(&parameter.template, names)?;
+            }
+            types::collect(value.r#type, names)?;
+        }
         TagValue::TypeAliasImport(value) => names.push(Name::class(value.imported_from)),
         TagValue::Method(value) => {
             if let Some(ty) = value.return_type {

@@ -3,12 +3,14 @@ use mago_span::Span;
 
 use crate::cst::identifier::Identifier;
 use crate::cst::keyword::Keyword;
+use crate::cst::tag::method::MethodTemplateParameterList;
 use crate::cst::r#type::Type;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct TypeAliasTagValue<'arena> {
     pub alias: Identifier<'arena>,
+    pub templates: Option<&'arena MethodTemplateParameterList<'arena>>,
     pub equals: Option<Span>,
     pub r#type: &'arena Type<'arena>,
 }
