@@ -48,6 +48,8 @@ const PCRE_JIT_SUPPORT = true;
  * ))) $matches
  *
  * @return 0|1|false
+ *
+ * @pure
  */
 function preg_match(string $pattern, string $subject, &$matches = [], int $flags = 0, int $offset = 0): int|false {}
 
@@ -65,6 +67,8 @@ function preg_match(string $pattern, string $subject, &$matches = [], int $flags
  * )))))))) $matches
  *
  * @return non-negative-int|false
+ *
+ * @pure
  */
 function preg_match_all(string $pattern, string $subject, &$matches = null, int $flags = 0, int $offset = 0): int|false {}
 
