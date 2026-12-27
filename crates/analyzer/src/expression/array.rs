@@ -925,9 +925,12 @@ fn handle_variadic_array_element<'arena, A>(
         }
 
         let mut rest_int_start = 0;
+        let specialized;
         let (key_type, value_type) = match atomic_type {
             TAtomic::Array(array_type) => match array_type {
                 TArray::Keyed(keyed_data) => {
+                    specialized = keyed_data.specialize(None, context.codebase);
+                    let keyed_data = specialized.as_ref();
                     if let Some(known_items) = &keyed_data.known_items {
                         let mut int_values =
                             known_items.iter().filter(|(key, _)| key.is_integer()).map(|(_, (_, value))| value);

@@ -240,7 +240,7 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
                             }
                         }
 
-                        if let Some((key_type, value_type)) = &keyed.parameters {
+                        if let Some((key_type, value_type)) = &keyed.specialize(None, codebase).parameters {
                             if key_type.has_int() {
                                 next_int_key = None;
                             }

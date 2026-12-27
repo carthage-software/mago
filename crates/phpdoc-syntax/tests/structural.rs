@@ -1,3 +1,4 @@
+use mago_allocator::Arena;
 use mago_allocator::LocalArena;
 
 use mago_database::file::FileId;
@@ -770,4 +771,25 @@ fn callable_parameter_is_untyped_when_its_variable_ends_it() {
     assert_eq!(parameters.len(), 3);
     assert!(parameters.iter().all(|parameter| parameter.parameter_type.is_none() && parameter.variable.is_some()));
     assert!(parameters[1].is_optional());
+}
+
+#[test]
+fn parses_key_templates_in_array_types() {
+    let arena = LocalArena::new();
+    for source in [
+        "class-string-map<T of Foo, T>",
+        "class-string-map<T as Foo, list<T>>",
+        "class-string-map<T, T>",
+        "array<K of key-of<Config>, Config[K]>",
+        "non-empty-array<K of string, K>",
+        "associative-array<K of string, K>",
+        "array<of, as>",
+    ] {
+        let comment = format!("/** @var {source} $map */");
+        let document = parse(&arena, arena.alloc_slice_copy(comment.as_bytes()));
+        let TagValue::Var(var) = &first_tag(&document).value else { panic!("expected var for `{source}`") };
+
+        assert_eq!(var.r#type.to_string(), source);
+        assert_eq!(var.r#type.span().length() as usize, source.len());
+    }
 }

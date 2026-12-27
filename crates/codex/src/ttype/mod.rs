@@ -1814,7 +1814,7 @@ fn prefer_iterator_method_type(codebase: &CodebaseMetadata, declared: TUnion, me
 
 #[must_use]
 pub fn get_array_parameters(array_type: &TArray, codebase: &CodebaseMetadata) -> (TUnion, TUnion) {
-    match array_type {
+    match array_type.specialize(None, codebase).as_ref() {
         TArray::Keyed(keyed_data) => {
             let mut key_types = vec![];
             let mut value_param;
@@ -1984,7 +1984,7 @@ fn get_primary_iterable_value_parameter(
 
 #[must_use]
 pub fn get_array_value_parameter(array_type: &TArray, codebase: &CodebaseMetadata) -> TUnion {
-    match array_type {
+    match array_type.specialize(None, codebase).as_ref() {
         TArray::Keyed(keyed_data) => {
             let mut value_param;
 

@@ -76,6 +76,7 @@ where
             Type::TrailingPipe(trailing) => self.lower_type_annotation_kind(trailing.inner),
             Type::Array(array) => self.array(false, array.parameters.as_ref(), ty.span()),
             Type::NonEmptyArray(array) => self.array(true, array.parameters.as_ref(), ty.span()),
+            Type::ClassStringMap(map) => self.array(false, map.parameters.as_ref(), ty.span()),
             Type::AssociativeArray(array) => self.array(false, array.parameters.as_ref(), ty.span()),
             Type::List(list) => TypeAnnotationKind::List(false, self.list_value(list.parameters.as_ref(), ty.span())),
             Type::NonEmptyList(list) => {

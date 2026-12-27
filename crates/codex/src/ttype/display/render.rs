@@ -419,6 +419,7 @@ impl Renderer<'_> {
 fn write_parent(parent: &GenericParent, output: &mut Vec<u8>) {
     match parent {
         GenericParent::ClassLike(name) => output.extend_from_slice(name.as_bytes()),
+        GenericParent::ArrayKey => output.extend_from_slice(b"array"),
         GenericParent::FunctionLike((class, name)) => {
             if !class.is_empty() {
                 output.extend_from_slice(class.as_bytes());

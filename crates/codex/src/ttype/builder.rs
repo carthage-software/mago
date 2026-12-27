@@ -210,31 +210,88 @@ pub fn get_union_from_type(
         Type::Slice(slice) => {
             wrap_atomic(get_array_type(None, Some(slice.inner), false, scope, type_context, classname)?)
         }
-        Type::Array(ArrayType { parameters, .. }) | Type::AssociativeArray(AssociativeArrayType { parameters, .. }) => {
-            let (key, value) = match parameters {
-                Some(parameters) => {
-                    let key = parameters.entries.first().map(|g| &g.inner);
-                    let value = parameters.entries.get(1).map(|g| &g.inner);
+        Type::Array(ArrayType { parameters, .. })
+        | Type::AssociativeArray(AssociativeArrayType { parameters, .. })
+        | Type::NonEmptyArray(NonEmptyArrayType { parameters, .. }) => {
+            let non_empty = matches!(ttype, Type::NonEmptyArray(_));
+            let entries = parameters.as_ref().map_or(&[][..], |parameters| parameters.entries.as_slice());
+            if let [GenericParameterEntry { template: Some(template), inner, .. }, value, ..] = entries {
+                let bound = get_union_from_type(inner, scope, type_context, classname)?;
+                let name = word(template.name.value);
 
-                    (key, value)
-                }
-                None => (None, None),
-            };
+                wrap_atomic(get_key_template_array(
+                    name,
+                    bound.clone(),
+                    wrap_atomic(TAtomic::GenericParameter(TGenericParameter::new(
+                        name,
+                        Arc::new(bound),
+                        GenericParent::ArrayKey,
+                    ))),
+                    &value.inner,
+                    non_empty,
+                    scope,
+                    type_context,
+                    classname,
+                )?)
+            } else {
+                let key = entries.first().map(|entry| &entry.inner);
+                let value = entries.get(1).map(|entry| &entry.inner);
 
-            wrap_atomic(get_array_type(key, value, false, scope, type_context, classname)?)
+                wrap_atomic(get_array_type(key, value, non_empty, scope, type_context, classname)?)
+            }
         }
-        Type::NonEmptyArray(non_empty_array) => {
-            let (key, value) = match &non_empty_array.parameters {
-                Some(parameters) => {
-                    let key = parameters.entries.first().map(|g| &g.inner);
-                    let value = parameters.entries.get(1).map(|g| &g.inner);
-
-                    (key, value)
-                }
-                None => (None, None),
+        Type::ClassStringMap(map) => {
+            let [parameter, value] =
+                map.parameters.as_ref().map_or(&[][..], |parameters| parameters.entries.as_slice())
+            else {
+                return Err(TypeError::InvalidType(
+                    ttype.to_string(),
+                    "`class-string-map` takes two arguments, as in `class-string-map<T of object, T>`.".to_string(),
+                    ttype.span(),
+                ));
             };
 
-            wrap_atomic(get_array_type(key, value, true, scope, type_context, classname)?)
+            let (name, bound) = match (&parameter.template, &parameter.inner) {
+                (Some(template), inner) => {
+                    (template.name.value, get_union_from_type(inner, scope, type_context, classname)?)
+                }
+                (None, Type::Reference(ReferenceType { kind: ReferenceKind::Identifier(name), parameters: None })) => {
+                    (name.value, get_object())
+                }
+                (None, inner) => {
+                    return Err(TypeError::InvalidType(
+                        ttype.to_string(),
+                        "The first argument of `class-string-map` must name a template, as in `T of object`."
+                            .to_string(),
+                        inner.span(),
+                    ));
+                }
+            };
+
+            let name = word(name);
+            let key = bound
+                .types
+                .iter()
+                .map(|constraint| {
+                    TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::generic(
+                        TClassLikeStringKind::Class,
+                        name,
+                        GenericParent::ArrayKey,
+                        constraint.clone(),
+                    )))
+                })
+                .collect();
+
+            wrap_atomic(get_key_template_array(
+                name,
+                bound,
+                TUnion::from_vec(key),
+                &value.inner,
+                false,
+                scope,
+                type_context,
+                classname,
+            )?)
         }
         Type::List(list_type) => {
             let value = list_type.parameters.as_ref().and_then(|p| p.entries.first().map(|g| &g.inner));
@@ -1226,6 +1283,25 @@ fn get_reference_from_kind(
             intersection_types: None,
         }))
     }
+}
+
+fn get_key_template_array(
+    name: Word,
+    bound: TUnion,
+    key: TUnion,
+    value: &Type<'_>,
+    non_empty: bool,
+    scope: &NamespaceScope,
+    type_context: &TypeResolutionContext,
+    classname: Option<Word>,
+) -> Result<TAtomic, TypeError> {
+    let type_context =
+        type_context.clone().with_template_definition(name, vec![GenericTemplate::new(GenericParent::ArrayKey, bound)]);
+    let value = get_union_from_type(value, scope, &type_context, classname)?;
+
+    Ok(TAtomic::Array(TArray::Keyed(
+        TKeyedArray::new_with_parameters(Arc::new(key), Arc::new(value)).with_non_empty(non_empty),
+    )))
 }
 
 #[inline]

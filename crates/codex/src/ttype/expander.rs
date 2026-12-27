@@ -1637,6 +1637,12 @@ fn expand_index_access(
     let mut index_type = return_type_index_access.get_index_type().clone();
     expand_union(codebase, &mut index_type, options);
 
+    if index_type.types.iter().any(|atomic| {
+        matches!(atomic, TAtomic::GenericParameter(TGenericParameter { defining_entity: GenericParent::ArrayKey, .. }))
+    }) {
+        return vec![TAtomic::Derived(TDerived::IndexAccess(TIndexAccess::new(target_type, index_type)))];
+    }
+
     let Some(new_return_types) =
         TIndexAccess::get_indexed_access_result(&target_type.types, &index_type.types, codebase, false)
     else {

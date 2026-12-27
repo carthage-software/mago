@@ -199,3 +199,21 @@ fn incomplete_hierarchies_keep_the_written_ancestor_name() {
         Err(at(RefusalReason::IncompleteHierarchy(word("Missing\\Parent_")), file, source, "Child", "Child"))
     );
 }
+
+#[test]
+fn a_key_template_is_not_a_reference_to_a_class_of_the_same_name() {
+    let source = "<?php class T {} /** @var array<K of string, class-string-map<T of T, list<T>>> $a */ $a = [];\
+        /** @var class-string-map<T, T> $b */ $b = []; /** @var array<T, T> $c */ $c = [];";
+    let mut server = server(&[("a.php", source)]);
+    let file = server.database().get_id(b"a.php").unwrap();
+    let edits = server.get_rename(file, source.find("T {}").unwrap() as u32, "Renamed").unwrap();
+    let edits: Vec<_> = edits.into_values().flatten().collect();
+
+    assert_eq!(
+        apply(source, &edits),
+        source
+            .replace("class T {}", "class Renamed {}")
+            .replace("T of T,", "T of Renamed,")
+            .replace("array<T, T>", "array<Renamed, Renamed>"),
+    );
+}

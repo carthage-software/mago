@@ -44,7 +44,7 @@ where
             if !is_shape {
                 return Ok(Type::NonEmptyArray(NonEmptyArrayType {
                     keyword,
-                    parameters: self.parse_generic_parameters_or_none()?,
+                    parameters: self.parse_array_parameters_or_none()?,
                 }));
             }
 
@@ -53,7 +53,7 @@ where
             if !is_shape {
                 return Ok(Type::AssociativeArray(AssociativeArrayType {
                     keyword,
-                    parameters: self.parse_generic_parameters_or_none()?,
+                    parameters: self.parse_array_parameters_or_none()?,
                 }));
             }
 
@@ -75,7 +75,7 @@ where
             ShapeTypeKind::List
         } else {
             if !is_shape {
-                return Ok(Type::Array(ArrayType { keyword, parameters: self.parse_generic_parameters_or_none()? }));
+                return Ok(Type::Array(ArrayType { keyword, parameters: self.parse_array_parameters_or_none()? }));
             }
 
             ShapeTypeKind::Array

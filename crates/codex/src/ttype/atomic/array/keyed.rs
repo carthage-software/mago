@@ -220,6 +220,12 @@ impl TType for TKeyedArray {
     }
 
     fn get_id(&self) -> Word {
+        if self.known_items.is_none()
+            && let Some(id) = self.get_key_template_id()
+        {
+            return id;
+        }
+
         if let Some(items) = &self.known_items {
             let mut buf: Vec<u8> = Vec::new();
             buf.extend_from_slice(b"array{");
@@ -246,7 +252,11 @@ impl TType for TKeyedArray {
                 }
 
                 buf.extend_from_slice(b"...");
-                if !key_type.is_array_key() || !value_type.is_mixed() {
+                if let Some(parameters) = self.get_key_template_parameters_id() {
+                    buf.extend_from_slice(b"<");
+                    buf.extend_from_slice(parameters.as_bytes());
+                    buf.extend_from_slice(b">");
+                } else if !key_type.is_array_key() || !value_type.is_mixed() {
                     buf.extend_from_slice(b"<");
                     buf.extend_from_slice(key_type.get_id().as_bytes());
                     buf.extend_from_slice(b", ");
@@ -273,6 +283,12 @@ impl TType for TKeyedArray {
     }
 
     fn get_pretty_id_with_indent(&self, indent: usize) -> Word {
+        if self.known_items.is_none()
+            && let Some(id) = self.get_key_template_id()
+        {
+            return id;
+        }
+
         if let Some(items) = &self.known_items {
             if items.is_empty() && self.parameters.is_none() {
                 return word(b"array{}");
@@ -296,7 +312,11 @@ impl TType for TKeyedArray {
             if let Some((key_type, value_type)) = &self.parameters {
                 buf.resize(buf.len() + item_indent, b' ');
                 buf.extend_from_slice(b"...");
-                if !key_type.is_array_key() || !value_type.is_mixed() {
+                if let Some(parameters) = self.get_key_template_parameters_id() {
+                    buf.push(b'<');
+                    buf.extend_from_slice(parameters.as_bytes());
+                    buf.push(b'>');
+                } else if !key_type.is_array_key() || !value_type.is_mixed() {
                     if key_type.is_complex() || value_type.is_complex() {
                         buf.extend_from_slice(b"<\n");
                         buf.resize(buf.len() + item_indent + 2, b' ');

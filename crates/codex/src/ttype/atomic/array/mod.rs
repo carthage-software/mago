@@ -13,6 +13,7 @@ use crate::ttype::get_mixed;
 use crate::ttype::union::TUnion;
 
 pub mod key;
+pub mod key_template;
 pub mod keyed;
 pub mod list;
 

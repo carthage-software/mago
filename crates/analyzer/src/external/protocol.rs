@@ -2200,6 +2200,10 @@ pub(super) fn encode_generic_parent(
             writer.write_bytes(name.as_bytes())?;
             writer.write_bytes(member.as_bytes())?;
         }
+        GenericParent::ArrayKey => {
+            writer.write_u8(1);
+            writer.write_bytes(b"array")?;
+        }
     }
 
     Ok(())

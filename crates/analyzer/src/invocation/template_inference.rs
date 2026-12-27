@@ -217,7 +217,7 @@ fn resolve_self_class(defining_entity: &GenericParent) -> Option<Word> {
     match defining_entity {
         GenericParent::ClassLike(name) => Some(*name),
         GenericParent::FunctionLike((class_name, method_name)) if !method_name.is_empty() => Some(*class_name),
-        GenericParent::FunctionLike(_) => None,
+        GenericParent::FunctionLike(_) | GenericParent::ArrayKey => None,
     }
 }
 
@@ -369,6 +369,11 @@ fn infer_templates_from_input_and_container_types<A>(
 
     let (generic_container_parts, concrete_container_parts) =
         container_type.types.iter().partition::<Vec<_>, _>(|t| match t {
+            TAtomic::GenericParameter(TGenericParameter { defining_entity: GenericParent::ArrayKey, .. })
+            | TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Generic {
+                defining_entity: GenericParent::ArrayKey,
+                ..
+            })) => false,
             TAtomic::GenericParameter(_)
             | TAtomic::Array(_)
             | TAtomic::Iterable(_)
@@ -488,7 +493,7 @@ fn infer_templates_from_input_and_container_types<A>(
             TAtomic::Array(container_array) => {
                 for input_atomic in residual_input_type.types.as_ref() {
                     if let TAtomic::Array(input_array) = input_atomic {
-                        match (container_array, input_array) {
+                        match (container_array, input_array.specialize(None, context.codebase).as_ref()) {
                             (TArray::List(container_list), TArray::List(input_list)) => {
                                 let mut inferred_input_elements = vec![];
                                 if let Some(container_elements) = &container_list.known_elements {

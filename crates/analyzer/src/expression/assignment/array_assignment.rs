@@ -1,8 +1,10 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use mago_allocator::Arena;
+use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::misc::GenericParent;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::add_union_type;
@@ -376,6 +378,18 @@ where
     let key_type = key_type.map(normalize_key_type);
     let key_type = key_type.as_ref();
 
+    if let Some(keyed_array) = get_key_template_array(&new_type) {
+        let written_key = match key_type {
+            Some(key_type) if key_values.is_empty() => Cow::Borrowed(key_type.as_ref()),
+            _ => Cow::Owned(TUnion::from_vec(key_values.clone())),
+        };
+
+        match write_into_key_template(keyed_array, &written_key, current_type, context.codebase) {
+            Ok(array) => return array,
+            Err(array) => new_type = array,
+        }
+    }
+
     new_type.types = new_type
         .types
         .into_owned()
@@ -406,6 +420,33 @@ where
     }
 
     new_type
+}
+
+fn get_key_template_array(array: &TUnion) -> Option<&TKeyedArray> {
+    match array.types.as_ref() {
+        [TAtomic::Array(TArray::Keyed(keyed_array))] if keyed_array.get_key_template().is_some() => Some(keyed_array),
+        _ => None,
+    }
+}
+
+fn write_into_key_template(
+    keyed_array: &TKeyedArray,
+    key: &TUnion,
+    value: &TUnion,
+    codebase: &CodebaseMetadata,
+) -> Result<TUnion, TUnion> {
+    if !key.types.is_empty() && keyed_array.accepts_entry(key, value, codebase) {
+        let mut written_array = TKeyedArray { non_empty: true, ..keyed_array.clone() };
+        if let Some(key) = key.get_single_array_key() {
+            Arc::make_mut(written_array.known_items.get_or_insert_default()).insert(key, (false, value.clone()));
+        } else {
+            written_array.known_items = None;
+        }
+
+        Ok(TUnion::from_atomic(TAtomic::Array(TArray::Keyed(written_array))))
+    } else {
+        Err(TUnion::from_atomic(TAtomic::Array(TArray::Keyed(keyed_array.specialize(None, codebase).into_owned()))))
+    }
 }
 
 fn normalize_key_type(key_type: &Rc<TUnion>) -> Rc<TUnion> {
@@ -811,6 +852,12 @@ where
 
     if let Some(key_type) = key_type {
         let key_type = normalize_key_type(key_type);
+        if let Some(keyed_array) = get_key_template_array(&root_type) {
+            match write_into_key_template(keyed_array, &key_type, value_type, context.codebase) {
+                Ok(array) => return array,
+                Err(array) => root_type = array,
+            }
+        }
 
         let breaks_list = breaks_list(&key_type);
 
@@ -936,6 +983,12 @@ where
             }
         }
     } else {
+        if let Some(keyed_array) = get_key_template_array(&root_type) {
+            root_type = TUnion::from_atomic(TAtomic::Array(TArray::Keyed(
+                keyed_array.specialize(None, context.codebase).into_owned(),
+            )));
+        }
+
         for original_type in root_type.types.as_ref() {
             match original_type {
                 TAtomic::Array(array) => match array {

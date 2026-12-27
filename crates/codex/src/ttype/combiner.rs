@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::LazyLock;
 
@@ -175,7 +176,7 @@ pub fn combine_preserving_array_shapes(
     combined_types
 }
 
-pub fn combine(types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: CombinerOptions) -> Vec<TAtomic> {
+pub fn combine(mut types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: CombinerOptions) -> Vec<TAtomic> {
     if types.is_empty() {
         debug_assert!(false, "combine() received an empty Vec; this is a caller bug");
 
@@ -185,6 +186,8 @@ pub fn combine(types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: Combin
     if types.len() == 1 {
         return types;
     }
+
+    settle_key_templates(&mut types, codebase);
 
     if let Some(int_keyed_arrays) = split_int_keyed_arrays(&types) {
         let (int_keyed_arrays, other_types): (Vec<_>, Vec<_>) =
@@ -493,6 +496,54 @@ fn absorb_empty_array(arrays: &mut [TAtomic], overwrite_empty_array: bool) -> bo
     }
 
     absorbed
+}
+
+fn settle_key_templates(types: &mut [TAtomic], codebase: &CodebaseMetadata) {
+    let Some(parameters) = types.iter().find_map(|atomic| match atomic {
+        TAtomic::Array(TArray::Keyed(array)) if array.get_key_template().is_some() => array.parameters.clone(),
+        _ => None,
+    }) else {
+        return;
+    };
+
+    let agree = types.iter().all(|atomic| match atomic {
+        TAtomic::Array(TArray::Keyed(array)) if array.parameters.as_ref() == Some(&parameters) => true,
+        TAtomic::Array(array) => array.is_empty(),
+        _ => true,
+    });
+
+    let shared_keys = types
+        .iter()
+        .filter_map(|atomic| match atomic {
+            TAtomic::Array(TArray::Keyed(array)) => {
+                Some(array.known_items.iter().flat_map(|items| items.keys().copied()).collect::<BTreeSet<_>>())
+            }
+            TAtomic::Array(_) => Some(BTreeSet::new()),
+            _ => None,
+        })
+        .reduce(|shared, keys| shared.intersection(&keys).copied().collect())
+        .unwrap_or_default();
+
+    for atomic in types {
+        let TAtomic::Array(TArray::Keyed(array)) = atomic else {
+            continue;
+        };
+
+        if array.get_key_template().is_none() {
+            continue;
+        }
+
+        if !agree {
+            *array = array.specialize(None, codebase).into_owned();
+            continue;
+        }
+
+        if let Some(mut known_items) = array.known_items.take() {
+            array.non_empty |= known_items.values().any(|(optional, _)| !optional);
+            Arc::make_mut(&mut known_items).retain(|key, _| shared_keys.contains(key));
+            array.known_items = (!known_items.is_empty()).then_some(known_items);
+        }
+    }
 }
 
 /// The positions of the open arrays with only integer keys, when the union also has open arrays with only string

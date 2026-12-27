@@ -1,6 +1,7 @@
 use mago_allocator::Arena;
 
 use crate::cst::r#type::CallableTypeKind;
+use crate::cst::r#type::ClassStringMapType;
 use crate::cst::r#type::PropertiesOfFilter;
 use crate::cst::r#type::ReferenceKind;
 use crate::cst::r#type::Type;
@@ -123,6 +124,10 @@ where
             | TypeKeyword::AssociativeArray
             | TypeKeyword::List
             | TypeKeyword::NonEmptyList => self.parse_array_like_type()?,
+            TypeKeyword::ClassStringMap => Type::ClassStringMap(ClassStringMapType {
+                keyword: self.parse_keyword()?,
+                parameters: self.parse_array_parameters_or_none()?,
+            }),
             TypeKeyword::Object => self.parse_object_type()?,
             TypeKeyword::Iterable => self.parse_iterable_type()?,
             TypeKeyword::KeyOf => self.parse_key_of_type()?,

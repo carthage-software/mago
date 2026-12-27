@@ -3379,6 +3379,8 @@ test_case!(generator_function_without_return_type);
 test_case!(decimal_int_string_types);
 test_case!(issue_1482);
 test_case!(string_union_absorbs_literals);
+test_case!(class_string_map);
+test_case!(array_key_template);
 test_case!(inherited_trait_method_signature_reported_once);
 test_case!(isset_string_offset_keeps_string);
 test_case!(parent_in_trait);

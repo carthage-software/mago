@@ -65,6 +65,7 @@ pub enum TypeKeyword {
     UnspecifiedLiteralString,
     NonEmptyList,
     NumericString,
+    ClassStringMap,
     DecimalIntString,
     NonDecimalIntString,
     ClosedResource,
@@ -390,6 +391,7 @@ fn lookup_len15(bytes: &[u8]) -> Option<TypeKeyword> {
 #[inline]
 fn lookup_len16(bytes: &[u8]) -> Option<TypeKeyword> {
     match bytes[0] | 0x20 {
+        b'c' if eq(bytes, b"class-string-map") => Some(TypeKeyword::ClassStringMap),
         b'i' if eq(bytes, b"interface-string") => Some(TypeKeyword::InterfaceString),
         b'l' if eq(bytes, b"lowercase-string") => Some(TypeKeyword::LowercaseString),
         b'u' if eq(bytes, b"uppercase-string") => Some(TypeKeyword::UppercaseString),

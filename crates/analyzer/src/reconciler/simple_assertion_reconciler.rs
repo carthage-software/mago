@@ -2383,6 +2383,10 @@ where
     let existing_var_types = std::mem::take(new_var_type.types.to_mut());
 
     for mut atomic in existing_var_types {
+        if let TAtomic::Array(TArray::Keyed(array)) = &mut atomic {
+            array.add_key_template_entry(key_name, context.codebase);
+        }
+
         match &mut atomic {
             TAtomic::Array(TArray::Keyed(TKeyedArray { known_items, parameters, non_empty, .. })) => {
                 did_remove_type = true;
@@ -2525,6 +2529,10 @@ where
     let mut acceptable_types = vec![];
 
     for mut atomic in existing_var_types {
+        if let TAtomic::Array(TArray::Keyed(array)) = &mut atomic {
+            array.add_key_template_entry(key_name, context.codebase);
+        }
+
         match &mut atomic {
             TAtomic::Array(TArray::Keyed(TKeyedArray { known_items, parameters, .. })) => {
                 if let Some(known_items) = known_items {

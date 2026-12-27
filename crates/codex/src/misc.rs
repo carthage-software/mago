@@ -1,6 +1,7 @@
 use mago_span::Span;
 use mago_word::Word;
 use mago_word::concat_word;
+use mago_word::word;
 
 /// Represents a PHP variable identifier (e.g., `$foo`, `$this`).
 /// Wraps a `Word` which holds the interned name (including '$').
@@ -39,6 +40,7 @@ pub enum GenericParent {
     ///   - `.0`: The FQCN of the class if it's a method, or the FQN of the function if global/namespaced.
     ///   - `.1`: The method name if it's a method, or `Word::empty()` if it's a function.
     FunctionLike((Word, Word)),
+    ArrayKey,
 }
 
 impl GenericParent {
@@ -53,6 +55,7 @@ impl GenericParent {
     pub fn id_word(&self) -> Word {
         match self {
             GenericParent::ClassLike(id) => *id,
+            GenericParent::ArrayKey => word("array"),
             GenericParent::FunctionLike((part1, part2)) => {
                 if part1.is_empty() {
                     concat_word!(part2.as_bytes(), b"()")
@@ -68,6 +71,7 @@ impl std::fmt::Display for GenericParent {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             GenericParent::ClassLike(id) => write!(f, "{id}"),
+            GenericParent::ArrayKey => f.write_str("array"),
             GenericParent::FunctionLike(id) => {
                 let part1 = id.0;
                 let part2 = id.1;

@@ -5,6 +5,7 @@ use crate::cst::keyword::Keyword;
 use crate::cst::r#type::GenericParameterEntry;
 use crate::cst::r#type::GenericParameterVariance;
 use crate::cst::r#type::GenericParameters;
+use crate::cst::r#type::KeyTemplate;
 use crate::cst::r#type::SingleGenericParameter;
 use crate::error::ParseError;
 use crate::parser::PHPDocParser;
@@ -47,22 +48,52 @@ where
         let variance = self.parse_optional_generic_parameter_variance()?;
         let inner = self.parse_type()?;
         let comma = if self.stream.is_at(TokenKind::Comma) { Some(self.stream.consume_span()?) } else { None };
-        let entry = self.alloc(GenericParameterEntry { variance, inner, comma });
+        let entry = self.alloc(GenericParameterEntry { variance, template: None, inner, comma });
         let greater_than = self.stream.eat_span(TokenKind::RightAngleBracket)?;
 
         Ok(SingleGenericParameter { less_than, entry, greater_than })
     }
 
+    fn parse_optional_key_template(&mut self) -> Result<Option<KeyTemplate<'arena>>, ParseError> {
+        if self.stream.peek_kind(0) != Some(TokenKind::Identifier)
+            || !self
+                .stream
+                .lookahead(1)
+                .is_some_and(|token| token.value.eq_ignore_ascii_case(b"of") || token.value.eq_ignore_ascii_case(b"as"))
+        {
+            return Ok(None);
+        }
+
+        Ok(Some(KeyTemplate { name: self.parse_identifier()?, of: self.parse_keyword()? }))
+    }
+
+    pub(crate) fn parse_array_parameters_or_none(&mut self) -> Result<Option<GenericParameters<'arena>>, ParseError> {
+        if self.stream.is_at(TokenKind::LeftAngleBracket) && !self.stream.starts_line(0) && !self.is_at_html_tag() {
+            Ok(Some(self.parse_generic_parameters_with(true)?))
+        } else {
+            Ok(None)
+        }
+    }
+
     pub(crate) fn parse_generic_parameters(&mut self) -> Result<GenericParameters<'arena>, ParseError> {
+        self.parse_generic_parameters_with(false)
+    }
+
+    fn parse_generic_parameters_with(
+        &mut self,
+        allows_key_template: bool,
+    ) -> Result<GenericParameters<'arena>, ParseError> {
         let less_than = self.stream.eat_span(TokenKind::LeftAngleBracket)?;
         let mut entries = self.new_vec::<GenericParameterEntry<'arena>>();
 
         loop {
             let variance = self.parse_optional_generic_parameter_variance()?;
+            let template =
+                if allows_key_template && entries.is_empty() { self.parse_optional_key_template()? } else { None };
             let inner = self.parse_type()?;
             let comma = if self.stream.is_at(TokenKind::Comma) { Some(self.stream.consume_span()?) } else { None };
             let has_comma = comma.is_some();
-            entries.push(GenericParameterEntry { variance, inner, comma });
+            entries.push(GenericParameterEntry { variance, template, inner, comma });
 
             if !has_comma || self.stream.is_at(TokenKind::RightAngleBracket) {
                 break;

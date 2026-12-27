@@ -1,4 +1,5 @@
 use mago_allocator::Arena;
+use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -1237,6 +1238,15 @@ fn compose_array_plus<A>(left: &TArray, right: &TArray, context: &Context<'_, '_
 where
     A: Arena,
 {
+    let share_key_template =
+        matches!((left, right), (TArray::Keyed(left), TArray::Keyed(right)) if left.parameters == right.parameters);
+    let (left, right) = if share_key_template {
+        (Cow::Borrowed(left), Cow::Borrowed(right))
+    } else {
+        (left.specialize(None, context.codebase), right.specialize(None, context.codebase))
+    };
+    let (left, right) = (left.as_ref(), right.as_ref());
+
     match (left, right) {
         (TArray::Keyed(left_keyed), TArray::Keyed(right_keyed)) => {
             return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(left_keyed, right_keyed)))];

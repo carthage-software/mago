@@ -37,6 +37,7 @@ pub(super) fn collect<'arena>(ty: &Type<'arena>, names: &mut Vec<Name<'arena>>) 
         Type::MemberReference(value) => reference(value.kind, names),
         Type::AliasReference(value) => reference(value.class, names),
         Type::Array(value) => generics(value.parameters.as_ref(), names)?,
+        Type::ClassStringMap(value) => class_string_map(value.parameters.as_ref(), names)?,
         Type::NonEmptyArray(value) => generics(value.parameters.as_ref(), names)?,
         Type::AssociativeArray(value) => generics(value.parameters.as_ref(), names)?,
         Type::List(value) => generics(value.parameters.as_ref(), names)?,
@@ -178,12 +179,47 @@ fn reference<'arena>(kind: ReferenceKind<'arena>, names: &mut Vec<Name<'arena>>)
 }
 
 fn generics<'arena>(parameters: Option<&GenericParameters<'arena>>, names: &mut Vec<Name<'arena>>) -> Option<()> {
-    if let Some(parameters) = parameters {
-        for parameter in parameters.entries.iter() {
-            collect(&parameter.inner, names)?;
+    let Some(parameters) = parameters else {
+        return Some(());
+    };
+
+    let mut template = None;
+    for parameter in parameters.entries.iter() {
+        let start = names.len();
+        collect(&parameter.inner, names)?;
+        if let Some(name) = template {
+            drop_template(name, start, names);
         }
+
+        template = template.or(parameter.template.map(|template| template.name.value));
     }
+
     Some(())
+}
+
+fn class_string_map<'arena>(
+    parameters: Option<&GenericParameters<'arena>>,
+    names: &mut Vec<Name<'arena>>,
+) -> Option<()> {
+    let start = names.len();
+    generics(parameters, names)?;
+    if let Some(entry) = parameters.and_then(|parameters| parameters.entries.first())
+        && entry.template.is_none()
+        && let Type::Reference(reference) = &entry.inner
+        && let ReferenceKind::Identifier(identifier) = reference.kind
+    {
+        drop_template(identifier.value, start, names);
+    }
+
+    Some(())
+}
+
+fn drop_template(template: &[u8], start: usize, names: &mut Vec<Name<'_>>) {
+    let mut index = 0;
+    names.retain(|name| {
+        index += 1;
+        index <= start || name.identifier.value != template
+    });
 }
 
 fn shape_field<'arena>(field: &ShapeField<'arena>, names: &mut Vec<Name<'arena>>) -> Option<()> {
