@@ -25,6 +25,7 @@ use mago_codex::ttype::atomic::scalar::float::php_float_to_int;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner;
+use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::get_int;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_mixed_maybe_from_loop;
@@ -1246,13 +1247,21 @@ where
 
     match (left, right) {
         (TArray::Keyed(left_keyed), TArray::Keyed(right_keyed)) => {
-            return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(left_keyed, right_keyed)))];
+            return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(left_keyed, right_keyed, context.codebase)))];
         }
         (TArray::Keyed(left_keyed), TArray::List(right_list)) => {
-            return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(left_keyed, &list_as_keyed(right_list))))];
+            return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(
+                left_keyed,
+                &list_as_keyed(right_list),
+                context.codebase,
+            )))];
         }
         (TArray::List(left_list), TArray::Keyed(right_keyed)) => {
-            return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(&list_as_keyed(left_list), right_keyed)))];
+            return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(
+                &list_as_keyed(left_list),
+                right_keyed,
+                context.codebase,
+            )))];
         }
         (TArray::List(left_list), TArray::List(right_list))
             if left_list.element_type.is_never() && right_list.element_type.is_never() =>
@@ -1329,7 +1338,7 @@ fn list_as_keyed(list: &TList) -> TKeyedArray {
 }
 
 /// `+` composition for two keyed shapes.
-pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray) -> TKeyedArray {
+pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray, codebase: &CodebaseMetadata) -> TKeyedArray {
     use std::collections::BTreeMap;
 
     let left_known = left.known_items.as_deref();
@@ -1359,7 +1368,7 @@ pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray) -> TKe
             }
 
             if let Some((right_key_type, right_value_type)) = right.parameters.as_ref() {
-                let key_could_match = key_could_be_in_param(key, right_key_type);
+                let key_could_match = key_could_be_in_param(key, right_key_type, codebase);
                 if key_could_match {
                     let merged_value = mago_codex::ttype::combine_optional_union_types(
                         Some(left_value),
@@ -1386,7 +1395,7 @@ pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray) -> TKe
 
             if left_has_catch_all_for_string_keys
                 && let Some((left_key_type, left_value_type)) = left.parameters.as_ref()
-                && key_could_be_in_param(key, left_key_type)
+                && key_could_be_in_param(key, left_key_type, codebase)
             {
                 let merged_value = mago_codex::ttype::combine_optional_union_types(
                     Some(left_value_type),
@@ -1428,12 +1437,9 @@ pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray) -> TKe
     }
 }
 
-fn key_could_be_in_param(key: &ArrayKey, param: &TUnion) -> bool {
-    match key {
-        ArrayKey::Integer(_) => param.has_int(),
-        ArrayKey::String(_) => param.has_string() || param.has_array_key(),
-        ArrayKey::ClassLikeConstant { .. } => true,
-    }
+fn key_could_be_in_param(key: &ArrayKey, param: &TUnion, codebase: &CodebaseMetadata) -> bool {
+    matches!(key, ArrayKey::ClassLikeConstant { .. })
+        || union_comparator::can_be_identical(codebase, &key.to_union(), param)
 }
 
 fn bool_as_int(atomic: &TAtomic) -> &TAtomic {

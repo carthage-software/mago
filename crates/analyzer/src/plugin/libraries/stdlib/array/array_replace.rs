@@ -61,7 +61,7 @@ impl FunctionReturnTypeProvider for ArrayReplaceProvider {
 
             let keyed = keyed.specialize(None, ctx.codebase());
             replaced = Some(match replaced {
-                Some(replaced) => compose_keyed_plus(&keyed, &replaced),
+                Some(replaced) => compose_keyed_plus(&keyed, &replaced, ctx.codebase()),
                 None => keyed.into_owned(),
             });
         }

@@ -267,7 +267,7 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
                                 next_int_key = None;
                             }
 
-                            if key_type.has_string() || key_type.is_array_key() {
+                            if !key_type.is_int() {
                                 for (key, (_, existing)) in merged_items.iter_mut() {
                                     if let ArrayKey::String(string_key) = key
                                         && can_expression_types_be_identical(
