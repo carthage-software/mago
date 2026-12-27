@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use mago_word::Word;
@@ -12,6 +13,7 @@ use crate::ttype::atomic::array::TArray;
 use crate::ttype::atomic::array::key::ArrayKey;
 use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::generic::TGenericParameter;
+use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use crate::ttype::atomic::scalar::class_like_string::TClassLikeStringKind;
@@ -181,6 +183,74 @@ impl TKeyedArray {
 
 impl TArray {
     #[must_use]
+    pub fn join_key_templates(arrays: &[&Self], renumbers: bool, codebase: &CodebaseMetadata) -> Option<Self> {
+        let map = arrays.iter().find_map(|array| match array {
+            Self::Keyed(map)
+                if map.get_key_template().is_some()
+                    && arrays.iter().all(|array| array.fits_key_template(map, renumbers, codebase)) =>
+            {
+                Some(map)
+            }
+            _ => None,
+        })?;
+
+        let get_item_type = |key: &ArrayKey| {
+            map.specialize(Some(&key.to_union()), codebase)
+                .parameters
+                .as_ref()
+                .map(|(_, value_type)| value_type.as_ref().clone())
+        };
+
+        let mut known_items = BTreeMap::new();
+        for array in arrays {
+            let Self::Keyed(array) = array else {
+                continue;
+            };
+
+            if array.parameters.is_some() {
+                for (key, (_, item_type)) in &mut known_items {
+                    *item_type = get_item_type(key)?;
+                }
+            }
+
+            for (key, (optional, item_type)) in array.known_items.iter().flat_map(|items| items.iter()) {
+                if !optional {
+                    known_items.insert(*key, (false, item_type.clone()));
+                } else if let Some((_, known_type)) = known_items.get_mut(key) {
+                    *known_type = get_item_type(key)?;
+                }
+            }
+        }
+
+        Some(Self::Keyed(TKeyedArray {
+            non_empty: !known_items.is_empty() || arrays.iter().any(|array| array.is_non_empty()),
+            known_items: (!known_items.is_empty()).then(|| known_items.into()),
+            ..map.clone()
+        }))
+    }
+
+    fn fits_key_template(&self, map: &TKeyedArray, renumbers: bool, codebase: &CodebaseMetadata) -> bool {
+        let Self::Keyed(array) = self else {
+            return self.is_empty();
+        };
+
+        array.known_items.iter().flat_map(|items| items.iter()).all(|(key, (_, value_type))| {
+            !(renumbers && key.is_integer()) && map.accepts_entry(&key.to_union(), value_type, codebase)
+        }) && array.parameters.as_ref().is_none_or(|(key_type, value_type)| {
+            !(renumbers
+                && array
+                    .specialize(None, codebase)
+                    .parameters
+                    .as_ref()
+                    .is_some_and(|(key_type, _)| may_be_int(key_type)))
+                && key_type.types.iter().all(|key| {
+                    names_one_key(key, codebase)
+                        && map.accepts_entry(&TUnion::from_atomic(key.clone()), value_type, codebase)
+                })
+        })
+    }
+
+    #[must_use]
     pub fn specialize(&self, key: Option<&TUnion>, codebase: &CodebaseMetadata) -> Cow<'_, Self> {
         match self {
             Self::Keyed(array) => match array.specialize(key, codebase) {
@@ -220,6 +290,31 @@ fn replace_bytes(mut haystack: &[u8], needle: &[u8], replacement: &[u8]) -> Vec<
 
     replaced.extend_from_slice(haystack);
     replaced
+}
+
+fn may_be_int(key_type: &TUnion) -> bool {
+    key_type.has_int() || key_type.has_array_key() || key_type.has_mixed()
+}
+
+fn names_one_key(key: &TAtomic, codebase: &CodebaseMetadata) -> bool {
+    match key {
+        TAtomic::GenericParameter(parameter) => parameter.constraint.types.iter().all(|constraint| match constraint {
+            TAtomic::Scalar(TScalar::ClassLikeString(_)) => names_one_key(constraint, codebase),
+            _ => true,
+        }),
+        TAtomic::Scalar(TScalar::ClassLikeString(class_string)) => match class_string {
+            TClassLikeString::Literal { .. } | TClassLikeString::Generic { .. } => true,
+            TClassLikeString::Any { .. } => false,
+            TClassLikeString::OfType { constraint, .. } => match constraint.as_ref() {
+                TAtomic::Object(TObject::Enum(_)) | TAtomic::GenericParameter(_) => true,
+                TAtomic::Object(TObject::Named(object)) => {
+                    codebase.get_class_like(object.name.as_bytes()).is_some_and(|class| class.flags.is_final())
+                }
+                _ => false,
+            },
+        },
+        _ => key.get_literal_string_value().is_some() || key.get_literal_int_value().is_some(),
+    }
 }
 
 fn get_key_template_name(atomic: &TAtomic) -> Option<Word> {

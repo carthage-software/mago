@@ -125,14 +125,8 @@ final class Container
     public function merge(array $map, array $mailers): void
     {
         \Mago\confirm($map + $map, 'class-string-map<T of ClassStringMap\Service, T>');
-        \Mago\confirm(
-            array_merge($map, $mailers),
-            'array<class-string<ClassStringMap\Mailer>|class-string<ClassStringMap\Service>, ClassStringMap\Service>',
-        );
-        \Mago\confirm(
-            [...$map, ...$mailers],
-            'array<class-string<ClassStringMap\Mailer>|class-string<ClassStringMap\Service>, ClassStringMap\Service>',
-        );
+        \Mago\confirm(array_merge($map, $mailers), 'class-string-map<T of ClassStringMap\Service, T>');
+        \Mago\confirm([...$map, ...$mailers], 'class-string-map<T of ClassStringMap\Service, T>');
 
         if (array_key_exists(Mailer::class, $map)) {
             \Mago\confirm($map[Mailer::class], 'ClassStringMap\Mailer');
