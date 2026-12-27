@@ -208,6 +208,22 @@ mod tests {
     use crate::test_lint_success;
 
     test_lint_success! {
+        name = condition_is_not_constant,
+        rule = ConstantConditionRule,
+        code = indoc! {r"
+            <?php
+
+            if ($a xor true) {}
+            if (false xor $a) {}
+            if ($a ??= []) {}
+            if ($a ??= true) {}
+            if ($a |= false) {}
+            if ([...$a]) {}
+            if ([...$a, ...$b]) {}
+        "}
+    }
+
+    test_lint_success! {
         name = yield_that_never_runs_makes_a_generator,
         rule = ConstantConditionRule,
         code = indoc! {r"
