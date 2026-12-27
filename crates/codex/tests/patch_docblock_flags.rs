@@ -1036,3 +1036,39 @@ fn consistent_constructor_patch_uses_constructor_added_after_vendor_rescan() {
     assert_eq!(constructor.parameters.len(), 1);
     assert!(!constructor.flags.is_pure());
 }
+
+#[test]
+fn inherited_method_patch_gives_way_to_a_method_added_after_vendor_rescan() {
+    let child = scan(b"child.php", FileType::Vendored, "<?php class C extends P {}");
+    let patch_source = "<?php class C extends P { /** @return positive-int */ public function value(): int {} }";
+    let patch = scan(b"patch.php", FileType::Patch, patch_source);
+    let child_spans = child.entry_spans();
+    let patch_spans = patch.entry_spans();
+    let mut codebase = CodebaseMetadata::new();
+    codebase.extend(scan(
+        b"parent.php",
+        FileType::Vendored,
+        "<?php class P { public function value(): int { return 1; } }",
+    ));
+    codebase.extend(child);
+    codebase.extend(patch);
+    codebase.apply_patches_pass();
+    populate(&mut codebase);
+
+    let child_keys = child_spans.into_owned_keys(&codebase);
+    let patch_keys = patch_spans.into_owned_keys(&codebase);
+    codebase.remove_entries_by_keys(&child_keys);
+    codebase.remove_entries_by_keys(&patch_keys);
+    codebase.extend(scan(
+        b"child.php",
+        FileType::Vendored,
+        "<?php class C extends P { /** @deprecated */ public function value(): int { return 2; } }",
+    ));
+    codebase.extend(scan(b"patch.php", FileType::Patch, patch_source));
+    codebase.apply_patches_pass();
+    populate(&mut codebase);
+
+    let method = &codebase.function_likes[&(word("c"), word("value"))];
+    assert!(method.flags.is_deprecated());
+    assert!(!method.flags.is_patch());
+}

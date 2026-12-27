@@ -1354,7 +1354,7 @@ impl CodebaseMetadata {
         for (k, v) in &other.function_likes {
             match self.function_likes.entry(*k) {
                 Entry::Occupied(mut entry) => {
-                    if should_replace_metadata(entry.get().flags, entry.get().span, v.flags, v.span) {
+                    if should_replace_function_like(entry.get(), v) {
                         let mut new = v.clone();
                         new.version_constraint.merge(entry.get().version_constraint.clone());
                         entry.insert(new);
@@ -1849,6 +1849,11 @@ fn orphan_patch_constant_diagnostic(meta: &ConstantMetadata) -> Issue {
     )
 }
 
+/// A patch flag on `existing` marks an entry an earlier patch run added where nothing was declared.
+fn should_replace_function_like(existing: &FunctionLikeMetadata, new: &FunctionLikeMetadata) -> bool {
+    existing.flags.is_patch() || should_replace_metadata(existing.flags, existing.span, new.flags, new.span)
+}
+
 fn merge_function_likes(
     target: &mut HashMap<(Word, Word), Box<FunctionLikeMetadata>>,
     incoming: HashMap<(Word, Word), Box<FunctionLikeMetadata>>,
@@ -1856,7 +1861,7 @@ fn merge_function_likes(
     for (key, mut metadata) in incoming {
         match target.entry(key) {
             Entry::Occupied(mut entry) => {
-                if should_replace_metadata(entry.get().flags, entry.get().span, metadata.flags, metadata.span) {
+                if should_replace_function_like(entry.get(), &metadata) {
                     metadata.version_constraint.merge(entry.get().version_constraint.clone());
                     entry.insert(metadata);
                 } else {
