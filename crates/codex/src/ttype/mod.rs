@@ -13,6 +13,8 @@ use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::array::TArray;
 use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::array::list::TList;
+use crate::ttype::atomic::derived::TDerived;
+use crate::ttype::atomic::derived::intersection::TDerivedIntersection;
 use crate::ttype::atomic::generic::TGenericParameter;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::object::named::TNamedObject;
@@ -1422,11 +1424,21 @@ fn intersect_atomic_types(
             for (key, (left_optional, left_type)) in left_items.iter() {
                 let (right_optional, right_type) = &right_items[key];
                 let optional = *left_optional && *right_optional;
-                match intersect_union_types(left_type, right_type, codebase) {
-                    Some(item_type) if !item_type.is_never() => items.insert(*key, (optional, item_type)),
-                    _ if optional => continue,
-                    _ => return None,
-                };
+                let item_type = intersect_union_types(left_type, right_type, codebase).unwrap_or_else(|| {
+                    let mut intersection = TDerivedIntersection::new(left_type.clone());
+                    intersection.add_intersection_type(TAtomic::Derived(TDerived::Intersection(
+                        TDerivedIntersection::new(right_type.clone()),
+                    )));
+                    let mut item_type = TUnion::from_atomic(TAtomic::Derived(TDerived::Intersection(intersection)));
+                    expander::expand_union(codebase, &mut item_type, &TypeExpansionOptions::default());
+                    item_type
+                });
+
+                if !item_type.is_never() {
+                    items.insert(*key, (optional, item_type));
+                } else if !optional {
+                    return None;
+                }
             }
 
             *intersection_performed = true;

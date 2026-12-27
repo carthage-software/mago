@@ -52,6 +52,7 @@ use crate::ttype::builder::open_shape_from_intersection;
 use crate::ttype::combiner;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
+use crate::ttype::comparator::union_comparator::can_expression_types_be_identical;
 use crate::ttype::template::TemplateResult;
 use crate::ttype::template::inferred_type_replacer;
 use crate::ttype::union::TUnion;
@@ -544,15 +545,16 @@ fn expand_derived_intersection(
                             &TUnion::from_atomic(additional.clone()),
                             codebase,
                         ) else {
-                            let is_concrete = |atomic: &TAtomic| {
-                                matches!(
-                                    atomic,
-                                    TAtomic::Scalar(_) | TAtomic::Null | TAtomic::Array(_) | TAtomic::Object(_)
-                                )
-                            };
-                            if is_concrete(base) && is_concrete(additional) {
+                            if !can_expression_types_be_identical(
+                                codebase,
+                                &TUnion::from_atomic(base.clone()),
+                                &TUnion::from_atomic(additional.clone()),
+                                false,
+                                false,
+                            ) {
                                 continue;
                             }
+
                             return vec![TAtomic::Derived(TDerived::Intersection(intersection.clone()))];
                         };
                         next_results.extend(narrowed.types.into_owned());

@@ -32,3 +32,15 @@ function f($a, $b, $c, array $shape, array $dropped): void
     \Mago\confirm($shape, "array{'a': positive-int, 'b'?: non-empty-string}");
     \Mago\confirm($dropped, "array{'a': positive-int}");
 }
+
+/**
+ * @param array{a: list<mixed>, b: class-string}&array{a: iterable<int, string>, b: literal-string} $a
+ * @param array{a: array{x: int, ...}}&array{a: array{y: int, ...}} $b
+ * @param array{a: int}&array{a: string} $c
+ */
+function g(array $a, array $b, $c): void
+{
+    \Mago\confirm($a, "array{'a': (iterable<int, string>)&list<mixed>, 'b': class-string}");
+    \Mago\confirm($b, "array{'a': array{'x': int, 'y': int, ...}}");
+    \Mago\confirm($c, 'never');
+}
