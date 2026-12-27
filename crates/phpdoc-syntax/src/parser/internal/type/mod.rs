@@ -1,5 +1,6 @@
 use mago_allocator::Arena;
 
+use crate::cst::r#type::CallableType;
 use crate::cst::r#type::CallableTypeKind;
 use crate::cst::r#type::ClassStringMapType;
 use crate::cst::r#type::PropertiesOfFilter;
@@ -152,7 +153,12 @@ where
             TypeKeyword::NonEmptyMixed => Type::NonEmptyMixed(self.parse_keyword()?),
             TypeKeyword::NonEmptyScalar => Type::NonEmptyScalar(self.parse_keyword()?),
             TypeKeyword::CallableArray => Type::CallableArray(self.parse_keyword()?),
-            TypeKeyword::CallableObject => Type::CallableObject(self.parse_keyword()?),
+            TypeKeyword::StaticClosure => self.parse_callable_type(CallableTypeKind::StaticClosure)?,
+            TypeKeyword::StaticPureClosure => self.parse_callable_type(CallableTypeKind::StaticPureClosure)?,
+            TypeKeyword::CallableObject => match self.parse_callable_type(CallableTypeKind::CallableObject)? {
+                Type::Callable(CallableType { keyword, specification: None, .. }) => Type::CallableObject(keyword),
+                r#type => r#type,
+            },
             TypeKeyword::Null => Type::Null(self.parse_keyword()?),
             TypeKeyword::Void => Type::Void(self.parse_keyword()?),
             TypeKeyword::Never

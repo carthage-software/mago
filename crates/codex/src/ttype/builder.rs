@@ -158,11 +158,10 @@ pub fn get_union_from_type(
             TUnion::from_vec(combined_types)
         }
         Type::Intersection(intersection) => {
-            let object_and_callable = (matches!(intersection.left, Type::Object(_))
-                && matches!(intersection.right, Type::Callable(_)))
-                || (matches!(intersection.left, Type::Callable(_)) && matches!(intersection.right, Type::Object(_)));
-            if object_and_callable {
-                return Ok(wrap_atomic(TAtomic::Object(TObject::new_has_method(word("__invoke")))));
+            if let (Type::Object(_), Type::Callable(callable)) | (Type::Callable(callable), Type::Object(_)) =
+                (intersection.left, intersection.right)
+            {
+                return get_callable_object(callable, scope, type_context, classname);
             }
 
             if let (Type::Callable(callable), other) | (other, Type::Callable(callable)) =
@@ -401,6 +400,9 @@ pub fn get_union_from_type(
         }
         Type::Object(object_type) => wrap_atomic(get_object_from_type(object_type, scope, type_context, classname)?),
         Type::Shape(shape_type) => wrap_atomic(get_shape_from_type(shape_type, scope, type_context, classname)?),
+        Type::Callable(callable_type) if callable_type.kind == CallableTypeKind::CallableObject => {
+            get_callable_object(callable_type, scope, type_context, classname)?
+        }
         Type::Callable(callable_type) => {
             wrap_atomic(get_callable_from_type(callable_type, scope, type_context, classname)?)
         }
@@ -1124,8 +1126,23 @@ fn get_callable_from_type(
     Ok(TAtomic::Callable(TCallable::Signature(
         TCallableSignature::new(callable.kind.is_pure(), callable.kind.is_closure())
             .with_parameters(parameters)
-            .with_return_type(return_type.map(Arc::new)),
+            .with_return_type(return_type.map(Arc::new))
+            .with_static(callable.kind.is_static()),
     )))
+}
+
+fn get_callable_object(
+    callable: &CallableType<'_>,
+    scope: &NamespaceScope,
+    type_context: &TypeResolutionContext,
+    classname: Option<Word>,
+) -> Result<TUnion, TypeError> {
+    let mut invokable = TAtomic::Object(TObject::new_has_method(word("__invoke")));
+    if callable.specification.is_some() {
+        invokable.add_intersection_type(get_callable_from_type(callable, scope, type_context, classname)?);
+    }
+
+    Ok(wrap_atomic(invokable))
 }
 
 #[inline]

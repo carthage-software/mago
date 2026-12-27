@@ -428,6 +428,9 @@ pub fn is_contained_by(
             TAtomic::Object(TObject::HasMethod(input_has_method)) => {
                 input_has_method.has_method(container_has_method.get_method().as_bytes())
             }
+            TAtomic::Callable(callable) if callable.is_closure() => {
+                codebase.method_exists(b"Closure", container_has_method.get_method().as_bytes())
+            }
             _ => false,
         };
     }

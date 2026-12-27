@@ -197,6 +197,9 @@ pub enum CallableTypeKind {
     PureCallable,
     Closure,
     PureClosure,
+    StaticClosure,
+    StaticPureClosure,
+    CallableObject,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize))]

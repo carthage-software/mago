@@ -614,6 +614,9 @@ where
             PHPDocCallableTypeKind::PureCallable => CallableTypeKind::PureCallable,
             PHPDocCallableTypeKind::Closure => CallableTypeKind::Closure,
             PHPDocCallableTypeKind::PureClosure => CallableTypeKind::PureClosure,
+            PHPDocCallableTypeKind::StaticClosure => CallableTypeKind::StaticClosure,
+            PHPDocCallableTypeKind::StaticPureClosure => CallableTypeKind::StaticPureClosure,
+            PHPDocCallableTypeKind::CallableObject => CallableTypeKind::CallableObject,
         };
 
         let parameters = callable.specification.as_ref().map(|specification| Delimited {

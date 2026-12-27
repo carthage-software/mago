@@ -323,6 +323,10 @@ where
         flags |= MetadataFlags::HAS_THROW;
     }
 
+    if closure.r#static.is_some() {
+        flags |= MetadataFlags::STATIC;
+    }
+
     if closure.ampersand.is_some() {
         flags |= MetadataFlags::BY_REFERENCE;
     }
@@ -381,6 +385,10 @@ where
 
     if utils::expression_has_throws(arrow_function.expression) {
         flags |= MetadataFlags::HAS_THROW;
+    }
+
+    if arrow_function.r#static.is_some() {
+        flags |= MetadataFlags::STATIC;
     }
 
     if arrow_function.ampersand.is_some() {

@@ -49,6 +49,8 @@ pub enum TypeKeyword {
     NonZeroInt,
     PositiveInt,
     PureClosure,
+    StaticClosure,
+    StaticPureClosure,
     TraitString,
     UnspecifiedLiteralFloat,
     FiniteFloat,
@@ -114,6 +116,7 @@ pub fn lookup_keyword(bytes: &[u8]) -> Option<TypeKeyword> {
         16 => lookup_len16(bytes),
         17 => lookup_len17(bytes),
         18 if eq(bytes, b"decimal-int-string") => Some(TypeKeyword::DecimalIntString),
+        19 if eq(bytes, b"static-pure-closure") => Some(TypeKeyword::StaticPureClosure),
         20 => lookup_len20(bytes),
         21 => lookup_len21(bytes),
         22 if eq(bytes, b"non-decimal-int-string") => Some(TypeKeyword::NonDecimalIntString),
@@ -356,6 +359,7 @@ fn lookup_len14(bytes: &[u8]) -> Option<TypeKeyword> {
             }
         }
         b'c' if eq(bytes, b"callable-array") => Some(TypeKeyword::CallableArray),
+        b's' if eq(bytes, b"static-closure") => Some(TypeKeyword::StaticClosure),
         b'i' if eq(bytes, b"infinite-float") => Some(TypeKeyword::InfiniteFloat),
         _ => None,
     }

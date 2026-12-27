@@ -793,3 +793,22 @@ fn parses_key_templates_in_array_types() {
         assert_eq!(var.r#type.span().length() as usize, source.len());
     }
 }
+
+#[test]
+fn parses_static_closures_and_callable_objects() {
+    let arena = LocalArena::new();
+    for source in [
+        "static-closure",
+        "static-closure(int): string",
+        "static-pure-closure(int): string",
+        "callable-object",
+        "callable-object(int): string",
+        "object&callable(int): string",
+    ] {
+        let comment = format!("/** @var {source} $callback */");
+        let document = parse(&arena, arena.alloc_slice_copy(comment.as_bytes()));
+        let TagValue::Var(var) = &first_tag(&document).value else { panic!("expected var for `{source}`") };
+
+        assert_eq!(var.r#type.span().length() as usize, source.len());
+    }
+}

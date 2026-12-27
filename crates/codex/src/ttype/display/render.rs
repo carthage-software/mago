@@ -286,6 +286,10 @@ impl Renderer<'_> {
         match callable {
             TCallable::Signature(signature) => {
                 output.push(b'(');
+                if signature.is_static {
+                    output.extend_from_slice(b"static-");
+                }
+
                 if signature.is_pure() {
                     output.extend_from_slice(b"pure-");
                 }
