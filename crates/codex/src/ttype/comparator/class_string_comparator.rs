@@ -37,13 +37,18 @@ pub fn is_contained_by(
             TScalar::ClassLikeString(TClassLikeString::Literal { value }) => {
                 class_like_kind(codebase, value.as_bytes())
             }
-            TScalar::ClassLikeString(input_class_string) => {
-                input_class_string.kind().filter(|kind| *kind != TClassLikeStringKind::Class)
-            }
+            TScalar::ClassLikeString(input_class_string) => input_class_string.kind().filter(|kind| {
+                *kind != TClassLikeStringKind::Class
+                    && (*kind != TClassLikeStringKind::ClassOrEnum || container_kind != TClassLikeStringKind::Enum)
+            }),
             _ => input_scalar.get_known_literal_string_value().and_then(|value| class_like_kind(codebase, value)),
         };
 
-        if input_kind.is_some_and(|kind| kind != container_kind) {
+        if input_kind.is_some_and(|kind| {
+            kind != container_kind
+                && !(container_kind == TClassLikeStringKind::ClassOrEnum
+                    && matches!(kind, TClassLikeStringKind::Class | TClassLikeStringKind::Enum))
+        }) {
             return false;
         }
     }

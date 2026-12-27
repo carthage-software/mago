@@ -142,6 +142,17 @@ impl ResolvedClassname {
         )
     }
 
+    pub const fn is_from_class_or_enum_string(&self) -> bool {
+        matches!(
+            &self.origin,
+            ResolutionOrigin::SpecificClassLikeString(class_string)
+                if matches!(
+                    class_string.kind(),
+                    Some(TClassLikeStringKind::Enum | TClassLikeStringKind::ClassOrEnum)
+                )
+        )
+    }
+
     /// Checks if the resolution is from a literal `class-string` (e.g., `MyClass::class`).
     pub const fn is_from_literal_class_string(&self) -> bool {
         matches!(self.origin, ResolutionOrigin::LiteralClassString)

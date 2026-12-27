@@ -1468,6 +1468,18 @@ fn scrape_type_properties(
         return;
     }
 
+    if let TAtomic::Scalar(TScalar::ClassLikeString(class_string)) = &atomic {
+        if combination.value_types.values().any(|existing| {
+            matches!(existing, TAtomic::Scalar(TScalar::ClassLikeString(existing)) if existing.covers(class_string))
+        }) {
+            return;
+        }
+
+        combination.value_types.retain(|_, existing| {
+            !matches!(existing, TAtomic::Scalar(TScalar::ClassLikeString(existing)) if class_string.covers(existing))
+        });
+    }
+
     if let TAtomic::Scalar(TScalar::String(_) | TScalar::Integer(_)) = atomic
         && (combination.value_types.contains_key(&*ATOM_SCALAR)
             || combination.value_types.contains_key(&*ATOM_ARRAY_KEY))

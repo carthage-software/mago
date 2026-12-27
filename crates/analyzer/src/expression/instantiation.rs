@@ -249,7 +249,10 @@ where
     }
     // class kind is a regular class; no kind-specific instantiation diagnostic to emit
 
-    if classname.is_from_class_string() && (metadata.kind.is_interface() || metadata.kind.is_trait()) {
+    if classname.is_from_class_string()
+        && !classname.is_from_class_or_enum_string()
+        && (metadata.kind.is_interface() || metadata.kind.is_trait())
+    {
         let kind_name = if metadata.kind.is_interface() { "interface" } else { "trait" };
 
         context.collector.report_with_code(

@@ -53,7 +53,6 @@ use crate::utils::symbol_existence::is_static_method_proven;
 use crate::visibility::check_method_visibility_by_id;
 use crate::visibility::is_method_visible_by_id;
 use crate::visibility::private_member_scope;
-use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeStringKind;
 
 /// Resolves all possible static method targets from a class expression and a member selector.
 ///
@@ -221,14 +220,11 @@ where
                 return (false, None);
             };
 
-            let from_enum_string = matches!(
-                &classname.origin,
-                ResolutionOrigin::SpecificClassLikeString(class_string) if matches!(class_string.kind(), Some(TClassLikeStringKind::Enum))
-            );
+            let from_class_or_enum_string = classname.is_from_class_or_enum_string();
 
             if !from_instance
                 && !is_relative
-                && !from_enum_string
+                && !from_class_or_enum_string
                 && !names_a_class
                 && defining_class_metadata.kind.is_interface()
                 && !has_magic_static_call

@@ -2234,7 +2234,7 @@ pub(super) fn encode_function_like_identifier(
 
 fn encode_class_like_string_kind(writer: &mut PayloadWriter, kind: TClassLikeStringKind) {
     writer.write_u8(match kind {
-        TClassLikeStringKind::Class => 1,
+        TClassLikeStringKind::Class | TClassLikeStringKind::ClassOrEnum => 1,
         TClassLikeStringKind::Interface => 2,
         TClassLikeStringKind::Enum => 3,
         TClassLikeStringKind::Trait => 4,

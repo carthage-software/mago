@@ -576,6 +576,26 @@ where
             ))
 }
 
+pub(crate) fn narrow_class_string_kind<A>(
+    context: &Context<'_, '_, A>,
+    kind: TClassLikeStringKind,
+    asserted: TClassLikeStringKind,
+    constraint: &TAtomic,
+) -> TClassLikeStringKind
+where
+    A: Arena,
+{
+    if kind == TClassLikeStringKind::Class
+        && asserted == TClassLikeStringKind::Class
+        && let TAtomic::Object(TObject::Named(named)) = constraint
+        && context.codebase.interface_exists(named.name.as_bytes())
+    {
+        TClassLikeStringKind::ClassOrEnum
+    } else {
+        asserted
+    }
+}
+
 pub(crate) fn intersect_atomic_with_atomic<A>(
     context: &mut Context<'_, '_, A>,
     first_type: &TAtomic,
@@ -626,11 +646,23 @@ where
         && (*kind == TClassLikeStringKind::Class || kind == other_kind)
     {
         return Some(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::generic(
-            *other_kind,
+            narrow_class_string_kind(context, *kind, *other_kind, constraint),
             *parameter_name,
             *defining_entity,
             constraint.as_ref().clone(),
         ))));
+    }
+
+    if let (
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType { kind, constraint })),
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any { kind: other_kind })),
+    ) = (first_type, second_type)
+        && narrow_class_string_kind(context, *kind, *other_kind, constraint) == TClassLikeStringKind::ClassOrEnum
+    {
+        return Some(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::OfType {
+            kind: TClassLikeStringKind::ClassOrEnum,
+            constraint: Arc::clone(constraint),
+        })));
     }
 
     // A literal passes `class_exists()` and its siblings only when it names a class-like of that kind.
@@ -646,7 +678,9 @@ where
     {
         let metadata = context.codebase.get_class_like(name.strip_prefix(b"\\").unwrap_or(name))?;
         let is_kind = match kind {
-            TClassLikeStringKind::Class => metadata.kind.is_class() || metadata.kind.is_enum(),
+            TClassLikeStringKind::Class | TClassLikeStringKind::ClassOrEnum => {
+                metadata.kind.is_class() || metadata.kind.is_enum()
+            }
             TClassLikeStringKind::Interface => metadata.kind.is_interface(),
             TClassLikeStringKind::Enum => metadata.kind.is_enum(),
             TClassLikeStringKind::Trait => metadata.kind.is_trait(),

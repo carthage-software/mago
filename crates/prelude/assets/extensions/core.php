@@ -876,6 +876,7 @@ function class_exists(string $class, bool $autoload = true): bool {}
  * @param string $interface
  *
  * @assert-if-true =interface-string $interface
+ * @assert-if-false !=interface-string $interface
  */
 function interface_exists(string $interface, bool $autoload = true): bool {}
 
