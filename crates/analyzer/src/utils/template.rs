@@ -384,13 +384,14 @@ pub fn get_generic_parameter_for_offset(
                 }) = extended_atomic_type
                     && *current_parameter_name == template_name
                     && *current_defining_class == class_like_name
-                {
-                    return get_generic_parameter_for_offset(
+                    && let Some(found_parameter_type) = get_generic_parameter_for_offset(
                         *extending_class_name,
                         *extended_template_name,
                         template_extended_parameters,
                         found_generic_parameters,
-                    );
+                    )
+                {
+                    return Some(found_parameter_type);
                 }
             }
         }
