@@ -1,10 +1,14 @@
 use mago_allocator::Arena;
+use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
+use mago_codex::metadata::flags::MetadataFlags;
 use mago_codex::metadata::property::PropertyMetadata;
+use mago_codex::ttype::atomic::TAtomic;
 use mago_php_version::feature::Feature;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::Span;
+use mago_syntax::cst::Expression;
 use mago_word::Word;
 use mago_word::WordSet;
 use mago_word::word;
@@ -60,10 +64,36 @@ pub(crate) struct PendingReadonlyPropertyWrite {
     certainty: PendingCertainty,
 }
 
+pub(crate) fn get_readonly_docblock_span(
+    codebase: &CodebaseMetadata,
+    class: &ClassLikeMetadata,
+    declaring_class: &ClassLikeMetadata,
+    property: &PropertyMetadata,
+) -> Option<Span> {
+    if property.flags.is_docblock_readonly() {
+        return property.span.or(property.name_span);
+    }
+
+    let ancestors = class.all_parent_classes.iter().chain(&class.all_parent_interfaces);
+
+    [class, declaring_class]
+        .into_iter()
+        .chain(ancestors.clone().filter_map(|name| codebase.get_class_like_by_name(*name)))
+        .filter(|class| class.flags.is_docblock_readonly())
+        .min_by_key(|class| class.name)
+        .map(|class| class.name_span.unwrap_or(class.span))
+        .or_else(|| {
+            ancestors
+                .filter_map(|name| codebase.get_class_like_by_name(*name)?.properties.get(&property.name.0))
+                .filter(|property| property.flags.is_docblock_readonly())
+                .find_map(|property| property.span.or(property.name_span))
+        })
+}
+
 pub(crate) fn may_write_documented_property<A>(
     context: &Context<'_, '_, A>,
     block_context: &BlockContext<'_>,
-    property: &PropertyMetadata,
+    flags: MetadataFlags,
     object_id: Option<&[u8]>,
 ) -> bool
 where
@@ -75,7 +105,7 @@ where
 
     let name = function_like.name.as_bytes();
 
-    property.flags.allows_private_mutation()
+    flags.allows_private_mutation()
         || function_like.method_metadata.as_ref().is_none_or(|method| method.is_constructor)
         || [&b"__clone"[..], b"__unserialize", b"__wakeup"].iter().any(|method| name.eq_ignore_ascii_case(method))
         || block_context
@@ -94,6 +124,7 @@ pub(crate) fn check_property_write<A>(
     context: &Context<'_, '_, A>,
     block_context: &BlockContext<'_>,
     artifacts: &mut AnalysisArtifacts,
+    object: &Expression<'_>,
     declaring_class: Word,
     property_name: Word,
     property_access_id: Option<Word>,
@@ -111,7 +142,18 @@ pub(crate) fn check_property_write<A>(
         return;
     };
 
-    if !property_metadata.flags.is_readonly() {
+    let classes = artifacts.get_expression_type(object).into_iter().flat_map(|object_type| object_type.types.iter());
+    let (class, flags) = classes
+        .flat_map(TAtomic::get_all_object_names)
+        .filter_map(|class| context.codebase.get_class_like(class.as_bytes()))
+        .filter(|class| class.declaring_property_ids.get(&property_name) == Some(&declaring_class_metadata.name))
+        .map(|class| {
+            (class, context.codebase.get_property_flags_on(class, declaring_class_metadata, property_metadata))
+        })
+        .find(|(_, flags)| flags.is_readonly())
+        .unwrap_or((declaring_class_metadata, property_metadata.flags));
+
+    if !flags.is_readonly() {
         return;
     }
 
@@ -123,14 +165,14 @@ pub(crate) fn check_property_write<A>(
         return;
     };
 
-    let is_documented = property_metadata.flags.is_docblock_readonly();
+    let is_documented = flags.is_docblock_readonly();
     if is_documented {
         let object_id = property_access_id
             .as_ref()
             .and_then(|id| id.as_bytes().strip_suffix(&property_name.as_bytes()[1..])?.strip_suffix(b"->"));
 
         if matches!(write_kind, PropertyWriteKind::ArrayAccessMutation | PropertyWriteKind::Coalesce)
-            || may_write_documented_property(context, block_context, property_metadata, object_id)
+            || may_write_documented_property(context, block_context, flags, object_id)
         {
             return;
         }
@@ -232,7 +274,11 @@ pub(crate) fn check_property_write<A>(
         property_name,
         access_span,
         member_span,
-        definition_span: property_metadata.span.or(property_metadata.name_span),
+        definition_span: if is_documented {
+            get_readonly_docblock_span(context.codebase, class, declaring_class_metadata, property_metadata)
+        } else {
+            property_metadata.span.or(property_metadata.name_span)
+        },
         is_documented,
         certainty,
     });
@@ -679,7 +725,7 @@ fn report_invalid_write<A>(
             "Initialize the property with a direct assignment instead of modifying it in place.",
         ),
         InvalidWriteReason::Documented => (
-            "Cannot modify a property that its docblock marks read-only.",
+            "Cannot modify a property that a docblock marks read-only.",
             "This write changes a read-only property after construction",
             DOCUMENTED_READONLY_NOTE,
             "Move the write to the constructor, or make it on a clone of the object.",
@@ -697,7 +743,7 @@ fn report_invalid_write<A>(
 
     if let Some(definition_span) = pending.definition_span {
         issue = issue.with_annotation(Annotation::secondary(definition_span).with_message(if pending.is_documented {
-            "Property is documented as read-only here"
+            "Documented as read-only here"
         } else {
             "Property is defined as `readonly` here"
         }));
@@ -718,7 +764,7 @@ where
     let property = format!("{declaring_class}::{}", pending.property_name);
     let (title, primary, note, help) = if pending.is_documented {
         (
-            format!("`{property}`, which its docblock marks read-only, may be modified after construction."),
+            format!("`{property}`, which a docblock marks read-only, may be modified after construction."),
             "This write may run after the object is constructed",
             DOCUMENTED_READONLY_NOTE,
             "Call this method only while the object is constructed, or make the write on a clone of the object.",
@@ -743,7 +789,7 @@ where
 
     if let Some(definition_span) = pending.definition_span {
         issue = issue.with_annotation(Annotation::secondary(definition_span).with_message(if pending.is_documented {
-            "Property is documented as read-only here"
+            "Documented as read-only here"
         } else {
             "Property is defined as `readonly` here"
         }));

@@ -443,6 +443,8 @@ impl ClassLikeMetadata {
     }
 
     pub(crate) fn reset_ancestry(&mut self) {
+        self.flags.set(MetadataFlags::INHERITS_DOCBLOCK_READONLY, false);
+
         if self.flags.allows_dynamic_properties() {
             self.flags.set(
                 MetadataFlags::ALLOWS_DYNAMIC_PROPERTIES,

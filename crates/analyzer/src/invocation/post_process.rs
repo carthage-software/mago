@@ -16,6 +16,7 @@ use mago_algebra::saturate_clauses;
 use mago_codex::assertion::Assertion;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
+use mago_codex::metadata::flags::MetadataFlags;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::TypeRef;
 use mago_codex::ttype::add_union_type;
@@ -1965,8 +1966,8 @@ where
 {
     context
         .codebase
-        .get_declaring_property(class_name, concat_word!(b"$", property).as_bytes())
-        .is_some_and(|property| property.flags.keeps_its_value())
+        .get_property_flags(class_name, concat_word!(b"$", property).as_bytes())
+        .is_some_and(MetadataFlags::keeps_its_value)
 }
 
 /// A variable ID like `$_SESSION['user_id']` - an index access rooted at a PHP

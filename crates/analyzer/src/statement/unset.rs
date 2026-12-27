@@ -543,8 +543,12 @@ fn check_property_unset<'ctx, 'arena, A>(
 
         let class_is_readonly =
             context.codebase.get_class_like(class_name.as_bytes()).is_some_and(|class| class.flags.is_readonly());
-        let is_documented = property_metadata.flags.is_docblock_readonly();
-        let is_readonly = (property_metadata.flags.is_readonly() || class_is_readonly)
+        let flags = context
+            .codebase
+            .get_property_flags(class_name.as_bytes(), qualified_property_name.as_bytes())
+            .unwrap_or(property_metadata.flags);
+        let is_documented = flags.is_docblock_readonly();
+        let is_readonly = (flags.is_readonly() || class_is_readonly)
             && !(is_documented
                 && context
                     .codebase
@@ -552,7 +556,7 @@ fn check_property_unset<'ctx, 'arena, A>(
                     .is_some_and(|declaring_class| {
                         is_member_visible_from_scope(
                             context.codebase,
-                            effective_write_visibility(property_metadata, context.settings.version),
+                            effective_write_visibility(property_metadata, flags, context.settings.version),
                             declaring_class.as_bytes(),
                             ProtectedMember::Property(qualified_property_name),
                             block_context.scope.get_class_like_name(),
@@ -561,7 +565,7 @@ fn check_property_unset<'ctx, 'arena, A>(
                 && may_write_documented_property(
                     context,
                     block_context,
-                    property_metadata,
+                    flags,
                     get_block_expression_id(property_access.object, context, block_context)
                         .as_ref()
                         .map(|id| id.as_bytes()),

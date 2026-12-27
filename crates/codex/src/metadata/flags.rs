@@ -59,6 +59,7 @@ impl MetadataFlags {
     pub const ONLY_ASSIGNS_PROPERTIES: MetadataFlags = MetadataFlags(1 << 48);
     pub const DOCBLOCK_READONLY: MetadataFlags = MetadataFlags(1 << 49);
     pub const ALLOWS_PRIVATE_MUTATION: MetadataFlags = MetadataFlags(1 << 50);
+    pub const INHERITS_DOCBLOCK_READONLY: MetadataFlags = MetadataFlags(1 << 51);
 }
 
 impl MetadataFlags {
@@ -207,6 +208,12 @@ impl MetadataFlags {
     #[must_use]
     pub const fn is_docblock_readonly(self) -> bool {
         self.contains(Self::DOCBLOCK_READONLY)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn promises_readonly_properties(self) -> bool {
+        self.contains(Self::DOCBLOCK_READONLY) || self.contains(Self::INHERITS_DOCBLOCK_READONLY)
     }
 
     #[inline]

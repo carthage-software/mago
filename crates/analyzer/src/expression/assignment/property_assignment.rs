@@ -150,6 +150,7 @@ where
                 context,
                 block_context,
                 artifacts,
+                property_access.object,
                 declaring_class_id,
                 resolved_property.property_name,
                 property_access_id,

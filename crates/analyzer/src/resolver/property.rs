@@ -742,6 +742,7 @@ pub(crate) enum DeclaredPropertyKind<'ctx> {
 /// The declaration governing a property access, as resolved by [`resolve_declared_property`].
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct DeclaredProperty<'ctx> {
+    pub class: &'ctx ClassLikeMetadata,
     /// The class holding the governing declaration: the real property's declaring class, or
     /// the class whose docblock carries the `@property*` tag.
     pub declaring_class: &'ctx ClassLikeMetadata,
@@ -911,6 +912,7 @@ pub(crate) fn resolve_declared_property<'ctx>(
         })
     else {
         return annotation.map(|(tag_metadata, annotation)| DeclaredProperty {
+            class: class_metadata,
             declaring_class: tag_metadata,
             property: annotation,
             kind: DeclaredPropertyKind::Magic,
@@ -931,6 +933,7 @@ pub(crate) fn resolve_declared_property<'ctx>(
         && !real_property_reachable()
     {
         return Some(DeclaredProperty {
+            class: class_metadata,
             declaring_class: tag_metadata,
             property: annotation,
             kind: DeclaredPropertyKind::Magic,
@@ -938,6 +941,7 @@ pub(crate) fn resolve_declared_property<'ctx>(
     }
 
     Some(DeclaredProperty {
+        class: class_metadata,
         declaring_class: declaring_metadata,
         property: real_property,
         kind: DeclaredPropertyKind::Real { annotation },
@@ -1621,7 +1625,7 @@ where
             return false;
         }
 
-        let visibility = effective_write_visibility(property, context.settings.version);
+        let visibility = effective_write_visibility(property, property.flags, context.settings.version);
 
         return is_visible_from_scope(
             context.codebase,

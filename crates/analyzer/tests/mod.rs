@@ -3389,6 +3389,7 @@ test_case!(wildcard_types_before_descriptions);
 test_case!(constant_name_patterns);
 test_case!(readonly_docblock_is_not_the_readonly_modifier);
 test_case!(immutable_docblocks);
+test_case!(immutable_docblocks_are_inherited);
 test_case!(issue_2197);
 test_case!(write_with_another_kind_of_key);
 test_case!(decimal_int_string_keys_in_reads);

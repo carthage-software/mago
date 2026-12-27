@@ -2208,7 +2208,10 @@ fn check_template_variance_positions<'ctx, A>(
             let read_outside =
                 !matches!(property.read_visibility, Visibility::Private) && (!is_virtual || has_hook(b"get"));
             let written_outside = !matches!(property.write_visibility, Visibility::Private)
-                && !property.flags.is_readonly()
+                && !context
+                    .codebase
+                    .get_property_flags_on(class_like_metadata, class_like_metadata, property)
+                    .is_readonly()
                 && (!is_virtual || has_hook(b"set"));
 
             let polarity = match (read_outside, written_outside) {

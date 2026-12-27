@@ -652,6 +652,52 @@ impl CodebaseMetadata {
         self.class_likes.get(declaring_class)?.properties.get(&property_name)
     }
 
+    #[must_use]
+    pub fn get_property_flags(&self, class: &[u8], property: &[u8]) -> Option<MetadataFlags> {
+        let class_metadata = self.get_class_like(class)?;
+        let property_name = word(property);
+        let declaring_metadata = self.class_likes.get(class_metadata.declaring_property_ids.get(&property_name)?)?;
+
+        Some(self.get_property_flags_on(
+            class_metadata,
+            declaring_metadata,
+            declaring_metadata.properties.get(&property_name)?,
+        ))
+    }
+
+    #[must_use]
+    pub fn get_property_flags_on(
+        &self,
+        class: &ClassLikeMetadata,
+        declaring_class: &ClassLikeMetadata,
+        property: &PropertyMetadata,
+    ) -> MetadataFlags {
+        if property.flags.is_readonly() || property.flags.is_static() || !property.hooks.is_empty() {
+            return property.flags;
+        }
+
+        if class.flags.promises_readonly_properties() || declaring_class.flags.promises_readonly_properties() {
+            return property.flags | MetadataFlags::READONLY | MetadataFlags::DOCBLOCK_READONLY;
+        }
+
+        if !class.overridden_property_ids.contains_key(&property.name.0) {
+            return property.flags;
+        }
+
+        class
+            .all_parent_classes
+            .iter()
+            .filter_map(|parent| self.class_likes.get(parent)?.properties.get(&property.name.0))
+            .filter(|overridden| overridden.flags.is_docblock_readonly() && !overridden.read_visibility.is_private())
+            .fold(property.flags, |flags, overridden| {
+                flags
+                    | (overridden.flags
+                        & (MetadataFlags::READONLY
+                            | MetadataFlags::DOCBLOCK_READONLY
+                            | MetadataFlags::ALLOWS_PRIVATE_MUTATION))
+            })
+    }
+
     /// Retrieves magic `@property*` metadata, potentially from an inherited tag.
     /// Class name is case-insensitive, property name is case-sensitive.
     #[inline]
