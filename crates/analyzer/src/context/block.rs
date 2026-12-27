@@ -840,6 +840,18 @@ impl<'ctx> BlockContext<'ctx> {
         self.possibly_undefined_variable_ids.remove(&var_atom);
     }
 
+    /// The variables `outer` defines that this block may have unset.
+    pub(crate) fn get_newly_possibly_undefined_variables(
+        &self,
+        outer: &BlockContext<'ctx>,
+    ) -> impl Iterator<Item = Word> {
+        self.possibly_undefined_variable_ids.iter().copied().filter(|id| {
+            !id.is_access_path()
+                && self.locals.get(id).is_some_and(|ty| ty.possibly_undefined())
+                && outer.locals.get(id).is_some_and(|ty| !ty.possibly_undefined())
+        })
+    }
+
     pub fn remove_possible_reference(&mut self, remove_var_id: &[u8]) {
         let remove_var_atom = word(remove_var_id);
         if let Some(reference_count) = self.referenced_counts.get(&remove_var_atom)

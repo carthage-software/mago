@@ -1576,7 +1576,12 @@ fn update_if_scope<'ctx, A>(
         })
         .copied()
         .collect();
-    if_scope.possibly_unset_variables.extend(unset_variables.iter().copied());
+    if_scope.possibly_unset_variables.extend(
+        unset_variables
+            .iter()
+            .copied()
+            .chain(if_block_context.get_newly_possibly_undefined_variables(outer_block_context)),
+    );
     match &mut if_scope.unset_variables {
         Some(existing) => existing.retain(|id| unset_variables.contains(id)),
         None => if_scope.unset_variables = Some(unset_variables),

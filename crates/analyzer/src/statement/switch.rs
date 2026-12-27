@@ -331,16 +331,6 @@ where
             }
         }
 
-        let unset_variables = self.unset_variables.unwrap_or_default();
-        for variable_id in self.possibly_unset_variables {
-            if is_exhaustive && unset_variables.contains(&variable_id) {
-                self.block_context.remove_variable(variable_id.as_bytes(), true, self.context);
-            } else if let Some(variable_type) = self.block_context.locals.get_mut(&variable_id) {
-                Rc::make_mut(variable_type).set_possibly_undefined(true, None);
-                self.block_context.possibly_undefined_variable_ids.insert(variable_id);
-            }
-        }
-
         for (var_id, var_type) in possibly_redefined_vars {
             if let Some(context_type) = self.block_context.locals.get(&var_id).cloned() {
                 self.block_context.locals.insert(
@@ -352,6 +342,16 @@ where
                 var_type.set_possibly_undefined(true, None);
                 self.block_context.locals.insert(var_id, Rc::new(var_type));
                 self.block_context.possibly_undefined_variable_ids.insert(var_id);
+            }
+        }
+
+        let unset_variables = self.unset_variables.unwrap_or_default();
+        for variable_id in self.possibly_unset_variables {
+            if is_exhaustive && unset_variables.contains(&variable_id) {
+                self.block_context.remove_variable(variable_id.as_bytes(), true, self.context);
+            } else if let Some(variable_type) = self.block_context.locals.get_mut(&variable_id) {
+                Rc::make_mut(variable_type).set_possibly_undefined(true, None);
+                self.block_context.possibly_undefined_variable_ids.insert(variable_id);
             }
         }
 
@@ -1013,7 +1013,12 @@ where
             !id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
                 && self.block_context.locals.contains_key(id)
         });
-        self.possibly_unset_variables.extend(removed_var_ids.iter().copied());
+        self.possibly_unset_variables.extend(
+            removed_var_ids
+                .iter()
+                .copied()
+                .chain(case_block_context.get_newly_possibly_undefined_variables(original_block_context)),
+        );
         match &mut self.unset_variables {
             Some(unset_variables) => unset_variables.retain(|id| removed_var_ids.contains(id)),
             None => self.unset_variables = Some(removed_var_ids),
