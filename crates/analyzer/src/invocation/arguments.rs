@@ -45,6 +45,7 @@ use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::invocation::InvocationTarget;
 use crate::utils::docblock::docblock_variant;
+use crate::utils::expected_type::infer_for_expected_type;
 use crate::utils::get_type_diff;
 
 /// Checks if an argument can be passed by reference.
@@ -297,6 +298,7 @@ where
 /// Verifies an argument's type against the expected parameter type.
 pub fn verify_argument_type<'arena, A>(
     context: &mut Context<'_, 'arena, A>,
+    artifacts: Option<&AnalysisArtifacts>,
     input_type: &TUnion,
     parameter_type: &TUnion,
     argument_offset: usize,
@@ -437,7 +439,11 @@ pub fn verify_argument_type<'arena, A>(
     let type_match_found =
         is_contained_by(context.codebase, input_type, parameter_type, true, true, false, &mut union_comparison_result);
 
-    if type_match_found {
+    if type_match_found
+        || artifacts.is_some_and(|artifacts| {
+            infer_for_expected_type(context, artifacts, input_expression, parameter_type).is_some()
+        })
+    {
         return;
     }
 
@@ -909,7 +915,7 @@ fn register_element_closure_hints<A>(
     }
 }
 
-fn literal_array_key(key: &Expression<'_>) -> Option<ArrayKey> {
+pub(crate) fn literal_array_key(key: &Expression<'_>) -> Option<ArrayKey> {
     match key.unparenthesized() {
         Expression::Literal(Literal::String(LiteralString { value: Some(value), .. })) => {
             Some(ArrayKey::from_string(word(value)))
@@ -922,7 +928,11 @@ fn literal_array_key(key: &Expression<'_>) -> Option<ArrayKey> {
 }
 
 /// The type a shape or list expects at `key`, joined over its alternatives.
-fn expected_item_type<A>(context: &Context<'_, '_, A>, expected_type: &TUnion, key: &ArrayKey) -> Option<TUnion>
+pub(crate) fn expected_item_type<A>(
+    context: &Context<'_, '_, A>,
+    expected_type: &TUnion,
+    key: &ArrayKey,
+) -> Option<TUnion>
 where
     A: Arena,
 {

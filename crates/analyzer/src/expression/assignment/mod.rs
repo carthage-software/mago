@@ -69,6 +69,7 @@ use crate::formula::negate_or_synthesize;
 use crate::resolver::function::is_builtin_function_call;
 use crate::utils::docblock::check_docblock_type_incompatibility;
 use crate::utils::docblock::get_type_from_var_docblock;
+use crate::utils::expected_type::creates_object;
 use crate::utils::expression::array::get_array_target_type_given_index;
 use crate::utils::expression::expression_has_logic;
 use crate::utils::expression::get_access_base_expressions;
@@ -400,6 +401,7 @@ where
         };
 
         let source_type = match stored_type {
+            Some(stored_type) if successful && source_expression.is_some_and(creates_object) => Rc::clone(stored_type),
             Some(stored_type) if successful && source_type.types.iter().any(TAtomic::is_int) => {
                 Rc::new(store_ints_as_floats(stored_type, (*source_type).clone()))
             }
@@ -531,7 +533,7 @@ where
                 artifacts,
                 property_access,
                 &source_type,
-                source_expression.map(mago_span::HasSpan::span),
+                source_expression,
                 property_write_kind,
             )?
         }
@@ -541,14 +543,29 @@ where
             artifacts,
             property_access,
             &source_type,
+            source_expression,
             target_expression_id,
-            property_write_kind != PropertyWriteKind::Direct,
+            property_write_kind,
         )?,
         Expression::ArrayAccess(array_access) => {
-            array_assignment::analyze(context, block_context, artifacts, array_access.into(), &source_type)?;
+            array_assignment::analyze(
+                context,
+                block_context,
+                artifacts,
+                array_access.into(),
+                &source_type,
+                source_expression.filter(|_| property_write_kind == PropertyWriteKind::Direct),
+            )?;
         }
         Expression::ArrayAppend(array_append) => {
-            array_assignment::analyze(context, block_context, artifacts, array_append.into(), &source_type)?;
+            array_assignment::analyze(
+                context,
+                block_context,
+                artifacts,
+                array_append.into(),
+                &source_type,
+                source_expression.filter(|_| property_write_kind == PropertyWriteKind::Direct),
+            )?;
         }
         Expression::Array(array) => {
             analyze_destructuring(

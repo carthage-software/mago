@@ -4977,6 +4977,7 @@ test_case!(assigned_condition_keeps_call_assertions);
 test_case!(union_receiver_assertions_keep_the_other_branch);
 test_case!(intersected_shapes_and_invokable_callable);
 test_case!(new_infers_template_through_several_parents);
+test_case!(new_takes_type_arguments_from_context);
 test_case!(pipe_into_partial_application_records_throws, {
     let mut settings = crate::framework::default_test_settings();
     settings.check_throws = true;

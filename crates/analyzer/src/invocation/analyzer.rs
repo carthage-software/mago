@@ -927,6 +927,7 @@ where
             if !check_is_deferred_to_partial_invocation {
                 verify_argument_type(
                     context,
+                    Some(artifacts),
                     &argument_value_type,
                     &final_parameter_type,
                     *argument_offset,
@@ -976,6 +977,7 @@ where
 
                 verify_argument_type(
                     context,
+                    Some(artifacts),
                     &argument_value_type,
                     &final_parameter_type,
                     *argument_offset,
@@ -1316,6 +1318,7 @@ where
                             {
                                 verify_argument_type(
                                     context,
+                                    None,
                                     &list.element_type,
                                     &final_variadic_parameter_type,
                                     last_parameter_offset,
@@ -1358,6 +1361,7 @@ where
 
                         verify_argument_type(
                             context,
+                            None,
                             &unpacked_element_type,
                             &final_variadic_parameter_type,
                             last_parameter_offset,
@@ -1501,6 +1505,7 @@ where
 
             verify_argument_type(
                 context,
+                None,
                 &input_type,
                 &parameter_type,
                 argument_offset,
@@ -2227,6 +2232,7 @@ fn validate_unpacked_argument_elements<'ctx, 'arena, A>(
 
                             verify_argument_type(
                                 context,
+                                None,
                                 element_type,
                                 &final_parameter_type,
                                 parameter_position,
@@ -2274,6 +2280,7 @@ fn validate_unpacked_argument_elements<'ctx, 'arena, A>(
                             {
                                 verify_argument_type(
                                     context,
+                                    None,
                                     element_type,
                                     &final_parameter_type,
                                     parameter_position,
@@ -2379,6 +2386,7 @@ fn validate_keyed_array_elements<'ctx, 'arena, A>(
 
             verify_argument_type(
                 context,
+                None,
                 element_type,
                 &final_parameter_type,
                 parameter_position,

@@ -56,6 +56,7 @@ use crate::expression::assignment::property_assignment;
 use crate::expression::assignment::static_property_assignment;
 use crate::expression::assignment::write_through_references;
 use crate::expression::binary::arithmetic::report_fractional_float_operand;
+use crate::utils::expected_type::infer_written_item_type;
 use crate::utils::expression::array::ArrayTarget;
 use crate::utils::expression::array::get_array_target_type_given_index;
 use crate::utils::expression::get_block_expression_id;
@@ -68,6 +69,7 @@ pub(crate) fn analyze<'ctx, 'arena, A>(
     artifacts: &mut AnalysisArtifacts,
     array_target: ArrayTarget<'_, 'arena>,
     assign_value_type: &TUnion,
+    assigned_value: Option<&Expression<'arena>>,
 ) -> Result<(), AnalysisError>
 where
     A: Arena,
@@ -101,6 +103,10 @@ where
         root_array_type.types.iter().all(|atomic| atomic.extends_or_implements(context.codebase, b"ArrayAccess"));
     let root_is_array = root_array_type.types.iter().all(TAtomic::is_array);
 
+    let written_type = assigned_value.and_then(|value| {
+        infer_written_item_type(context, artifacts, value, &root_array_type, &array_target_expressions)
+    });
+    let assign_value_type = written_type.as_ref().unwrap_or(assign_value_type);
     let mut current_type = Rc::clone(&root_array_type);
 
     let root_var_id = get_block_expression_id(root_array_expression, context, block_context);
@@ -177,7 +183,7 @@ where
             artifacts,
             property_access,
             &root_array_type,
-            Some(root_array_expression.span()),
+            Some(root_array_expression),
             if root_is_array_access_object {
                 PropertyWriteKind::ArrayAccessMutation
             } else {
@@ -198,8 +204,9 @@ where
                 artifacts,
                 property_access,
                 &root_array_type,
+                None,
                 root_var_id,
-                true,
+                PropertyWriteKind::Mutation,
             )
         });
 

@@ -32,6 +32,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::resolver::property::localize_property_type;
+use crate::utils::expected_type::infer_for_expected_type;
 use crate::utils::get_type_diff;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for Yield<'arena> {
@@ -119,7 +120,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldValue<'arena> {
             return Ok(());
         };
 
-        if !union_comparator::is_contained(context.codebase, &value_type, &v) {
+        if !union_comparator::is_contained(context.codebase, &value_type, &v)
+            && self.value.is_none_or(|value| infer_for_expected_type(context, artifacts, value, &v).is_none())
+        {
             let mut issue = Issue::error(format!(
                 "Invalid value type yielded; expected `{}`, but found `{}`.",
                 v.get_id(),
@@ -206,7 +209,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for YieldPair<'arena> {
             return Ok(());
         };
 
-        if !union_comparator::is_contained(context.codebase, &value_type, &v) {
+        if !union_comparator::is_contained(context.codebase, &value_type, &v)
+            && infer_for_expected_type(context, artifacts, self.value, &v).is_none()
+        {
             let mut issue = Issue::error(format!(
                 "Invalid value type yielded; expected `{}`, but found `{}`.",
                 v.get_id(),

@@ -17,7 +17,6 @@ use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
-use mago_span::Span;
 use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Literal;
@@ -36,6 +35,7 @@ use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::assignment::PropertyWriteKind;
 use crate::resolver::property::resolve_instance_properties;
+use crate::utils::expected_type::infer_written_property_type;
 use crate::utils::expression::get_property_access_expression_id;
 use crate::utils::get_type_diff;
 
@@ -46,12 +46,13 @@ pub fn analyze<'ctx, 'arena, A>(
     artifacts: &mut AnalysisArtifacts,
     property_access: &PropertyAccess<'arena>,
     assigned_value_type: &TUnion,
-    assigned_value_span: Option<Span>,
+    assigned_value: Option<&Expression<'arena>>,
     write_kind: PropertyWriteKind,
 ) -> Result<(), AnalysisError>
 where
     A: Arena,
 {
+    let assigned_value_span = assigned_value.map(HasSpan::span);
     let property_access_id = get_property_access_expression_id(
         property_access.object,
         &property_access.property,
@@ -160,7 +161,7 @@ where
 
         let mut union_comparison_result = ComparisonResult::new();
 
-        let type_match_found = (receiver_takes_any_property
+        let mut type_match_found = (receiver_takes_any_property
             && resolved_property.declaring_class_id.is_none()
             && !resolved_property.is_magic)
             || union_comparator::is_contained_by(
@@ -172,6 +173,16 @@ where
                 false,
                 &mut union_comparison_result,
             );
+
+        if !type_match_found
+            && let Some(written_type) = assigned_value.and_then(|value| {
+                infer_written_property_type(context, artifacts, value, write_kind, &resolved_property.property_type)
+            })
+        {
+            type_match_found = true;
+            union_comparison_result =
+                ComparisonResult { replacement_union_type: Some(written_type), ..ComparisonResult::new() };
+        }
 
         if type_match_found && let Some(replacement) = union_comparison_result.replacement_union_type {
             widened_assigned_type = Some(match widened_assigned_type {

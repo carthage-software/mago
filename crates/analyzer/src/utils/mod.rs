@@ -11,6 +11,7 @@ pub mod casing;
 pub mod conditional;
 pub mod docblock;
 pub mod exception;
+pub(crate) mod expected_type;
 pub mod experimental;
 pub mod expression;
 pub mod misc;

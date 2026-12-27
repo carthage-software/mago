@@ -82,6 +82,7 @@ use crate::statement::r#return::handle_return_value;
 use crate::statement::r#static::add_captured_types;
 use crate::statement::r#static::infer_static_local_types;
 use crate::utils::exception::get_throw_type_object_names;
+use crate::utils::expected_type::infer_for_expected_type;
 use crate::utils::expression::get_variable_id;
 use crate::utils::template::check_template_arguments;
 use crate::utils::template::check_template_definitions;
@@ -1948,7 +1949,8 @@ fn check_parameter_default_value<'ctx, 'arena, A>(
         false,
         false,
         &mut comparison_result,
-    ) {
+    ) || infer_for_expected_type(context, artifacts, default_expression, declared_type).is_some()
+    {
         return;
     }
 
