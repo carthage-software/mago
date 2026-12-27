@@ -270,6 +270,19 @@ impl TArray {
     }
 }
 
+#[must_use]
+pub fn resolve_free_key_templates(union: TUnion, codebase: &CodebaseMetadata) -> TUnion {
+    let mut result = TemplateResult::default();
+    for atomic in union.get_template_types() {
+        if let Some(name) = get_key_template_name(atomic) {
+            let bound = get_key_template_bound(&wrap_atomic(atomic.clone()));
+            result.add_lower_bound(name, GenericParent::ArrayKey, bound);
+        }
+    }
+
+    if result.lower_bounds.is_empty() { union } else { inferred_type_replacer::replace(&union, &result, codebase) }
+}
+
 pub(in crate::ttype) fn get_class_string_map_key(name: Word, bound: TUnion) -> TUnion {
     TUnion::from_vec(
         bound

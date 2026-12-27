@@ -24,6 +24,7 @@ use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::alias::TAlias;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
+use mago_codex::ttype::atomic::array::key_template::resolve_free_key_templates;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::callable::TCallable;
@@ -65,6 +66,8 @@ use mago_codex::ttype::atomic::scalar::string::TStringCasing;
 use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander::StaticClassType;
+use mago_codex::ttype::expander::TypeExpansionOptions;
+use mago_codex::ttype::expander::expand_union;
 use mago_codex::ttype::get_bool;
 use mago_codex::ttype::get_false;
 use mago_codex::ttype::get_float;
@@ -1157,6 +1160,7 @@ pub(super) fn encode_expression_throw_type_request<'type_info>(
 
 pub(super) fn decode_property_type_response<'type_info>(
     payload: &[u8],
+    codebase: &CodebaseMetadata,
     resolve: impl Fn(usize) -> Option<&'type_info TUnion>,
 ) -> Result<Option<EffectivePropertyType>, ExternalAnalyzerError> {
     let mut reader = message_reader(payload, PROPERTY_TYPE_RESPONSE)?;
@@ -1166,12 +1170,12 @@ pub(super) fn decode_property_type_response<'type_info>(
     }
 
     let read_type = if reader.read_bool("property read type presence")? {
-        Some(decode_type(&mut reader, &resolve, 0)?)
+        Some(decode_value_type(&mut reader, &resolve, codebase)?)
     } else {
         None
     };
     let write_type = if reader.read_bool("property write type presence")? {
-        Some(decode_type(&mut reader, &resolve, 0)?)
+        Some(decode_value_type(&mut reader, &resolve, codebase)?)
     } else {
         None
     };
@@ -2291,14 +2295,18 @@ fn ensure_type_depth(depth: usize) -> Result<(), ExternalAnalyzerError> {
 
 pub(super) fn decode_return_type_response<'type_info, F>(
     payload: &[u8],
+    codebase: &CodebaseMetadata,
     argument_type: F,
 ) -> Result<Option<TUnion>, ExternalAnalyzerError>
 where
     F: Fn(usize) -> Option<&'type_info TUnion>,
 {
     let mut reader = message_reader(payload, RETURN_TYPE_RESPONSE)?;
-    let result =
-        if reader.read_bool("handled flag")? { Some(decode_type(&mut reader, &argument_type, 0)?) } else { None };
+    let result = if reader.read_bool("handled flag")? {
+        Some(decode_value_type(&mut reader, &argument_type, codebase)?)
+    } else {
+        None
+    };
     reader.finish()?;
     Ok(result)
 }
@@ -2330,6 +2338,7 @@ pub(super) fn decode_throw_type_response(payload: &[u8]) -> Result<Option<WordSe
 
 pub(super) fn decode_callable_signature_response<'type_info, F>(
     payload: &[u8],
+    codebase: &CodebaseMetadata,
     request_type: F,
 ) -> Result<Option<EffectiveCallableSignature>, ExternalAnalyzerError>
 where
@@ -2371,19 +2380,19 @@ where
         };
 
         let parameter_type = if reader.read_bool("effective callable parameter type presence")? {
-            Some(Arc::new(decode_type(&mut reader, &request_type, 0)?))
+            Some(Arc::new(decode_value_type(&mut reader, &request_type, codebase)?))
         } else {
             None
         };
 
         let closure_this_type = if reader.read_bool("effective callable parameter closure-this type presence")? {
-            Some(Arc::new(decode_type(&mut reader, &request_type, 0)?))
+            Some(Arc::new(decode_value_type(&mut reader, &request_type, codebase)?))
         } else {
             None
         };
 
         let out_type = if reader.read_bool("effective callable parameter out-type presence")? {
-            Some(Arc::new(decode_type(&mut reader, &request_type, 0)?))
+            Some(Arc::new(decode_value_type(&mut reader, &request_type, codebase)?))
         } else {
             None
         };
@@ -2585,8 +2594,8 @@ where
 {
     let mut reader = message_reader(payload, TYPE_COMPARISON_REQUEST)?;
     let operation = reader.read_u8("type comparison operation")?;
-    let left = decode_type(&mut reader, &argument_type, 0)?;
-    let right = decode_type(&mut reader, &argument_type, 0)?;
+    let left = decode_value_type(&mut reader, &argument_type, codebase)?;
+    let right = decode_value_type(&mut reader, &argument_type, codebase)?;
     let result = compare_types(operation, &left, &right, codebase)?;
     reader.finish()?;
 
@@ -2612,8 +2621,8 @@ where
     writer.write_u32(count as u32);
     for _ in 0..count {
         let operation = reader.read_u8("type comparison operation")?;
-        let left = decode_type(&mut reader, &argument_type, 0)?;
-        let right = decode_type(&mut reader, &argument_type, 0)?;
+        let left = decode_value_type(&mut reader, &argument_type, codebase)?;
+        let right = decode_value_type(&mut reader, &argument_type, codebase)?;
         let result = compare_types(operation, &left, &right, codebase)?;
         writer.write_bool(result);
     }
@@ -2660,6 +2669,20 @@ where
         }
         unknown => Err(protocol(format!("unknown nested analyzer request kind {unknown}"))),
     }
+}
+
+fn decode_value_type<'type_info, F>(
+    reader: &mut PayloadReader<'_>,
+    argument_type: &F,
+    codebase: &CodebaseMetadata,
+) -> Result<TUnion, ExternalAnalyzerError>
+where
+    F: Fn(usize) -> Option<&'type_info TUnion>,
+{
+    let mut value_type = decode_type(reader, argument_type, 0)?;
+    expand_union(codebase, &mut value_type, &TypeExpansionOptions::default());
+
+    Ok(resolve_free_key_templates(value_type, codebase))
 }
 
 fn decode_type<'type_info, F>(
@@ -3478,7 +3501,7 @@ pub(super) mod testing {
         writer.write_bool(false);
         let mut payload = writer.finish();
         payload[4..8].copy_from_slice(&[0, 1, 0, 1]);
-        assert!(matches!(decode_callable_signature_response(&payload, |_| None),
+        assert!(matches!(decode_callable_signature_response(&payload, &CodebaseMetadata::new(), |_| None),
             Err(ExternalAnalyzerError::Protocol(message)) if message.contains("unsupported analyzer protocol major 1")));
         message_kind(&payload).unwrap_err();
     }
@@ -3629,10 +3652,11 @@ pub(super) mod testing {
         writer.write_u32(0);
         writer.write_u8(0b101);
 
-        let signature =
-            decode_callable_signature_response(&writer.finish(), |handle| (handle == 0).then_some(&request_type))
-                .unwrap()
-                .unwrap();
+        let signature = decode_callable_signature_response(&writer.finish(), &CodebaseMetadata::new(), |handle| {
+            (handle == 0).then_some(&request_type)
+        })
+        .unwrap()
+        .unwrap();
         assert_eq!(signature.display_name.as_ref().map(|name| name.as_bytes()), Some(b"Demo::run".as_slice()));
         assert!(!signature.allows_named_arguments);
         assert_eq!(signature.parameters.len(), 1);
@@ -3658,7 +3682,7 @@ pub(super) mod testing {
         writer.write_bool(false);
         writer.write_u8(0);
 
-        let result = decode_callable_signature_response(&writer.finish(), |_| None);
+        let result = decode_callable_signature_response(&writer.finish(), &CodebaseMetadata::new(), |_| None);
         assert!(matches!(result, Err(ExternalAnalyzerError::Protocol(message)) if message.contains("variable name")));
     }
 
@@ -3674,9 +3698,11 @@ pub(super) mod testing {
         writer.write_u8(TYPE_REFERENCE);
         writer.write_u32(0);
 
-        let property = decode_property_type_response(&writer.finish(), |handle| (handle == 0).then_some(&request_type))
-            .unwrap()
-            .unwrap();
+        let property = decode_property_type_response(&writer.finish(), &CodebaseMetadata::new(), |handle| {
+            (handle == 0).then_some(&request_type)
+        })
+        .unwrap()
+        .unwrap();
         assert_eq!(property.read_type.as_ref(), Some(&request_type));
         assert_eq!(property.write_type.as_ref(), Some(&request_type));
     }

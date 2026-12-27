@@ -85,11 +85,17 @@ function types(string $decimal, string $text, array $services, array $keyed, Clo
     Mago\confirm(rebuild($keyed), "array<K of string('a')|string('b'), array{0: K}>");
     Mago\confirm(rebuild($static), '(static-closure(int): string)');
 
+    Mago\confirm(value_of($services), 'Service');
+    Mago\confirm(value_of($keyed), "array{0: string('a')|string('b')}");
 
     if (class_exists($class)) {
         Mago\confirm(rebuild($class), 'class-or-enum-string<Service>');
     }
 
+    Mago\confirm(declared_by('takes_code'), 'int(1)|int(2)');
+    Mago\confirm(declared_by('takes_pair'), 'array{0: int, 1: int}');
+    value_of($services)->run();
+    takes_int(declared_by('takes_pair')[1]);
 
     takes_pure(rebuild(static fn(int $value): int => $value + 1));
 }

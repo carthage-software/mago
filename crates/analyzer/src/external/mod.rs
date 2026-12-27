@@ -2570,7 +2570,7 @@ where
         self.count(&self.telemetry.signature_requests);
         let response = self.exchange_provider_request(backend, &mut request, affinity, codebase, session)?;
         let result = self.decode_provider_response(|| {
-            protocol::decode_callable_signature_response(&response, |handle| {
+            protocol::decode_callable_signature_response(&response, codebase, |handle| {
                 protocol::resolve_type_handle(&request.types, handle)
             })
         })?;
@@ -2960,7 +2960,7 @@ where
             let response =
                 self.exchange_provider_request(backend, &mut request, target.affinity(), codebase, session)?;
             let result = self.decode_provider_response(|| {
-                protocol::decode_return_type_response(&response, |handle| {
+                protocol::decode_return_type_response(&response, codebase, |handle| {
                     protocol::resolve_type_handle(&request.types, handle)
                 })
             })?;
@@ -3059,7 +3059,7 @@ where
                 })?;
 
             let decode_start = self.trace_enabled.then(Instant::now);
-            let result = protocol::decode_property_type_response(&response, |handle| {
+            let result = protocol::decode_property_type_response(&response, codebase, |handle| {
                 protocol::resolve_type_handle(&request.types, handle)
             })
             .inspect_err(|_| self.record_error())?;
@@ -3991,37 +3991,49 @@ mod tests {
 
     #[test]
     fn decodes_constructed_and_lossless_reference_types() {
-        let named =
-            protocol::decode_return_type_response(&protocol::testing::named_object_response("Demo\\Service"), |_| None)
-                .expect("response should decode")
-                .expect("response should be handled");
+        let named = protocol::decode_return_type_response(
+            &protocol::testing::named_object_response("Demo\\Service"),
+            &CodebaseMetadata::new(),
+            |_| None,
+        )
+        .expect("response should decode")
+        .expect("response should be handled");
         assert_eq!(
             named.get_single_named_object().expect("type should be a named object").get_name().as_bytes(),
             b"Demo\\Service"
         );
 
         let original = mago_codex::ttype::get_literal_string(mago_word::word(b"hello"));
-        let referenced = protocol::decode_return_type_response(&protocol::testing::reference_response(0), |slot| {
-            (slot == 0).then_some(&original)
-        })
+        let referenced = protocol::decode_return_type_response(
+            &protocol::testing::reference_response(0),
+            &CodebaseMetadata::new(),
+            |slot| (slot == 0).then_some(&original),
+        )
         .expect("response should decode")
         .expect("response should be handled");
         assert_eq!(referenced.get_id(), original.get_id());
 
-        let non_negative =
-            protocol::decode_return_type_response(&protocol::testing::non_negative_int_response(), |_| None)
-                .expect("response should decode")
-                .expect("response should be handled");
+        let non_negative = protocol::decode_return_type_response(
+            &protocol::testing::non_negative_int_response(),
+            &CodebaseMetadata::new(),
+            |_| None,
+        )
+        .expect("response should decode")
+        .expect("response should be handled");
         assert!(non_negative.get_single_int().expect("type should be an integer").is_non_negative());
 
-        let non_empty =
-            protocol::decode_return_type_response(&protocol::testing::non_empty_string_response(), |_| None)
-                .expect("response should decode")
-                .expect("response should be handled");
+        let non_empty = protocol::decode_return_type_response(
+            &protocol::testing::non_empty_string_response(),
+            &CodebaseMetadata::new(),
+            |_| None,
+        )
+        .expect("response should decode")
+        .expect("response should be handled");
         assert!(non_empty.is_non_empty_string());
 
         let complete = protocol::decode_return_type_response(
             &protocol::testing::complete_non_empty_string_list_response(),
+            &CodebaseMetadata::new(),
             |_| None,
         )
         .expect("complete response should decode")
