@@ -73,8 +73,8 @@ where
     }
 
     #[inline]
-    pub(crate) fn is_at_member_identifier(&mut self) -> bool {
-        self.is_at_member_identifier_at(0)
+    pub(crate) fn is_at_adjacent(&mut self, kind: TokenKind) -> bool {
+        self.stream.is_at(kind) && !self.stream.is_preceded_by_whitespace(0)
     }
 
     #[inline]
