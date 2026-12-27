@@ -1016,9 +1016,12 @@ pub fn analyze_assignment_to_variable<'ctx, 'arena, A>(
     }
 
     if !from_docblock
-        && assigned_type.is_bool()
         && let Some(source_expression) = source_expression
-        && is_boolean_logic(source_expression, artifacts)
+        && if assigned_type.is_bool() {
+            is_boolean_logic(source_expression, artifacts)
+        } else {
+            is_asserting_call(source_expression, artifacts)
+        }
     {
         handle_assignment_with_boolean_logic(
             context,
@@ -1669,14 +1672,18 @@ fn is_boolean_logic(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) 
         Expression::Assignment(assignment) if matches!(assignment.operator, AssignmentOperator::Assign(_)) => {
             is_boolean_logic(assignment.rhs, artifacts)
         }
-        Expression::Call(call) => {
-            let span = call.span();
-            let range = (span.start.offset, span.end.offset);
-
-            artifacts.if_true_assertions.contains_key(&range) || artifacts.if_false_assertions.contains_key(&range)
-        }
-        _ => false,
+        _ => is_asserting_call(expression, artifacts),
     }
+}
+
+fn is_asserting_call(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> bool {
+    let Expression::Call(call) = unwrap_expression(expression) else {
+        return false;
+    };
+    let span = call.span();
+    let range = (span.start.offset, span.end.offset);
+
+    artifacts.if_true_assertions.contains_key(&range) || artifacts.if_false_assertions.contains_key(&range)
 }
 
 fn handle_assignment_with_boolean_logic<'ctx, 'arena, A>(
@@ -1689,11 +1696,20 @@ fn handle_assignment_with_boolean_logic<'ctx, 'arena, A>(
 ) where
     A: Arena,
 {
+    let mut source_expression = source_expression;
+    while let Expression::Assignment(Assignment { lhs, operator: AssignmentOperator::Assign(_), rhs }) =
+        unwrap_expression(source_expression)
+        && matches!(lhs, Expression::Variable(Variable::Direct(target)) if variable_id.as_bytes() == target.name)
+    {
+        source_expression = rhs;
+    }
+
+    let assertion_context = context.get_assertion_context_from_block(block_context);
     let Some(right_clauses) = get_formula(
         source_expression.span(),
         source_expression.span(),
         source_expression,
-        context.get_assertion_context_from_block(block_context),
+        assertion_context,
         artifacts,
         &context.settings.algebra_thresholds(),
         context.settings.formula_size_threshold,
@@ -1702,22 +1718,21 @@ fn handle_assignment_with_boolean_logic<'ctx, 'arena, A>(
         return;
     };
 
-    let right_clauses =
-        BlockContext::filter_clauses(context, variable_id, right_clauses.into_iter().map(Rc::new).collect(), None);
-
-    if right_clauses.is_empty() {
-        return;
-    }
-
-    let right_clauses = right_clauses.into_iter().map(Rc::unwrap_or_clone).collect::<Vec<_>>();
+    // Negate the whole condition first: `!($node->x && $y)` says nothing of `$y` once `$node` is overwritten.
     let negated_clauses = negate_or_synthesize(
         &right_clauses,
         source_expression,
-        context.get_assertion_context_from_block(block_context),
+        assertion_context,
         artifacts,
         &context.settings.algebra_thresholds(),
         context.settings.formula_size_threshold,
     );
+
+    let right_clauses =
+        BlockContext::filter_clauses(context, variable_id, right_clauses.into_iter().map(Rc::new).collect(), None)
+            .into_iter()
+            .map(Rc::unwrap_or_clone)
+            .collect::<Vec<_>>();
     let negated_clauses =
         BlockContext::filter_clauses(context, variable_id, negated_clauses.into_iter().map(Rc::new).collect(), None);
 
