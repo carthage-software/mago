@@ -36,6 +36,23 @@ where
     }
 
     pub(crate) fn parse_array_like_type(&mut self) -> Result<Type<'arena>, ParseError> {
+        let ty = self.parse_array_or_shape_type()?;
+        match &ty {
+            Type::Array(ArrayType { parameters, .. })
+            | Type::NonEmptyArray(NonEmptyArrayType { parameters, .. })
+            | Type::AssociativeArray(AssociativeArrayType { parameters, .. }) => {
+                self.report_arguments_after(2, parameters.as_ref());
+            }
+            Type::List(ListType { parameters, .. }) | Type::NonEmptyList(NonEmptyListType { parameters, .. }) => {
+                self.report_arguments_after(1, parameters.as_ref());
+            }
+            _ => {}
+        }
+
+        Ok(ty)
+    }
+
+    fn parse_array_or_shape_type(&mut self) -> Result<Type<'arena>, ParseError> {
         let next = self.stream.peek()?;
         let keyword = self.parse_keyword()?;
         let is_shape = self.is_at_shape_brace();

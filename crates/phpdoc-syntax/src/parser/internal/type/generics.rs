@@ -1,4 +1,5 @@
 use mago_allocator::Arena;
+use mago_span::HasSpan;
 use mago_syntax_core::cst::Sequence;
 
 use crate::cst::keyword::Keyword;
@@ -117,6 +118,12 @@ where
 
     /// A `<p>` or `<b>` after a space starts an HTML description, as in `@return int <p>`, not type arguments.
     pub(crate) fn is_at_html_tag(&mut self) -> bool {
+        self.stream.is_preceded_by_whitespace(0)
+            && self.stream.peek_kind(2) == Some(TokenKind::RightAngleBracket)
+            && self.is_html_tag_next()
+    }
+
+    pub(crate) fn is_html_tag_next(&mut self) -> bool {
         const HTML_TAGS: [&[u8]; 16] = [
             b"p",
             b"b",
@@ -136,11 +143,9 @@ where
             b"blockquote",
         ];
 
-        self.stream.is_preceded_by_whitespace(0)
-            && self.stream.peek_kind(2) == Some(TokenKind::RightAngleBracket)
-            && self.stream.lookahead(1).is_some_and(|token| {
-                token.kind == TokenKind::Identifier && HTML_TAGS.iter().any(|tag| token.value.eq_ignore_ascii_case(tag))
-            })
+        self.stream.lookahead(1).is_some_and(|token| {
+            token.kind == TokenKind::Identifier && HTML_TAGS.iter().any(|tag| token.value.eq_ignore_ascii_case(tag))
+        })
     }
 
     pub(crate) fn parse_generic_parameters_or_none(&mut self) -> Result<Option<GenericParameters<'arena>>, ParseError> {
@@ -148,6 +153,14 @@ where
             Ok(Some(self.parse_generic_parameters()?))
         } else {
             Ok(None)
+        }
+    }
+
+    pub(crate) fn report_arguments_after(&mut self, limit: usize, parameters: Option<&GenericParameters<'arena>>) {
+        if let Some([first, rest @ ..]) = parameters.and_then(|parameters| parameters.entries.as_slice().get(limit..)) {
+            let last = rest.last().unwrap_or(first);
+
+            self.record_error(ParseError::UnusedTypeArguments(first.span().join(last.span())));
         }
     }
 }

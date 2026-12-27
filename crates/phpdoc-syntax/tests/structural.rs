@@ -16,6 +16,7 @@ use mago_phpdoc_syntax::cst::TextSegment;
 use mago_phpdoc_syntax::cst::WhereTagValueModifier;
 use mago_phpdoc_syntax::cst::r#type::Type;
 use mago_span::HasSpan;
+use mago_span::Span;
 
 fn parse<'arena>(arena: &'arena LocalArena, source: &'arena [u8]) -> Document<'arena> {
     PHPDocParser::parse(arena, FileId::zero(), source)
@@ -810,5 +811,27 @@ fn parses_static_closures_and_callable_objects() {
         let TagValue::Var(var) = &first_tag(&document).value else { panic!("expected var for `{source}`") };
 
         assert_eq!(var.r#type.span().length() as usize, source.len());
+    }
+}
+
+#[test]
+fn reports_type_arguments_that_a_type_does_not_accept() {
+    let arena = LocalArena::new();
+    for (source, kept, unused) in [
+        ("float<0, 1.5>", "float", Some("<0, 1.5>")),
+        ("non-empty-string<3>", "non-empty-string", Some("<3>")),
+        ("array<int, string, bool>", "array<int, string, bool>", Some("bool")),
+        ("list<int, string, bool>", "list<int, string, bool>", Some("string, bool")),
+        ("array<int, string>", "array<int, string>", None),
+        ("list<int>", "list<int>", None),
+        ("string<br>", "string", None),
+    ] {
+        let comment = format!("/** @var {source} $value */");
+        let document = parse(&arena, arena.alloc_slice_copy(comment.as_bytes()));
+        let TagValue::Var(var) = &first_tag(&document).value else { panic!("expected var for `{source}`") };
+        let text = |span: Span| &comment[span.start.offset as usize..span.end.offset as usize];
+
+        assert_eq!(text(var.r#type.span()), kept);
+        assert_eq!(document.errors.first().map(|error| text(error.span())), unused);
     }
 }

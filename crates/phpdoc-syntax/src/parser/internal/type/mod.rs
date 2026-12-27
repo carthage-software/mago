@@ -1,4 +1,5 @@
 use mago_allocator::Arena;
+use mago_span::HasSpan;
 
 use crate::cst::r#type::CallableType;
 use crate::cst::r#type::CallableTypeKind;
@@ -106,6 +107,12 @@ where
             },
             _ => return Err(ParseError::UnexpectedToken(next.span_for(file_id))),
         };
+
+        if self.is_at_adjacent(TokenKind::LeftAngleBracket) && !self.is_html_tag_next() {
+            let arguments = self.parse_generic_parameters()?;
+
+            self.record_error(ParseError::UnusedTypeArguments(arguments.span()));
+        }
 
         Ok(inner)
     }
