@@ -73,6 +73,27 @@ fn bool_or_null_is_less_than(lhs: &TUnion, rhs: &TUnion) -> Option<bool> {
     }
 }
 
+/// Before PHP 8.5, a bool and an enum case have no order: `<`, `<=`, `>` and `>=` are `false`, and `<=>` is `1`.
+/// `Some(true)` when both sides are always such a pair, `Some(false)` when they may be one.
+pub fn compares_unordered_enum_and_bool(php_version: PHPVersion, lhs: &TUnion, rhs: &TUnion) -> Option<bool> {
+    fn may_be_enum(union: &TUnion) -> bool {
+        union
+            .types
+            .iter()
+            .any(|atomic| atomic.is_enum() || atomic.map_generic_parameter_constraint(may_be_enum).unwrap_or(false))
+    }
+
+    if php_version >= PHPVersion::PHP85 {
+        return None;
+    }
+
+    if (lhs.is_bool() && rhs.is_enum()) || (lhs.is_enum() && rhs.is_bool()) {
+        return Some(true);
+    }
+
+    ((lhs.has_bool() && may_be_enum(rhs)) || (may_be_enum(lhs) && rhs.has_bool())).then_some(false)
+}
+
 /// Checks if the left-hand side type is always strictly less than the right-hand side type.
 /// Returns `false` if uncertain.
 pub fn is_always_less_than(lhs: &TUnion, rhs: &TUnion) -> bool {

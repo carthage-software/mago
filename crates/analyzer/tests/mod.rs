@@ -4960,6 +4960,16 @@ test_case!(array_append_in_read_context_analyzes_the_array);
 test_case!(array_shapes_of_getdate_ini_get_all_localeconv_password_get_info);
 test_case!(pipe_into_partial_application_keeps_generics);
 test_case!(pipe_into_by_reference_parameter);
+test_case!(enum_and_bool_have_no_order_php84, {
+    let mut settings = default_test_settings();
+    settings.version = mago_php_version::PHPVersion::PHP84;
+    settings
+});
+test_case!(enum_and_bool_order_php85, {
+    let mut settings = default_test_settings();
+    settings.version = mago_php_version::PHPVersion::PHP85;
+    settings
+});
 test_case!(branch_merge_keeps_possibly_unset_variables);
 test_case!(repeated_assertion_tags_intersect);
 test_case!(assigned_condition_keeps_call_assertions);
