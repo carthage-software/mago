@@ -235,6 +235,7 @@ where
                 artifacts.set_expression_type(argument_expression, variable_type);
             }
         }
+        _ if is_pipe_input && artifacts.analyzed_pipe_input == Some(argument_expression.span()) => {}
         _ => argument_expression.analyze(context, block_context, artifacts)?,
     }
 

@@ -1,3 +1,4 @@
+use foldhash::HashMap;
 use mago_allocator::Arena;
 use mago_codex::ttype::template::TemplateResult;
 use mago_span::HasSpan;
@@ -11,6 +12,7 @@ use crate::common::synthetic::new_synthetic_piped_call;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::call::analyze_invocation_arguments_source;
 use crate::expression::call::analyze_invocation_targets;
 use crate::expression::call::function_call::resolve_targets;
 use crate::invocation::InvocationArgumentsSource;
@@ -41,6 +43,15 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Pipe<'arena> {
             return Ok(());
         }
 
+        let arguments_source = InvocationArgumentsSource::PipeInput(self);
+        if let closure @ (Expression::Closure(_) | Expression::ArrowFunction(_)) = self.callable.unparenthesized() {
+            analyze_invocation_arguments_source(context, block_context, artifacts, &arguments_source)?;
+            artifacts.analyzed_pipe_input = Some(self.input.span());
+            if let Some(input_type) = artifacts.get_expression_type(self.input).cloned() {
+                artifacts.closure_signature_hints.insert(closure.span(), (HashMap::from_iter([(0, input_type)]), None));
+            }
+        }
+
         let mut template_result = TemplateResult::default();
         let (invocation_targets, _) =
             resolve_targets(context, block_context, artifacts, self.callable, &mut template_result)?;
@@ -51,7 +62,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Pipe<'arena> {
             artifacts,
             vec![template_result; invocation_targets.len()],
             invocation_targets,
-            InvocationArgumentsSource::PipeInput(self),
+            arguments_source,
             self.span(),
             None,
             false,
@@ -59,6 +70,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Pipe<'arena> {
             false, // object_has_nullsafe_null - not applicable for pipe expressions
         );
         block_context.pipe = outer_pipe;
+        artifacts.analyzed_pipe_input = None;
 
         result
     }
