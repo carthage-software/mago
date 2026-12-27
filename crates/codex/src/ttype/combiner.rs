@@ -501,18 +501,21 @@ fn absorb_empty_array(arrays: &mut [TAtomic], overwrite_empty_array: bool) -> bo
 }
 
 fn settle_key_templates(types: &mut [TAtomic], codebase: &CodebaseMetadata) {
-    let Some(parameters) = types.iter().find_map(|atomic| match atomic {
-        TAtomic::Array(TArray::Keyed(array)) if array.get_key_template().is_some() => array.parameters.clone(),
-        _ => None,
-    }) else {
+    if !types
+        .iter()
+        .any(|atomic| matches!(atomic, TAtomic::Array(TArray::Keyed(array)) if array.get_key_template().is_some()))
+    {
         return;
-    };
+    }
 
-    let agree = types.iter().all(|atomic| match atomic {
-        TAtomic::Array(TArray::Keyed(array)) if array.parameters.as_ref() == Some(&parameters) => true,
-        TAtomic::Array(array) => array.is_empty(),
-        _ => true,
-    });
+    let arrays: Vec<_> = types
+        .iter()
+        .filter_map(|atomic| match atomic {
+            TAtomic::Array(array) => Some(array),
+            _ => None,
+        })
+        .collect();
+    let shared_parameters = TArray::get_shared_key_template(&arrays, false, codebase).map(|map| map.parameters.clone());
 
     let shared_keys = types
         .iter()
@@ -531,15 +534,16 @@ fn settle_key_templates(types: &mut [TAtomic], codebase: &CodebaseMetadata) {
             continue;
         };
 
-        if array.get_key_template().is_none() {
-            continue;
-        }
-
-        if !agree {
+        let Some(parameters) = &shared_parameters else {
             *array = array.specialize(None, codebase).into_owned();
             continue;
+        };
+
+        if array.parameters.is_none() && array.known_items.is_none() {
+            continue;
         }
 
+        array.parameters.clone_from(parameters);
         if let Some(mut known_items) = array.known_items.take() {
             array.non_empty |= known_items.values().any(|(optional, _)| !optional);
             Arc::make_mut(&mut known_items).retain(|key, _| shared_keys.contains(key));

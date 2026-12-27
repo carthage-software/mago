@@ -184,15 +184,7 @@ impl TKeyedArray {
 impl TArray {
     #[must_use]
     pub fn join_key_templates(arrays: &[&Self], renumbers: bool, codebase: &CodebaseMetadata) -> Option<Self> {
-        let map = arrays.iter().find_map(|array| match array {
-            Self::Keyed(map)
-                if map.get_key_template().is_some()
-                    && arrays.iter().all(|array| array.fits_key_template(map, renumbers, codebase)) =>
-            {
-                Some(map)
-            }
-            _ => None,
-        })?;
+        let map = Self::get_shared_key_template(arrays, renumbers, codebase)?;
 
         let get_item_type = |key: &ArrayKey| {
             map.specialize(Some(&key.to_union()), codebase)
@@ -227,6 +219,22 @@ impl TArray {
             known_items: (!known_items.is_empty()).then(|| known_items.into()),
             ..map.clone()
         }))
+    }
+
+    pub(in crate::ttype) fn get_shared_key_template<'array>(
+        arrays: &[&'array Self],
+        renumbers: bool,
+        codebase: &CodebaseMetadata,
+    ) -> Option<&'array TKeyedArray> {
+        arrays.iter().find_map(|array| match array {
+            Self::Keyed(map)
+                if map.get_key_template().is_some()
+                    && arrays.iter().all(|array| array.fits_key_template(map, renumbers, codebase)) =>
+            {
+                Some(map)
+            }
+            _ => None,
+        })
     }
 
     fn fits_key_template(&self, map: &TKeyedArray, renumbers: bool, codebase: &CodebaseMetadata) -> bool {

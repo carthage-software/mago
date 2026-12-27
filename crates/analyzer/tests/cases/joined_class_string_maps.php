@@ -74,6 +74,33 @@ final class Container
         );
     }
 
+    /** @param array<class-string<Service>, Service> $services */
+    public function either(self $other, bool $first, Mailer $mailer, Cache $cache, array $services): void
+    {
+        \Mago\confirm(
+            $first ? $this->services : [Mailer::class => $mailer],
+            'class-string-map<T of JoinedClassStringMaps\Service, T>',
+        );
+        \Mago\confirm($first ? $this->services : $other->logs, 'class-string-map<T of JoinedClassStringMaps\Service, T>');
+        \Mago\confirm(
+            $first ? $this->services : $services,
+            'array<class-string<JoinedClassStringMaps\Service>, JoinedClassStringMaps\Service>',
+        );
+
+        $services = $this->services;
+        if ($first) {
+            $services = [Mailer::class => $mailer, Cache::class => $cache];
+        } else {
+            $services[Mailer::class] = $mailer;
+        }
+
+        \Mago\confirm($services[Mailer::class], 'JoinedClassStringMaps\Mailer');
+        \Mago\confirm($services[Cache::class] ?? null, 'JoinedClassStringMaps\Cache|null');
+
+        $this->services = $other->services ?: [Mailer::class => $mailer];
+        $this->services = $first ? $other->services : [Mailer::class => $cache]; // @mago-expect analysis:invalid-property-assignment-value
+    }
+
     public function renumber(self $other): void
     {
         \Mago\confirm(
