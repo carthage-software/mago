@@ -664,6 +664,10 @@ fn numeric_string_literals_as_numbers(union: &TUnion) -> Option<TUnion> {
         .types
         .iter()
         .map(|atomic| {
+            if matches!(atomic, TAtomic::Scalar(TScalar::String(string)) if string.is_decimal_int == Some(true)) {
+                return Some(TAtomic::Scalar(TScalar::int()));
+            }
+
             let value = atomic.get_literal_string_value().filter(|value| str_is_numeric_bytes(value))?;
             let value = std::str::from_utf8(value).ok()?.trim_ascii();
 

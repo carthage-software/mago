@@ -11,6 +11,7 @@ use crate::metadata::class_like::ClassLikeMetadata;
 use crate::misc::GenericParent;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::array::TArray;
+use crate::ttype::atomic::array::key::ArrayKey;
 use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::array::list::TList;
 use crate::ttype::atomic::derived::TDerived;
@@ -365,16 +366,49 @@ pub fn get_int() -> TUnion {
 /// non-literal `numeric-string` key may also be an `int`.
 #[must_use]
 pub fn widen_numeric_string_key(key: &TUnion) -> Option<TUnion> {
+    let integers = integer_string_keys_as_int(key);
+    let key = integers.as_ref().unwrap_or(key);
     let has_numeric_string = key.types.iter().any(|atomic| {
-        matches!(atomic, TAtomic::Scalar(TScalar::String(string)) if string.is_numeric && string.literal.is_none())
+        matches!(
+            atomic,
+            TAtomic::Scalar(TScalar::String(string))
+                if string.is_numeric && string.literal.is_none() && string.is_decimal_int.is_none()
+        )
     });
 
     if !has_numeric_string || key.types.contains(INT_ATOMIC) {
-        return None;
+        return integers;
     }
 
     let mut types = key.types.to_vec();
     types.push(INT_ATOMIC.clone());
+
+    Some(key.clone_with_types(types))
+}
+
+#[must_use]
+pub fn integer_string_keys_as_int(key: &TUnion) -> Option<TUnion> {
+    let as_int = |atomic: &TAtomic| match atomic {
+        TAtomic::Scalar(TScalar::String(string)) if string.get_decimal_int() == Some(true) => {
+            Some(match atomic.to_array_key() {
+                Some(ArrayKey::Integer(value)) => TAtomic::Scalar(TScalar::literal_int(value)),
+                _ => INT_ATOMIC.clone(),
+            })
+        }
+        _ => None,
+    };
+
+    if !key.types.iter().any(|atomic| as_int(atomic).is_some()) {
+        return None;
+    }
+
+    let mut types = Vec::with_capacity(key.types.len());
+    for atomic in key.types.iter() {
+        let atomic = as_int(atomic).unwrap_or_else(|| atomic.clone());
+        if !types.contains(&atomic) {
+            types.push(atomic);
+        }
+    }
 
     Some(key.clone_with_types(types))
 }
@@ -1492,11 +1526,16 @@ fn intersect_atomic_types(
             return None;
         }
 
+        if s1.get_decimal_int().zip(s2.get_decimal_int()).is_some_and(|(left, right)| left != right) {
+            return None;
+        }
+
         let combined = TAtomic::Scalar(TScalar::String(TString {
             is_numeric: s1.is_numeric || s2.is_numeric,
             is_truthy: s1.is_truthy || s2.is_truthy,
             is_non_empty: s1.is_non_empty || s2.is_non_empty,
             is_callable: false,
+            is_decimal_int: s1.is_decimal_int.or(s2.is_decimal_int),
             casing: match (s1.casing, s2.casing) {
                 (TStringCasing::Lowercase, TStringCasing::Lowercase) => TStringCasing::Lowercase,
                 (TStringCasing::Uppercase, TStringCasing::Uppercase) => TStringCasing::Uppercase,

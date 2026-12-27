@@ -9,10 +9,12 @@ use crate::ttype::atomic::array::key::ArrayKey;
 use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::scalar::TScalar;
 use crate::ttype::atomic::scalar::int::TInteger;
+use crate::ttype::atomic::scalar::string::TString;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
 use crate::ttype::get_arraykey;
 use crate::ttype::get_never;
+use crate::ttype::shared::INT_ATOMIC;
 use crate::ttype::union::TUnion;
 use crate::ttype::wrap_atomic;
 
@@ -264,6 +266,7 @@ pub(crate) fn is_array_contained_by_array(
     }
 
     if let (Some(input_key_type), Some(container_key_type)) = (input_key_type, container_key_type)
+        && !holds_every_array_key(&container_key_type)
         && !union_comparator::is_contained_by(
             codebase,
             &as_array_key_type(&input_key_type),
@@ -312,6 +315,13 @@ fn as_array_key_type(key_type: &TUnion) -> Cow<'_, TUnion> {
     }
 
     Cow::Owned(key_type)
+}
+
+fn holds_every_array_key(key_type: &TUnion) -> bool {
+    key_type.types.contains(INT_ATOMIC)
+        && key_type.types.iter().any(
+            |atomic| matches!(atomic, TAtomic::Scalar(TScalar::String(string)) if *string == TString::non_decimal_int()),
+        )
 }
 
 fn entry_is_contained_by(

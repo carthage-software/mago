@@ -440,6 +440,8 @@ pub fn get_union_from_type(
         Type::LowercaseCallableString(_) => get_string_with_props(false, false, false, true, TStringCasing::Lowercase),
         Type::UppercaseCallableString(_) => get_string_with_props(false, false, false, true, TStringCasing::Uppercase),
         Type::NumericString(_) => get_numeric_string(),
+        Type::DecimalIntString(_) => wrap_atomic(TAtomic::Scalar(TScalar::decimal_int_string())),
+        Type::NonDecimalIntString(_) => wrap_atomic(TAtomic::Scalar(TScalar::non_decimal_int_string())),
         Type::NonEmptyString(_) => get_non_empty_string(),
         Type::TruthyString(_) | Type::NonFalsyString(_) => get_truthy_string(),
         Type::UnspecifiedLiteralString(_) => get_unspecified_literal_string(),
@@ -1226,26 +1228,6 @@ fn get_reference_from_kind(
     }
 }
 
-/// PHP stores a decimal integer string key such as `'123'` as the integer `123`.
-fn normalize_numeric_string_keys(key: TUnion) -> TUnion {
-    if !key.types.iter().any(|atomic| matches!(atomic.to_array_key(), Some(ArrayKey::Integer(_))) && atomic.is_string())
-    {
-        return key;
-    }
-
-    key.clone_with_types(
-        key.types
-            .iter()
-            .map(|atomic| match atomic.to_array_key() {
-                Some(ArrayKey::Integer(integer)) if atomic.is_string() => {
-                    TAtomic::Scalar(TScalar::literal_int(integer))
-                }
-                _ => atomic.clone(),
-            })
-            .collect(),
-    )
-}
-
 #[inline]
 fn get_array_type<'src>(
     mut key: Option<&'src Type<'src>>,
@@ -1264,7 +1246,8 @@ fn get_array_type<'src>(
             if matches!(k, Type::Mixed(_)) {
                 get_arraykey()
             } else {
-                normalize_numeric_string_keys(get_union_from_type(k, scope, type_context, classname)?)
+                let key = get_union_from_type(k, scope, type_context, classname)?;
+                integer_string_keys_as_int(&key).unwrap_or(key)
             }
         } else {
             get_arraykey()

@@ -171,6 +171,8 @@ where
             TypeKeyword::LowercaseCallableString => Type::LowercaseCallableString(self.parse_keyword()?),
             TypeKeyword::UppercaseCallableString => Type::UppercaseCallableString(self.parse_keyword()?),
             TypeKeyword::NumericString => Type::NumericString(self.parse_keyword()?),
+            TypeKeyword::DecimalIntString => Type::DecimalIntString(self.parse_keyword()?),
+            TypeKeyword::NonDecimalIntString => Type::NonDecimalIntString(self.parse_keyword()?),
             TypeKeyword::NonEmptyString => Type::NonEmptyString(self.parse_keyword()?),
             TypeKeyword::NonEmptyLowercaseString => Type::NonEmptyLowercaseString(self.parse_keyword()?),
             TypeKeyword::LowercaseString => Type::LowercaseString(self.parse_keyword()?),

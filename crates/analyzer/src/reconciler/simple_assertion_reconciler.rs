@@ -270,6 +270,7 @@ where
                     str.is_numeric,
                     str.is_callable,
                     str.casing,
+                    str.is_decimal_int,
                 ));
             }
             TAtomic::Scalar(TScalar::Bool(bool)) => {
@@ -1240,13 +1241,24 @@ fn intersect_string<A>(
     is_numeric: bool,
     is_callable: bool,
     casing: TStringCasing,
+    is_decimal_int: Option<bool>,
 ) -> TUnion
 where
     A: Arena,
 {
     let mut acceptable_types = Vec::new();
     let mut did_remove_type = false;
-    let asserted_type = get_string_with_props(is_numeric, is_truthy, is_non_empty, is_callable, casing);
+    let with_decimal_int = |mut string: TUnion| {
+        if is_decimal_int.is_some()
+            && let [TAtomic::Scalar(TScalar::String(string))] = string.types.to_mut().as_mut_slice()
+        {
+            string.is_decimal_int = is_decimal_int;
+        }
+
+        string
+    };
+    let asserted_type =
+        with_decimal_int(get_string_with_props(is_numeric, is_truthy, is_non_empty, is_callable, casing));
 
     for atomic in existing_var_type.types.as_ref() {
         match atomic {
@@ -1264,7 +1276,12 @@ where
                     continue;
                 }
 
-                if (is_callable && existing_string.is_numeric) || (is_numeric && existing_string.is_callable) {
+                if (is_callable && existing_string.is_numeric)
+                    || (is_numeric && existing_string.is_callable)
+                    || is_decimal_int
+                        .zip(existing_string.get_decimal_int())
+                        .is_some_and(|(asserted, existing)| asserted != existing)
+                {
                     did_remove_type = true;
                     continue;
                 }
@@ -1272,6 +1289,7 @@ where
                 if (is_numeric && !existing_string.is_numeric)
                     || (is_truthy && !existing_string.is_truthy)
                     || (is_non_empty && !existing_string.is_non_empty)
+                    || (is_decimal_int.is_some() && existing_string.is_decimal_int.is_none())
                 {
                     did_remove_type = true;
                 }
@@ -1291,6 +1309,7 @@ where
 
                 if let TAtomic::Scalar(TScalar::String(narrowed_string)) = &mut narrowed {
                     narrowed_string.literal = existing_string.literal;
+                    narrowed_string.is_decimal_int = is_decimal_int.or(existing_string.is_decimal_int);
                 }
 
                 acceptable_types.push(narrowed);
@@ -1305,7 +1324,8 @@ where
                 did_remove_type = true;
                 if !is_callable {
                     acceptable_types.push(
-                        get_string_with_props(true, is_truthy, is_non_empty, is_callable, casing).get_single_owned(),
+                        with_decimal_int(get_string_with_props(true, is_truthy, is_non_empty, is_callable, casing))
+                            .get_single_owned(),
                     );
                 }
             }
@@ -1314,7 +1334,7 @@ where
 
                 if let Some(atomic) = map_generic_constraint_or_else(
                     generic_parameter,
-                    || get_string_with_props(is_numeric, is_truthy, is_non_empty, is_callable, casing),
+                    || asserted_type.clone(),
                     |constraint| {
                         intersect_string(
                             context,
@@ -1329,6 +1349,7 @@ where
                             is_numeric,
                             is_callable,
                             casing,
+                            is_decimal_int,
                         )
                     },
                 ) {
@@ -1364,6 +1385,7 @@ where
                     is_numeric,
                     is_callable,
                     casing,
+                    is_decimal_int,
                 );
                 if !new_base.is_never() {
                     if &new_base == intersection.get_base_type() {

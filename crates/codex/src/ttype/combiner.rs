@@ -1438,6 +1438,8 @@ fn scrape_type_properties(
                     let lit_value = lit_atom.as_bytes();
                     let is_incompatible = existing_string_type.is_callable
                         || (existing_string_type.is_numeric && !str_is_numeric(lit_value))
+                        || (existing_string_type.is_decimal_int.is_some()
+                            && existing_string_type.is_decimal_int != string_scalar.get_decimal_int())
                         || (existing_string_type.is_truthy && (lit_value.is_empty() || lit_value == b"0"))
                         || (existing_string_type.is_non_empty && lit_value.is_empty())
                         || (existing_string_type.is_lowercase() && lit_value.iter().any(u8::is_ascii_uppercase))
@@ -1476,6 +1478,8 @@ fn scrape_type_properties(
                 // A literal may not name a function, so a `callable-string` does not take it in.
                 if string_scalar.is_callable
                     || (string_scalar.is_numeric && !str_is_numeric(value_bytes))
+                    || (string_scalar.is_decimal_int.is_some()
+                        && string_scalar.is_decimal_int != TString::known_literal(*value).get_decimal_int())
                     || (string_scalar.is_truthy && (value_bytes.is_empty() || value_bytes == b"0"))
                     || (string_scalar.is_non_empty && value_bytes.is_empty())
                     || (string_scalar.is_lowercase() && value_bytes.iter().any(u8::is_ascii_uppercase))
@@ -1928,6 +1932,10 @@ fn combine_string_scalars(s1: &TString, s2: TString) -> TString {
         is_non_empty: s1.is_non_empty && s2.is_non_empty,
         is_callable: s1.is_callable && s2.is_callable,
         casing,
+        is_decimal_int: s1
+            .is_decimal_int
+            .or(s2.is_decimal_int)
+            .filter(|_| s1.get_decimal_int() == s2.get_decimal_int()),
     }
 }
 

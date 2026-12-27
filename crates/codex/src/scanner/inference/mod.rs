@@ -148,6 +148,7 @@ pub fn get_platform_constant_type(name: &[u8], php_version: PHPVersion) -> Optio
                 is_non_empty: true,
                 is_callable: false,
                 casing: TStringCasing::Lowercase,
+                is_decimal_int: None,
             })),
             TAtomic::Scalar(TScalar::String(TString {
                 literal: Some(TStringLiteral::Value(word("\\"))),
@@ -156,6 +157,7 @@ pub fn get_platform_constant_type(name: &[u8], php_version: PHPVersion) -> Optio
                 is_non_empty: true,
                 is_callable: false,
                 casing: TStringCasing::Lowercase,
+                is_decimal_int: None,
             })),
         ]
     });

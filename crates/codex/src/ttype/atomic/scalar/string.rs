@@ -3,6 +3,7 @@ use mago_word::concat_word;
 use mago_word::word;
 
 use crate::ttype::TType;
+use crate::ttype::atomic::array::key::ArrayKey;
 use crate::utils::str_is_numeric;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -39,6 +40,8 @@ pub struct TString {
     pub is_callable: bool,
     /// What is the casing of this string? This is tracked separately from literal value to allow for non-literal strings that are known to be lowercase or uppercase.
     pub casing: TStringCasing,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub is_decimal_int: Option<bool>,
 }
 
 impl TStringLiteral {
@@ -88,7 +91,7 @@ impl TString {
     ) -> Self {
         is_non_empty |= is_numeric || is_truthy || is_callable;
 
-        Self { literal, is_numeric, is_truthy, is_non_empty, is_callable, casing }
+        Self { literal, is_numeric, is_truthy, is_non_empty, is_callable, casing, is_decimal_int: None }
     }
 
     /// Creates an instance representing the general `string` type (not known literal, no guaranteed props).
@@ -110,6 +113,27 @@ impl TString {
     #[must_use]
     pub const fn numeric() -> Self {
         Self::new(None, true, false, true, false, TStringCasing::Unspecified)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn decimal_int() -> Self {
+        Self::numeric().with_decimal_int(true)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn non_decimal_int() -> Self {
+        Self::general().with_decimal_int(false)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn with_decimal_int(mut self, is_decimal_int: bool) -> Self {
+        self.is_decimal_int = Some(is_decimal_int);
+        self.is_numeric |= is_decimal_int;
+        self.is_non_empty |= is_decimal_int;
+        self
     }
 
     /// Creates a lowercase string instance.
@@ -272,6 +296,16 @@ impl TString {
         self.is_numeric
     }
 
+    #[inline]
+    #[must_use]
+    pub fn get_decimal_int(&self) -> Option<bool> {
+        match self.literal {
+            Some(TStringLiteral::Value(value)) => Some(matches!(ArrayKey::from_string(value), ArrayKey::Integer(_))),
+            _ if self.is_callable => Some(false),
+            _ => self.is_decimal_int,
+        }
+    }
+
     /// Checks if the string is guaranteed to be truthy (non-empty and not "0").
     #[inline]
     #[must_use]
@@ -341,6 +375,7 @@ impl TString {
                     && !self.is_truthy
                     && !self.is_non_empty
                     && matches!(self.casing, TStringCasing::Unspecified)
+                    && self.is_decimal_int.is_none()
             }
         }
     }
@@ -382,20 +417,28 @@ impl TString {
             _ => return None,
         };
 
+        let is_decimal_int = match (self.get_decimal_int(), other.get_decimal_int()) {
+            (Some(left), Some(right)) if left != right => return None,
+            _ => self.is_decimal_int.or(other.is_decimal_int),
+        };
+
         let literal = if self.is_literal_origin() || other.is_literal_origin() {
             Some(TStringLiteral::Unspecified)
         } else {
             None
         };
 
-        Some(Self::new(
-            literal,
-            is_numeric,
-            self.is_truthy || other.is_truthy,
-            self.is_non_empty || other.is_non_empty,
-            is_callable,
-            casing,
-        ))
+        Some(Self {
+            is_decimal_int,
+            ..Self::new(
+                literal,
+                is_numeric,
+                self.is_truthy || other.is_truthy,
+                self.is_non_empty || other.is_non_empty,
+                is_callable,
+                casing,
+            )
+        })
     }
 
     fn satisfies_guarantees_of(&self, other: &Self) -> bool {
@@ -403,6 +446,7 @@ impl TString {
             && (!other.is_truthy || self.is_truthy)
             && (!other.is_non_empty || self.is_non_empty)
             && (!other.is_callable || self.is_callable)
+            && other.is_decimal_int.is_none_or(|is_decimal_int| self.get_decimal_int() == Some(is_decimal_int))
             && match other.casing {
                 TStringCasing::Unspecified => true,
                 TStringCasing::Lowercase => self.is_lowercase(),
@@ -419,6 +463,7 @@ impl TString {
             is_non_empty: true, // Numeric strings are always non-empty
             is_callable: self.is_callable,
             casing: self.casing,
+            is_decimal_int: self.is_decimal_int,
         }
     }
 }
@@ -442,8 +487,16 @@ impl TType for TString {
             });
         }
 
+        let decimal_infix: &[u8] = match self.is_decimal_int {
+            Some(true) => b"decimal-int-",
+            Some(false) => b"non-decimal-int-",
+            None => b"",
+        };
+
         let stem: &[u8] = if self.is_truthy {
-            if self.is_numeric {
+            if self.is_decimal_int == Some(true) {
+                b"truthy-"
+            } else if self.is_numeric {
                 b"truthy-numeric-"
             } else {
                 match self.casing {
@@ -452,6 +505,8 @@ impl TType for TString {
                     TStringCasing::Unspecified => b"truthy-",
                 }
             }
+        } else if self.is_decimal_int == Some(true) {
+            b""
         } else if self.is_numeric {
             b"numeric-"
         } else if self.is_non_empty {
@@ -468,7 +523,7 @@ impl TType for TString {
             }
         };
 
-        concat_word!(stem, literal_infix, b"string")
+        concat_word!(stem, decimal_infix, literal_infix, b"string")
     }
 }
 

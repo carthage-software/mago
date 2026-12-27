@@ -455,6 +455,8 @@ fn is_contained_by_atomic(
                     && !container_string.is_truthy
                     && (!container_string.is_numeric || input_string.is_numeric)
                     && (!container_string.is_callable || input_string.is_callable)
+                    && (container_string.is_decimal_int.is_none()
+                        || container_string.is_decimal_int == input_string.is_decimal_int)
                     && (container_string.casing.is_unspecified() || container_string.casing == input_string.casing))
         })
     {

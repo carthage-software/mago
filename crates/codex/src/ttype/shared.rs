@@ -184,6 +184,7 @@ pub static EMPTY_STRING_ATOMIC: LazyLock<TAtomic> = LazyLock::new(|| {
         is_non_empty: false,
         is_callable: false,
         casing: TStringCasing::Unspecified,
+        is_decimal_int: None,
     }))
 });
 /// A static `TAtomic` representing a `literal-string` where the value is unknown.

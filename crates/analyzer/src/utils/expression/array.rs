@@ -49,6 +49,7 @@ use mago_codex::ttype::get_null;
 use mago_codex::ttype::get_specialized_template_type;
 use mago_codex::ttype::get_string;
 use mago_codex::ttype::get_undefined_null;
+use mago_codex::ttype::integer_string_keys_as_int;
 use mago_codex::ttype::intersect_read_types;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
@@ -862,29 +863,7 @@ fn can_throw_as_offset(index_type: &TUnion) -> bool {
 }
 
 fn with_integer_string_keys(index_type: &TUnion) -> Cow<'_, TUnion> {
-    let is_integer_string_key = |atomic: &TAtomic| {
-        matches!(atomic, TAtomic::Scalar(TScalar::String(_)))
-            && matches!(atomic.to_array_key(), Some(ArrayKey::Integer(_)))
-    };
-
-    if !index_type.types.iter().any(is_integer_string_key) {
-        return Cow::Borrowed(index_type);
-    }
-
-    Cow::Owned(
-        index_type.clone_with_types(
-            index_type
-                .types
-                .iter()
-                .map(|atomic| match atomic.to_array_key() {
-                    Some(ArrayKey::Integer(value)) if is_integer_string_key(atomic) => {
-                        TAtomic::Scalar(TScalar::literal_int(value))
-                    }
-                    _ => atomic.clone(),
-                })
-                .collect(),
-        ),
-    )
+    integer_string_keys_as_int(index_type).map_or(Cow::Borrowed(index_type), Cow::Owned)
 }
 
 fn is_key_type_reachable_by_index<A>(context: &Context<'_, '_, A>, key_type: &TUnion, index_type: &TUnion) -> bool

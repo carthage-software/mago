@@ -137,7 +137,10 @@ where
             Type::UppercaseCallableString(_) => {
                 self.string(ty.span(), Some(StringCasing::Uppercase), None, false, false, false, true)
             }
-            Type::NumericString(_) => self.string(ty.span(), None, None, false, true, false, false),
+            Type::NonDecimalIntString(_) => self.string(ty.span(), None, None, false, false, false, false),
+            Type::NumericString(_) | Type::DecimalIntString(_) => {
+                self.string(ty.span(), None, None, false, true, false, false)
+            }
             Type::NonEmptyString(_) => self.string(ty.span(), None, None, true, false, false, false),
             Type::NonEmptyLowercaseString(_) => {
                 self.string(ty.span(), Some(StringCasing::Lowercase), None, true, false, false, false)
