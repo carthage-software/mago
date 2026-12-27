@@ -12,6 +12,7 @@ use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::conditional::TConditional;
 use mago_codex::ttype::atomic::derived::TDerived;
+use mago_codex::ttype::atomic::derived::intersection::TDerivedIntersection;
 use mago_codex::ttype::atomic::mixed::TMixed;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::reference::TReference;
@@ -578,13 +579,20 @@ fn resolve_derived<'ctx, 'arena, A>(
             let resolved_base =
                 resolve_union(context, invocation, template_result, parameters, intersection.get_base_type().clone());
             *intersection.get_base_type_mut() = resolved_base;
-            resolve_intersection_types(
-                context,
-                invocation,
-                template_result,
-                parameters,
-                intersection.get_intersection_types_mut(),
-            );
+            for member in intersection.get_intersection_types_mut().into_iter().flatten() {
+                let resolved = resolve_union(
+                    context,
+                    invocation,
+                    template_result,
+                    parameters,
+                    TUnion::from_atomic(member.clone()),
+                );
+                *member = if resolved.is_single() {
+                    resolved.get_single_owned()
+                } else {
+                    TAtomic::Derived(TDerived::Intersection(TDerivedIntersection::new(resolved)))
+                };
+            }
         }
     }
 }

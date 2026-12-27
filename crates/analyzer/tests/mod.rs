@@ -4960,6 +4960,7 @@ test_case!(array_append_in_read_context_analyzes_the_array);
 test_case!(array_shapes_of_getdate_ini_get_all_localeconv_password_get_info);
 test_case!(pipe_into_partial_application_keeps_generics);
 test_case!(pipe_into_by_reference_parameter);
+test_case!(repeated_assertion_tags_intersect);
 test_case!(assigned_condition_keeps_call_assertions);
 test_case!(union_receiver_assertions_keep_the_other_branch);
 test_case!(intersected_shapes_and_invokable_callable);

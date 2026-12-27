@@ -65,7 +65,10 @@ use crate::scanner::ttype::merge_return_type_with_native;
 use crate::scanner::ttype::merge_type_preserving_nullability;
 use crate::scanner::typing_error_issue;
 use crate::scanner::version_claim::evaluate_version_attributes;
+use crate::ttype::TType;
 use crate::ttype::atomic::TAtomic;
+use crate::ttype::atomic::derived::TDerived;
+use crate::ttype::atomic::derived::intersection::TDerivedIntersection;
 use crate::ttype::atomic::mixed::TMixed;
 use crate::ttype::atomic::reference::TReference;
 use crate::ttype::builder;
@@ -75,6 +78,7 @@ use crate::ttype::get_mixed;
 use crate::ttype::get_string;
 use crate::ttype::resolution::TypeResolutionContext;
 use crate::ttype::template::GenericTemplate;
+use crate::ttype::union::TUnion;
 use crate::visibility::Visibility;
 use mago_database::file::FileType;
 
@@ -887,9 +891,7 @@ fn scan_function_like_docblock<A>(
             _ => &mut metadata.assertions,
         };
 
-        for assertion in assertions {
-            bucket.entry(assertion_subject).or_default().push(assertion);
-        }
+        add_tag_assertions(bucket.entry(assertion_subject).or_default(), assertions);
     }
 
     metadata.type_resolution_context = Some(type_context);
@@ -1051,6 +1053,39 @@ fn parse_assertions_from_tag(
     }
 
     assertions
+}
+
+/// Every tag of a subject holds, while the types inside one tag are alternatives, so types from two tags intersect.
+fn add_tag_assertions(existing: &mut Vec<Assertion>, mut assertions: Vec<Assertion>) {
+    let asserts_type = |assertion: &Assertion| matches!(assertion, Assertion::IsType(_) | Assertion::IsIdentical(_));
+    let asserted_types = |assertions: &[Assertion]| -> Vec<TAtomic> {
+        assertions.iter().filter(|a| asserts_type(a)).filter_map(Assertion::get_type).cloned().collect()
+    };
+
+    let existing_types = asserted_types(existing);
+    let types = asserted_types(&assertions);
+    if existing_types.is_empty() || types.is_empty() {
+        existing.extend(assertions);
+        return;
+    }
+
+    let is_equality = existing.iter().chain(&assertions).any(|a| matches!(a, Assertion::IsIdentical(_)));
+    existing.retain(|assertion| !asserts_type(assertion));
+    assertions.retain(|assertion| !asserts_type(assertion));
+    existing.append(&mut assertions);
+
+    let types = if existing_types == types {
+        types
+    } else {
+        let mut intersection = TDerivedIntersection::new(TUnion::from_vec(existing_types));
+        intersection.add_intersection_type(TAtomic::Derived(TDerived::Intersection(TDerivedIntersection::new(
+            TUnion::from_vec(types),
+        ))));
+
+        vec![TAtomic::Derived(TDerived::Intersection(intersection))]
+    };
+
+    existing.extend(types.into_iter().map(if is_equality { Assertion::IsIdentical } else { Assertion::IsType }));
 }
 
 /// `truthy` and `falsy` inside an asserted union are the truthiness keywords, not class names.

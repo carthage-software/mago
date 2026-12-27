@@ -2453,7 +2453,14 @@ where
                             add_and_assertion(&mut new_variable_possibilities, assertion);
                         }
                     } else {
-                        add_and_clause(&mut new_variable_possibilities, &resolved_or_clause);
+                        let (exclusions, alternatives): (Vec<_>, Vec<_>) =
+                            resolved_or_clause.into_iter().partition(|assertion| {
+                                matches!(assertion, Assertion::IsNotType(_) | Assertion::IsNotIdentical(_))
+                            });
+                        add_and_clause(&mut new_variable_possibilities, &alternatives);
+                        for exclusion in exclusions {
+                            add_and_assertion(&mut new_variable_possibilities, exclusion);
+                        }
                     }
                 }
 

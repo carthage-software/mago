@@ -539,7 +539,24 @@ fn expand_derived_intersection(
                 if !result.add_intersection_type(additional.clone()) {
                     result = additional.clone();
                     if !result.add_intersection_type(base.clone()) {
-                        return vec![TAtomic::Derived(TDerived::Intersection(intersection.clone()))];
+                        let Some(narrowed) = crate::ttype::intersect_union_types(
+                            &TUnion::from_atomic(base.clone()),
+                            &TUnion::from_atomic(additional.clone()),
+                            codebase,
+                        ) else {
+                            let is_concrete = |atomic: &TAtomic| {
+                                matches!(
+                                    atomic,
+                                    TAtomic::Scalar(_) | TAtomic::Null | TAtomic::Array(_) | TAtomic::Object(_)
+                                )
+                            };
+                            if is_concrete(base) && is_concrete(additional) {
+                                continue;
+                            }
+                            return vec![TAtomic::Derived(TDerived::Intersection(intersection.clone()))];
+                        };
+                        next_results.extend(narrowed.types.into_owned());
+                        continue;
                     }
                 }
 
@@ -549,7 +566,7 @@ fn expand_derived_intersection(
         results = next_results;
     }
 
-    results
+    if results.is_empty() { vec![TAtomic::Never] } else { results }
 }
 
 /// Resolves a `ClassLikeConstant` array key to its concrete `Integer` or `String` value.
