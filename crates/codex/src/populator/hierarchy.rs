@@ -186,6 +186,17 @@ fn populate_class_like_metadata(
             if !property_metadata.flags.is_static() {
                 property_metadata.flags |= MetadataFlags::READONLY;
                 property_metadata.flags.set(MetadataFlags::DOCBLOCK_READONLY, false);
+                property_metadata.flags.set(MetadataFlags::ALLOWS_PRIVATE_MUTATION, false);
+            }
+        }
+    } else if metadata.flags.is_docblock_readonly() {
+        for (name, property_metadata) in &mut metadata.properties {
+            if !property_metadata.flags.is_static()
+                && !property_metadata.flags.is_readonly()
+                && property_metadata.hooks.is_empty()
+                && metadata.declaring_property_ids.get(name) == Some(&metadata.name)
+            {
+                property_metadata.flags |= MetadataFlags::READONLY | MetadataFlags::DOCBLOCK_READONLY;
             }
         }
     }

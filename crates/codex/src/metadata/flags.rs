@@ -58,6 +58,7 @@ impl MetadataFlags {
     pub const PUBLIC_SET: MetadataFlags = MetadataFlags(1 << 47);
     pub const ONLY_ASSIGNS_PROPERTIES: MetadataFlags = MetadataFlags(1 << 48);
     pub const DOCBLOCK_READONLY: MetadataFlags = MetadataFlags(1 << 49);
+    pub const ALLOWS_PRIVATE_MUTATION: MetadataFlags = MetadataFlags(1 << 50);
 }
 
 impl MetadataFlags {
@@ -212,6 +213,18 @@ impl MetadataFlags {
     #[must_use]
     pub const fn is_native_readonly(self) -> bool {
         self.is_readonly() && !self.is_docblock_readonly()
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn allows_private_mutation(self) -> bool {
+        self.contains(Self::ALLOWS_PRIVATE_MUTATION)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn keeps_its_value(self) -> bool {
+        self.is_readonly() && !self.allows_private_mutation()
     }
 
     #[inline]

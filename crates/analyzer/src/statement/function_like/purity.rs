@@ -220,7 +220,7 @@ where
         object_type.types.iter().all(|atomic| !atomic.is_mixed())
             && every_class(object_type, &mut |class| {
                 class.is_some_and(|class| match codebase.get_declaring_property(class.as_bytes(), name.as_bytes()) {
-                    Some(property) => property.hooks.is_empty() && (!is_captured || property.flags.is_readonly()),
+                    Some(property) => property.hooks.is_empty() && (!is_captured || property.flags.keeps_its_value()),
                     None => !is_captured && codebase.get_declaring_method(class.as_bytes(), b"__get").is_none(),
                 })
             })

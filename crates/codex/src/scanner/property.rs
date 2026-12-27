@@ -616,10 +616,18 @@ fn update_property_metadata_from_docblock(
         }
 
         match &tag.value {
-            TagValue::Readonly(_) if !property_metadata.flags.is_readonly() => {
+            TagValue::Readonly(_) | TagValue::Immutable(_) | TagValue::ReadonlyAllowPrivateMutation(_)
+                if !property_metadata.flags.is_readonly() =>
+            {
                 property_metadata.flags |= MetadataFlags::READONLY | MetadataFlags::DOCBLOCK_READONLY;
             }
             _ => {}
+        }
+
+        if matches!(tag.value, TagValue::AllowPrivateMutation(_) | TagValue::ReadonlyAllowPrivateMutation(_))
+            && !property_metadata.flags.is_native_readonly()
+        {
+            property_metadata.flags |= MetadataFlags::ALLOWS_PRIVATE_MUTATION;
         }
     }
 

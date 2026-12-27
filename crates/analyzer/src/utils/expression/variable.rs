@@ -149,7 +149,7 @@ pub(crate) fn is_readonly_property_chain(
             TAtomic::Object(TObject::Named(named)) => codebase
                 .get_declaring_property_class(named.name.as_bytes(), property_name.as_bytes())
                 .and_then(|class| codebase.get_property(class.as_bytes(), property_name.as_bytes()))
-                .is_some_and(|property| property.flags.is_readonly()),
+                .is_some_and(|property| property.flags.keeps_its_value()),
             _ => false,
         })
 }

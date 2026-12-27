@@ -1,5 +1,6 @@
 use mago_allocator::Arena;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
+use mago_codex::metadata::property::PropertyMetadata;
 use mago_php_version::feature::Feature;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -62,6 +63,7 @@ pub(crate) struct PendingReadonlyPropertyWrite {
 pub(crate) fn may_write_documented_property<A>(
     context: &Context<'_, '_, A>,
     block_context: &BlockContext<'_>,
+    property: &PropertyMetadata,
     object_id: Option<&[u8]>,
 ) -> bool
 where
@@ -73,7 +75,8 @@ where
 
     let name = function_like.name.as_bytes();
 
-    function_like.method_metadata.as_ref().is_none_or(|method| method.is_constructor)
+    property.flags.allows_private_mutation()
+        || function_like.method_metadata.as_ref().is_none_or(|method| method.is_constructor)
         || [&b"__clone"[..], b"__unserialize", b"__wakeup"].iter().any(|method| name.eq_ignore_ascii_case(method))
         || block_context
             .scope
@@ -127,7 +130,7 @@ pub(crate) fn check_property_write<A>(
             .and_then(|id| id.as_bytes().strip_suffix(&property_name.as_bytes()[1..])?.strip_suffix(b"->"));
 
         if matches!(write_kind, PropertyWriteKind::ArrayAccessMutation | PropertyWriteKind::Coalesce)
-            || may_write_documented_property(context, block_context, object_id)
+            || may_write_documented_property(context, block_context, property_metadata, object_id)
         {
             return;
         }

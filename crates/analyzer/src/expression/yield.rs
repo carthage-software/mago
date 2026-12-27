@@ -82,7 +82,7 @@ where
             && !context
                 .codebase
                 .get_declaring_property(class_metadata.name.as_bytes(), concat_word!(b"$", property).as_bytes())
-                .is_some_and(|property| property.flags.is_readonly())
+                .is_some_and(|property| property.flags.keeps_its_value())
     };
 
     block_context.locals.retain(|variable_id, _| !forgets(*variable_id));

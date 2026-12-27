@@ -561,6 +561,7 @@ fn check_property_unset<'ctx, 'arena, A>(
                 && may_write_documented_property(
                     context,
                     block_context,
+                    property_metadata,
                     get_block_expression_id(property_access.object, context, block_context)
                         .as_ref()
                         .map(|id| id.as_bytes()),

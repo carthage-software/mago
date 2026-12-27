@@ -71,6 +71,8 @@ pub enum ItemAnnotationTag {
     NoSealMethods = 1 << 24,
     EnumInterface = 1 << 25,
     NotDeprecated = 1 << 26,
+    AllowPrivateMutation = 1 << 27,
+    ReadonlyAllowPrivateMutation = 1 << 28,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize))]

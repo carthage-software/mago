@@ -1966,7 +1966,7 @@ where
     context
         .codebase
         .get_declaring_property(class_name, concat_word!(b"$", property).as_bytes())
-        .is_some_and(|property| property.flags.is_readonly())
+        .is_some_and(|property| property.flags.keeps_its_value())
 }
 
 /// A variable ID like `$_SESSION['user_id']` - an index access rooted at a PHP

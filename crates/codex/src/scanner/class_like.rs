@@ -439,6 +439,9 @@ where
                 TagValue::Final(_) => {
                     class_like_metadata.flags |= MetadataFlags::FINAL;
                 }
+                TagValue::Readonly(_) | TagValue::Immutable(_) => {
+                    class_like_metadata.flags |= MetadataFlags::DOCBLOCK_READONLY;
+                }
                 TagValue::SealProperties(_) => {
                     class_like_metadata.has_sealed_properties = Some(true);
                 }
