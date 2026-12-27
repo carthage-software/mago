@@ -872,15 +872,11 @@ where
 {
     index_type.types.iter().any(TAtomic::is_mixed)
         || key_type.types.iter().any(|key_atomic| {
-            is_contained_by(
-                context.codebase,
-                &wrap_atomic(key_atomic.clone()),
-                index_type,
-                true,
-                false,
-                false,
-                &mut ComparisonResult::new(),
-            )
+            let key_type = wrap_atomic(key_atomic.clone());
+
+            is_contained_by(context.codebase, &key_type, index_type, true, false, false, &mut ComparisonResult::new())
+                || key_type.is_any_string()
+                    && can_expression_types_be_identical(context.codebase, &key_type, index_type, false, false)
         })
 }
 
@@ -1330,11 +1326,12 @@ where
         Cow::Owned(get_never())
     };
 
+    let string_index_type = index_type;
     let index_type = &*with_integer_string_keys(index_type);
 
-    let mut union_comparison_result = ComparisonResult::new();
-    let index_type_contained_by_expected =
-        is_contained_by(context.codebase, index_type, &key_parameter, true, false, false, &mut union_comparison_result);
+    let index_type_contained_by_expected = [index_type, string_index_type].into_iter().any(|index_type| {
+        is_contained_by(context.codebase, index_type, &key_parameter, true, false, false, &mut ComparisonResult::new())
+    });
 
     // Also accept when the expected key type is contained by the provided index type, i.e., the
     // index is a wider superset of the possible keys (e.g., `array<1, T>` indexed by `int`).

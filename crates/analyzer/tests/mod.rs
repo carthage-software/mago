@@ -3391,6 +3391,7 @@ test_case!(readonly_docblock_is_not_the_readonly_modifier);
 test_case!(immutable_docblocks);
 test_case!(issue_2197);
 test_case!(write_with_another_kind_of_key);
+test_case!(decimal_int_string_keys_in_reads);
 test_case!(unused_type_arguments, expected_issue_counts = [("malformed-docblock-comment", 2), ("invalid-docblock", 2)]);
 test_case!(inherited_trait_method_signature_reported_once);
 test_case!(isset_string_offset_keeps_string);
