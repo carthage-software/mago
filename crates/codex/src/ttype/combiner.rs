@@ -189,7 +189,9 @@ pub fn combine(mut types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: Co
 
     settle_key_templates(&mut types, codebase);
 
-    if let Some(int_keyed_arrays) = split_int_keyed_arrays(&types) {
+    if !options.overwrite_empty_array
+        && let Some(int_keyed_arrays) = split_int_keyed_arrays(&types)
+    {
         let (int_keyed_arrays, other_types): (Vec<_>, Vec<_>) =
             types.into_iter().enumerate().partition(|(index, _)| int_keyed_arrays.contains(index));
 
