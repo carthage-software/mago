@@ -5,7 +5,6 @@ use std::sync::LazyLock;
 use foldhash::HashSet;
 
 use mago_word::Word;
-use mago_word::WordSet;
 use mago_word::word;
 
 static ATOM_FALSE: LazyLock<Word> = LazyLock::new(|| word("false"));
@@ -1435,17 +1434,7 @@ fn scrape_type_properties(
         if let Some(existing_string_type) = combination.value_types.get_mut(&*ATOM_STRING) {
             if let TAtomic::Scalar(TScalar::String(existing_string_type)) = existing_string_type {
                 if let Some(lit_atom) = string_scalar.get_known_literal_atom() {
-                    let lit_value = lit_atom.as_bytes();
-                    let is_incompatible = existing_string_type.is_callable
-                        || (existing_string_type.is_numeric && !str_is_numeric(lit_value))
-                        || (existing_string_type.is_decimal_int.is_some()
-                            && existing_string_type.is_decimal_int != string_scalar.get_decimal_int())
-                        || (existing_string_type.is_truthy && (lit_value.is_empty() || lit_value == b"0"))
-                        || (existing_string_type.is_non_empty && lit_value.is_empty())
-                        || (existing_string_type.is_lowercase() && lit_value.iter().any(u8::is_ascii_uppercase))
-                        || (existing_string_type.is_uppercase() && lit_value.iter().any(u8::is_ascii_lowercase));
-
-                    if is_incompatible {
+                    if !covers_literal(existing_string_type, lit_atom) {
                         // Check threshold before adding literal string
                         if combination.literal_strings.len() >= options.string_combination_threshold as usize {
                             // Exceeded threshold - just merge into the base string type
@@ -1458,6 +1447,7 @@ fn scrape_type_properties(
                     }
                 } else {
                     *existing_string_type = combine_string_scalars(existing_string_type, string_scalar);
+                    combination.literal_strings.retain(|literal| !covers_literal(existing_string_type, *literal));
                 }
             }
         } else if let Some(atom) = string_scalar.get_known_literal_atom() {
@@ -1472,26 +1462,8 @@ fn scrape_type_properties(
                 combination.literal_strings.insert(atom);
             }
         } else {
-            let mut literals_to_keep = WordSet::default();
-            for value in &combination.literal_strings {
-                let value_bytes = value.as_bytes();
-                // A literal may not name a function, so a `callable-string` does not take it in.
-                if string_scalar.is_callable
-                    || (string_scalar.is_numeric && !str_is_numeric(value_bytes))
-                    || (string_scalar.is_decimal_int.is_some()
-                        && string_scalar.is_decimal_int != TString::known_literal(*value).get_decimal_int())
-                    || (string_scalar.is_truthy && (value_bytes.is_empty() || value_bytes == b"0"))
-                    || (string_scalar.is_non_empty && value_bytes.is_empty())
-                    || (string_scalar.is_lowercase() && value_bytes.iter().any(u8::is_ascii_uppercase))
-                    || (string_scalar.is_uppercase() && value_bytes.iter().any(u8::is_ascii_lowercase))
-                {
-                    literals_to_keep.insert(*value);
-                }
-            }
-
+            combination.literal_strings.retain(|literal| !covers_literal(&string_scalar, *literal));
             combination.value_types.insert(*ATOM_STRING, TAtomic::Scalar(TScalar::String(string_scalar)));
-
-            std::mem::swap(&mut combination.literal_strings, &mut literals_to_keep);
         }
 
         return;
@@ -1897,6 +1869,20 @@ fn get_combiner_key(name: Word, type_params: &[TUnion], codebase: &CodebaseMetad
     }
     result.push(b'>');
     word(&result)
+}
+
+fn covers_literal(string: &TString, literal: Word) -> bool {
+    let value = literal.as_bytes();
+
+    !string.is_callable
+        && (!string.is_numeric || str_is_numeric(value))
+        && string.is_decimal_int.is_none_or(|is_decimal_int| {
+            is_decimal_int == matches!(ArrayKey::from_string(literal), ArrayKey::Integer(_))
+        })
+        && (!string.is_truthy || !(value.is_empty() || value == b"0"))
+        && (!string.is_non_empty || !value.is_empty())
+        && (!string.is_lowercase() || !value.iter().any(u8::is_ascii_uppercase))
+        && (!string.is_uppercase() || !value.iter().any(u8::is_ascii_lowercase))
 }
 
 fn combine_string_scalars(s1: &TString, s2: TString) -> TString {
