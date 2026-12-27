@@ -682,8 +682,8 @@ fn intersect_unions(left: TUnion, right: TUnion, ttype: &Type<'_>) -> Result<TUn
             }
 
             if let (TAtomic::Array(left_array), TAtomic::Array(right_array)) = (&left_type, right_type)
-                && !left_array.has_known_shape()
-                && !right_array.has_known_shape()
+                && (left_array.is_sealed_shape_like(right_array)
+                    || (!left_array.has_known_shape() && !right_array.has_known_shape()))
             {
                 let mut intersection = TDerivedIntersection::new(TUnion::from_atomic(left_type.clone()));
                 intersection.add_intersection_type(right_type.clone());

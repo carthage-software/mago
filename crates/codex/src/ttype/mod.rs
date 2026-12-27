@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -1413,6 +1414,29 @@ fn intersect_atomic_types(
     }
 
     if let (TAtomic::Array(left_array), TAtomic::Array(right_array)) = (type_1, type_2) {
+        if let (TArray::Keyed(left), TArray::Keyed(right)) = (left_array, right_array)
+            && left_array.is_sealed_shape_like(right_array)
+            && let (Some(left_items), Some(right_items)) = (&left.known_items, &right.known_items)
+        {
+            let mut items = BTreeMap::new();
+            for (key, (left_optional, left_type)) in left_items.iter() {
+                let (right_optional, right_type) = &right_items[key];
+                let optional = *left_optional && *right_optional;
+                match intersect_union_types(left_type, right_type, codebase) {
+                    Some(item_type) if !item_type.is_never() => items.insert(*key, (optional, item_type)),
+                    _ if optional => continue,
+                    _ => return None,
+                };
+            }
+
+            *intersection_performed = true;
+            let mut shape = left.clone();
+            shape.non_empty |= right.non_empty;
+            shape.known_items = Some(Arc::new(items));
+
+            return Some(TAtomic::Array(TArray::Keyed(shape)));
+        }
+
         if left_array.has_known_shape() || right_array.has_known_shape() {
             return None;
         }

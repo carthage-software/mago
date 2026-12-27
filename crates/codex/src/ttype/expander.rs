@@ -521,8 +521,8 @@ fn expand_derived_intersection(
                 }
 
                 if let (TAtomic::Array(base_array), TAtomic::Array(additional_array)) = (base, additional)
-                    && !base_array.has_known_shape()
-                    && !additional_array.has_known_shape()
+                    && (base_array.is_sealed_shape_like(additional_array)
+                        || (!base_array.has_known_shape() && !additional_array.has_known_shape()))
                 {
                     match crate::ttype::intersect_union_types(
                         &TUnion::from_atomic(base.clone()),

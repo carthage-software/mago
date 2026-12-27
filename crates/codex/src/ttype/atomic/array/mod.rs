@@ -91,6 +91,21 @@ impl TArray {
         }
     }
 
+    /// Whether both are sealed shapes that declare the same keys.
+    pub(crate) fn is_sealed_shape_like(&self, other: &Self) -> bool {
+        let (Self::Keyed(left), Self::Keyed(right)) = (self, other) else {
+            return false;
+        };
+
+        left.parameters.is_none()
+            && right.parameters.is_none()
+            && left
+                .known_items
+                .as_ref()
+                .zip(right.known_items.as_ref())
+                .is_some_and(|(left, right)| left.len() == right.len() && left.keys().eq(right.keys()))
+    }
+
     #[inline]
     #[must_use]
     pub fn has_known_items(&self) -> bool {
