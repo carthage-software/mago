@@ -42,7 +42,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for DoWhile<'arena> {
         loop_block_context.break_types.push(BreakContext::Loop(self.span()));
         loop_block_context
             .flags
-            .set_inside_loop(block_context.flags.inside_loop() || !r#loop::is_literal_false(self.condition));
+            .set_inside_loop(block_context.flags.inside_loop() || !r#loop::is_constant_falsy(self.condition));
 
         let loop_scope = LoopScope::new(self.span(), block_context.locals.clone(), None);
         let mut mixed_variable_ids = vec![];

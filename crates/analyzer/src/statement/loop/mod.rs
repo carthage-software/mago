@@ -555,11 +555,239 @@ fn inherit_loop_block_context<'ctx, A>(
     }
 }
 
-pub(crate) fn is_literal_false(condition: &Expression<'_>) -> bool {
-    matches!(
-        unwrap_expression(condition),
-        Expression::Literal(Literal::False(_) | Literal::Integer(LiteralInteger { value: Some(0), .. }))
-    )
+#[derive(Debug, Clone, Copy)]
+enum ConstantValue<'arena> {
+    Null,
+    Bool(bool),
+    Int(i64),
+    Float(f64),
+    String(&'arena [u8]),
+}
+
+impl ConstantValue<'_> {
+    fn is_truthy(self) -> bool {
+        match self {
+            Self::Null => false,
+            Self::Bool(b) => b,
+            Self::Int(i) => i != 0,
+            Self::Float(f) => f != 0.0,
+            Self::String(s) => !s.is_empty() && s != b"0",
+        }
+    }
+
+    fn as_f64(self) -> Option<f64> {
+        match self {
+            Self::Int(i) => Some(i as f64),
+            Self::Float(f) => Some(f),
+            _ => None,
+        }
+    }
+
+    fn identical(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Null, Self::Null) => true,
+            (Self::Bool(a), Self::Bool(b)) => a == b,
+            (Self::Int(a), Self::Int(b)) => a == b,
+            (Self::Float(a), Self::Float(b)) => a == b,
+            (Self::String(a), Self::String(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+fn eval_constant_expression<'arena>(expression: &Expression<'arena>) -> Option<ConstantValue<'arena>> {
+    match unwrap_expression(expression) {
+        Expression::Literal(literal) => match literal {
+            Literal::Null(_) => Some(ConstantValue::Null),
+            Literal::True(_) => Some(ConstantValue::Bool(true)),
+            Literal::False(_) => Some(ConstantValue::Bool(false)),
+            Literal::Integer(LiteralInteger { value: Some(v), .. }) => i64::try_from(*v).ok().map(ConstantValue::Int),
+            Literal::Float(f) => Some(ConstantValue::Float(*f.value)),
+            Literal::String(s) => s.value.map(ConstantValue::String),
+            _ => None,
+        },
+        Expression::ConstantAccess(access) => {
+            let name = access.name.value().trim_prefix(b"\\");
+            if name.eq_ignore_ascii_case(b"true") {
+                Some(ConstantValue::Bool(true))
+            } else if name.eq_ignore_ascii_case(b"false") {
+                Some(ConstantValue::Bool(false))
+            } else if name.eq_ignore_ascii_case(b"null") {
+                Some(ConstantValue::Null)
+            } else {
+                None
+            }
+        }
+        Expression::Array(array) if array.elements.is_empty() => Some(ConstantValue::Bool(false)),
+        Expression::LegacyArray(array) if array.elements.is_empty() => Some(ConstantValue::Bool(false)),
+        Expression::UnaryPrefix(UnaryPrefix { operator, operand }) => {
+            let val = eval_constant_expression(operand)?;
+            match operator {
+                UnaryPrefixOperator::Not(_) => Some(ConstantValue::Bool(!val.is_truthy())),
+                UnaryPrefixOperator::BoolCast(_, _) | UnaryPrefixOperator::BooleanCast(_, _) => {
+                    Some(ConstantValue::Bool(val.is_truthy()))
+                }
+                UnaryPrefixOperator::Plus(_) => match val {
+                    ConstantValue::Int(i) => Some(ConstantValue::Int(i)),
+                    ConstantValue::Float(f) => Some(ConstantValue::Float(f)),
+                    ConstantValue::Bool(b) => Some(ConstantValue::Int(i64::from(b))),
+                    ConstantValue::Null => Some(ConstantValue::Int(0)),
+                    ConstantValue::String(_) => None,
+                },
+                UnaryPrefixOperator::Negation(_) => match val {
+                    ConstantValue::Int(i) => i.checked_neg().map(ConstantValue::Int),
+                    ConstantValue::Float(f) => Some(ConstantValue::Float(-f)),
+                    ConstantValue::Bool(b) => Some(ConstantValue::Int(-i64::from(b))),
+                    ConstantValue::Null => Some(ConstantValue::Int(0)),
+                    ConstantValue::String(_) => None,
+                },
+                UnaryPrefixOperator::BitwiseNot(_) => match val {
+                    ConstantValue::Int(i) => Some(ConstantValue::Int(!i)),
+                    _ => None,
+                },
+                UnaryPrefixOperator::IntCast(_, _) | UnaryPrefixOperator::IntegerCast(_, _) => match val {
+                    ConstantValue::Int(i) => Some(ConstantValue::Int(i)),
+                    ConstantValue::Bool(b) => Some(ConstantValue::Int(i64::from(b))),
+                    ConstantValue::Null => Some(ConstantValue::Int(0)),
+                    _ => None,
+                },
+                _ => None,
+            }
+        }
+        Expression::Binary(Binary { operator, lhs, rhs }) => match operator {
+            BinaryOperator::And(_) | BinaryOperator::LowAnd(_) => {
+                let lhs_val = eval_constant_expression(lhs)?;
+                if !lhs_val.is_truthy() {
+                    return Some(ConstantValue::Bool(false));
+                }
+                let rhs_val = eval_constant_expression(rhs)?;
+                Some(ConstantValue::Bool(rhs_val.is_truthy()))
+            }
+            BinaryOperator::Or(_) | BinaryOperator::LowOr(_) => {
+                let lhs_val = eval_constant_expression(lhs)?;
+                if lhs_val.is_truthy() {
+                    return Some(ConstantValue::Bool(true));
+                }
+                let rhs_val = eval_constant_expression(rhs)?;
+                Some(ConstantValue::Bool(rhs_val.is_truthy()))
+            }
+            BinaryOperator::LowXor(_) => {
+                let lhs_val = eval_constant_expression(lhs)?;
+                let rhs_val = eval_constant_expression(rhs)?;
+                Some(ConstantValue::Bool(lhs_val.is_truthy() ^ rhs_val.is_truthy()))
+            }
+            BinaryOperator::NullCoalesce(_) => {
+                let lhs_val = eval_constant_expression(lhs)?;
+                if matches!(lhs_val, ConstantValue::Null) { eval_constant_expression(rhs) } else { Some(lhs_val) }
+            }
+            BinaryOperator::Addition(_) => match (eval_constant_expression(lhs)?, eval_constant_expression(rhs)?) {
+                (ConstantValue::Int(a), ConstantValue::Int(b)) => a.checked_add(b).map(ConstantValue::Int),
+                (a, b) => Some(ConstantValue::Float(a.as_f64()? + b.as_f64()?)),
+            },
+            BinaryOperator::Subtraction(_) => match (eval_constant_expression(lhs)?, eval_constant_expression(rhs)?) {
+                (ConstantValue::Int(a), ConstantValue::Int(b)) => a.checked_sub(b).map(ConstantValue::Int),
+                (a, b) => Some(ConstantValue::Float(a.as_f64()? - b.as_f64()?)),
+            },
+            BinaryOperator::Multiplication(_) => {
+                match (eval_constant_expression(lhs)?, eval_constant_expression(rhs)?) {
+                    (ConstantValue::Int(a), ConstantValue::Int(b)) => a.checked_mul(b).map(ConstantValue::Int),
+                    (a, b) => Some(ConstantValue::Float(a.as_f64()? * b.as_f64()?)),
+                }
+            }
+            BinaryOperator::Division(_) => match (eval_constant_expression(lhs)?, eval_constant_expression(rhs)?) {
+                (ConstantValue::Int(a), ConstantValue::Int(b)) if b != 0 => {
+                    if a.checked_rem(b) == Some(0) {
+                        a.checked_div(b).map(ConstantValue::Int)
+                    } else {
+                        Some(ConstantValue::Float(a as f64 / b as f64))
+                    }
+                }
+                (a, b) => {
+                    let bf = b.as_f64()?;
+                    if bf == 0.0 { None } else { Some(ConstantValue::Float(a.as_f64()? / bf)) }
+                }
+            },
+            BinaryOperator::Modulo(_) => match (eval_constant_expression(lhs)?, eval_constant_expression(rhs)?) {
+                (ConstantValue::Int(a), ConstantValue::Int(b)) if b != 0 => a.checked_rem(b).map(ConstantValue::Int),
+                _ => None,
+            },
+            BinaryOperator::Exponentiation(_) => {
+                match (eval_constant_expression(lhs)?, eval_constant_expression(rhs)?) {
+                    (ConstantValue::Int(a), ConstantValue::Int(b)) => {
+                        u32::try_from(b).ok().and_then(|exp| a.checked_pow(exp)).map(ConstantValue::Int)
+                    }
+                    _ => None,
+                }
+            }
+            BinaryOperator::BitwiseAnd(_) => match (eval_constant_expression(lhs)?, eval_constant_expression(rhs)?) {
+                (ConstantValue::Int(a), ConstantValue::Int(b)) => Some(ConstantValue::Int(a & b)),
+                _ => None,
+            },
+            BinaryOperator::BitwiseOr(_) => match (eval_constant_expression(lhs)?, eval_constant_expression(rhs)?) {
+                (ConstantValue::Int(a), ConstantValue::Int(b)) => Some(ConstantValue::Int(a | b)),
+                _ => None,
+            },
+            BinaryOperator::BitwiseXor(_) => match (eval_constant_expression(lhs)?, eval_constant_expression(rhs)?) {
+                (ConstantValue::Int(a), ConstantValue::Int(b)) => Some(ConstantValue::Int(a ^ b)),
+                _ => None,
+            },
+            BinaryOperator::LeftShift(_) => match (eval_constant_expression(lhs)?, eval_constant_expression(rhs)?) {
+                (ConstantValue::Int(a), ConstantValue::Int(b)) => {
+                    u32::try_from(b).ok().and_then(|s| a.checked_shl(s)).map(ConstantValue::Int)
+                }
+                _ => None,
+            },
+            BinaryOperator::RightShift(_) => match (eval_constant_expression(lhs)?, eval_constant_expression(rhs)?) {
+                (ConstantValue::Int(a), ConstantValue::Int(b)) => {
+                    u32::try_from(b).ok().and_then(|s| a.checked_shr(s)).map(ConstantValue::Int)
+                }
+                _ => None,
+            },
+            BinaryOperator::Identical(_) => {
+                Some(ConstantValue::Bool(eval_constant_expression(lhs)?.identical(eval_constant_expression(rhs)?)))
+            }
+            BinaryOperator::NotIdentical(_) => {
+                Some(ConstantValue::Bool(!eval_constant_expression(lhs)?.identical(eval_constant_expression(rhs)?)))
+            }
+            BinaryOperator::LessThan(_) => {
+                let (a, b) = (eval_constant_expression(lhs)?.as_f64()?, eval_constant_expression(rhs)?.as_f64()?);
+                Some(ConstantValue::Bool(a < b))
+            }
+            BinaryOperator::LessThanOrEqual(_) => {
+                let (a, b) = (eval_constant_expression(lhs)?.as_f64()?, eval_constant_expression(rhs)?.as_f64()?);
+                Some(ConstantValue::Bool(a <= b))
+            }
+            BinaryOperator::GreaterThan(_) => {
+                let (a, b) = (eval_constant_expression(lhs)?.as_f64()?, eval_constant_expression(rhs)?.as_f64()?);
+                Some(ConstantValue::Bool(a > b))
+            }
+            BinaryOperator::GreaterThanOrEqual(_) => {
+                let (a, b) = (eval_constant_expression(lhs)?.as_f64()?, eval_constant_expression(rhs)?.as_f64()?);
+                Some(ConstantValue::Bool(a >= b))
+            }
+            BinaryOperator::Spaceship(_) => {
+                let (a, b) = (eval_constant_expression(lhs)?.as_f64()?, eval_constant_expression(rhs)?.as_f64()?);
+                a.partial_cmp(&b).map(|ord| ConstantValue::Int(ord as i64))
+            }
+            _ => None,
+        },
+        Expression::Conditional(Conditional { condition, then, r#else, .. }) => {
+            let cond = eval_constant_expression(condition)?;
+            if cond.is_truthy() {
+                match then {
+                    Some(then_expr) => eval_constant_expression(then_expr),
+                    None => Some(cond),
+                }
+            } else {
+                eval_constant_expression(r#else)
+            }
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn is_constant_falsy(condition: &Expression<'_>) -> bool {
+    eval_constant_expression(condition).is_some_and(|value| !value.is_truthy())
 }
 
 #[allow(clippy::similar_names)]
@@ -669,7 +897,7 @@ where
 
     let mut pre_conditions_applied = false;
 
-    let runs_once = is_do && pre_conditions.iter().all(|condition| is_literal_false(condition));
+    let runs_once = is_do && pre_conditions.iter().all(|condition| is_constant_falsy(condition));
 
     if assignment_depth == 0 || does_always_break || runs_once {
         continue_context = loop_context.clone();

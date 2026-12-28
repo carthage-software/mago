@@ -54,3 +54,61 @@ function do_while_true_still_loops(): void
         $a = null;
     } while (rand(0, 1));
 }
+
+function do_while_constant_false_runs_once(): void
+{
+    $a = new DoWhileFalseRunsOnce();
+    do {
+        $a->foo();
+        $a = null;
+        // @mago-expect analysis:redundant-logical-operation
+    } while ((false || true) && false);
+}
+
+function do_while_constant_zero_runs_once(): void
+{
+    $a = new DoWhileFalseRunsOnce();
+    do {
+        $a->foo();
+        $a = null;
+    } while (2 * 2 - 4);
+}
+
+function do_while_constant_not_true_runs_once(): void
+{
+    $a = new DoWhileFalseRunsOnce();
+    do {
+        $a->foo();
+        $a = null;
+    } while (!true);
+}
+
+function do_while_constant_comparison_false_runs_once(): void
+{
+    $a = new DoWhileFalseRunsOnce();
+    do {
+        $a->foo();
+        $a = null;
+    } while (1 === 2);
+}
+
+function do_while_constant_falsy_literals_run_once(): void
+{
+    $a = new DoWhileFalseRunsOnce();
+    do {
+        $a->foo();
+        $a = null;
+    } while (0.0);
+
+    $b = new DoWhileFalseRunsOnce();
+    do {
+        $b->foo();
+        $b = null;
+    } while ('0');
+
+    $c = new DoWhileFalseRunsOnce();
+    do {
+        $c->foo();
+        $c = null;
+    } while ([]);
+}
