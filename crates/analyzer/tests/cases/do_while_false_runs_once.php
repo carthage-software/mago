@@ -112,3 +112,32 @@ function do_while_constant_falsy_literals_run_once(): void
         $c = null;
     } while ([]);
 }
+
+function do_while_empty_array_not_identical_false_still_loops(): void
+{
+    $a = new DoWhileFalseRunsOnce();
+    do {
+        // @mago-expect analysis:possible-method-access-on-null
+        $a->foo();
+        $a = null;
+    } while ([] !== false);
+}
+
+function do_while_unary_plus_empty_array_still_loops(): void
+{
+    $a = new DoWhileFalseRunsOnce();
+    do {
+        // @mago-expect analysis:possible-method-access-on-null
+        $a->foo();
+        $a = null;
+    } while (+[]);
+}
+
+function do_while_legacy_empty_array_runs_once(): void
+{
+    $a = new DoWhileFalseRunsOnce();
+    do {
+        $a->foo();
+        $a = null;
+    } while (array());
+}

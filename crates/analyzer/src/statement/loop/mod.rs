@@ -562,6 +562,7 @@ enum ConstantValue<'arena> {
     Int(i64),
     Float(f64),
     String(&'arena [u8]),
+    EmptyArray,
 }
 
 impl ConstantValue<'_> {
@@ -572,6 +573,7 @@ impl ConstantValue<'_> {
             Self::Int(i) => i != 0,
             Self::Float(f) => f != 0.0,
             Self::String(s) => !s.is_empty() && s != b"0",
+            Self::EmptyArray => false,
         }
     }
 
@@ -590,6 +592,7 @@ impl ConstantValue<'_> {
             (Self::Int(a), Self::Int(b)) => a == b,
             (Self::Float(a), Self::Float(b)) => a == b,
             (Self::String(a), Self::String(b)) => a == b,
+            (Self::EmptyArray, Self::EmptyArray) => true,
             _ => false,
         }
     }
@@ -618,8 +621,8 @@ fn eval_constant_expression<'arena>(expression: &Expression<'arena>) -> Option<C
                 None
             }
         }
-        Expression::Array(array) if array.elements.is_empty() => Some(ConstantValue::Bool(false)),
-        Expression::LegacyArray(array) if array.elements.is_empty() => Some(ConstantValue::Bool(false)),
+        Expression::Array(array) if array.elements.is_empty() => Some(ConstantValue::EmptyArray),
+        Expression::LegacyArray(array) if array.elements.is_empty() => Some(ConstantValue::EmptyArray),
         Expression::UnaryPrefix(UnaryPrefix { operator, operand }) => {
             let val = eval_constant_expression(operand)?;
             match operator {
@@ -632,14 +635,14 @@ fn eval_constant_expression<'arena>(expression: &Expression<'arena>) -> Option<C
                     ConstantValue::Float(f) => Some(ConstantValue::Float(f)),
                     ConstantValue::Bool(b) => Some(ConstantValue::Int(i64::from(b))),
                     ConstantValue::Null => Some(ConstantValue::Int(0)),
-                    ConstantValue::String(_) => None,
+                    ConstantValue::String(_) | ConstantValue::EmptyArray => None,
                 },
                 UnaryPrefixOperator::Negation(_) => match val {
                     ConstantValue::Int(i) => i.checked_neg().map(ConstantValue::Int),
                     ConstantValue::Float(f) => Some(ConstantValue::Float(-f)),
                     ConstantValue::Bool(b) => Some(ConstantValue::Int(-i64::from(b))),
                     ConstantValue::Null => Some(ConstantValue::Int(0)),
-                    ConstantValue::String(_) => None,
+                    ConstantValue::String(_) | ConstantValue::EmptyArray => None,
                 },
                 UnaryPrefixOperator::BitwiseNot(_) => match val {
                     ConstantValue::Int(i) => Some(ConstantValue::Int(!i)),
