@@ -24,6 +24,7 @@ use mago_syntax::cst::UseType;
 use mago_syntax::walker::MutWalker;
 
 use crate::context::GuardContext;
+use crate::perimeter::checker::check_fallback_usage;
 use crate::perimeter::checker::check_usage;
 use crate::report::breach::BreachVector;
 use crate::settings::PermittedDependencyKind;
@@ -272,16 +273,8 @@ impl<'ast, 'ctx, 'arena> MutWalker<'ast, 'arena, GuardContext<'ctx, 'arena>> for
         function_call: &'ast FunctionCall<'arena>,
         context: &mut GuardContext<'ctx, 'arena>,
     ) {
-        if let Expression::Identifier(function_name) = function_call.function
-            && let Some(fqn) = context.try_lookup_name(function_name)
-        {
-            check_usage(
-                context,
-                fqn,
-                PermittedDependencyKind::Function,
-                BreachVector::FunctionCall,
-                function_name.span(),
-            );
+        if let Expression::Identifier(function_name) = function_call.function {
+            check_fallback_usage(context, function_name, PermittedDependencyKind::Function, BreachVector::FunctionCall);
         }
     }
 
@@ -291,16 +284,8 @@ impl<'ast, 'ctx, 'arena> MutWalker<'ast, 'arena, GuardContext<'ctx, 'arena>> for
         function_partial_application: &'ast FunctionPartialApplication<'arena>,
         context: &mut GuardContext<'ctx, 'arena>,
     ) {
-        if let Expression::Identifier(function_name) = &function_partial_application.function
-            && let Some(fqn) = context.try_lookup_name(function_name)
-        {
-            check_usage(
-                context,
-                fqn,
-                PermittedDependencyKind::Function,
-                BreachVector::FunctionCall,
-                function_name.span(),
-            );
+        if let Expression::Identifier(function_name) = &function_partial_application.function {
+            check_fallback_usage(context, function_name, PermittedDependencyKind::Function, BreachVector::FunctionCall);
         }
     }
 
@@ -329,14 +314,11 @@ impl<'ast, 'ctx, 'arena> MutWalker<'ast, 'arena, GuardContext<'ctx, 'arena>> for
         constant_access: &'ast ConstantAccess<'arena>,
         context: &mut GuardContext<'ctx, 'arena>,
     ) {
-        if let Some(fqn) = context.try_lookup_name(&constant_access.name) {
-            check_usage(
-                context,
-                fqn,
-                PermittedDependencyKind::Constant,
-                BreachVector::ConstantAccess,
-                constant_access.name.span(),
-            );
-        }
+        check_fallback_usage(
+            context,
+            &constant_access.name,
+            PermittedDependencyKind::Constant,
+            BreachVector::ConstantAccess,
+        );
     }
 }

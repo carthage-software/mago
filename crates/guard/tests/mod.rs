@@ -1162,6 +1162,53 @@ pub fn test_clone_exit_die_are_not_namespaced_function_dependencies() {
 }
 
 #[test]
+pub fn test_unqualified_built_ins_are_not_namespaced_dependencies() {
+    let code = indoc! {r"
+        <?php
+
+        namespace App\Handler\Event {
+            use function App\Handler\Event\trim;
+
+            function run(): void {
+                var_dump(PHP_VERSION);
+                $length = strlen(...);
+                helper(LIMIT);
+                trim('x');
+                \App\Handler\Event\strlen('x');
+            }
+        }
+    "};
+
+    let settings = Settings {
+        perimeter: PerimeterSettings {
+            restrictions: vec![DependencyRestriction {
+                dependency: SymbolSelector::Pattern("App\\Handler\\**".to_string()),
+                not_dependency: vec![],
+                allow_from: vec!["App\\Tests\\**".to_string()],
+                deny_from: vec![],
+                kinds: vec![],
+                reason: None,
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let result = test_guard("unqualified_built_ins_are_not_namespaced_dependencies", code, settings);
+    let breaches: Vec<_> =
+        result.boundary_breaches.iter().map(|breach| String::from_utf8_lossy(&breach.dependency_fqn)).collect();
+    assert_eq!(
+        breaches,
+        [
+            r"App\Handler\Event\trim",
+            r"App\Handler\Event\helper",
+            r"App\Handler\Event\LIMIT",
+            r"App\Handler\Event\trim",
+            r"App\Handler\Event\strlen",
+        ]
+    );
+}
+
+#[test]
 pub fn test_restriction_reason_is_attached_to_issue() {
     let code = indoc! {r"
         <?php
