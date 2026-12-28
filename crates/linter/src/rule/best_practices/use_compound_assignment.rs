@@ -9,6 +9,7 @@ use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
+use mago_syntax::cst::Variable;
 use mago_text_edit::Safety;
 use mago_text_edit::TextEdit;
 
@@ -110,7 +111,11 @@ impl LintRule for UseCompoundAssignmentRule {
             let replacement_span = assignment.operator.span().join(binary.operator.span());
             let may_be_string_offset =
                 matches!(assignment.lhs, Expression::ArrayAccess(_)) && !binary.operator.is_null_coalesce();
-            let safety = if may_be_string_offset || may_have_side_effects(assignment.lhs) {
+            let may_change_before_the_read = !matches!(assignment.lhs, Expression::Variable(Variable::Direct(_)))
+                && !binary.operator.is_null_coalesce()
+                && may_have_side_effects(binary.rhs);
+            let safety = if may_be_string_offset || may_change_before_the_read || may_have_side_effects(assignment.lhs)
+            {
                 Safety::PotentiallyUnsafe
             } else {
                 Safety::Safe
@@ -188,6 +193,24 @@ mod tests {
                 Safety::PotentiallyUnsafe,
                 Safety::Safe
             ]
+        );
+    }
+
+    #[test]
+    fn right_side_may_change_a_property_before_it_is_read() {
+        let safety = collect_fix_safety::<UseCompoundAssignmentRule>(indoc! {r"
+            <?php
+
+            $this->total = $this->total + $this->next();
+            self::$total = self::$total . $this->next();
+            $this->total = $this->total ?? $this->next();
+            $this->total = $this->total + $next;
+            $total = $total + $this->next();
+        "});
+
+        assert_eq!(
+            safety,
+            [Safety::PotentiallyUnsafe, Safety::PotentiallyUnsafe, Safety::Safe, Safety::Safe, Safety::Safe]
         );
     }
 }
