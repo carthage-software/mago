@@ -615,6 +615,19 @@ where
             return true;
         }
 
+        if matches!(expression, Expression::ConstantAccess(_))
+            && matches!(
+                self.parent_node(),
+                Node::Call(Call::StaticMethod(_))
+                    | Node::StaticMethodCall(_)
+                    | Node::StaticMethodPartialApplication(_)
+                    | Node::StaticPropertyAccess(_)
+                    | Node::ClassConstantAccess(_)
+            )
+        {
+            return true;
+        }
+
         if let Some(Node::PartialApplication(partial_application)) = self.grandparent_node() {
             if let PartialApplication::Function(_) = partial_application {
                 return self.function_callee_expression_need_parenthesis(expression);
@@ -730,7 +743,7 @@ where
 
         !matches!(
             expression,
-            Expression::Literal(Literal::String(_) | Literal::True(_) | Literal::False(_) | Literal::Null(_))
+            Expression::Literal(Literal::String(_))
                 | Expression::Array(_)
                 | Expression::LegacyArray(_)
                 | Expression::ArrayAccess(_)

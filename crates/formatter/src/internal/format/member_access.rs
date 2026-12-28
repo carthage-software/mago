@@ -894,7 +894,11 @@ where
         ChainBaseFrame::BaseHandlesParens => {
             matches!(member_access_chain.base, Expression::Instantiation(i) if f.instantiation_needs_parens(i))
         }
-        ChainBaseFrame::None | ChainBaseFrame::ChainHandlesParens => base_needs_parens(f, member_access_chain.base),
+        ChainBaseFrame::None | ChainBaseFrame::ChainHandlesParens => {
+            base_needs_parens(f, member_access_chain.base)
+                || (member_access_chain.is_first_link_static_method_call()
+                    && matches!(member_access_chain.base, Expression::ConstantAccess(_)))
+        }
     };
 
     let mut parts = if chain_owns_parens {
