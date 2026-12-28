@@ -448,6 +448,17 @@ where
         comments
     }
 
+    pub(crate) fn print_comments_before_terminator(&mut self, range: Span) -> Option<Document<'arena, A>> {
+        let mut parts = vec_in![self.arena];
+        for comment in self.take_comments_while(|_, comment| comment.end <= range.start_offset()) {
+            parts.push(if parts.is_empty() { Document::Space(Space::soft()) } else { Document::Line(Line::hard()) });
+            parts.push(self.print_comment(comment));
+            parts.push(Document::BreakParent);
+        }
+
+        if parts.is_empty() { None } else { Some(Document::Array(parts)) }
+    }
+
     /// Include comments already printed beyond a node's syntactic end.
     pub(crate) fn end_offset_with_printed_comments(&self, range: Span) -> u32 {
         self.next_comment_index

@@ -1235,9 +1235,18 @@ where
     A: Arena,
 {
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
+        let comments = if let Terminator::Semicolon(_) | Terminator::TagPair(..) = self {
+            f.print_comments_before_terminator(self.span())
+        } else {
+            None
+        };
+
         wrap!(f, self, Terminator, {
             match self {
-                Terminator::Semicolon(_) | Terminator::TagPair(..) => Document::String(b";"),
+                Terminator::Semicolon(_) | Terminator::TagPair(..) => match comments {
+                    Some(comments) => Document::Array(vec_in![f.arena; Document::String(b";"), comments]),
+                    None => Document::String(b";"),
+                },
                 Terminator::ClosingTag(t) => {
                     let closing_tag = t.format(f);
 
