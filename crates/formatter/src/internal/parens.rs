@@ -641,6 +641,11 @@ where
                 && self.callee_expression_need_parenthesis(expression, false);
         }
 
+        if let Node::ArrayAppend(_) = self.parent_node() {
+            return !matches!(expression, Expression::Binary(_) | Expression::Conditional(_) | Expression::Pipe(_))
+                && self.callee_expression_need_parenthesis(expression, false);
+        }
+
         if let Some(Node::Access(access)) = self.grandparent_node() {
             if matches!(expression, Expression::Binary(_) | Expression::Conditional(_)) {
                 // Binary expressions are handled by `binary_node_needs_parens` which
@@ -701,6 +706,7 @@ where
                 | Expression::Array(_)
                 | Expression::LegacyArray(_)
                 | Expression::ArrayAccess(_)
+                | Expression::ArrayAppend(_)
                 | Expression::Variable(_)
                 | Expression::Identifier(_)
                 | Expression::ConstantAccess(_)

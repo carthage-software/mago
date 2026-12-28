@@ -639,6 +639,7 @@ test_case!(comments_before_semicolon);
 test_case!(gap_between_dollar_and_brace);
 test_case!(clone_call_before_access);
 test_case!(construct_before_access);
+test_case!(parenthesized_append_base);
 test_case!(issue_2916);
 
 #[test]
