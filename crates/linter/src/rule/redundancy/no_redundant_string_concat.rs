@@ -135,7 +135,9 @@ impl LintRule for NoRedundantStringConcatRule {
             let ranges: Vec<TextRange> = run
                 .iter()
                 .zip(run.iter().skip(1))
-                .map(|(left, right)| TextRange::new(left.end_offset() - 1, right.start_offset() + 1))
+                .map(|(left, right)| {
+                    TextRange::new(left.end_offset() - 1, right.start_offset() + get_content_start(right) as u32)
+                })
                 .collect();
 
             ctx.collector.propose(issue, |edits| {
@@ -170,11 +172,15 @@ where
         return false;
     }
 
-    !matches!(&right.raw[1..], [b'{', ..])
+    get_content(right).first() != Some(&b'{')
 }
 
 fn get_content<'arena>(literal: &LiteralString<'arena>) -> &'arena [u8] {
-    &literal.raw[1..literal.raw.len() - 1]
+    &literal.raw[get_content_start(literal)..literal.raw.len() - 1]
+}
+
+fn get_content_start(literal: &LiteralString<'_>) -> usize {
+    1 + usize::from(matches!(literal.raw[0], b'b' | b'B'))
 }
 
 fn merging_changes_value(left: &LiteralString<'_>, right: &LiteralString<'_>) -> bool {
@@ -313,6 +319,25 @@ mod tests {
             $a = '$name';
             $a = "ab";
             $a = "$" . "name";
+        "#},
+    }
+
+    test_lint_fix! {
+        name = binary_strings_are_merged,
+        rule = NoRedundantStringConcatRule,
+        code = indoc! {r#"
+            <?php
+
+            $a = b"a" . b"b";
+            $a = 'a' . B'b';
+            $a = "$" . b"{a}";
+        "#},
+        fixed = indoc! {r#"
+            <?php
+
+            $a = b"ab";
+            $a = 'ab';
+            $a = "$" . b"{a}";
         "#},
     }
 }
