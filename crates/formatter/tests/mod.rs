@@ -637,6 +637,7 @@ test_case!(closing_tag_after_namespace);
 test_case!(multi_line_comment_after_line_comment);
 test_case!(comments_before_semicolon);
 test_case!(gap_between_dollar_and_brace);
+test_case!(clone_call_before_access);
 test_case!(issue_2916);
 
 #[test]

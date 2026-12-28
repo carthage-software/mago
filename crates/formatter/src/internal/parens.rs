@@ -8,6 +8,9 @@ use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Call;
 use mago_syntax::cst::Construct;
 use mago_syntax::cst::Expression;
+use mago_syntax::cst::FunctionCall;
+use mago_syntax::cst::FunctionPartialApplication;
+use mago_syntax::cst::Identifier;
 use mago_syntax::cst::Instantiation;
 use mago_syntax::cst::Literal;
 use mago_syntax::cst::Node;
@@ -688,6 +691,10 @@ where
             }
         }
 
+        if is_clone_call(expression) {
+            return true;
+        }
+
         if let Expression::Construct(construct) = expression {
             return !construct.has_bounds();
         }
@@ -713,6 +720,10 @@ where
     fn function_callee_expression_need_parenthesis(&self, expression: &'arena Expression<'arena>) -> bool {
         if let Expression::Instantiation(instantiation) = expression {
             return self.instantiation_needs_parens(instantiation);
+        }
+
+        if is_clone_call(expression) {
+            return true;
         }
 
         if let Expression::Construct(construct) = expression {
@@ -761,6 +772,17 @@ fn is_silenced_include(unary: &UnaryPrefix<'_>) -> bool {
                 Construct::Include(_) | Construct::IncludeOnce(_) | Construct::Require(_) | Construct::RequireOnce(_)
             )
         )
+}
+
+fn is_clone_call(expression: &Expression<'_>) -> bool {
+    let (Expression::Call(Call::Function(FunctionCall { function, .. }))
+    | Expression::PartialApplication(PartialApplication::Function(FunctionPartialApplication { function, .. }))) =
+        expression
+    else {
+        return false;
+    };
+
+    matches!(function, Expression::Identifier(Identifier::Local(name)) if name.value.eq_ignore_ascii_case(b"clone"))
 }
 
 fn binary_has_explicit_wrapping_parens<'arena>(
