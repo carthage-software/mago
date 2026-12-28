@@ -348,13 +348,13 @@ pub fn parse_literal_integer_as_float(bytes: &[u8]) -> Option<f64> {
     Some(result)
 }
 
-/// Lookup table for identifier start characters (a-z, A-Z, _)
+/// Lookup table for identifier start characters (a-z, A-Z, _, or >= 0x80)
 /// Index by byte value, true if valid start of identifier
 static IS_IDENT_START: [bool; 256] = {
     let mut table = [false; 256];
     let mut i = 0u8;
     loop {
-        table[i as usize] = matches!(i, b'a'..=b'z' | b'A'..=b'Z' | b'_');
+        table[i as usize] = matches!(i, b'a'..=b'z' | b'A'..=b'Z' | b'_' | 0x80..=0xFF);
         if i == 255 {
             break;
         }
@@ -379,7 +379,7 @@ static IS_IDENT_PART: [bool; 256] = {
     table
 };
 
-/// Check if a byte can start an identifier (a-z, A-Z, _)
+/// Check if a byte can start an identifier (a-z, A-Z, _, or >= 0x80)
 #[inline(always)]
 #[must_use]
 pub const fn is_start_of_identifier(byte: &u8) -> bool {
@@ -485,6 +485,14 @@ mod tests {
         ($input:expr, $expected:expr) => {
             assert_eq!(parse_literal_integer($input), $expected);
         };
+    }
+
+    #[test]
+    fn identifier_bytes_match_the_macros() {
+        for byte in 0..=u8::MAX {
+            assert_eq!(is_start_of_identifier(&byte), matches!(byte, crate::start_of_identifier!()), "{byte:#x}");
+            assert_eq!(is_part_of_identifier(&byte), matches!(byte, crate::part_of_identifier!()), "{byte:#x}");
+        }
     }
 
     #[test]

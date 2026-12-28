@@ -1313,6 +1313,9 @@ mod parser {
     smoke_test!(binary_prefix_double_quoted_interpolated, "<?php echo b\"hello $name\";");
     smoke_test!(binary_prefix_heredoc, "<?php echo b<<<EOT\nhello\nEOT;");
     smoke_test!(binary_prefix_heredoc_double_quoted, "<?php echo b<<<\"EOT\"\nhello\nEOT;");
+    smoke_test!(non_ascii_heredoc_label, "<?php echo <<<É\nhello $é\nÉ;");
+    smoke_test!(non_ascii_double_quoted_heredoc_label, "<?php echo <<<\"É\"\nhello\nÉ;");
+    smoke_test!(non_ascii_nowdoc_label, "<?php echo <<<'É'\nhello\nÉ;");
     smoke_test!(binary_prefix_nowdoc, "<?php echo b<<<'EOT'\nhello\nEOT;");
     smoke_test!(binary_prefix_escape_sequences, "<?php echo b\"hello\\nworld\";");
     smoke_test!(binary_prefix_single_quoted_escape, "<?php echo b'hello\\'world';");

@@ -642,6 +642,7 @@ test_case!(construct_before_access);
 test_case!(parenthesized_append_base);
 test_case!(constant_before_double_colon);
 test_case!(clone_with_named_argument);
+test_case!(non_ascii_variable_in_string);
 test_case!(issue_2916);
 
 #[test]
