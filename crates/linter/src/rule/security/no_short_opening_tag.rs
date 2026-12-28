@@ -85,8 +85,47 @@ impl LintRule for NoShortOpeningTagRule {
             )
             .with_help("Always use the full `<?php` opening tag for portability and security.");
 
+        let next_byte = ctx.source_file.contents.get(opening_tag.span.end_offset() as usize);
+        let replacement =
+            if next_byte.is_none_or(|byte| matches!(byte, b' ' | b'\t' | b'\r' | b'\n')) { "<?php" } else { "<?php " };
+
         ctx.collector.propose(issue, |edits| {
-            edits.push(TextEdit::replace(opening_tag.span, "<?php".to_string()));
+            edits.push(TextEdit::replace(opening_tag.span, replacement));
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use indoc::indoc;
+
+    use super::NoShortOpeningTagRule;
+    use crate::test_lint_fix;
+
+    test_lint_fix! {
+        name = issue_3225,
+        rule = NoShortOpeningTagRule,
+        code = indoc! {r#"
+            <? $ok = true ?>
+            <?if($ok):?>
+            <p>yes</p>
+            <?endif?>
+            <?
+            echo "Hello";
+            ?>
+            <?// comment ?>
+            <?{}?>
+        "#},
+        fixed = indoc! {r#"
+            <?php $ok = true ?>
+            <?php if($ok):?>
+            <p>yes</p>
+            <?php endif?>
+            <?php
+            echo "Hello";
+            ?>
+            <?php // comment ?>
+            <?php {}?>
+        "#}
     }
 }
