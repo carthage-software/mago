@@ -1154,3 +1154,27 @@ fn inherited_method_patch_gives_way_to_a_method_added_after_vendor_rescan() {
     assert!(method.flags.is_deprecated());
     assert!(!method.flags.is_patch());
 }
+
+#[test]
+fn function_like_patch_issues_are_taken_in_source_order() {
+    let mut codebase = scan(
+        b"patch.php",
+        FileType::Patch,
+        "<?php
+            /** @param int $x */ function h(): void {}
+            /** @param int $x */ function c(): void {}
+            /** @param int $x */ function a(): void {}
+            /** @param int $x */ function f(): void {}
+            /** @param int $x */ function b(): void {}
+            /** @param int $x */ function g(): void {}
+            /** @param int $x */ function e(): void {}
+            /** @param int $x */ function d(): void {}
+        ",
+    );
+
+    let issues = codebase.take_issues(true);
+    let offsets = issues.iter().filter_map(|issue| issue.primary_span()).map(|span| span.start.offset);
+
+    assert_eq!(issues.len(), 8);
+    assert!(offsets.is_sorted());
+}
