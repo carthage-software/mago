@@ -717,6 +717,7 @@ where
                 case_condition.span(),
                 &self.context.settings.algebra_thresholds(),
                 false,
+                false,
             );
 
             entry_clauses.extend(case_clauses.iter().cloned().map(Rc::new));

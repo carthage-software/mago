@@ -182,6 +182,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for If<'arena> {
             self.condition.span(),
             &context.settings.algebra_thresholds(),
             true,
+            artifacts.get_expression_type(self.condition).is_some_and(TUnion::is_always_truthy),
         );
         check_for_paradoxical_or_operands(context, block_context, artifacts, self.condition);
 
@@ -811,8 +812,8 @@ where
 {
     let if_conditional_scope =
         conditional::analyze(context, else_block_context, artifacts, if_scope, else_if_clause.0, true)?;
-    if_scope.else_is_unreachable |=
-        artifacts.get_expression_type(else_if_clause.0).is_some_and(TUnion::is_always_truthy);
+    let is_always_true = artifacts.get_expression_type(else_if_clause.0).is_some_and(TUnion::is_always_truthy);
+    if_scope.else_is_unreachable |= is_always_true;
 
     let mut else_if_block_context = if_conditional_scope.if_body_context;
     let mut conditionally_referenced_variable_ids = if_conditional_scope.conditionally_referenced_variable_ids;
@@ -956,6 +957,7 @@ where
         else_if_clause.0.span(),
         &context.settings.algebra_thresholds(),
         true,
+        is_always_true,
     );
 
     let entry_clause_hashes = entry_clauses.hashes();

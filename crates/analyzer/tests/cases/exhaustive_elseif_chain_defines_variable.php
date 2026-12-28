@@ -22,7 +22,7 @@ function exhaustive_int_chain(int $number): int
     $value = 0;
     if ($number > 0) {
         $value = 1;
-    // @mago-expect analysis:redundant-comparison,redundant-condition,redundant-condition
+    // @mago-expect analysis:redundant-comparison,redundant-condition
     } elseif ($number <= 0) {
         $value = 2;
     }
