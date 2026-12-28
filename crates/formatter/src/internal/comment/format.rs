@@ -844,6 +844,7 @@ where
     #[must_use]
     pub(crate) fn take_placed_trailing(&mut self, span: Span) -> Option<Document<'arena, A>> {
         let mut parts = vec_in![self.arena];
+        let mut after_own_line_comment = false;
         for index in 0..self.placed_comments.get(span).len() {
             let placed = self.placed_comments.get(span)[index];
             if placed.placement != Placement::Trailing || self.placed_comments.is_consumed(placed.index) {
@@ -859,6 +860,12 @@ where
                 parts.push(Document::LineSuffix(vec_in![self.arena; Document::Space(Space::soft()), printed]));
                 parts.push(Document::BreakParent);
             } else if !trivia.kind.is_block_comment() {
+                parts.push(Document::BreakParent);
+                parts.push(Document::Line(Line::hard()));
+                parts.push(self.print_comment(comment));
+                after_own_line_comment = true;
+            } else if after_own_line_comment {
+                // On the same line, the block comment would become part of the `//` or `#` comment.
                 parts.push(Document::BreakParent);
                 parts.push(Document::Line(Line::hard()));
                 parts.push(self.print_comment(comment));
