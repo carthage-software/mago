@@ -355,10 +355,7 @@ where
         f.scripting_mode = false;
 
         wrap!(f, self, ClosingTag, {
-            if f.settings.remove_trailing_close_tag
-                && !f.in_script_terminating_statement
-                && f.skip_spaces_and_new_lines(Some(self.span.end.offset), /* backwards */ false).is_none()
-            {
+            if removes_closing_tag(f, self) {
                 f.scripting_mode = true;
 
                 Document::Trim(Trim::Newlines)
@@ -371,6 +368,16 @@ where
             }
         })
     }
+}
+
+/// Whether the formatter leaves this `?>` out, as the last one in the file.
+fn removes_closing_tag<A>(f: &FormatterState<'_, '_, A>, closing_tag: &ClosingTag) -> bool
+where
+    A: Arena,
+{
+    f.settings.remove_trailing_close_tag
+        && !f.in_script_terminating_statement
+        && f.skip_spaces_and_new_lines(Some(closing_tag.span.end.offset), /* backwards */ false).is_none()
 }
 
 impl<'arena, A> Format<'arena, A> for Inline<'arena>
@@ -1235,23 +1242,26 @@ where
     A: Arena,
 {
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
-        let comments = if let Terminator::Semicolon(_) | Terminator::TagPair(..) = self {
-            f.print_comments_before_terminator(self.span())
-        } else {
-            None
+        let comments = match self {
+            Terminator::Semicolon(_) | Terminator::TagPair(..) => f.print_comments_before_terminator(self.span()),
+            // A removed `?>` becomes a `;`, which must not land inside a `//` comment in front of it.
+            Terminator::ClosingTag(t) if removes_closing_tag(f, t) => f.print_comments_before_terminator(self.span()),
+            _ => None,
         };
 
         wrap!(f, self, Terminator, {
+            let semicolon = match comments {
+                Some(comments) => Document::Array(vec_in![f.arena; Document::String(b";"), comments]),
+                None => Document::String(b";"),
+            };
+
             match self {
-                Terminator::Semicolon(_) | Terminator::TagPair(..) => match comments {
-                    Some(comments) => Document::Array(vec_in![f.arena; Document::String(b";"), comments]),
-                    None => Document::String(b";"),
-                },
+                Terminator::Semicolon(_) | Terminator::TagPair(..) => semicolon,
                 Terminator::ClosingTag(t) => {
                     let closing_tag = t.format(f);
 
                     if f.scripting_mode {
-                        Document::String(b";")
+                        semicolon
                     } else {
                         Document::Array(vec_in![f.arena; Document::Space(Space::soft()), closing_tag])
                     }
