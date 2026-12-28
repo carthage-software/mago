@@ -575,6 +575,24 @@ where
                 .push(GenericTemplate::new(GenericParent::ClassLike(metadata.name), parameter.clone()));
         }
 
+        let static_method = context
+            .codebase
+            .get_method_by_id(&declaring_method_id)
+            .filter(|method| method.method_metadata.as_ref().is_some_and(|method| method.is_static));
+
+        if let Some(static_method) = static_method
+            && declaring_class_metadata.name != metadata.name
+        {
+            bind_templates_of_static_method(
+                context.codebase,
+                &object,
+                metadata,
+                declaring_class_metadata,
+                static_method,
+                &mut template_result,
+            );
+        }
+
         let (static_class_type, declaring_object) = match receiver_object {
             Some(receiver) => {
                 let declaring_object = match object {
@@ -587,14 +605,7 @@ where
                 (StaticClassType::Object(receiver), declaring_object)
             }
             None => match object {
-                TObject::Named(named)
-                    if named.type_parameters.is_some()
-                        && context
-                            .codebase
-                            .get_method_by_id(&declaring_method_id)
-                            .and_then(|method| method.method_metadata.as_ref())
-                            .is_some_and(|method| method.is_static) =>
-                {
+                TObject::Named(named) if static_method.is_some() && named.type_parameters.is_some() => {
                     (StaticClassType::Object(TObject::Named(named.with_type_parameters(None))), None)
                 }
                 object => (StaticClassType::Object(object), None),
