@@ -10,8 +10,10 @@ use mago_span::HasSpan;
 use mago_syntax::cst::Binary;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Literal;
+use mago_syntax::cst::LiteralStringKind;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
+use mago_syntax_core::utils::is_start_of_identifier;
 use mago_text_edit::TextEdit;
 use mago_text_edit::TextRange;
 
@@ -101,13 +103,19 @@ impl LintRule for NoRedundantStringConcatRule {
 
             let mut run = vec![first];
             let mut last = first;
+            let mut last_non_empty = first;
             let mut next_index = index + 1;
             while next_index < operands.len()
                 && let Expression::Literal(Literal::String(next)) = operands[next_index]
                 && pair_can_be_merged(ctx, last, next)
+                && !merging_changes_value(last_non_empty, next)
             {
                 run.push(next);
                 last = next;
+                if !get_content(next).is_empty() {
+                    last_non_empty = next;
+                }
+
                 next_index += 1;
             }
 
@@ -165,6 +173,36 @@ where
     !matches!(&right.raw[1..], [b'{', ..])
 }
 
+fn get_content<'arena>(literal: &LiteralString<'arena>) -> &'arena [u8] {
+    &literal.raw[1..literal.raw.len() - 1]
+}
+
+fn merging_changes_value(left: &LiteralString<'_>, right: &LiteralString<'_>) -> bool {
+    if left.kind != LiteralStringKind::DoubleQuoted {
+        return false;
+    }
+
+    let content = get_content(left);
+    let Some(next) = get_content(right).first() else {
+        return false;
+    };
+
+    let is_octal = |byte: &u8| matches!(byte, b'0'..=b'7');
+    let is_escaped = |end: usize| content[..end].iter().rev().take_while(|byte| **byte == b'\\').count() % 2 == 1;
+
+    match content {
+        [rest @ .., b'$'] => is_start_of_identifier(next) && !is_escaped(rest.len()),
+        [.., b'{'] => *next == b'$',
+        [rest @ .., b'x' | b'X'] if is_escaped(rest.len()) => next.is_ascii_hexdigit(),
+        [rest @ .., b'x' | b'X', digit] if digit.is_ascii_hexdigit() && is_escaped(rest.len()) => {
+            next.is_ascii_hexdigit()
+        }
+        [rest @ .., first, last] if is_octal(first) && is_octal(last) && is_escaped(rest.len()) => is_octal(next),
+        [rest @ .., last] => is_octal(last) && is_octal(next) && is_escaped(rest.len()),
+        [] => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -173,6 +211,7 @@ mod tests {
 
     use crate::test_lint_failure;
     use crate::test_lint_fix;
+    use crate::test_lint_success;
 
     test_lint_failure! {
         name = chained_concatenation_reports_a_single_issue,
@@ -223,6 +262,57 @@ mod tests {
             <?php
 
             $foo = 'mythingmyotherthingsomethingelse';
+        "#},
+    }
+
+    test_lint_success! {
+        name = issue_3226,
+        rule = NoRedundantStringConcatRule,
+        code = indoc! {r#"
+            <?php
+
+            $a = "$" . "name";
+            $a = "\\$" . "name";
+            $a = "\0" . "1";
+            $a = "\12" . "3";
+            $a = "\x4" . "1";
+            $a = "\X4" . "1";
+            $a = "\x" . "41";
+            $a = "\u" . "{41}";
+            $a = "{" . "$";
+        "#},
+    }
+
+    test_lint_fix! {
+        name = issue_3226_merges_what_keeps_its_value,
+        rule = NoRedundantStringConcatRule,
+        code = indoc! {r#"
+            <?php
+
+            $a = "\$" . "name";
+            $a = "$" . "1";
+            $a = "\\0" . "1";
+            $a = "\0" . "8";
+            $a = "\123" . "4";
+            $a = "\x41" . "1";
+            $a = "\\x4" . "1";
+            $a = '$' . 'name';
+            $a = "a" . "" . "b";
+            $a = "$" . "" . "name";
+        "#},
+        fixed = indoc! {r#"
+            <?php
+
+            $a = "\$name";
+            $a = "$1";
+            $a = "\\01";
+            $a = "\08";
+            $a = "\1234";
+            $a = "\x411";
+            $a = "\\x41";
+            $a = '$name';
+            $a = "ab";
+            $a = "$" . "name";
         "#},
     }
 }
