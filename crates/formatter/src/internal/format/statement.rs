@@ -38,6 +38,7 @@ use crate::internal::format::Format;
 use crate::internal::format::alignment::Alignment;
 use crate::internal::format::alignment::has_comment_between;
 use crate::internal::format::misc::compare_case_insensitive_bytes;
+use crate::internal::format::print_use;
 use crate::settings::SortOrder;
 
 pub fn print_statement_sequence<'arena, A>(
@@ -625,6 +626,7 @@ where
     let should_separate = f.settings.separate_use_types;
     let should_expand = f.settings.expand_use_groups;
 
+    let last_terminator = &stmts[stmts.len() - 1].terminator;
     let mut all_expanded_items: Vec<ExpandedUseItem<'arena>> = Vec::new();
     for use_stmt in stmts {
         all_expanded_items.extend(expand_use(f, use_stmt, should_expand));
@@ -690,6 +692,17 @@ where
         let group_count = group.len();
         for (item_index, item) in group.into_iter().enumerate() {
             let is_last_group = item_index + 1 == group_count;
+            let terminator = &item.original_node.terminator;
+            let is_last_item = is_last_grouped_items && is_last_group;
+            let print_terminator = |f: &mut FormatterState<'_, 'arena, A>| {
+                if is_last_item && last_terminator.is_closing_tag() {
+                    last_terminator.format(f)
+                } else if terminator.is_closing_tag() {
+                    Document::String(b";")
+                } else {
+                    terminator.format(f)
+                }
+            };
 
             if should_expand {
                 let mut parts = vec_in![f.arena;];
@@ -709,13 +722,13 @@ where
                     parts.push(Document::String(alias));
                 }
 
-                parts.push(item.original_node.terminator.format(f));
+                parts.push(print_terminator(f));
                 result_docs.push(Document::Group(Group::new(parts)));
             } else {
-                result_docs.push(item.original_node.format(f));
+                result_docs.push(print_use(f, item.original_node, print_terminator));
             }
 
-            if !is_last_grouped_items || !is_last_group {
+            if !is_last_item {
                 result_docs.push(Document::Line(Line::hard()));
             }
         }

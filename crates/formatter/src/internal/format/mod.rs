@@ -534,20 +534,31 @@ where
     A: Arena,
 {
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
-        wrap!(f, self, Use, {
-            Document::Group(Group::new(vec_in![f.arena;
-                self.r#use.format(f),
-                Document::space(),
-                match &self.items {
-                    UseItems::Sequence(s) => s.format(f),
-                    UseItems::TypedSequence(s) => s.format(f),
-                    UseItems::TypedList(t) => t.format(f),
-                    UseItems::MixedList(m) => m.format(f),
-                },
-                self.terminator.format(f),
-            ]))
-        })
+        print_use(f, self, |f| self.terminator.format(f))
     }
+}
+
+pub(super) fn print_use<'arena, A>(
+    f: &mut FormatterState<'_, 'arena, A>,
+    r#use: &'arena Use<'arena>,
+    print_terminator: impl FnOnce(&mut FormatterState<'_, 'arena, A>) -> Document<'arena, A>,
+) -> Document<'arena, A>
+where
+    A: Arena,
+{
+    wrap!(f, r#use, Use, {
+        Document::Group(Group::new(vec_in![f.arena;
+            r#use.r#use.format(f),
+            Document::space(),
+            match &r#use.items {
+                UseItems::Sequence(s) => s.format(f),
+                UseItems::TypedSequence(s) => s.format(f),
+                UseItems::TypedList(t) => t.format(f),
+                UseItems::MixedList(m) => m.format(f),
+            },
+            print_terminator(f),
+        ]))
+    })
 }
 
 impl<'arena, A> Format<'arena, A> for UseItem<'arena>

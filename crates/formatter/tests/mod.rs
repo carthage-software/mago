@@ -630,6 +630,8 @@ test_case!(issue_3228);
 test_case!(issue_3228_use);
 test_case!(issue_3228_namespace);
 test_case!(issue_3231);
+test_case!(issue_3235);
+test_case!(issue_3235_group);
 test_case!(issue_2916);
 
 #[test]
