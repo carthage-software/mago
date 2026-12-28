@@ -80,12 +80,12 @@ fn action_diagnostics_reuse_matching_previews_and_reject_unrelated_context() {
     let mut markup = published.clone();
     markup.message = Message::MarkupContent(tower_lsp_server::gen_lsp_types::MarkupContent {
         kind: tower_lsp_server::gen_lsp_types::MarkupKind::Markdown,
-        value: "Deprecated cast\\.\n\n\\= Help\\: Use int\\.".into(),
+        value: "Deprecated cast.\n\n**Help:** Use int.".into(),
     });
     let mut markup_fallback = markup.clone();
     markup_fallback.code_description = None;
     if let Message::MarkupContent(content) = &mut markup_fallback.message {
-        content.value.push_str("\\\n\\= See\\: <https://example.com/cast>");
+        content.value.push_str("\n\nSee: <https://example.com/cast>");
     }
     for preview in [published.clone(), fallback, markup, markup_fallback] {
         let context =

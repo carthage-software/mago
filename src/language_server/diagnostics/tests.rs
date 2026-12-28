@@ -193,7 +193,7 @@ fn markdown_messages_require_support_and_keep_matching_the_published_preview() {
             } else {
                 let mut expected = markdown::render(canonical);
                 if !description_supported {
-                    expected.push_str("\\\n\\= See\\: <https://example.com/reference#code>");
+                    expected.push_str("\n\nSee: <https://example.com/reference#code>");
                 }
                 assert_eq!(diagnostic.message, MarkupContent { kind: MarkupKind::Markdown, value: expected }.into());
             }
@@ -204,9 +204,9 @@ fn markdown_messages_require_support_and_keep_matching_the_published_preview() {
     }
     for value in [
         format!("{} Different detail.", markdown::render(canonical)),
-        format!("{}\\\n\\= See\\: <javascript:alert(1)>", markdown::render(canonical)),
-        format!("{}\\\n\\= See\\: <https://example.com/>\nExtra prose", markdown::render(canonical)),
-        format!("{}\n\n\\= See\\: <https://example.com/>", markdown::render(canonical)),
+        format!("{}\n\nSee: <javascript:alert(1)>", markdown::render(canonical)),
+        format!("{}\n\nSee: <https://example.com/>\nExtra prose", markdown::render(canonical)),
+        format!("{}\nSee: <https://example.com/>", markdown::render(canonical)),
         format!("{}\n\nMore information: <https://example.com/>", markdown::render(canonical)),
     ] {
         assert!(!published_message_matches(canonical, &MarkupContent { kind: MarkupKind::Markdown, value }.into()));
@@ -222,12 +222,12 @@ fn markdown_messages_require_support_and_keep_matching_the_published_preview() {
         diagnostic.message,
         MarkupContent {
             kind: MarkupKind::Markdown,
-            value: "Expected `int`\\.\n\n\\= See\\: <https://example.com/reference>".into()
+            value: "Expected `int`.\n\nSee: <https://example.com/reference>".into()
         }
         .into()
     );
     assert!(published_message_matches(headline, &diagnostic.message));
-    let value = "Expected `int`\\.\\\n\\= See\\: <https://example.com/reference>".into();
+    let value = "Expected `int`.\nSee: <https://example.com/reference>".into();
     assert!(!published_message_matches(headline, &MarkupContent { kind: MarkupKind::Markdown, value }.into()));
 }
 
@@ -280,9 +280,8 @@ fn markdown_shows_multi_line_code_spans_as_blocks_and_keeps_matching() {
             assert_eq!(links, if supports_links { vec![] } else { vec![link] }, "{content:?}");
         }
         let rendered = markdown::render(&canonical);
-        let separator = markdown::detail_separator(&rendered);
-        for wrong in ["\\\n", "\n", "\n\n"].into_iter().filter(|wrong| *wrong != separator) {
-            let value = format!("{rendered}{wrong}\\= See\\: <{link}>");
+        for wrong in ["\\\n", "\n"] {
+            let value = format!("{rendered}{wrong}See: <{link}>");
             assert!(!published_message_matches(
                 &canonical,
                 &MarkupContent { kind: MarkupKind::Markdown, value }.into()

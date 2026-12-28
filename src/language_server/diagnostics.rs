@@ -32,7 +32,7 @@ mod markdown;
 mod tests;
 
 const LINK: &str = "\n = See: ";
-const MARKDOWN_LINK: &str = "\\= See\\: ";
+const MARKDOWN_LINK: &str = "\n\nSee: <";
 
 #[derive(Clone, Copy, Default)]
 pub struct DiagnosticPreferences {
@@ -205,9 +205,7 @@ fn append_link(message: &mut Message, description: &CodeDescription) {
         Message::MarkupContent(content) => {
             if !content.value.contains(link) {
                 if content.kind == MarkupKind::Markdown {
-                    content.value.push_str(markdown::detail_separator(&content.value));
                     content.value.push_str(MARKDOWN_LINK);
-                    content.value.push('<');
                     content.value.push_str(link);
                     content.value.push('>');
                 } else {
@@ -232,15 +230,7 @@ pub(super) fn published_message_matches(canonical: &str, published: &Message) ->
         || published
             .strip_prefix(expected.as_ref())
             .and_then(|suffix| {
-                if markdown {
-                    suffix
-                        .strip_prefix(markdown::detail_separator(&expected))?
-                        .strip_prefix(MARKDOWN_LINK)?
-                        .strip_prefix('<')?
-                        .strip_suffix('>')
-                } else {
-                    suffix.strip_prefix(LINK)
-                }
+                if markdown { suffix.strip_prefix(MARKDOWN_LINK)?.strip_suffix('>') } else { suffix.strip_prefix(LINK) }
             })
             .is_some_and(|link| code_description(link).is_some())
 }

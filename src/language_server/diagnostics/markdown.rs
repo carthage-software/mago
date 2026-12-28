@@ -1,80 +1,65 @@
-use std::iter;
-
 use mago_server::diagnostics::code_spans;
 use mago_server::diagnostics::message_lines;
 
-const PARAGRAPH: &str = "\n\n";
+const DETAIL: &str = "\n = ";
+const HELP: &str = "Help: ";
 const HARD_BREAK: &str = "\\\n";
 const LINE: &str = "\n";
-const DETAIL: &str = "\n = ";
 
 pub(super) fn render(message: &str) -> String {
-    let mut markdown = Markdown { rendered: String::with_capacity(message.len()), separator: "", fenced: false };
-    let mut start = 0;
-    let blocks = message.match_indices(DETAIL).map(|(end, _)| end).chain(iter::once(message.len())).map(|end| {
-        let block = &message[start..end];
-        start = end + 1;
-        block
-    });
-    let mut separator = "";
-    for line in blocks.flat_map(message_lines).map(str::trim_start) {
-        markdown.line(separator, line);
-        separator = if separator.is_empty() { PARAGRAPH } else { HARD_BREAK };
+    let mut markdown = Markdown { rendered: String::with_capacity(message.len()), indent: "", gap: "", start: true };
+    let mut list = false;
+    for (index, block) in message.split(DETAIL).enumerate() {
+        let help = block.strip_prefix(HELP).filter(|_| index > 0);
+        let (prefix, indent) = match (index, help) {
+            (0, _) => ("", ""),
+            (_, Some(_)) => ("\n\n**Help:** ", ""),
+            _ if list => ("\n- ", "  "),
+            _ => ("\n\n- ", "  "),
+        };
+
+        list = index > 0 && help.is_none();
+        markdown.block(prefix, indent, help.unwrap_or(block));
     }
 
     markdown.rendered
 }
 
-pub(super) fn detail_separator(rendered: &str) -> &'static str {
-    let mut fence = 0;
-    let mut details = false;
-    let mut fenced = false;
-    for line in rendered.split_inclusive('\n') {
-        let line = line.strip_suffix('\n').unwrap_or(line);
-        let ticks = line.len() >= 3 && line.bytes().all(|byte| byte == b'`');
-        fenced = fence > 0 && ticks && line.len() >= fence;
-        if fenced {
-            fence = 0;
-        } else if fence == 0 {
-            if ticks {
-                fence = line.len();
-            } else {
-                details |= line.is_empty();
-            }
-        }
-    }
-
-    match (details, fenced) {
-        (false, _) => PARAGRAPH,
-        (true, true) => LINE,
-        (true, false) => HARD_BREAK,
-    }
-}
-
 struct Markdown {
     rendered: String,
-    separator: &'static str,
-    fenced: bool,
+    indent: &'static str,
+    gap: &'static str,
+    start: bool,
 }
 
 impl Markdown {
-    fn line(&mut self, separator: &'static str, line: &str) {
-        self.separator = separator;
-        let mut end = 0;
-        for span in code_spans(line) {
-            self.text(&line[end..span.start]);
-            self.code(&line[span.start..span.end]);
-            end = span.end;
-        }
+    fn block(&mut self, prefix: &str, indent: &'static str, block: &str) {
+        self.rendered.push_str(prefix);
+        self.indent = indent;
+        self.gap = "";
+        self.start = true;
+        for (index, line) in message_lines(block).map(str::trim_start).enumerate() {
+            if index > 0 && self.gap.is_empty() {
+                self.gap = HARD_BREAK;
+            }
 
-        self.text(&line[end..]);
+            let mut end = 0;
+            for span in code_spans(line) {
+                self.text(&line[end..span.start]);
+                self.code(&line[span.start..span.end]);
+                end = span.end;
+            }
+
+            self.text(&line[end..]);
+        }
     }
 
     fn text(&mut self, text: &str) {
-        let text = if self.fenced { text.trim_start() } else { text };
+        let text = if self.gap.is_empty() { text } else { text.trim_start() };
         if !text.is_empty() {
             self.open();
-            escape(&mut self.rendered, text);
+            escape(&mut self.rendered, text, self.start);
+            self.start = false;
         }
     }
 
@@ -84,38 +69,52 @@ impl Markdown {
         if !code.contains(['\r', '\n']) {
             self.open();
             self.rendered.push_str(span);
+            self.start = false;
             return;
         }
 
         let code = code.strip_prefix(' ').and_then(|code| code.strip_suffix(' ')).unwrap_or(code);
-        let fence = code.split(|character| character != '`').map(str::len).max().unwrap_or(0).max(2) + 1;
+        let fence = "`".repeat(code.split(|character| character != '`').map(str::len).max().unwrap_or(0).max(2) + 1);
+        self.rendered.truncate(self.rendered.trim_end_matches([' ', '\t']).len());
         if !self.rendered.is_empty() {
-            self.rendered.truncate(self.rendered.trim_end_matches([' ', '\t']).len());
-            self.rendered.push_str(if self.separator == PARAGRAPH { PARAGRAPH } else { LINE });
+            self.line("");
         }
 
-        self.rendered.extend(iter::repeat_n('`', fence));
-        self.rendered.push('\n');
-        self.rendered.push_str(code);
-        if !code.ends_with('\n') {
-            self.rendered.push('\n');
+        self.rendered.push_str(&fence);
+        for line in code.lines().flat_map(|line| line.split('\r')) {
+            self.line(line);
         }
 
-        self.rendered.extend(iter::repeat_n('`', fence));
-        self.separator = "";
-        self.fenced = true;
+        self.line(&fence);
+        self.gap = LINE;
+    }
+
+    fn line(&mut self, text: &str) {
+        self.rendered.push_str(LINE);
+        self.rendered.push_str(self.indent);
+        self.rendered.push_str(text);
     }
 
     fn open(&mut self) {
-        self.rendered.push_str(if self.fenced && self.separator != PARAGRAPH { LINE } else { self.separator });
-        self.separator = "";
-        self.fenced = false;
+        if !self.gap.is_empty() {
+            self.rendered.push_str(self.gap);
+            self.rendered.push_str(self.indent);
+            self.gap = "";
+            self.start = true;
+        }
     }
 }
 
-fn escape(rendered: &mut String, text: &str) {
-    for character in text.chars() {
-        if character.is_ascii_punctuation() {
+fn escape(rendered: &mut String, text: &str, start: bool) {
+    let digits = text.bytes().take_while(u8::is_ascii_digit).count();
+    for (index, character) in text.char_indices() {
+        let opens_a_block = start
+            && match character {
+                '#' | '+' | '-' | '=' | '>' => index == 0,
+                '.' | ')' => index > 0 && index == digits,
+                _ => false,
+            };
+        if opens_a_block || matches!(character, '\\' | '`' | '*' | '_' | '[' | ']' | '<' | '&' | '~' | '^' | '|') {
             rendered.push('\\');
         }
 
@@ -127,80 +126,81 @@ fn escape(rendered: &mut String, text: &str) {
 mod tests {
     use pulldown_cmark::CodeBlockKind;
     use pulldown_cmark::Event;
+    use pulldown_cmark::Options;
     use pulldown_cmark::Parser;
     use pulldown_cmark::Tag;
+    use pulldown_cmark::TagEnd;
 
     use super::*;
 
     #[test]
-    fn keeps_code_and_paragraphs_without_turning_source_text_into_markup() {
-        let prose = "Expected `array<string, Foo\\Bar>`.\n = Help: <script> *value* [link](https://example.com).";
-        let rendered = render(prose);
-        let text: String = Parser::new(&rendered)
-            .filter_map(|event| match event {
-                Event::Text(text) | Event::Code(text) => Some(text.into_string()),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(text, "Expected array<string, Foo\\Bar>.= Help: <script> *value* [link](https://example.com).");
-        assert!(rendered.contains("`array<string, Foo\\Bar>`"));
-        assert!(rendered.contains("\n\n"));
-        assert!(!Parser::new(&rendered).any(|event| matches!(event, Event::Html(_) | Event::InlineHtml(_))));
-        assert_eq!(render("Literal `` ` ``."), "Literal `` ` ``\\.");
-        assert_eq!(render("Whitespace `   `."), "Whitespace `   `\\.");
+    fn details_are_a_list_and_help_is_its_own_paragraph() {
+        let rendered = render("Title `a`.\n = Detail `b`.\n = Another (one).\n   More.\n = Help: Next.\n   Then `c`.");
+        assert_eq!(
+            rendered,
+            "Title `a`.\n\n- Detail `b`.\n- Another (one).\\\n  More.\n\n**Help:** Next.\\\nThen `c`."
+        );
+        assert_eq!(
+            blocks(&rendered),
+            ["Title `a`.", "- Detail `b`.", "- Another (one).\nMore.", "**Help:** Next.\nThen `c`."]
+        );
+        assert_eq!(render("Title."), "Title.");
+        assert_eq!(render("Title.\n = Help: Next."), "Title.\n\n**Help:** Next.");
+        assert_eq!(render("Help: me"), "Help: me");
+        assert_eq!(render(""), "");
     }
 
     #[test]
-    fn headline_is_a_paragraph_and_details_use_hard_breaks() {
-        let rendered = render("Title `a`.\n = Detail `b`.\n = Help: Next.\n   More # 1. - > text.");
-        assert_eq!(
-            rendered,
-            "Title `a`\\.\n\n\\= Detail `b`\\.\\\n\\= Help\\: Next\\.\\\nMore \\# 1\\. \\- \\> text\\."
-        );
-        let events: Vec<_> = Parser::new(&rendered).collect();
-        assert_eq!(events.iter().filter(|event| matches!(event, Event::Start(Tag::Paragraph))).count(), 2);
-        assert_eq!(events.iter().filter(|event| matches!(event, Event::HardBreak)).count(), 2);
-        assert!(!events.iter().any(|event| matches!(event, Event::SoftBreak | Event::Html(_) | Event::InlineHtml(_))));
-        assert_eq!(
-            events
-                .iter()
-                .filter_map(|event| if let Event::Code(code) = event { Some(code.as_ref()) } else { None })
-                .collect::<Vec<_>>(),
-            ["a", "b"]
-        );
-        assert_eq!(render("Title."), "Title\\.");
-        assert_eq!(detail_separator(&render("Title.")), PARAGRAPH);
-        assert_eq!(detail_separator(&rendered), HARD_BREAK);
+    fn source_text_never_turns_into_markup() {
+        for text in [
+            "<script> *value* __construct [link](https://example.com) ![x](y) &amp; ~~a~~ x^2^ H~2~O",
+            "# heading",
+            "+ item",
+            "- item",
+            "--- rule",
+            "=== rule",
+            "> quote",
+            "1. first",
+            "23) second",
+            "[ ] task",
+            "[^1]: note",
+            "a | b",
+            "App\\Foo\\*",
+            "ends with \\",
+            "Expected one of `Class`, found #1 (a-b): \"c\", 'd' = 1.5!",
+        ] {
+            for message in [
+                text.to_owned(),
+                format!("T\n = {text}"),
+                format!("T\n = Help: {text}"),
+                format!("T\n = a\n   {text}\n = {text}"),
+                format!("T\n = `a\nb`\n   {text}"),
+            ] {
+                blocks(&render(&message));
+                let shown = blocks(&render(&message)).concat();
+                assert!(shown.contains(text), "{message:?}: {shown:?}");
+            }
+        }
+
+        assert_eq!(render("Argument #1 of `f`: non-empty (a, b)."), "Argument #1 of `f`: non-empty (a, b).");
+        assert_eq!(render("Literal `` ` ``."), "Literal `` ` ``.");
+        assert_eq!(render("Whitespace `   `."), "Whitespace `   `.");
     }
 
     #[test]
     fn backticks_never_pair_across_lines() {
         let rendered = render("Odd ` tick\n = Help: `code` and `\n = Other ` end");
-        let events: Vec<_> = Parser::new(&rendered).collect();
-        assert_eq!(
-            events
-                .iter()
-                .filter_map(|event| if let Event::Code(code) = event { Some(code.as_ref()) } else { None })
-                .collect::<Vec<_>>(),
-            ["code"]
-        );
-        let text: String = events
-            .iter()
-            .filter_map(|event| match event {
-                Event::Text(text) | Event::Code(text) => Some(text.as_ref()),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(text, "Odd ` tick= Help: code and `= Other ` end");
+        assert_eq!(blocks(&rendered), ["Odd ` tick", "**Help:** `code` and `", "- Other ` end"]);
+        assert!(rendered.contains("Odd \\` tick"));
     }
 
     #[test]
     fn multi_line_code_spans_become_fenced_blocks_and_single_line_spans_stay_inline() {
-        let message = "expected `string('a\\nb')`, but found `string('a\nb')`.\n = This has type `string('SELECT id,\n\nWHERE id = 1')`\n = Help: Use:\n   `return [\r\n        1,\r\n    ];`";
+        let message = "expected `string('a\\nb')`, but found `string('a\nb')`.\n = This has type `string('SELECT id,\n\nWHERE id = 1')`\n = Then `x\ny` and more\n   on a line\n = Help: Use:\n   `return [\r\n        1,\r\n    ];`";
         let rendered = render(message);
         assert_eq!(
             rendered,
-            "expected `string('a\\nb')`\\, but found\n```\nstring('a\nb')\n```\n\\.\n\n\\= This has type\n```\nstring('SELECT id,\n\nWHERE id = 1')\n```\n\\= Help\\: Use\\:\n```\nreturn [\r\n        1,\r\n    ];\n```"
+            "expected `string('a\\nb')`, but found\n```\nstring('a\nb')\n```\n.\n\n- This has type\n  ```\n  string('SELECT id,\n  \n  WHERE id = 1')\n  ```\n- Then\n  ```\n  x\n  y\n  ```\n  and more\\\n  on a line\n\n**Help:** Use:\n```\nreturn [\n        1,\n    ];\n```"
         );
         assert_eq!(
             blocks(&rendered),
@@ -208,52 +208,60 @@ mod tests {
                 "expected `string('a\\nb')`, but found",
                 "```\nstring('a\nb')\n",
                 ".",
-                "= This has type",
+                "- This has type",
                 "```\nstring('SELECT id,\n\nWHERE id = 1')\n",
-                "= Help: Use:",
+                "- Then",
+                "```\nx\ny\n",
+                "and more\non a line",
+                "**Help:** Use:",
                 "```\nreturn [\n        1,\n    ];\n",
             ]
         );
-        assert_eq!(detail_separator(&rendered), LINE);
         let padded = render("Use `` `a\nb` `` or ```` ```\nx ````.");
-        assert_eq!(padded, "Use\n```\n`a\nb`\n```\nor\n````\n```\nx\n````\n\\.");
+        assert_eq!(padded, "Use\n```\n`a\nb`\n```\nor\n````\n```\nx\n````\n.");
         assert_eq!(blocks(&padded), ["Use", "```\n`a\nb`\n", "or", "```\n```\nx\n", "."]);
     }
 
     #[test]
-    fn detail_separators_ignore_blank_lines_and_fences_inside_code_blocks() {
-        let link = "= See: https://example.com/";
-        for (message, separator) in [
-            ("found `a\n\nb`", PARAGRAPH),
-            ("found `a\n\nb`.", PARAGRAPH),
-            ("found `a\nb`.\n = Detail.", HARD_BREAK),
-            ("Title.\n = found `a\n\n````\nb`", LINE),
-            ("Title.\n = found `a\r`", LINE),
+    fn a_block_may_start_with_a_code_block() {
+        for (message, expected) in [
+            ("`a\nb`", &["```\na\nb\n"][..]),
+            ("T\n = `a\nb`\n = c", &["T", "- ", "```\na\nb\n", "- c"]),
+            ("T\n = Help: `a\rb`", &["T", "**Help:**", "```\na\nb\n"]),
         ] {
-            let rendered = render(message);
-            assert_eq!(detail_separator(&rendered), separator, "{rendered:?}");
-            let mut expected = blocks(&rendered);
-            if separator == HARD_BREAK {
-                let last = expected.last_mut().unwrap();
-                last.push('\n');
-                last.push_str(link);
-            } else {
-                expected.push(link.into());
-            }
-            let linked = format!("{rendered}{separator}\\= See\\: <https://example.com/>");
-            assert_eq!(blocks(&linked), expected, "{linked:?}");
+            assert_eq!(blocks(&render(message)), expected, "{message:?}");
         }
     }
 
     fn blocks(markdown: &str) -> Vec<String> {
         let mut blocks: Vec<String> = Vec::new();
-        for event in Parser::new(markdown) {
+        let options = Options::ENABLE_TABLES
+            | Options::ENABLE_FOOTNOTES
+            | Options::ENABLE_STRIKETHROUGH
+            | Options::ENABLE_TASKLISTS
+            | Options::ENABLE_HEADING_ATTRIBUTES
+            | Options::ENABLE_PLUSES_DELIMITED_METADATA_BLOCKS
+            | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS
+            | Options::ENABLE_GFM
+            | Options::ENABLE_SUPERSCRIPT
+            | Options::ENABLE_SUBSCRIPT;
+        let mut in_code = false;
+        for event in Parser::new_ext(markdown, options) {
             match event {
                 Event::Start(Tag::Paragraph) => blocks.push(String::new()),
+                Event::Start(Tag::Item) => blocks.push("- ".into()),
                 Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) if info.is_empty() => {
+                    in_code = true;
                     blocks.push("```\n".into());
                 }
-                Event::Text(text) => blocks.last_mut().unwrap().push_str(&text.replace("\r\n", "\n")),
+                Event::End(TagEnd::CodeBlock) => in_code = false,
+                Event::Text(text) => {
+                    if !in_code && blocks.last().is_none_or(|block| block.starts_with("```")) {
+                        blocks.push(String::new());
+                    }
+
+                    blocks.last_mut().unwrap().push_str(&text.replace("\r\n", "\n"));
+                }
                 Event::Code(code) => {
                     let block = blocks.last_mut().unwrap();
                     block.push('`');
@@ -261,7 +269,8 @@ mod tests {
                     block.push('`');
                 }
                 Event::HardBreak => blocks.last_mut().unwrap().push('\n'),
-                Event::Start(Tag::Link { .. }) | Event::End(_) => {}
+                Event::Start(Tag::Strong) | Event::End(TagEnd::Strong) => blocks.last_mut().unwrap().push_str("**"),
+                Event::Start(Tag::List(None)) | Event::End(_) => {}
                 event => panic!("unexpected {event:?} in {markdown:?}"),
             }
         }

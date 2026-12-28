@@ -2,6 +2,7 @@ use pulldown_cmark::CodeBlockKind;
 use pulldown_cmark::Event;
 use pulldown_cmark::Parser;
 use pulldown_cmark::Tag;
+use pulldown_cmark::TagEnd;
 use serde_json::Value;
 use serde_json::json;
 
@@ -131,8 +132,10 @@ async fn multi_line_literal_types_keep_their_text_inside_code_spans() {
             ),
             vec![
                 format!("Invalid argument type for argument #1 of `mode`: expected `{expected}`, but found `{found}`."),
+                format!("- This has type `{found}`"),
+                format!("- The provided type `{found}` is not compatible with the expected type `{expected}`."),
                 format!(
-                    "= This has type `{found}`\n= The provided type `{found}` is not compatible with the expected type `{expected}`.\n= Help: Change the argument value to match `{expected}`, or update the parameter's type declaration."
+                    "**Help:** Change the argument value to match `{expected}`, or update the parameter's type declaration."
                 ),
             ],
         ),
@@ -143,9 +146,9 @@ async fn multi_line_literal_types_keep_their_text_inside_code_spans() {
             ),
             vec![
                 format!("Invalid return type for function `sql`: expected `int`, but found `{query}`."),
-                format!(
-                    "= This has type `{query}`\n= Help: Change the return value to match `int`, or update the function's return type declaration."
-                ),
+                format!("- This has type `{query}`"),
+                "**Help:** Change the return value to match `int`, or update the function's return type declaration."
+                    .to_owned(),
             ],
         ),
     ];
@@ -195,7 +198,9 @@ async fn multi_line_lint_help_keeps_the_suggested_code_pasteable() {
                     markdown_blocks(diagnostic["message"]["value"].as_str().unwrap()),
                     [
                         "Variable assignment can be inlined into the return statement.".to_owned(),
-                        "= This assignment is immediately returned\n= Assigning to a variable just to return it immediately is redundant.\n= Help: Return the expression directly:".to_owned(),
+                        "- This assignment is immediately returned".to_owned(),
+                        "- Assigning to a variable just to return it immediately is redundant.".to_owned(),
+                        "**Help:** Return the expression directly:".to_owned(),
                         format!("```\n{}\n", snippet.replace("\r\n", "\n")),
                     ],
                     "{diagnostic}"
@@ -227,6 +232,7 @@ fn markdown_blocks(markdown: &str) -> Vec<String> {
     for event in Parser::new(markdown) {
         match event {
             Event::Start(Tag::Paragraph) => blocks.push(String::new()),
+            Event::Start(Tag::Item) => blocks.push("- ".to_owned()),
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) if info.is_empty() => {
                 blocks.push("```\n".to_owned());
             }
@@ -238,7 +244,8 @@ fn markdown_blocks(markdown: &str) -> Vec<String> {
                 block.push('`');
             }
             Event::HardBreak => blocks.last_mut().unwrap().push('\n'),
-            Event::Start(Tag::Link { .. }) | Event::End(_) => {}
+            Event::Start(Tag::Strong) | Event::End(TagEnd::Strong) => blocks.last_mut().unwrap().push_str("**"),
+            Event::Start(Tag::Link { .. } | Tag::List(None)) | Event::End(_) => {}
             event => panic!("unexpected {event:?} in {markdown:?}"),
         }
     }

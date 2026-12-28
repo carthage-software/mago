@@ -21,8 +21,8 @@ async fn diagnostic_markup_messages_require_explicit_diagnostic_support() {
         if support == Some(true) {
             assert_eq!(message["kind"], "markdown", "{diagnostic}");
             let value = message["value"].as_str().unwrap();
-            assert_eq!(value.matches("\n\n").count(), 1, "{diagnostic}");
-            assert!(value.contains("\\\n\\= Help\\: "), "{diagnostic}");
+            assert!(value.contains("\n\n- "), "{diagnostic}");
+            assert!(value.contains("\n\n**Help:** "), "{diagnostic}");
         } else {
             let message = message.as_str().unwrap();
             assert!(!message.contains("\n\n"), "{diagnostic}");
