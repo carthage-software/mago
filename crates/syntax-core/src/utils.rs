@@ -83,7 +83,7 @@ where
             b'v' if quote_char == Some(b'"') => result.push(0x0B),
             b'e' if quote_char == Some(b'"') => result.push(0x1B),
             b'f' if quote_char == Some(b'"') => result.push(0x0C),
-            b'x' if quote_char == Some(b'"') => {
+            b'x' | b'X' if quote_char == Some(b'"') => {
                 let mut hex_val = 0u8;
                 let mut hex_len = 0;
                 let mut j = i + 2;
@@ -108,7 +108,7 @@ where
                 } else {
                     // Invalid `\x` sequence, treat as literal `\x`
                     result.push(b'\\');
-                    result.push(b'x');
+                    result.push(next);
                 }
             }
             b'u' if quote_char == Some(b'"') && content.get(i + 2) == Some(&b'{') => {
@@ -522,6 +522,15 @@ mod tests {
         for input in [b"'".as_slice(), b"b\"", b"\"missing", b"'mismatch\""] {
             assert_eq!(parse_literal_string_in(&arena, input, None, true), None);
         }
+    }
+
+    #[test]
+    fn hex_escapes_accept_an_uppercase_marker() {
+        let arena = LocalArena::new();
+
+        assert_eq!(parse_literal_string_in(&arena, br#""\x41\X41\X4""#, None, true), Some(b"AA\x04".as_slice()));
+        assert_eq!(parse_literal_string_in(&arena, br#""\x\X""#, None, true), Some(br"\x\X".as_slice()));
+        assert_eq!(parse_literal_string_in(&arena, br"'\X41'", None, true), Some(br"\X41".as_slice()));
     }
 
     #[test]
