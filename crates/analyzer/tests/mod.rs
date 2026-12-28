@@ -5005,6 +5005,7 @@ test_case!(issue_453);
 test_case!(generic_type_alias);
 test_case!(type_alias_on_function, expected_issue_counts = [("invalid-param-tag", 1)]);
 test_case!(issue_3237);
+test_case!(issue_3244);
 test_case!(inherited_static_method_keeps_type_arguments);
 test_case!(static_method_callable_binds_class_templates);
 test_case!(preg_match_is_pure, {

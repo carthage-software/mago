@@ -3701,11 +3701,16 @@ fn has_literal_operand(
     is_literal: fn(&Expression) -> bool,
     is_type: fn(&TUnion) -> bool,
 ) -> Option<OtherValuePosition> {
-    for (operand, position) in [(right, OtherValuePosition::Right), (left, OtherValuePosition::Left)] {
+    let operands = [(right, OtherValuePosition::Right), (left, OtherValuePosition::Left)];
+
+    // A written literal wins over an operand that only has its type, as an undefined array key has the type `null`.
+    for (operand, position) in operands {
         if is_literal(unwrap_expression(operand)) {
             return Some(position);
         }
+    }
 
+    for (operand, position) in operands {
         if artifacts.get_expression_type(operand).is_some_and(is_type) {
             return Some(position);
         }
