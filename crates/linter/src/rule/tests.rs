@@ -7,6 +7,7 @@ use mago_allocator::prelude::*;
 use mago_database::file::File;
 use mago_names::resolver::NameResolver;
 use mago_syntax::parser::parse_file;
+use mago_text_edit::Safety;
 
 use crate::Linter;
 use crate::registry::RuleRegistry;
@@ -46,6 +47,15 @@ where
 
     let linter = Linter::from_registry(&arena, Arc::new(registry), settings.php_version);
     linter.lint(&file, program, &resolved_names)
+}
+
+pub(super) fn collect_fix_safety<R>(code: &str) -> std::vec::Vec<Safety>
+where
+    R: LintRule,
+{
+    let issues = collect_issues::<R, fn(&mut Settings)>(code, None, None);
+
+    issues.iter().flat_map(|issue| issue.edits.values().flatten().map(|edit| edit.safety)).collect()
 }
 
 /// Runs a lint test for a specific rule type.

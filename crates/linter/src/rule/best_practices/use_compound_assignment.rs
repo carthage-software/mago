@@ -9,6 +9,7 @@ use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
+use mago_text_edit::Safety;
 use mago_text_edit::TextEdit;
 
 use crate::category::Category;
@@ -106,8 +107,11 @@ impl LintRule for UseCompoundAssignmentRule {
 
         ctx.collector.propose(issue, |edits| {
             let replacement_span = assignment.operator.span().join(binary.operator.span());
+            let may_be_string_offset =
+                matches!(assignment.lhs, Expression::ArrayAccess(_)) && !binary.operator.is_null_coalesce();
+            let safety = if may_be_string_offset { Safety::PotentiallyUnsafe } else { Safety::Safe };
 
-            edits.push(TextEdit::replace(replacement_span, compound_op_str));
+            edits.push(TextEdit::replace(replacement_span, compound_op_str).with_safety(safety));
         });
     }
 }
@@ -129,4 +133,32 @@ const fn get_compound_operator(op: &BinaryOperator) -> Option<&'static str> {
         BinaryOperator::NullCoalesce(_) => "??=",
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use indoc::indoc;
+
+    use mago_text_edit::Safety;
+
+    use super::UseCompoundAssignmentRule;
+    use crate::rule::tests::collect_fix_safety;
+
+    #[test]
+    fn issue_3227() {
+        let safety = collect_fix_safety::<UseCompoundAssignmentRule>(indoc! {r"
+            <?php
+
+            $data[$i] = $data[$i] ^ $key;
+            $this->data[0] = $this->data[0] . 'x';
+            $data[$i] = $data[$i] ?? 'x';
+            $data = $data . 'x';
+            $data[0]->name = $data[0]->name . 'x';
+        "});
+
+        assert_eq!(
+            safety,
+            [Safety::PotentiallyUnsafe, Safety::PotentiallyUnsafe, Safety::Safe, Safety::Safe, Safety::Safe]
+        );
+    }
 }
