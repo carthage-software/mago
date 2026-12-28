@@ -17,6 +17,7 @@ use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
 use crate::rule::Config;
 use crate::rule::LintRule;
+use crate::rule::utils::misc::may_have_side_effects;
 use crate::rule_meta::RuleMeta;
 use crate::settings::RuleSettings;
 
@@ -109,7 +110,11 @@ impl LintRule for UseCompoundAssignmentRule {
             let replacement_span = assignment.operator.span().join(binary.operator.span());
             let may_be_string_offset =
                 matches!(assignment.lhs, Expression::ArrayAccess(_)) && !binary.operator.is_null_coalesce();
-            let safety = if may_be_string_offset { Safety::PotentiallyUnsafe } else { Safety::Safe };
+            let safety = if may_be_string_offset || may_have_side_effects(assignment.lhs) {
+                Safety::PotentiallyUnsafe
+            } else {
+                Safety::Safe
+            };
 
             edits.push(TextEdit::replace(replacement_span, compound_op_str).with_safety(safety));
         });
@@ -159,6 +164,30 @@ mod tests {
         assert_eq!(
             safety,
             [Safety::PotentiallyUnsafe, Safety::PotentiallyUnsafe, Safety::Safe, Safety::Safe, Safety::Safe]
+        );
+    }
+
+    #[test]
+    fn issue_3233() {
+        let safety = collect_fix_safety::<UseCompoundAssignmentRule>(indoc! {r"
+            <?php
+
+            $a[$i++] = $a[$i++] ?? 1;
+            $a[--$i]->total = $a[--$i]->total + 1;
+            $this->next()->total = $this->next()->total + 1;
+            $a[$i = 1]->total = $a[$i = 1]->total + 1;
+            $a[$i + 1]->total = $a[$i + 1]->total + 1;
+        "});
+
+        assert_eq!(
+            safety,
+            [
+                Safety::PotentiallyUnsafe,
+                Safety::PotentiallyUnsafe,
+                Safety::PotentiallyUnsafe,
+                Safety::PotentiallyUnsafe,
+                Safety::Safe
+            ]
         );
     }
 }
