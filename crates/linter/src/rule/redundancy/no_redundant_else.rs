@@ -251,7 +251,8 @@ fn expression_always_terminates(expr: &Expression<'_>) -> bool {
     }
 
     if let Expression::Assignment(assignment) = expr {
-        return expression_always_terminates(assignment.rhs);
+        return !matches!(assignment.operator, AssignmentOperator::Coalesce(_))
+            && expression_always_terminates(assignment.rhs);
     }
 
     if let Expression::Call(call) = expr {
@@ -781,6 +782,20 @@ mod tests {
             else:
                 enum Suit {}
             endif;
+        "}
+    }
+
+    test_lint_success! {
+        name = issue_3236,
+        rule = NoRedundantElseRule,
+        code = indoc! {r"
+            <?php
+
+            if ($check) {
+                $v ??= throw new Exception();
+            } else {
+                echo 1;
+            }
         "}
     }
 }
