@@ -585,7 +585,7 @@ where
             match parent {
                 Node::Binary(binary) => {
                     let is_concatenation = matches!(binary.operator, BinaryOperator::StringConcat(_));
-                    if binary.operator.start_offset() > node.end_offset() {
+                    if binary.operator.start_offset() >= node.end_offset() {
                         return is_concatenation;
                     }
 

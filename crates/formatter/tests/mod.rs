@@ -626,6 +626,7 @@ test_case!(instanceof_number_after_concatenation);
 test_case!(number_as_accessed_or_called_expression);
 test_case!(issue_3209);
 test_case!(issue_3220);
+test_case!(issue_3231);
 test_case!(issue_2916);
 
 #[test]
