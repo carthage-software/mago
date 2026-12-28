@@ -210,15 +210,19 @@ fn else_declares_symbols(body: &IfBody<'_>) -> bool {
         _ => return false,
     };
 
-    statements.iter().any(|statement| {
-        matches!(
-            statement,
-            Statement::Function(_)
-                | Statement::Class(_)
-                | Statement::Interface(_)
-                | Statement::Trait(_)
-                | Statement::Enum(_)
-        )
+    declares_symbols(statements)
+}
+
+/// PHP also declares early what stands in bare `{}` blocks, however deeply they are nested.
+fn declares_symbols(statements: &[Statement<'_>]) -> bool {
+    statements.iter().any(|statement| match statement {
+        Statement::Function(_)
+        | Statement::Class(_)
+        | Statement::Interface(_)
+        | Statement::Trait(_)
+        | Statement::Enum(_) => true,
+        Statement::Block(block) => declares_symbols(block.statements.as_slice()),
+        _ => false,
     })
 }
 
@@ -801,6 +805,37 @@ mod tests {
             else:
                 enum Suit {}
             endif;
+
+            if (function_exists('array_first')) {
+                return;
+            } else {
+                { function array_first(array $array): mixed {} }
+            }
+
+            if (class_exists('Stringable')) {
+                return;
+            } else {
+                { { class Stringable {} } }
+            }
+
+            if (interface_exists('Countable')):
+                return;
+            else:
+                { interface Countable {} }
+            endif;
+
+            if (trait_exists('Macroable')) {
+                return;
+            } else {
+                echo 'declaring';
+                { trait Macroable {} }
+            }
+
+            if (enum_exists('Status')) {
+                return;
+            } else {
+                { enum Status {} }
+            }
         "}
     }
 
