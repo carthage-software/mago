@@ -371,6 +371,17 @@ where
     ) -> Comment {
         let printed = self.print_comment(comment);
 
+        let follows_comment_and_semicolon =
+            self.next_comment_index.checked_sub(1).and_then(|index| self.all_comments.get(index)).is_some_and(
+                |trivia| self.source_text[trivia.span.end.offset as usize..comment.start as usize].trim_ascii() == b";",
+            );
+
+        if follows_comment_and_semicolon {
+            parts.push(Document::LineSuffix(vec_in![self.arena; Document::Line(Line::hard()), printed]));
+
+            return comment.with_line_suffix(true);
+        }
+
         if previous.is_some_and(|c| c.has_line_suffix && !c.is_inline_comment())
             || self.has_newline(comment.start, /* backwards */ true)
         {
