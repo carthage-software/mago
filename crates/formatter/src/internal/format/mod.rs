@@ -471,8 +471,10 @@ where
                 NamespaceBody::Implicit(namespace_implicit_body) => {
                     f.in_script_terminating_statement = false;
                     parts.push(namespace_implicit_body.terminator.format(f));
-                    parts.push(Document::Line(Line::hard()));
-                    parts.push(Document::Line(Line::hard()));
+                    if f.scripting_mode {
+                        parts.push(Document::Line(Line::hard()));
+                        parts.push(Document::Line(Line::hard()));
+                    }
 
                     parts.extend(print_statement_sequence(f, &namespace_implicit_body.statements));
                 }

@@ -632,6 +632,8 @@ test_case!(issue_3228_namespace);
 test_case!(issue_3231);
 test_case!(issue_3235);
 test_case!(issue_3235_group);
+test_case!(closing_tag_after_endswitch);
+test_case!(closing_tag_after_namespace);
 test_case!(issue_2916);
 
 #[test]
