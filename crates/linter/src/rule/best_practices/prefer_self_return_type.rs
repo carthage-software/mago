@@ -557,4 +557,49 @@ mod tests {
 
         assert_eq!(safety, [Safety::Safe, Safety::PotentiallyUnsafe, Safety::PotentiallyUnsafe]);
     }
+
+    test_lint_fix! {
+        name = enum_in_a_namespace,
+        rule = PreferSelfReturnTypeRule,
+        code = indoc! {r"
+            <?php
+
+            namespace App;
+
+            enum Suit
+            {
+                case Hearts;
+
+                public static function default(): Suit
+                {
+                    return self::Hearts;
+                }
+
+                public static function other(): \Suit
+                {
+                    return \Suit::Hearts;
+                }
+            }
+        "},
+        fixed = indoc! {r"
+            <?php
+
+            namespace App;
+
+            enum Suit
+            {
+                case Hearts;
+
+                public static function default(): self
+                {
+                    return self::Hearts;
+                }
+
+                public static function other(): \Suit
+                {
+                    return \Suit::Hearts;
+                }
+            }
+        "}
+    }
 }

@@ -103,7 +103,11 @@ impl<'arena> Scope<'arena> {
 
                 Scope::ClassLike(ClassLikeScope::Trait(trait_name))
             }
-            Node::Enum(enum_node) => Scope::ClassLike(ClassLikeScope::Enum(enum_node.name.value)),
+            Node::Enum(enum_node) => {
+                let enum_name = ctx.lookup_name(&enum_node.name);
+
+                Scope::ClassLike(ClassLikeScope::Enum(enum_name))
+            }
             Node::AnonymousClass(anonymous_class) => {
                 let span = anonymous_class.span();
 
