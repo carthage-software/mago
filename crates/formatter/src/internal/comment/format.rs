@@ -97,10 +97,19 @@ where
     }
 
     pub(crate) fn is_heredoc_after_same_line_comment(&self, offset: u32) -> bool {
-        if !self.source_text[offset as usize..].starts_with(b"<<<") {
-            return false;
-        }
+        self.source_text[offset as usize..].starts_with(b"<<<") && self.is_after_same_line_comment(offset)
+    }
 
+    /// Whether the next comment to print sits on the line right below a trailing `//` comment, and so continues it.
+    pub(crate) fn next_comment_continues_trailing_comment(&self) -> bool {
+        self.all_comments.get(self.next_comment_index).is_some_and(|trivia| {
+            let start = trivia.span.start.offset;
+
+            self.is_after_same_line_comment(start) && !self.is_previous_line_empty(start)
+        })
+    }
+
+    fn is_after_same_line_comment(&self, offset: u32) -> bool {
         let index = self.all_comments.partition_point(|trivia| trivia.span.end.offset <= offset);
         let Some(trivia) = index.checked_sub(1).and_then(|index| self.all_comments.get(index)) else {
             return false;
@@ -451,7 +460,13 @@ where
     pub(crate) fn print_comments_before_terminator(&mut self, range: Span) -> Option<Document<'arena, A>> {
         let mut parts = vec_in![self.arena];
         for comment in self.take_comments_while(|_, comment| comment.end <= range.start_offset()) {
-            parts.push(if parts.is_empty() { Document::Space(Space::soft()) } else { Document::Line(Line::hard()) });
+            if parts.is_empty() {
+                parts.push(Document::Space(Space::soft()));
+                // A `//` comment still waiting for the end of this line comes first.
+                parts.push(Document::LineSuffixBreak);
+            } else {
+                parts.push(Document::Line(Line::hard()));
+            }
             parts.push(self.print_comment(comment));
             parts.push(Document::BreakParent);
         }

@@ -234,8 +234,9 @@ where
             contents.push(Document::Indent(members));
         }
 
+        let continues_comment = f.next_comment_continues_trailing_comment();
         if let Some(comments) = f.print_dangling_comments(left_brace.join(*right_brace), true) {
-            if length > 0 && f.settings.empty_line_before_dangling_comments {
+            if length > 0 && f.settings.empty_line_before_dangling_comments && !continues_comment {
                 contents.push(Document::Line(Line::soft()));
             }
 

@@ -635,6 +635,8 @@ test_case!(issue_3235_group);
 test_case!(issue_3242);
 test_case!(issue_3242_list);
 test_case!(issue_3242_block);
+test_case!(issue_3243);
+test_case!(issue_3243_bodies);
 test_case!(closing_tag_after_endswitch);
 test_case!(closing_tag_after_namespace);
 test_case!(multi_line_comment_after_line_comment);

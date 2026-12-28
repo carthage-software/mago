@@ -231,8 +231,11 @@ where
             {
                 let first_span = self.trivia.first_span().or_else(|| self.statements.first_span()).unwrap_or(last_span);
 
+                let continues_comment = self.statements.len() > 1 && f.next_comment_continues_trailing_comment();
                 if let Some(comments) = f.print_dangling_comments(first_span.join(last_span), false) {
-                    parts.push(Document::Line(Line::hard()));
+                    if !continues_comment {
+                        parts.push(Document::Line(Line::hard()));
+                    }
                     parts.push(comments);
                     parts.push(Document::Trim(Trim::Newlines));
                     parts.push(Document::Line(Line::hard()));
