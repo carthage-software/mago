@@ -1335,6 +1335,7 @@ mod parser {
     test_expression!(clone_paren_then_add, "clone ($a) + 1", "((clone $a) + 1)");
     test_expression!(clone_bare_then_add, "clone $a + 1", "((clone $a) + 1)");
     test_expression!(clone_paren_only, "clone ($a)", "(clone $a)");
+    test_expression!(clone_named_argument, "clone(object: $a)", "(clone())");
 
     smoke_test!(clone_paren_property_smoke, "<?php clone (new Bar())->prop;");
     smoke_test!(clone_paren_array_access_smoke, "<?php clone ($a)[0];");

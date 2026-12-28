@@ -3937,6 +3937,7 @@ test_case!(unpacked_array_keeps_its_string_keys);
 test_case!(clone_gives_an_object, expected_issue_counts = [("possibly-invalid-clone", 2), ("mixed-clone", 1)]);
 test_case!(method_exists_on_mixed_keeps_class_names);
 test_case!(method_tag_parameter_with_null_default_is_nullable);
+test_case!(clone_with_named_argument);
 test_case!(int_cast_of_an_int_template_keeps_it);
 test_case!(new_of_an_unbounded_class_string_template);
 test_case!(namespaced_constant_initializer_reads_a_global_constant);
