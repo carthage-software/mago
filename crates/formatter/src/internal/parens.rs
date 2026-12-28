@@ -695,10 +695,6 @@ where
             return true;
         }
 
-        if let Expression::Construct(construct) = expression {
-            return !construct.has_bounds();
-        }
-
         !matches!(
             expression,
             Expression::Literal(Literal::String(_) | Literal::True(_) | Literal::False(_) | Literal::Null(_))
@@ -724,10 +720,6 @@ where
 
         if is_clone_call(expression) {
             return true;
-        }
-
-        if let Expression::Construct(construct) = expression {
-            return !construct.has_bounds();
         }
 
         !matches!(
