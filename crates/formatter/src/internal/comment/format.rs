@@ -97,18 +97,19 @@ where
     }
 
     pub(crate) fn is_heredoc_after_same_line_comment(&self, offset: u32) -> bool {
-        if !self.source_text[offset as usize..].starts_with(b"<<<") {
-            return false;
-        }
+        self.source_text[offset as usize..].starts_with(b"<<<")
+            && self
+                .line_comment_before(offset)
+                .is_some_and(|trivia| !self.has_newline(trivia.span.start.offset, /* backwards */ true))
+    }
 
+    fn line_comment_before(&self, offset: u32) -> Option<&'arena Trivia<'arena>> {
         let index = self.all_comments.partition_point(|trivia| trivia.span.end.offset <= offset);
-        let Some(trivia) = index.checked_sub(1).and_then(|index| self.all_comments.get(index)) else {
-            return false;
-        };
+        let trivia = self.all_comments.get(index.checked_sub(1)?)?;
 
-        !trivia.kind.is_block_comment()
-            && self.source_text[trivia.span.end.offset as usize..offset as usize].iter().all(u8::is_ascii_whitespace)
-            && !self.has_newline(trivia.span.start.offset, /* backwards */ true)
+        (!trivia.kind.is_block_comment()
+            && self.source_text[trivia.span.end.offset as usize..offset as usize].iter().all(u8::is_ascii_whitespace))
+        .then_some(trivia)
     }
 
     pub(crate) fn has_leading_own_line_comment(&self, range: Span) -> bool {
@@ -449,14 +450,20 @@ where
     }
 
     pub(crate) fn print_comments_before_terminator(&mut self, range: Span) -> Option<Document<'arena, A>> {
+        let comments = self.take_comments_while(|_, comment| comment.end <= range.start_offset());
+        let follows_line_comment = self.line_comment_before(comments.first()?.start).is_some();
+
         let mut parts = vec_in![self.arena];
-        for comment in self.take_comments_while(|_, comment| comment.end <= range.start_offset()) {
-            parts.push(if parts.is_empty() { Document::Space(Space::soft()) } else { Document::Line(Line::hard()) });
+        for comment in comments {
+            parts.push(if parts.is_empty() && !follows_line_comment {
+                Document::Space(Space::soft())
+            } else {
+                Document::Line(Line::hard())
+            });
             parts.push(self.print_comment(comment));
-            parts.push(Document::BreakParent);
         }
 
-        if parts.is_empty() { None } else { Some(Document::Array(parts)) }
+        Some(if follows_line_comment { Document::LineSuffix(parts) } else { Document::Array(parts) })
     }
 
     /// Include comments already printed beyond a node's syntactic end.

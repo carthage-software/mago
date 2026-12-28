@@ -632,6 +632,7 @@ test_case!(issue_3228_namespace);
 test_case!(issue_3231);
 test_case!(issue_3235);
 test_case!(issue_3235_group);
+test_case!(issue_3243);
 test_case!(closing_tag_after_endswitch);
 test_case!(closing_tag_after_namespace);
 test_case!(multi_line_comment_after_line_comment);

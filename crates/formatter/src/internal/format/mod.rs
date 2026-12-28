@@ -784,7 +784,10 @@ where
                 self.trait_names.iter().map(|trait_name| trait_name.format(f)),
                 Separator::CommaSpace,
             ));
-            contents.push(self.specification.format(f));
+            contents.push(match &self.specification {
+                TraitUseSpecification::Abstract(s) => s.0.format(f),
+                TraitUseSpecification::Concrete(_) => self.specification.format(f),
+            });
 
             Document::Group(Group::new(contents))
         })
@@ -1957,7 +1960,10 @@ where
                 contents.push(parameters.format(f));
             }
 
-            contents.push(self.body.format(f));
+            contents.push(match &self.body {
+                PropertyHookBody::Abstract(b) => print_semicolon(f, b.span()),
+                PropertyHookBody::Concrete(_) => self.body.format(f),
+            });
 
             Document::Group(Group::new(contents))
         })
@@ -2385,6 +2391,17 @@ fn format_union_non_null_leaves<'arena, A>(
             docs.push(leaf.format(f));
         }
     }
+}
+
+fn print_semicolon<'arena, A>(f: &mut FormatterState<'_, 'arena, A>, span: Span) -> Document<'arena, A>
+where
+    A: Arena,
+{
+    let comments = f.print_comments_before_terminator(span);
+    let semicolon = f.print_comments(None, Document::String(b";"), comments);
+    let trailing = f.print_trailing_comments(span);
+
+    f.print_comments(None, semicolon, trailing)
 }
 
 fn format_token<'arena, A>(
