@@ -48,8 +48,11 @@ pub fn check_fallback_usage(
     };
 
     let breach = find_breach(ctx, fqn, dependency_kind, vector, name.span()).and_then(|breach| {
-        let falls_back =
-            name.is_local() && !ctx.resolved_names.is_imported(name) && ctx.symbols.is_built_in(name.value());
+        let is_built_in = match dependency_kind {
+            PermittedDependencyKind::Constant => ctx.symbols.is_built_in_constant(name.value()),
+            _ => ctx.symbols.is_built_in_function(name.value()),
+        };
+        let falls_back = name.is_local() && !ctx.resolved_names.is_imported(name) && is_built_in;
         if falls_back { find_breach(ctx, name.value(), dependency_kind, vector, name.span()) } else { Some(breach) }
     });
 

@@ -1173,6 +1173,7 @@ pub fn test_unqualified_built_ins_are_not_namespaced_dependencies() {
                 var_dump(PHP_VERSION);
                 $length = strlen(...);
                 helper(LIMIT);
+                error(strlen);
                 trim('x');
                 \App\Handler\Event\strlen('x');
             }
@@ -1202,6 +1203,8 @@ pub fn test_unqualified_built_ins_are_not_namespaced_dependencies() {
             r"App\Handler\Event\trim",
             r"App\Handler\Event\helper",
             r"App\Handler\Event\LIMIT",
+            r"App\Handler\Event\error",
+            r"App\Handler\Event\strlen",
             r"App\Handler\Event\trim",
             r"App\Handler\Event\strlen",
         ]

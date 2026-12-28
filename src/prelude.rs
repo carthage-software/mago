@@ -154,11 +154,19 @@ pub struct BuiltinSymbols;
 
 impl SymbolTable for BuiltinSymbols {
     fn is_built_in(&self, name: &[u8]) -> bool {
+        BUILTIN_CLASS_LIKES.contains(name, name.len())
+            || self.is_built_in_function(name)
+            || self.is_built_in_constant(name)
+    }
+
+    fn is_built_in_function(&self, name: &[u8]) -> bool {
+        BUILTIN_FUNCTIONS.contains(name, name.len())
+    }
+
+    fn is_built_in_constant(&self, name: &[u8]) -> bool {
         let namespace_end = name.iter().rposition(|byte| *byte == b'\\').unwrap_or(0);
 
-        BUILTIN_CLASS_LIKES.contains(name, name.len())
-            || BUILTIN_FUNCTIONS.contains(name, name.len())
-            || BUILTIN_CONSTANTS.contains(name, namespace_end)
+        BUILTIN_CONSTANTS.contains(name, namespace_end)
     }
 
     fn is_final_class(&self, name: &[u8]) -> Option<bool> {
@@ -235,6 +243,8 @@ mod tests {
         for name in names {
             let name = name.as_bytes();
             assert_eq!(BuiltinSymbols.is_built_in(name), prelude.metadata.is_built_in(name), "{}", name.escape_ascii());
+            assert_eq!(BuiltinSymbols.is_built_in_function(name), prelude.metadata.is_built_in_function(name));
+            assert_eq!(BuiltinSymbols.is_built_in_constant(name), prelude.metadata.is_built_in_constant(name));
             assert_eq!(
                 BuiltinSymbols.is_final_class(name),
                 prelude.metadata.is_final_class(name),
