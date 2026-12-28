@@ -176,10 +176,14 @@ where
     /// Searches the stack and returns the innermost `ClassLikeScope`.
     #[must_use]
     pub fn get_class_like_scope(&self) -> Option<ClassLikeScope<'arena>> {
-        self.stack.iter().rev().find_map(|scope| match scope {
-            Scope::ClassLike(class_like) => Some(*class_like),
-            _ => None,
-        })
+        self.stack
+            .iter()
+            .rev()
+            .take_while(|scope| !matches!(scope, Scope::FunctionLike(FunctionLikeScope::Function(_, _))))
+            .find_map(|scope| match scope {
+                Scope::ClassLike(class_like) => Some(*class_like),
+                _ => None,
+            })
     }
 
     /// Searches the stack and returns the innermost `FunctionLikeScope`.

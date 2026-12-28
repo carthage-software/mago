@@ -9,6 +9,7 @@ use mago_syntax::cst::FunctionLikeReturnTypeHint;
 use mago_syntax::cst::Hint;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
+use mago_text_edit::Safety;
 use mago_text_edit::TextEdit;
 
 use crate::category::Category;
@@ -75,8 +76,7 @@ impl LintRule for PreferSelfReturnTypeRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        const TARGETS: &[NodeKind] =
-            &[NodeKind::Function, NodeKind::Method, NodeKind::Closure, NodeKind::ArrowFunction];
+        const TARGETS: &[NodeKind] = &[NodeKind::Method, NodeKind::Closure, NodeKind::ArrowFunction];
 
         TARGETS
     }
@@ -89,11 +89,12 @@ impl LintRule for PreferSelfReturnTypeRule {
     where
         A: Arena,
     {
-        let return_type_hint = match node {
-            Node::Function(function) => function.return_type_hint.as_ref(),
-            Node::Method(method) => method.return_type_hint.as_ref(),
-            Node::Closure(closure) => closure.return_type_hint.as_ref(),
-            Node::ArrowFunction(arrow_function) => arrow_function.return_type_hint.as_ref(),
+        let (return_type_hint, safety) = match node {
+            Node::Method(method) => (method.return_type_hint.as_ref(), Safety::Safe),
+            Node::Closure(closure) => (closure.return_type_hint.as_ref(), Safety::PotentiallyUnsafe),
+            Node::ArrowFunction(arrow_function) => {
+                (arrow_function.return_type_hint.as_ref(), Safety::PotentiallyUnsafe)
+            }
             _ => return,
         };
 
@@ -108,13 +109,18 @@ impl LintRule for PreferSelfReturnTypeRule {
             Some(ClassLikeScope::Trait(_)) | Some(ClassLikeScope::AnonymousClass(_)) | None => return,
         };
 
-        self.check_hint(ctx, class_fqn, hint);
+        self.check_hint(ctx, class_fqn, hint, safety);
     }
 }
 
 impl PreferSelfReturnTypeRule {
-    fn check_hint<'arena, A>(&self, ctx: &mut LintContext<'_, 'arena, A>, class_fqn: &[u8], hint: &Hint<'arena>)
-    where
+    fn check_hint<'arena, A>(
+        &self,
+        ctx: &mut LintContext<'_, 'arena, A>,
+        class_fqn: &[u8],
+        hint: &Hint<'arena>,
+        safety: Safety,
+    ) where
         A: Arena,
     {
         match hint {
@@ -139,15 +145,15 @@ impl PreferSelfReturnTypeRule {
                     );
 
                     ctx.collector.propose(issue, |edits| {
-                        edits.push(TextEdit::replace(identifier.span(), "self"));
+                        edits.push(TextEdit::replace(identifier.span(), "self").with_safety(safety));
                     });
                 }
             }
-            Hint::Parenthesized(parenthesized) => self.check_hint(ctx, class_fqn, parenthesized.hint),
-            Hint::Nullable(nullable) => self.check_hint(ctx, class_fqn, nullable.hint),
+            Hint::Parenthesized(parenthesized) => self.check_hint(ctx, class_fqn, parenthesized.hint, safety),
+            Hint::Nullable(nullable) => self.check_hint(ctx, class_fqn, nullable.hint, safety),
             Hint::Union(union) => {
-                self.check_hint(ctx, class_fqn, union.left);
-                self.check_hint(ctx, class_fqn, union.right);
+                self.check_hint(ctx, class_fqn, union.left, safety);
+                self.check_hint(ctx, class_fqn, union.right, safety);
             }
             _ => {}
         }
@@ -158,7 +164,10 @@ impl PreferSelfReturnTypeRule {
 mod tests {
     use indoc::indoc;
 
+    use mago_text_edit::Safety;
+
     use super::PreferSelfReturnTypeRule;
+    use crate::rule::tests::collect_fix_safety;
     use crate::test_lint_failure;
     use crate::test_lint_fix;
     use crate::test_lint_success;
@@ -508,5 +517,44 @@ mod tests {
                 }
             }
         "}
+    }
+
+    test_lint_success! {
+        name = issue_3234,
+        rule = PreferSelfReturnTypeRule,
+        code = indoc! {r"
+            <?php
+
+            final class Point
+            {
+                public function register(): void
+                {
+                    function origin(): Point
+                    {
+                        return (static fn (): Point => new Point())();
+                    }
+                }
+            }
+        "}
+    }
+
+    #[test]
+    fn issue_3234_closures_can_be_bound_to_another_class() {
+        let safety = collect_fix_safety::<PreferSelfReturnTypeRule>(indoc! {r"
+            <?php
+
+            final class Factory
+            {
+                public static function create(): Factory
+                {
+                    $a = static fn (): Factory => new Factory();
+                    $b = static function (): Factory { return new Factory(); };
+
+                    return $a() ?? $b();
+                }
+            }
+        "});
+
+        assert_eq!(safety, [Safety::Safe, Safety::PotentiallyUnsafe, Safety::PotentiallyUnsafe]);
     }
 }
