@@ -462,6 +462,10 @@ fn reconcile_string_length_greater_than_or_equal(existing_var_type: &TUnion, len
         }
     }
 
+    if acceptable_types.is_empty() {
+        return get_never();
+    }
+
     new_var_type.types = Cow::Owned(acceptable_types);
     new_var_type
 }
@@ -490,6 +494,10 @@ fn reconcile_string_length_less_than(existing_var_type: &TUnion, length: i64) ->
             }
             atomic => acceptable_types.push(atomic),
         }
+    }
+
+    if acceptable_types.is_empty() {
+        return get_never();
     }
 
     new_var_type.types = Cow::Owned(acceptable_types);
