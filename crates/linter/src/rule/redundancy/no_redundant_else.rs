@@ -86,6 +86,10 @@ impl LintRule for NoRedundantElseRule {
             return;
         };
 
+        if else_declares_symbols(&if_stmt.body) {
+            return;
+        }
+
         match &if_stmt.body {
             IfBody::Statement(body) => {
                 let has_branches = !body.else_if_clauses.is_empty() || body.else_clause.is_some();
@@ -190,6 +194,32 @@ impl NoRedundantElseRule {
             }
         });
     }
+}
+
+fn else_declares_symbols(body: &IfBody<'_>) -> bool {
+    let statements = match body {
+        IfBody::Statement(body) if body.else_if_clauses.is_empty() => {
+            match body.else_clause.as_ref().map(|clause| clause.statement) {
+                Some(Statement::Block(block)) => block.statements.as_slice(),
+                _ => return false,
+            }
+        }
+        IfBody::ColonDelimited(body) if body.else_if_clauses.is_empty() => {
+            body.else_clause.as_ref().map_or(&[][..], |clause| clause.statements.as_slice())
+        }
+        _ => return false,
+    };
+
+    statements.iter().any(|statement| {
+        matches!(
+            statement,
+            Statement::Function(_)
+                | Statement::Class(_)
+                | Statement::Interface(_)
+                | Statement::Trait(_)
+                | Statement::Enum(_)
+        )
+    })
 }
 
 fn statement_always_terminates(stmt: &Statement<'_>) -> bool {
@@ -729,5 +759,28 @@ mod tests {
                 return;
             }
         "#}
+    }
+
+    test_lint_success! {
+        name = issue_3232,
+        rule = NoRedundantElseRule,
+        code = indoc! {r"
+            <?php
+
+            if (function_exists('str_contains')) {
+                return;
+            } else {
+                function str_contains(string $haystack, string $needle): bool
+                {
+                    return false !== strpos($haystack, $needle);
+                }
+            }
+
+            if (enum_exists('Suit')):
+                return;
+            else:
+                enum Suit {}
+            endif;
+        "}
     }
 }
