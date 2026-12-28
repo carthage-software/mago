@@ -235,6 +235,24 @@ fn statements_always_terminate(stmts: &[Statement<'_>]) -> bool {
     stmts.iter().rev().find(|s| !matches!(s, Statement::Noop(_))).is_some_and(statement_always_terminates)
 }
 
+fn is_short_circuited(call: &Call<'_>) -> bool {
+    let mut object = match call {
+        Call::NullSafeMethod(_) => return true,
+        Call::Method(call) => call.object,
+        Call::Function(_) | Call::StaticMethod(_) => return false,
+    };
+
+    loop {
+        object = match object {
+            Expression::Call(Call::NullSafeMethod(_)) | Expression::Access(Access::NullSafeProperty(_)) => return true,
+            Expression::Call(Call::Method(call)) => call.object,
+            Expression::Access(Access::Property(access)) => access.object,
+            Expression::ArrayAccess(access) => access.array,
+            _ => return false,
+        };
+    }
+}
+
 fn expression_always_terminates(expr: &Expression<'_>) -> bool {
     if let Expression::Parenthesized(paren) = expr {
         return expression_always_terminates(paren.expression);
@@ -256,7 +274,8 @@ fn expression_always_terminates(expr: &Expression<'_>) -> bool {
     }
 
     if let Expression::Call(call) = expr {
-        return call.get_argument_list().arguments.iter().map(|arg| arg.value()).any(expression_always_terminates);
+        return !is_short_circuited(call)
+            && call.get_argument_list().arguments.iter().map(|arg| arg.value()).any(expression_always_terminates);
     }
 
     if let Expression::Conditional(conditional) = expr {
@@ -793,6 +812,26 @@ mod tests {
 
             if ($check) {
                 $v ??= throw new Exception();
+            } else {
+                echo 1;
+            }
+        "}
+    }
+
+    test_lint_success! {
+        name = null_safe_call_may_skip_its_arguments,
+        rule = NoRedundantElseRule,
+        code = indoc! {r"
+            <?php
+
+            if ($check) {
+                $logger?->log(throw new Exception());
+            } else {
+                echo 1;
+            }
+
+            if ($check) {
+                $app?->logger->log(throw new Exception());
             } else {
                 echo 1;
             }
