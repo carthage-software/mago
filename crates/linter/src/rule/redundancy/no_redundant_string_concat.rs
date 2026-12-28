@@ -197,7 +197,8 @@ fn merging_changes_value(left: &LiteralString<'_>, right: &LiteralString<'_>) ->
     let is_escaped = |end: usize| content[..end].iter().rev().take_while(|byte| **byte == b'\\').count() % 2 == 1;
 
     match content {
-        [rest @ .., b'$'] => is_start_of_identifier(next) && !is_escaped(rest.len()),
+        // PHP also starts a name with any byte from 0x80.
+        [rest @ .., b'$'] => (is_start_of_identifier(next) || !next.is_ascii()) && !is_escaped(rest.len()),
         [.., b'{'] => *next == b'$',
         [rest @ .., b'x' | b'X'] if is_escaped(rest.len()) => next.is_ascii_hexdigit(),
         [rest @ .., b'x' | b'X', digit] if digit.is_ascii_hexdigit() && is_escaped(rest.len()) => {
@@ -278,6 +279,9 @@ mod tests {
             <?php
 
             $a = "$" . "name";
+            $a = "$" . "é";
+            $a = "a$" . "éa";
+            $a = "{" . "$é";
             $a = "\\$" . "name";
             $a = "\0" . "1";
             $a = "\12" . "3";
@@ -297,6 +301,7 @@ mod tests {
 
             $a = "\$" . "name";
             $a = "$" . "1";
+            $a = "\$" . "é";
             $a = "\\0" . "1";
             $a = "\0" . "8";
             $a = "\123" . "4";
@@ -305,12 +310,14 @@ mod tests {
             $a = '$' . 'name';
             $a = "a" . "" . "b";
             $a = "$" . "" . "name";
+            $a = "$" . "" . "é";
         "#},
         fixed = indoc! {r#"
             <?php
 
             $a = "\$name";
             $a = "$1";
+            $a = "\$é";
             $a = "\\01";
             $a = "\08";
             $a = "\1234";
@@ -319,6 +326,7 @@ mod tests {
             $a = '$name';
             $a = "ab";
             $a = "$" . "name";
+            $a = "$" . "é";
         "#},
     }
 
