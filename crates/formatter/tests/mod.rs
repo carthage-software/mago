@@ -638,6 +638,7 @@ test_case!(issue_3242_constant);
 test_case!(issue_3242_html);
 test_case!(issue_3243);
 test_case!(comments_around_semicolon);
+test_case!(method_chain_semicolon_keeps_comments);
 test_case!(closing_tag_after_endswitch);
 test_case!(closing_tag_after_namespace);
 test_case!(multi_line_comment_after_line_comment);

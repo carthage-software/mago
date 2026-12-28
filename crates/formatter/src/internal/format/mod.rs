@@ -112,6 +112,7 @@ use crate::document::Separator;
 use crate::document::Space;
 use crate::document::Trim;
 use crate::internal::FormatterState;
+use crate::internal::MemberAccessChainContext;
 use crate::internal::format::alignment::Alignment;
 use crate::internal::format::assignment::AssignmentLikeNode;
 use crate::internal::format::assignment::print_assignment_with_alignment;
@@ -1269,29 +1270,32 @@ where
     }
 }
 
-/// Returns the document that terminates a statement whose member access chain received
-/// the dangling-semicolon treatment (`method_chain_semicolon_on_next_line`).
+/// Returns the document that goes before the terminator of a statement whose member access chain
+/// received the dangling-semicolon treatment (`method_chain_semicolon_on_next_line`).
 ///
 /// A closing-tag terminator must survive the replacement: dropping it would turn any
 /// inline HTML following the statement into PHP code.
 fn member_chain_dangling_semicolon<'arena, A>(
     f: &mut FormatterState<'_, 'arena, A>,
-    terminator: &'arena Terminator<'arena>,
+    chain: MemberAccessChainContext,
 ) -> Document<'arena, A>
 where
     A: Arena,
 {
-    match terminator {
-        Terminator::ClosingTag(closing_tag) => Document::Array(vec_in![f.arena;
+    let line_break = if f.scripting_mode {
+        Document::Line(Line::hard())
+    } else {
+        Document::Array(vec_in![f.arena;
             Document::Line(Line::hard()),
             Document::String(b";"),
             Document::Line(Line::hard()),
-            closing_tag.format(f),
-        ]),
-        _ => Document::Array(vec_in![f.arena;
-            Document::Line(Line::hard()),
-            Document::String(b";"),
-        ]),
+        ])
+    };
+
+    if chain.must_break {
+        line_break
+    } else {
+        Document::IfBreak(IfBreak::then(f.arena, line_break).with_id(chain.group_id))
     }
 }
 
@@ -1307,16 +1311,7 @@ where
             if let Some(chain) = f.take_member_access_chain_context()
                 && f.settings.method_chain_semicolon_on_next_line
             {
-                let semicolon = member_chain_dangling_semicolon(f, &self.terminator);
-
-                Document::Array(vec_in![f.arena;
-                    expression,
-                    if chain.must_break {
-                        semicolon
-                    } else {
-                        Document::IfBreak(IfBreak::new(f.arena, semicolon, terminator).with_id(chain.group_id))
-                    },
-                ])
+                Document::Array(vec_in![f.arena; expression, member_chain_dangling_semicolon(f, chain), terminator])
             } else {
                 Document::Array(vec_in![f.arena; expression, terminator])
             }
@@ -1539,13 +1534,8 @@ where
             if let Some(chain) = f.take_member_access_chain_context()
                 && f.settings.method_chain_semicolon_on_next_line
             {
-                let semicolon = member_chain_dangling_semicolon(f, &self.terminator);
-
-                contents.push(if chain.must_break {
-                    semicolon
-                } else {
-                    Document::IfBreak(IfBreak::new(f.arena, semicolon, terminator).with_id(chain.group_id))
-                });
+                contents.push(member_chain_dangling_semicolon(f, chain));
+                contents.push(terminator);
 
                 Document::Group(Group::new(contents).with_id(chain.group_id))
             } else {
