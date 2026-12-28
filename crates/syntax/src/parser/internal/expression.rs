@@ -242,7 +242,9 @@ where
         let is_call_or_access =
             is_call || matches!(next, Some(T![LeftBracket | ColonColon | MinusGreaterThan | QuestionMinusGreaterThan]));
 
-        if token.kind.is_literal() && (!token.kind.is_keyword() || !is_call_or_access) {
+        let is_class_name = matches!(precedence, Precedence::New | Precedence::Instanceof);
+
+        if token.kind.is_literal() && (!token.kind.is_keyword() || !(is_call_or_access || is_class_name)) {
             return Ok(self.arena.alloc(Expression::Literal(self.parse_literal()?)));
         }
 
