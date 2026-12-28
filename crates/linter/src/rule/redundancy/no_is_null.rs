@@ -13,6 +13,7 @@ use mago_syntax::cst::NodeKind;
 use mago_syntax::cst::UnaryPrefixOperator;
 use mago_syntax::token::GetPrecedence;
 use mago_syntax::token::Precedence;
+use mago_syntax_core::utils::is_part_of_identifier;
 use mago_text_edit::TextEdit;
 
 use crate::category::Category;
@@ -128,6 +129,15 @@ impl LintRule for NoIsNullRule {
 
             if context.is_operand {
                 comparison = format!("({comparison})");
+            } else {
+                let source = ctx.source_file.contents.as_ref();
+                if source[..context.span.start_offset() as usize].last().is_some_and(is_part_of_identifier) {
+                    comparison.insert(0, ' ');
+                }
+
+                if source.get(context.span.end_offset() as usize).is_some_and(is_part_of_identifier) {
+                    comparison.push(' ');
+                }
             }
 
             edits.push(TextEdit::replace(context.span, comparison));
@@ -466,5 +476,36 @@ mod tests {
             $c = null === $x['a']->b || null === $y + 1;
             $d = null === ($x ?? $y);
         "#}
+    }
+
+    test_lint_fix! {
+        name = issue_3230,
+        rule = NoIsNullRule,
+        code = indoc! {r"
+            <?php
+
+            function has($a): bool
+            {
+                if ($a)
+                    return(is_null($a));
+
+                is_null($a)or die;
+
+                return!is_null($a);
+            }
+        "},
+        fixed = indoc! {r"
+            <?php
+
+            function has($a): bool
+            {
+                if ($a)
+                    return null === $a;
+
+                null === $a or die;
+
+                return null !== $a;
+            }
+        "}
     }
 }
