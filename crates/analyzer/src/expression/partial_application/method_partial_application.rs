@@ -6,7 +6,6 @@ use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::expander::expand_union;
 use mago_codex::ttype::expander::get_parameter_dependent_signature_of_function_like_identifier;
 use mago_codex::ttype::expander::get_signature_of_function_like_identifier;
-use mago_codex::ttype::template::TemplateResult;
 use mago_span::HasSpan;
 use mago_syntax::cst::MethodPartialApplication;
 use mago_word::WordMap;
@@ -146,7 +145,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for MethodPartialApplication<'arena>
                     InvocationArgumentsSource::PartialArgumentList(&self.argument_list),
                     self.span(),
                 );
-                let mut template_result = TemplateResult::default();
+                let mut template_result = resolved_method.template_result;
                 populate_template_result_from_invocation(context, &invocation, &mut template_result);
 
                 closure_types.push(create_closure_from_first_class_callable(context, signature, &template_result));
@@ -202,7 +201,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for MethodPartialApplication<'arena>
                     self.span(),
                 );
 
-                let mut template_result = TemplateResult::default();
+                let mut template_result = resolved_method.template_result;
                 let mut parameter_types = WordMap::default();
 
                 analyze_invocation(
