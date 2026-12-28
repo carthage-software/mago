@@ -1,4 +1,5 @@
 use crate::document::Document;
+use crate::document::Line;
 use crate::printer::Printer;
 use crate::printer::align::Mark;
 use crate::printer::command::{Command, CommandDocument, Indentation, Mode};
@@ -56,7 +57,20 @@ impl<'arena, A: Arena> Printer<'arena, A> {
                             self.line_suffix.push(Command::array(indentation, mode, docs));
                         }
                         Document::LineSuffixBoundary => {
-                            should_remeasure = self.handle_line_suffix_boundary(indentation, mode, should_remeasure);
+                            should_remeasure = self.handle_line_suffix_boundary(
+                                indentation,
+                                mode,
+                                Document::space(),
+                                should_remeasure,
+                            );
+                        }
+                        Document::LineSuffixBreak => {
+                            should_remeasure = self.handle_line_suffix_boundary(
+                                indentation,
+                                mode,
+                                Document::Line(Line::hard()),
+                                should_remeasure,
+                            );
                         }
                         Document::IfBreak(if_break) => self.handle_if_break(if_break, indentation, mode),
                         Document::BreakParent => {}

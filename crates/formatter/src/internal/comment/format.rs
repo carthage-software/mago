@@ -728,6 +728,7 @@ where
 
         let lines = self.split_lines(content);
         let mut contents = Vec::with_capacity_in(lines.len() * 2, self.arena);
+        contents.push(Document::LineSuffixBreak);
 
         let should_add_asterisks = if content.starts_with(b"/**") {
             true

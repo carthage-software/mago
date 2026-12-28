@@ -37,6 +37,7 @@ where
     /// `lineSuffix` buffers docs passed to it and flushes them before any new line.
     LineSuffix(Vec<'arena, Document<'arena, A>, A>),
     LineSuffixBoundary,
+    LineSuffixBreak,
     /// Choose content based on whether the current group breaks.
     IfBreak(IfBreak<'arena, A>),
     /// Force parent groups to break.
