@@ -469,6 +469,7 @@ where
 
             match &self.body {
                 NamespaceBody::Implicit(namespace_implicit_body) => {
+                    f.in_script_terminating_statement = false;
                     parts.push(namespace_implicit_body.terminator.format(f));
                     parts.push(Document::Line(Line::hard()));
                     parts.push(Document::Line(Line::hard()));
@@ -1225,7 +1226,13 @@ where
             match self {
                 Terminator::Semicolon(_) | Terminator::TagPair(..) => Document::String(b";"),
                 Terminator::ClosingTag(t) => {
-                    Document::Array(vec_in![f.arena; Document::Space(Space::soft()), t.format(f)])
+                    let closing_tag = t.format(f);
+
+                    if f.scripting_mode {
+                        Document::String(b";")
+                    } else {
+                        Document::Array(vec_in![f.arena; Document::Space(Space::soft()), closing_tag])
+                    }
                 }
                 #[allow(clippy::unreachable)]
                 Terminator::Missing(span) => {
