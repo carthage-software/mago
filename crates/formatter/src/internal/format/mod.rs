@@ -1238,25 +1238,26 @@ where
     A: Arena,
 {
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
-        let comments = if let Terminator::Semicolon(_) | Terminator::TagPair(..) = self {
-            f.print_comments_before_terminator(self.span())
-        } else {
-            None
-        };
+        let comments = f.print_comments_before_terminator(self.span());
 
         wrap!(f, self, Terminator, {
             match self {
-                Terminator::Semicolon(_) | Terminator::TagPair(..) => match comments {
-                    Some(comments) => Document::Array(vec_in![f.arena; Document::String(b";"), comments]),
-                    None => Document::String(b";"),
-                },
+                Terminator::Semicolon(_) | Terminator::TagPair(..) => {
+                    f.print_comments(None, Document::String(b";"), comments)
+                }
                 Terminator::ClosingTag(t) => {
                     let closing_tag = t.format(f);
 
                     if f.scripting_mode {
-                        Document::String(b";")
+                        f.print_comments(None, Document::String(b";"), comments)
                     } else {
-                        Document::Array(vec_in![f.arena; Document::Space(Space::soft()), closing_tag])
+                        let separator = if comments.is_some() && f.is_at_start_of_line(t.span) {
+                            Document::Line(Line::hard())
+                        } else {
+                            Document::Space(Space::soft())
+                        };
+
+                        f.print_comments(comments, Document::Array(vec_in![f.arena; separator, closing_tag]), None)
                     }
                 }
                 #[allow(clippy::unreachable)]
