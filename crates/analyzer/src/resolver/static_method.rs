@@ -8,8 +8,10 @@ use mago_word::word;
 
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
+use mago_codex::metadata::function_like::FunctionLikeMetadata;
 use mago_codex::metadata::ttype::TypeMetadata;
 use mago_codex::misc::GenericParent;
+use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
@@ -40,6 +42,7 @@ use crate::resolver::method::MethodResolutionResult;
 use crate::resolver::method::ResolvedMethod;
 use crate::resolver::method::UndocumentedMethod;
 use crate::resolver::method::UnresolvedMethod;
+use crate::resolver::method::bind_templates_of_static_method;
 use crate::resolver::method::collect_asserted_descendant_method_references;
 use crate::resolver::method::report_magic_call_without_call_method;
 use crate::resolver::method::report_non_existent_method;
@@ -385,20 +388,9 @@ where
             .filter_map(|id| context.codebase.get_class_like_by_name(id).map(|metadata| (id, metadata)))
             .find(|(_, metadata)| !metadata.mixins.is_empty())
     {
-        let named_host = |atomic: &TAtomic| match atomic {
-            TAtomic::Object(object @ TObject::Named(named))
-                if named.name.as_bytes().eq_ignore_ascii_case(fq_class_id.as_bytes()) =>
-            {
-                Some(object.clone())
-            }
-            _ => None,
-        };
         // A `class-string<T>` names the class of `T`'s bound, with its type arguments.
-        let host = match classname.get_object_type(context.codebase) {
-            TAtomic::GenericParameter(parameter) => parameter.constraint.types.iter().find_map(named_host),
-            atomic => named_host(&atomic),
-        }
-        .unwrap_or_else(|| TObject::Named(TNamedObject::new(class_metadata.original_name)));
+        let host = get_named_receiver(context, classname, fq_class_id)
+            .unwrap_or_else(|| TObject::Named(TNamedObject::new(class_metadata.original_name)));
         let mixin_methods = find_static_method_in_mixins(
             context,
             block_context,
@@ -661,8 +653,66 @@ where
         declaring_object: None,
         is_static: function_like.method_metadata.as_ref().is_some_and(|m| m.is_static),
         mixin_without_magic_method: None,
-        template_result: TemplateResult::default(),
+        template_result: get_receiver_template_result(
+            context,
+            classname,
+            called_on_class_metadata,
+            declaring_method_id.get_class_name(),
+            function_like,
+        ),
     })
+}
+
+fn get_receiver_template_result<A>(
+    context: &Context<'_, '_, A>,
+    classname: &ResolvedClassname,
+    called_on_class_metadata: &ClassLikeMetadata,
+    declaring_class_name: Word,
+    method: &FunctionLikeMetadata,
+) -> TemplateResult
+where
+    A: Arena,
+{
+    let mut template_result = TemplateResult::default();
+    if !called_on_class_metadata.template_types.is_empty()
+        && matches!(classname.origin, ResolutionOrigin::Object { .. } | ResolutionOrigin::SpecificClassLikeString(_))
+        && let Some(declaring_class_metadata) = context.codebase.get_class_like_by_name(declaring_class_name)
+        && let Some(receiver) = get_named_receiver(context, classname, called_on_class_metadata.name)
+    {
+        bind_templates_of_static_method(
+            context.codebase,
+            &receiver,
+            called_on_class_metadata,
+            declaring_class_metadata,
+            method,
+            &mut template_result,
+        );
+    }
+
+    template_result
+}
+
+fn get_named_receiver<A>(context: &Context<'_, '_, A>, classname: &ResolvedClassname, name: Word) -> Option<TObject>
+where
+    A: Arena,
+{
+    let find = |atomic: &TAtomic| {
+        std::iter::once(atomic).chain(atomic.get_intersection_types().into_iter().flatten()).find_map(|atomic| {
+            match atomic {
+                TAtomic::Object(object @ TObject::Named(named))
+                    if named.name.as_bytes().eq_ignore_ascii_case(name.as_bytes()) =>
+                {
+                    Some(object.clone())
+                }
+                _ => None,
+            }
+        })
+    };
+
+    match classname.get_object_type(context.codebase) {
+        TAtomic::GenericParameter(parameter) => parameter.constraint.types.iter().find_map(find),
+        atomic => find(&atomic),
+    }
 }
 
 fn is_deferred_trait_binding(

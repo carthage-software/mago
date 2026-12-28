@@ -249,7 +249,7 @@ impl PropertyConflict {
 }
 
 /// Checks if a type union contains a reference to a specific template parameter.
-fn type_contains_template_param(type_union: &TUnion, param_name: Word, defining_class: Word) -> bool {
+pub(crate) fn type_contains_template_param(type_union: &TUnion, param_name: Word, defining_class: Word) -> bool {
     use mago_codex::ttype::TypeRef;
 
     type_union.types.iter().any(|atomic| {

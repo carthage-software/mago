@@ -114,6 +114,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
         let mut method_resolution =
             resolve_static_method_targets(context, block_context, artifacts, self.class, &self.method, self.span())?;
 
+        let mut template_results = vec![];
         let mut invocation_targets = vec![];
         for resolved_method in method_resolution.resolved_methods {
             let metadata = context
@@ -144,6 +145,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                 );
             }
 
+            template_results.push(resolved_method.template_result);
             let method_target_context = MethodTargetContext {
                 invocation_kind: MethodInvocationKind::Static,
                 declaring_method_id: Some(resolved_method.method_identifier),
@@ -204,7 +206,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                 context,
                 block_context,
                 artifacts,
-                Vec::new(),
+                template_results,
                 invocation_targets,
                 InvocationArgumentsSource::ArgumentList(&self.argument_list),
                 self.span(),

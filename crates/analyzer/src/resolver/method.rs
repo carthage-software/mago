@@ -45,6 +45,7 @@ use crate::error::AnalysisError;
 use crate::resolver::class_name::report_non_existent_class_like;
 use crate::resolver::property::report_redundant_nullsafe;
 use crate::resolver::selector::resolve_member_selector;
+use crate::statement::class_like::type_contains_template_param;
 use crate::utils::names::display_class_like_name;
 use crate::utils::names::display_method_name;
 use crate::utils::symbol_existence::is_static_method_proven;
@@ -612,6 +613,39 @@ where
     }
 
     resolved_methods
+}
+
+pub(super) fn bind_templates_of_static_method(
+    codebase: &CodebaseMetadata,
+    receiver: &TObject,
+    receiver_metadata: &ClassLikeMetadata,
+    declaring_class_metadata: &ClassLikeMetadata,
+    method: &FunctionLikeMetadata,
+    template_result: &mut TemplateResult,
+) {
+    for template_name in declaring_class_metadata.template_types.keys() {
+        let is_bound_by_arguments = method.parameters.iter().any(|parameter| {
+            parameter.type_metadata.as_ref().is_some_and(|metadata| {
+                type_contains_template_param(&metadata.type_union, *template_name, declaring_class_metadata.name)
+            })
+        });
+
+        if !is_bound_by_arguments
+            && let Some(template_type) = get_specialized_template_type(
+                codebase,
+                *template_name,
+                declaring_class_metadata.name,
+                receiver_metadata,
+                receiver.get_type_parameters(),
+            )
+        {
+            template_result.add_lower_bound(
+                *template_name,
+                GenericParent::ClassLike(declaring_class_metadata.name),
+                template_type,
+            );
+        }
+    }
 }
 
 pub fn get_method_candidates_from_object<'ctx, 'ast, 'arena, 'object, A>(
