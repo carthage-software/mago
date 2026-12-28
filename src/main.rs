@@ -125,6 +125,37 @@ fn reset_sigpipe() {
 #[cfg(not(unix))]
 fn reset_sigpipe() {}
 
+/// The thread count from which transparent huge pages make `guard` slower.
+#[cfg(target_os = "linux")]
+const HUGE_PAGES_THREAD_LIMIT: usize = 16;
+
+/// Turns transparent huge pages off for `guard` runs with many threads.
+///
+/// mimalloc asks the kernel for huge pages on every mapping. With many threads, the page faults
+/// for those pages cost more time than the larger pages save. The other commands gain little or
+/// nothing as a whole, so they keep them.
+#[cfg(target_os = "linux")]
+fn limit_huge_pages(command: &MagoCommand, threads: usize) {
+    if threads < HUGE_PAGES_THREAD_LIMIT || !matches!(command, MagoCommand::Guard(_)) {
+        return;
+    }
+
+    // SAFETY: `PR_SET_THP_DISABLE` sets a flag of this process and reads no memory.
+    unsafe {
+        libc::prctl(
+            libc::PR_SET_THP_DISABLE,
+            1 as libc::c_ulong,
+            0 as libc::c_ulong,
+            0 as libc::c_ulong,
+            0 as libc::c_ulong,
+        );
+    }
+}
+
+/// Only Linux has this switch.
+#[cfg(not(target_os = "linux"))]
+fn limit_huge_pages(_command: &MagoCommand, _threads: usize) {}
+
 /// Entry point for the Mago CLI application.
 ///
 /// This function initializes the heap profiler (if enabled), runs the main application logic,
@@ -297,6 +328,8 @@ pub fn run(main_start: Instant) -> Result<ExitCode, Error> {
         }
     }
 
+    limit_huge_pages(&command, configuration.threads);
+
     let rayon_init_start = trace_enabled.then(Instant::now);
     rayon::ThreadPoolBuilder::new()
         .num_threads(configuration.threads)
@@ -388,5 +421,45 @@ fn check_project_version(configuration: &Configuration) -> Result<(), Error> {
 
             Ok(())
         }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use clap::Parser;
+
+    use super::HUGE_PAGES_THREAD_LIMIT;
+    use super::limit_huge_pages;
+    use crate::commands::CliArguments;
+
+    fn huge_pages_are_off() -> bool {
+        // SAFETY: `PR_GET_THP_DISABLE` reads a flag of this process and reads no memory.
+        let state = unsafe {
+            libc::prctl(
+                libc::PR_GET_THP_DISABLE,
+                0 as libc::c_ulong,
+                0 as libc::c_ulong,
+                0 as libc::c_ulong,
+                0 as libc::c_ulong,
+            )
+        };
+
+        state == 1
+    }
+
+    #[test]
+    fn huge_pages_go_off_only_for_guard_with_many_threads() {
+        let guard = CliArguments::parse_from(["mago", "guard"]).command;
+        let lint = CliArguments::parse_from(["mago", "lint"]).command;
+        let was_off = huge_pages_are_off();
+
+        limit_huge_pages(&guard, HUGE_PAGES_THREAD_LIMIT - 1);
+        assert_eq!(huge_pages_are_off(), was_off);
+
+        limit_huge_pages(&lint, HUGE_PAGES_THREAD_LIMIT);
+        assert_eq!(huge_pages_are_off(), was_off);
+
+        limit_huge_pages(&guard, HUGE_PAGES_THREAD_LIMIT);
+        assert!(huge_pages_are_off());
     }
 }
