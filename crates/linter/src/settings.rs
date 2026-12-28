@@ -128,6 +128,7 @@ use crate::rule::NoShortOpeningTagConfig;
 use crate::rule::NoShorthandTernaryConfig;
 use crate::rule::NoSideEffectsWithDeclarationsConfig;
 use crate::rule::NoSprintfConcatConfig;
+use crate::rule::NoTernaryConfig;
 use crate::rule::NoTrailingSpaceConfig;
 use crate::rule::NoUnderscoreClassConfig;
 use crate::rule::NoUnescapedOutputConfig;
@@ -343,6 +344,7 @@ pub struct RulesSettings {
     pub no_multi_assignments: RuleSettings<NoMultiAssignmentsConfig>,
     pub no_negated_ternary: RuleSettings<NoNegatedTernaryConfig>,
     pub no_nested_ternary: RuleSettings<NoNestedTernaryConfig>,
+    pub no_ternary: RuleSettings<NoTernaryConfig>,
     pub no_hash_emoji: RuleSettings<NoHashEmojiConfig>,
     pub no_hash_comment: RuleSettings<NoHashCommentConfig>,
     pub no_variable_variable: RuleSettings<NoVariableVariableConfig>,

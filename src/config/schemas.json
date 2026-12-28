@@ -475,6 +475,10 @@
               "enabled": true,
               "level": "Warning"
             },
+            "no-ternary": {
+              "enabled": false,
+              "level": "Warning"
+            },
             "no-hash-emoji": {
               "enabled": true,
               "level": "Warning"
@@ -1770,6 +1774,10 @@
                 "enabled": true,
                 "level": "Warning"
               },
+              "no-ternary": {
+                "enabled": false,
+                "level": "Warning"
+              },
               "no-hash-emoji": {
                 "enabled": true,
                 "level": "Warning"
@@ -2948,85 +2956,92 @@
               "level": "Warning"
             }
           },
-          "no-hash-emoji": {
+          "no-ternary": {
             "$ref": "#/$defs/RuleSettings87",
             "default": {
-              "enabled": true,
+              "enabled": false,
               "level": "Warning"
             }
           },
-          "no-hash-comment": {
+          "no-hash-emoji": {
             "$ref": "#/$defs/RuleSettings88",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "no-variable-variable": {
+          "no-hash-comment": {
             "$ref": "#/$defs/RuleSettings89",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "no-goto": {
+          "no-variable-variable": {
             "$ref": "#/$defs/RuleSettings90",
+            "default": {
+              "enabled": true,
+              "level": "Warning"
+            }
+          },
+          "no-goto": {
+            "$ref": "#/$defs/RuleSettings91",
             "default": {
               "enabled": true,
               "level": "Note"
             }
           },
           "no-global": {
-            "$ref": "#/$defs/RuleSettings91",
-            "default": {
-              "enabled": true,
-              "level": "Error"
-            }
-          },
-          "no-ffi": {
             "$ref": "#/$defs/RuleSettings92",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
-          "no-eval": {
+          "no-ffi": {
             "$ref": "#/$defs/RuleSettings93",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
-          "no-error-control-operator": {
+          "no-eval": {
             "$ref": "#/$defs/RuleSettings94",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
-          "no-empty": {
+          "no-error-control-operator": {
             "$ref": "#/$defs/RuleSettings95",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
-          "no-is-null": {
+          "no-empty": {
             "$ref": "#/$defs/RuleSettings96",
+            "default": {
+              "enabled": true,
+              "level": "Error"
+            }
+          },
+          "no-is-null": {
+            "$ref": "#/$defs/RuleSettings97",
             "default": {
               "enabled": false,
               "level": "Note"
             }
           },
           "no-iterator-to-array-in-foreach": {
-            "$ref": "#/$defs/RuleSettings97",
+            "$ref": "#/$defs/RuleSettings98",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
           "no-isset": {
-            "$ref": "#/$defs/RuleSettings98",
+            "$ref": "#/$defs/RuleSettings99",
             "default": {
               "enabled": true,
               "level": "Warning",
@@ -3034,21 +3049,21 @@
             }
           },
           "no-empty-loop": {
-            "$ref": "#/$defs/RuleSettings99",
+            "$ref": "#/$defs/RuleSettings100",
             "default": {
               "enabled": true,
               "level": "Note"
             }
           },
           "no-missing-format-argument": {
-            "$ref": "#/$defs/RuleSettings100",
+            "$ref": "#/$defs/RuleSettings101",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
           "no-empty-comment": {
-            "$ref": "#/$defs/RuleSettings101",
+            "$ref": "#/$defs/RuleSettings102",
             "default": {
               "enabled": true,
               "level": "Note",
@@ -3056,28 +3071,28 @@
             }
           },
           "no-empty-catch-clause": {
-            "$ref": "#/$defs/RuleSettings102",
+            "$ref": "#/$defs/RuleSettings103",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
           "no-else-clause": {
-            "$ref": "#/$defs/RuleSettings103",
-            "default": {
-              "enabled": true,
-              "level": "Help"
-            }
-          },
-          "no-closing-tag": {
             "$ref": "#/$defs/RuleSettings104",
             "default": {
               "enabled": true,
               "level": "Help"
             }
           },
-          "no-boolean-flag-parameter": {
+          "no-closing-tag": {
             "$ref": "#/$defs/RuleSettings105",
+            "default": {
+              "enabled": true,
+              "level": "Help"
+            }
+          },
+          "no-boolean-flag-parameter": {
+            "$ref": "#/$defs/RuleSettings106",
             "default": {
               "enabled": true,
               "level": "Help",
@@ -3086,14 +3101,14 @@
             }
           },
           "no-assign-in-argument": {
-            "$ref": "#/$defs/RuleSettings106",
+            "$ref": "#/$defs/RuleSettings107",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
           "no-assign-in-condition": {
-            "$ref": "#/$defs/RuleSettings107",
+            "$ref": "#/$defs/RuleSettings108",
             "default": {
               "enabled": true,
               "level": "Warning",
@@ -3101,21 +3116,21 @@
             }
           },
           "no-fully-qualified-global-class-like": {
-            "$ref": "#/$defs/RuleSettings108",
-            "default": {
-              "enabled": false,
-              "level": "Help"
-            }
-          },
-          "no-fully-qualified-global-constant": {
             "$ref": "#/$defs/RuleSettings109",
             "default": {
               "enabled": false,
               "level": "Help"
             }
           },
-          "no-fully-qualified-global-function": {
+          "no-fully-qualified-global-constant": {
             "$ref": "#/$defs/RuleSettings110",
+            "default": {
+              "enabled": false,
+              "level": "Help"
+            }
+          },
+          "no-fully-qualified-global-function": {
+            "$ref": "#/$defs/RuleSettings111",
             "default": {
               "enabled": false,
               "level": "Help",
@@ -3123,28 +3138,28 @@
             }
           },
           "no-alias-function": {
-            "$ref": "#/$defs/RuleSettings111",
+            "$ref": "#/$defs/RuleSettings112",
             "default": {
               "enabled": true,
               "level": "Note"
             }
           },
           "lowercase-type-hint": {
-            "$ref": "#/$defs/RuleSettings112",
+            "$ref": "#/$defs/RuleSettings113",
             "default": {
               "enabled": true,
               "level": "Help"
             }
           },
           "identity-comparison": {
-            "$ref": "#/$defs/RuleSettings113",
+            "$ref": "#/$defs/RuleSettings114",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
           "suspicious-explode-arguments": {
-            "$ref": "#/$defs/RuleSettings114",
+            "$ref": "#/$defs/RuleSettings115",
             "default": {
               "enabled": true,
               "level": "Warning",
@@ -3152,35 +3167,35 @@
             }
           },
           "ineffective-format-ignore-next": {
-            "$ref": "#/$defs/RuleSettings115",
-            "default": {
-              "enabled": true,
-              "level": "Warning"
-            }
-          },
-          "ineffective-format-ignore-region": {
             "$ref": "#/$defs/RuleSettings116",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "inline-variable-return": {
+          "ineffective-format-ignore-region": {
             "$ref": "#/$defs/RuleSettings117",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "instanceof-stringable": {
+          "inline-variable-return": {
             "$ref": "#/$defs/RuleSettings118",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "interface-name": {
+          "instanceof-stringable": {
             "$ref": "#/$defs/RuleSettings119",
+            "default": {
+              "enabled": true,
+              "level": "Warning"
+            }
+          },
+          "interface-name": {
+            "$ref": "#/$defs/RuleSettings120",
             "default": {
               "enabled": true,
               "level": "Help",
@@ -3188,21 +3203,21 @@
             }
           },
           "invalid-open-tag": {
-            "$ref": "#/$defs/RuleSettings120",
+            "$ref": "#/$defs/RuleSettings121",
             "default": {
               "enabled": true,
               "level": "Note"
             }
           },
           "no-legacy-constructor": {
-            "$ref": "#/$defs/RuleSettings121",
+            "$ref": "#/$defs/RuleSettings122",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
           "file-name": {
-            "$ref": "#/$defs/RuleSettings122",
+            "$ref": "#/$defs/RuleSettings123",
             "default": {
               "enabled": true,
               "level": "Warning",
@@ -3210,7 +3225,7 @@
             }
           },
           "function-name": {
-            "$ref": "#/$defs/RuleSettings123",
+            "$ref": "#/$defs/RuleSettings124",
             "default": {
               "enabled": true,
               "level": "Help",
@@ -3219,28 +3234,28 @@
             }
           },
           "explicit-nullable-param": {
-            "$ref": "#/$defs/RuleSettings124",
-            "default": {
-              "enabled": true,
-              "level": "Warning"
-            }
-          },
-          "explicit-octal": {
             "$ref": "#/$defs/RuleSettings125",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "prefer-arrow-function": {
+          "explicit-octal": {
             "$ref": "#/$defs/RuleSettings126",
+            "default": {
+              "enabled": true,
+              "level": "Warning"
+            }
+          },
+          "prefer-arrow-function": {
+            "$ref": "#/$defs/RuleSettings127",
             "default": {
               "enabled": true,
               "level": "Help"
             }
           },
           "prefer-early-continue": {
-            "$ref": "#/$defs/RuleSettings127",
+            "$ref": "#/$defs/RuleSettings128",
             "default": {
               "enabled": true,
               "level": "Help",
@@ -3248,7 +3263,7 @@
             }
           },
           "prefer-early-return": {
-            "$ref": "#/$defs/RuleSettings128",
+            "$ref": "#/$defs/RuleSettings129",
             "default": {
               "enabled": false,
               "level": "Help",
@@ -3256,119 +3271,119 @@
             }
           },
           "prefer-interface": {
-            "$ref": "#/$defs/RuleSettings129",
+            "$ref": "#/$defs/RuleSettings130",
             "default": {
               "enabled": true,
               "level": "Note"
             }
           },
           "prefer-static-closure": {
-            "$ref": "#/$defs/RuleSettings130",
+            "$ref": "#/$defs/RuleSettings131",
             "default": {
               "enabled": true,
               "level": "Help"
             }
           },
           "prefer-test-attribute": {
-            "$ref": "#/$defs/RuleSettings131",
+            "$ref": "#/$defs/RuleSettings132",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
           "prefer-view-array": {
-            "$ref": "#/$defs/RuleSettings132",
+            "$ref": "#/$defs/RuleSettings133",
             "default": {
               "enabled": true,
               "level": "Help"
             }
           },
           "prefer-while-loop": {
-            "$ref": "#/$defs/RuleSettings133",
+            "$ref": "#/$defs/RuleSettings134",
             "default": {
               "enabled": true,
               "level": "Note"
             }
           },
           "psl-array-functions": {
-            "$ref": "#/$defs/RuleSettings134",
-            "default": {
-              "enabled": true,
-              "level": "Warning"
-            }
-          },
-          "psl-data-structures": {
             "$ref": "#/$defs/RuleSettings135",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "psl-datetime": {
+          "psl-data-structures": {
             "$ref": "#/$defs/RuleSettings136",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "psl-math-functions": {
+          "psl-datetime": {
             "$ref": "#/$defs/RuleSettings137",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "psl-output": {
+          "psl-math-functions": {
             "$ref": "#/$defs/RuleSettings138",
+            "default": {
+              "enabled": true,
+              "level": "Warning"
+            }
+          },
+          "psl-output": {
+            "$ref": "#/$defs/RuleSettings139",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
           "psl-randomness-functions": {
-            "$ref": "#/$defs/RuleSettings139",
-            "default": {
-              "enabled": true,
-              "level": "Warning"
-            }
-          },
-          "psl-regex-functions": {
             "$ref": "#/$defs/RuleSettings140",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "psl-sleep-functions": {
+          "psl-regex-functions": {
             "$ref": "#/$defs/RuleSettings141",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "psl-string-functions": {
+          "psl-sleep-functions": {
             "$ref": "#/$defs/RuleSettings142",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "str-contains": {
+          "psl-string-functions": {
             "$ref": "#/$defs/RuleSettings143",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "str-starts-with": {
+          "str-contains": {
             "$ref": "#/$defs/RuleSettings144",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "strict-behavior": {
+          "str-starts-with": {
             "$ref": "#/$defs/RuleSettings145",
+            "default": {
+              "enabled": true,
+              "level": "Warning"
+            }
+          },
+          "strict-behavior": {
+            "$ref": "#/$defs/RuleSettings146",
             "default": {
               "enabled": true,
               "level": "Warning",
@@ -3376,7 +3391,7 @@
             }
           },
           "strict-types": {
-            "$ref": "#/$defs/RuleSettings146",
+            "$ref": "#/$defs/RuleSettings147",
             "default": {
               "enabled": true,
               "level": "Warning",
@@ -3384,21 +3399,21 @@
             }
           },
           "tagged-fixme": {
-            "$ref": "#/$defs/RuleSettings147",
-            "default": {
-              "enabled": true,
-              "level": "Warning"
-            }
-          },
-          "tagged-todo": {
             "$ref": "#/$defs/RuleSettings148",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "too-many-enum-cases": {
+          "tagged-todo": {
             "$ref": "#/$defs/RuleSettings149",
+            "default": {
+              "enabled": true,
+              "level": "Warning"
+            }
+          },
+          "too-many-enum-cases": {
+            "$ref": "#/$defs/RuleSettings150",
             "default": {
               "enabled": true,
               "level": "Error",
@@ -3406,7 +3421,7 @@
             }
           },
           "too-many-methods": {
-            "$ref": "#/$defs/RuleSettings150",
+            "$ref": "#/$defs/RuleSettings151",
             "default": {
               "enabled": true,
               "level": "Error",
@@ -3416,7 +3431,7 @@
             }
           },
           "too-many-properties": {
-            "$ref": "#/$defs/RuleSettings151",
+            "$ref": "#/$defs/RuleSettings152",
             "default": {
               "enabled": true,
               "level": "Error",
@@ -3424,7 +3439,7 @@
             }
           },
           "trait-name": {
-            "$ref": "#/$defs/RuleSettings152",
+            "$ref": "#/$defs/RuleSettings153",
             "default": {
               "enabled": true,
               "level": "Help",
@@ -3432,7 +3447,7 @@
             }
           },
           "validated-sanitized-input": {
-            "$ref": "#/$defs/RuleSettings153",
+            "$ref": "#/$defs/RuleSettings154",
             "default": {
               "enabled": false,
               "level": "Error",
@@ -3441,14 +3456,14 @@
             }
           },
           "valid-docblock": {
-            "$ref": "#/$defs/RuleSettings154",
+            "$ref": "#/$defs/RuleSettings155",
             "default": {
               "enabled": true,
               "level": "Note"
             }
           },
           "variable-name": {
-            "$ref": "#/$defs/RuleSettings155",
+            "$ref": "#/$defs/RuleSettings156",
             "default": {
               "enabled": false,
               "level": "Help",
@@ -3458,42 +3473,42 @@
             }
           },
           "constant-condition": {
-            "$ref": "#/$defs/RuleSettings156",
+            "$ref": "#/$defs/RuleSettings157",
             "default": {
               "enabled": true,
               "level": "Help"
             }
           },
           "no-array-accumulation-in-loop": {
-            "$ref": "#/$defs/RuleSettings157",
+            "$ref": "#/$defs/RuleSettings158",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
           "no-ini-set": {
-            "$ref": "#/$defs/RuleSettings158",
+            "$ref": "#/$defs/RuleSettings159",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
           "no-parameter-shadowing": {
-            "$ref": "#/$defs/RuleSettings159",
+            "$ref": "#/$defs/RuleSettings160",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
           "no-inline": {
-            "$ref": "#/$defs/RuleSettings160",
+            "$ref": "#/$defs/RuleSettings161",
             "default": {
               "enabled": false,
               "level": "Error"
             }
           },
           "no-side-effects-with-declarations": {
-            "$ref": "#/$defs/RuleSettings161",
+            "$ref": "#/$defs/RuleSettings162",
             "default": {
               "enabled": false,
               "level": "Warning",
@@ -3503,21 +3518,21 @@
             }
           },
           "no-insecure-comparison": {
-            "$ref": "#/$defs/RuleSettings162",
-            "default": {
-              "enabled": true,
-              "level": "Error"
-            }
-          },
-          "no-literal-password": {
             "$ref": "#/$defs/RuleSettings163",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
-          "tainted-data-to-sink": {
+          "no-literal-password": {
             "$ref": "#/$defs/RuleSettings164",
+            "default": {
+              "enabled": true,
+              "level": "Error"
+            }
+          },
+          "tainted-data-to-sink": {
+            "$ref": "#/$defs/RuleSettings165",
             "default": {
               "enabled": true,
               "level": "Error",
@@ -3527,14 +3542,14 @@
             }
           },
           "sensitive-parameter": {
-            "$ref": "#/$defs/RuleSettings165",
+            "$ref": "#/$defs/RuleSettings166",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
           "property-name": {
-            "$ref": "#/$defs/RuleSettings166",
+            "$ref": "#/$defs/RuleSettings167",
             "default": {
               "enabled": false,
               "level": "Help",
@@ -3543,35 +3558,35 @@
             }
           },
           "no-unsafe-finally": {
-            "$ref": "#/$defs/RuleSettings167",
+            "$ref": "#/$defs/RuleSettings168",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
           "strict-assertions": {
-            "$ref": "#/$defs/RuleSettings168",
-            "default": {
-              "enabled": true,
-              "level": "Warning"
-            }
-          },
-          "use-specific-assertions": {
             "$ref": "#/$defs/RuleSettings169",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "no-request-all": {
+          "use-specific-assertions": {
             "$ref": "#/$defs/RuleSettings170",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "no-service-state-mutation": {
+          "no-request-all": {
             "$ref": "#/$defs/RuleSettings171",
+            "default": {
+              "enabled": true,
+              "level": "Warning"
+            }
+          },
+          "no-service-state-mutation": {
+            "$ref": "#/$defs/RuleSettings172",
             "default": {
               "enabled": false,
               "level": "Warning",
@@ -3593,42 +3608,42 @@
             }
           },
           "middleware-in-routes": {
-            "$ref": "#/$defs/RuleSettings172",
+            "$ref": "#/$defs/RuleSettings173",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
           "use-compound-assignment": {
-            "$ref": "#/$defs/RuleSettings173",
+            "$ref": "#/$defs/RuleSettings174",
             "default": {
               "enabled": true,
               "level": "Help"
             }
           },
           "require-preg-quote-delimiter": {
-            "$ref": "#/$defs/RuleSettings174",
+            "$ref": "#/$defs/RuleSettings175",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
           "require-namespace": {
-            "$ref": "#/$defs/RuleSettings175",
+            "$ref": "#/$defs/RuleSettings176",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
           "sorted-integer-keys": {
-            "$ref": "#/$defs/RuleSettings176",
+            "$ref": "#/$defs/RuleSettings177",
             "default": {
               "enabled": false,
               "level": "Help"
             }
           },
           "string-style": {
-            "$ref": "#/$defs/RuleSettings177",
+            "$ref": "#/$defs/RuleSettings178",
             "default": {
               "enabled": false,
               "level": "Note",
@@ -3636,14 +3651,14 @@
             }
           },
           "single-class-per-file": {
-            "$ref": "#/$defs/RuleSettings178",
+            "$ref": "#/$defs/RuleSettings179",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
           "readable-literal": {
-            "$ref": "#/$defs/RuleSettings179",
+            "$ref": "#/$defs/RuleSettings180",
             "default": {
               "enabled": true,
               "level": "Warning",
@@ -3651,7 +3666,7 @@
             }
           },
           "yoda-conditions": {
-            "$ref": "#/$defs/RuleSettings180",
+            "$ref": "#/$defs/RuleSettings181",
             "default": {
               "enabled": false,
               "level": "Help",
@@ -3659,49 +3674,49 @@
             }
           },
           "no-short-bool-cast": {
-            "$ref": "#/$defs/RuleSettings181",
+            "$ref": "#/$defs/RuleSettings182",
             "default": {
               "enabled": false,
               "level": "Help"
             }
           },
           "no-alternative-syntax": {
-            "$ref": "#/$defs/RuleSettings182",
+            "$ref": "#/$defs/RuleSettings183",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
           "prefer-pre-increment": {
-            "$ref": "#/$defs/RuleSettings183",
-            "default": {
-              "enabled": false,
-              "level": "Help"
-            }
-          },
-          "prefer-self-return-type": {
             "$ref": "#/$defs/RuleSettings184",
             "default": {
               "enabled": false,
               "level": "Help"
             }
           },
-          "prefer-self": {
+          "prefer-self-return-type": {
             "$ref": "#/$defs/RuleSettings185",
             "default": {
               "enabled": false,
               "level": "Help"
             }
           },
-          "prefer-null-coalescing-assignment": {
+          "prefer-self": {
             "$ref": "#/$defs/RuleSettings186",
+            "default": {
+              "enabled": false,
+              "level": "Help"
+            }
+          },
+          "prefer-null-coalescing-assignment": {
+            "$ref": "#/$defs/RuleSettings187",
             "default": {
               "enabled": true,
               "level": "Help"
             }
           },
           "prefer-pipe": {
-            "$ref": "#/$defs/RuleSettings187",
+            "$ref": "#/$defs/RuleSettings188",
             "default": {
               "enabled": false,
               "level": "Help",
@@ -3709,63 +3724,63 @@
             }
           },
           "switch-continue-to-break": {
-            "$ref": "#/$defs/RuleSettings188",
+            "$ref": "#/$defs/RuleSettings189",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
           "no-null-property-init": {
-            "$ref": "#/$defs/RuleSettings189",
+            "$ref": "#/$defs/RuleSettings190",
             "default": {
               "enabled": false,
               "level": "Help"
             }
           },
           "use-wp-functions": {
-            "$ref": "#/$defs/RuleSettings190",
-            "default": {
-              "enabled": true,
-              "level": "Warning"
-            }
-          },
-          "no-direct-db-query": {
             "$ref": "#/$defs/RuleSettings191",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "no-implicit-model-query": {
+          "no-direct-db-query": {
             "$ref": "#/$defs/RuleSettings192",
+            "default": {
+              "enabled": true,
+              "level": "Warning"
+            }
+          },
+          "no-implicit-model-query": {
+            "$ref": "#/$defs/RuleSettings193",
             "default": {
               "enabled": true,
               "level": "Note"
             }
           },
           "no-db-schema-change": {
-            "$ref": "#/$defs/RuleSettings193",
-            "default": {
-              "enabled": true,
-              "level": "Error"
-            }
-          },
-          "no-unescaped-output": {
             "$ref": "#/$defs/RuleSettings194",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
-          "no-roles-as-capabilities": {
+          "no-unescaped-output": {
             "$ref": "#/$defs/RuleSettings195",
+            "default": {
+              "enabled": true,
+              "level": "Error"
+            }
+          },
+          "no-roles-as-capabilities": {
+            "$ref": "#/$defs/RuleSettings196",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
           "missing-docs": {
-            "$ref": "#/$defs/RuleSettings196",
+            "$ref": "#/$defs/RuleSettings197",
             "default": {
               "enabled": false,
               "level": "Help",
@@ -3794,7 +3809,7 @@
             }
           },
           "no-literal-namespace-string": {
-            "$ref": "#/$defs/RuleSettings197",
+            "$ref": "#/$defs/RuleSettings198",
             "default": {
               "enabled": false,
               "level": "Warning"
@@ -5856,7 +5871,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": true
+            "default": false
           },
           "exclude": {
             "type": "array",
@@ -5926,7 +5941,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Note"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -5946,7 +5961,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Error"
+            "default": "Note"
           }
         },
         "additionalProperties": false
@@ -6036,7 +6051,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": false
+            "default": true
           },
           "exclude": {
             "type": "array",
@@ -6046,7 +6061,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Note"
+            "default": "Error"
           }
         },
         "additionalProperties": false
@@ -6066,12 +6081,32 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Note"
           }
         },
         "additionalProperties": false
       },
       "RuleSettings98": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Warning"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings99": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -6095,7 +6130,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings99": {
+      "RuleSettings100": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -6115,7 +6150,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings100": {
+      "RuleSettings101": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -6135,7 +6170,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings101": {
+      "RuleSettings102": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -6159,26 +6194,6 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings102": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": true
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Warning"
-          }
-        },
-        "additionalProperties": false
-      },
       "RuleSettings103": {
         "type": "object",
         "properties": {
@@ -6194,7 +6209,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -6235,6 +6250,26 @@
           "level": {
             "$ref": "#/$defs/Level",
             "default": "Help"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings106": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Help"
           },
           "exclude-setters": {
             "description": "When enabled, methods whose name starts with `set` are exempt from this rule.",
@@ -6249,7 +6284,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings106": {
+      "RuleSettings107": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -6269,7 +6304,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings107": {
+      "RuleSettings108": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -6289,26 +6324,6 @@
           "ignore-while-statements": {
             "type": "boolean",
             "default": false
-          }
-        },
-        "additionalProperties": false
-      },
-      "RuleSettings108": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": false
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Help"
           }
         },
         "additionalProperties": false
@@ -6349,10 +6364,6 @@
           "level": {
             "$ref": "#/$defs/Level",
             "default": "Help"
-          },
-          "namespaced": {
-            "type": "boolean",
-            "default": false
           }
         },
         "additionalProperties": false
@@ -6362,7 +6373,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": true
+            "default": false
           },
           "exclude": {
             "type": "array",
@@ -6372,7 +6383,11 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Note"
+            "default": "Help"
+          },
+          "namespaced": {
+            "type": "boolean",
+            "default": false
           }
         },
         "additionalProperties": false
@@ -6392,7 +6407,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
+            "default": "Note"
           }
         },
         "additionalProperties": false
@@ -6412,12 +6427,32 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Help"
           }
         },
         "additionalProperties": false
       },
       "RuleSettings114": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Warning"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings115": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -6440,26 +6475,6 @@
             "format": "uint",
             "minimum": 0,
             "default": 10
-          }
-        },
-        "additionalProperties": false
-      },
-      "RuleSettings115": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": true
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -6539,11 +6554,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
-          },
-          "psr": {
-            "type": "boolean",
-            "default": false
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -6563,7 +6574,11 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Note"
+            "default": "Help"
+          },
+          "psr": {
+            "type": "boolean",
+            "default": false
           }
         },
         "additionalProperties": false
@@ -6583,12 +6598,32 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Note"
           }
         },
         "additionalProperties": false
       },
       "RuleSettings122": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Warning"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings123": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -6612,7 +6647,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings123": {
+      "RuleSettings124": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -6636,26 +6671,6 @@
           "either": {
             "type": "boolean",
             "default": false
-          }
-        },
-        "additionalProperties": false
-      },
-      "RuleSettings124": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": true
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -6695,7 +6710,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -6716,12 +6731,6 @@
           "level": {
             "$ref": "#/$defs/Level",
             "default": "Help"
-          },
-          "max_allowed_statements": {
-            "type": "integer",
-            "format": "uint",
-            "minimum": 0,
-            "default": 0
           }
         },
         "additionalProperties": false
@@ -6731,7 +6740,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": false
+            "default": true
           },
           "exclude": {
             "type": "array",
@@ -6757,7 +6766,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": true
+            "default": false
           },
           "exclude": {
             "type": "array",
@@ -6767,7 +6776,13 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Note"
+            "default": "Help"
+          },
+          "max_allowed_statements": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0,
+            "default": 0
           }
         },
         "additionalProperties": false
@@ -6787,12 +6802,32 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
+            "default": "Note"
           }
         },
         "additionalProperties": false
       },
       "RuleSettings131": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Help"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings132": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -6812,7 +6847,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings132": {
+      "RuleSettings133": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -6832,26 +6867,6 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings133": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": true
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Note"
-          }
-        },
-        "additionalProperties": false
-      },
       "RuleSettings134": {
         "type": "object",
         "properties": {
@@ -6867,7 +6882,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Note"
           }
         },
         "additionalProperties": false
@@ -6947,7 +6962,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Error"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -6967,7 +6982,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Error"
           }
         },
         "additionalProperties": false
@@ -7088,10 +7103,6 @@
           "level": {
             "$ref": "#/$defs/Level",
             "default": "Warning"
-          },
-          "allow-loose-behavior": {
-            "type": "boolean",
-            "default": false
           }
         },
         "additionalProperties": false
@@ -7113,7 +7124,7 @@
             "$ref": "#/$defs/Level",
             "default": "Warning"
           },
-          "allow-disabling": {
+          "allow-loose-behavior": {
             "type": "boolean",
             "default": false
           }
@@ -7136,6 +7147,10 @@
           "level": {
             "$ref": "#/$defs/Level",
             "default": "Warning"
+          },
+          "allow-disabling": {
+            "type": "boolean",
+            "default": false
           }
         },
         "additionalProperties": false
@@ -7175,6 +7190,26 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
+            "default": "Warning"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings150": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
             "default": "Error"
           },
           "threshold": {
@@ -7187,7 +7222,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings150": {
+      "RuleSettings151": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -7222,7 +7257,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings151": {
+      "RuleSettings152": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -7249,7 +7284,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings152": {
+      "RuleSettings153": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -7273,7 +7308,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings153": {
+      "RuleSettings154": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -7307,7 +7342,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings154": {
+      "RuleSettings155": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -7327,7 +7362,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings155": {
+      "RuleSettings156": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -7359,7 +7394,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings156": {
+      "RuleSettings157": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -7379,32 +7414,12 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings157": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": false
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Warning"
-          }
-        },
-        "additionalProperties": false
-      },
       "RuleSettings158": {
         "type": "object",
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": true
+            "default": false
           },
           "exclude": {
             "type": "array",
@@ -7424,7 +7439,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": false
+            "default": true
           },
           "exclude": {
             "type": "array",
@@ -7454,12 +7469,32 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Error"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
       },
       "RuleSettings161": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Error"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings162": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -7490,26 +7525,6 @@
             "description": "When true, top-level `class_exists(...)` calls are allowed alongside\ndeclarations. This is commonly used to trigger autoloading/preloading.",
             "type": "boolean",
             "default": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "RuleSettings162": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": true
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Error"
           }
         },
         "additionalProperties": false
@@ -7550,16 +7565,6 @@
           "level": {
             "$ref": "#/$defs/Level",
             "default": "Error"
-          },
-          "known-sink-functions": {
-            "type": "array",
-            "uniqueItems": true,
-            "items": {
-              "type": "string"
-            },
-            "default": [
-              "printf"
-            ]
           }
         },
         "additionalProperties": false
@@ -7580,11 +7585,41 @@
           "level": {
             "$ref": "#/$defs/Level",
             "default": "Error"
+          },
+          "known-sink-functions": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "printf"
+            ]
           }
         },
         "additionalProperties": false
       },
       "RuleSettings166": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Error"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings167": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -7612,26 +7647,6 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings167": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": true
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Error"
-          }
-        },
-        "additionalProperties": false
-      },
       "RuleSettings168": {
         "type": "object",
         "properties": {
@@ -7647,7 +7662,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Error"
           }
         },
         "additionalProperties": false
@@ -7693,6 +7708,26 @@
         "additionalProperties": false
       },
       "RuleSettings171": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Warning"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings172": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -7751,26 +7786,6 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings172": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": true
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Warning"
-          }
-        },
-        "additionalProperties": false
-      },
       "RuleSettings173": {
         "type": "object",
         "properties": {
@@ -7786,7 +7801,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -7806,7 +7821,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Help"
           }
         },
         "additionalProperties": false
@@ -7816,7 +7831,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": false
+            "default": true
           },
           "exclude": {
             "type": "array",
@@ -7846,12 +7861,32 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
       },
       "RuleSettings177": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Help"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings178": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -7882,7 +7917,7 @@
           "concatenation"
         ]
       },
-      "RuleSettings178": {
+      "RuleSettings179": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -7902,7 +7937,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings179": {
+      "RuleSettings180": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -7929,7 +7964,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings180": {
+      "RuleSettings181": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -7967,26 +8002,6 @@
           }
         ]
       },
-      "RuleSettings181": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": false
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Help"
-          }
-        },
-        "additionalProperties": false
-      },
       "RuleSettings182": {
         "type": "object",
         "properties": {
@@ -8002,7 +8017,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Help"
           }
         },
         "additionalProperties": false
@@ -8022,7 +8037,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -8072,7 +8087,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": true
+            "default": false
           },
           "exclude": {
             "type": "array",
@@ -8088,6 +8103,26 @@
         "additionalProperties": false
       },
       "RuleSettings187": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Help"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings188": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -8113,26 +8148,6 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings188": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": false
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Warning"
-          }
-        },
-        "additionalProperties": false
-      },
       "RuleSettings189": {
         "type": "object",
         "properties": {
@@ -8148,7 +8163,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -8158,7 +8173,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": true
+            "default": false
           },
           "exclude": {
             "type": "array",
@@ -8168,7 +8183,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Help"
           }
         },
         "additionalProperties": false
@@ -8208,7 +8223,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Note"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -8228,7 +8243,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Error"
+            "default": "Note"
           }
         },
         "additionalProperties": false
@@ -8268,12 +8283,32 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Error"
           }
         },
         "additionalProperties": false
       },
       "RuleSettings196": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Warning"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings197": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -8426,7 +8461,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings197": {
+      "RuleSettings198": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -9266,133 +9301,125 @@
         "type": "object",
         "properties": {
           "duplicate-block": {
-            "$ref": "#/$defs/RuleSettings198",
-            "default": {
-              "enabled": true,
-              "level": "Error"
-            }
-          },
-          "duplicate-parameter": {
             "$ref": "#/$defs/RuleSettings199",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
-          "duplicate-argument": {
+          "duplicate-parameter": {
             "$ref": "#/$defs/RuleSettings200",
             "default": {
               "enabled": true,
-              "level": "Warning"
+              "level": "Error"
             }
           },
-          "duplicate-key": {
+          "duplicate-argument": {
             "$ref": "#/$defs/RuleSettings201",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "duplicate-macro": {
+          "duplicate-key": {
             "$ref": "#/$defs/RuleSettings202",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "deprecated-spaceless": {
+          "duplicate-macro": {
             "$ref": "#/$defs/RuleSettings203",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "deprecated-attribute": {
+          "deprecated-spaceless": {
             "$ref": "#/$defs/RuleSettings204",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "named-argument-separator": {
+          "deprecated-attribute": {
             "$ref": "#/$defs/RuleSettings205",
+            "default": {
+              "enabled": true,
+              "level": "Warning"
+            }
+          },
+          "named-argument-separator": {
+            "$ref": "#/$defs/RuleSettings206",
             "default": {
               "enabled": true,
               "level": "Help"
             }
           },
           "variable-name": {
-            "$ref": "#/$defs/RuleSettings206",
-            "default": {
-              "enabled": false,
-              "level": "Warning"
-            }
-          },
-          "macro-name": {
             "$ref": "#/$defs/RuleSettings207",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
-          "macro-argument-name": {
+          "macro-name": {
             "$ref": "#/$defs/RuleSettings208",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
-          "named-argument-name": {
+          "macro-argument-name": {
             "$ref": "#/$defs/RuleSettings209",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
-          "end-block-name": {
+          "named-argument-name": {
             "$ref": "#/$defs/RuleSettings210",
             "default": {
               "enabled": false,
-              "level": "Help"
+              "level": "Warning"
             }
           },
-          "single-quotes": {
+          "end-block-name": {
             "$ref": "#/$defs/RuleSettings211",
             "default": {
               "enabled": false,
               "level": "Help"
             }
           },
-          "no-dump": {
+          "single-quotes": {
             "$ref": "#/$defs/RuleSettings212",
+            "default": {
+              "enabled": false,
+              "level": "Help"
+            }
+          },
+          "no-dump": {
+            "$ref": "#/$defs/RuleSettings213",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
           "no-raw": {
-            "$ref": "#/$defs/RuleSettings213",
-            "default": {
-              "enabled": false,
-              "level": "Warning"
-            }
-          },
-          "no-autoescape-false": {
             "$ref": "#/$defs/RuleSettings214",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
-          "disallowed-functions": {
+          "no-autoescape-false": {
             "$ref": "#/$defs/RuleSettings215",
             "default": {
               "enabled": false,
-              "level": "Warning",
-              "names": []
+              "level": "Warning"
             }
           },
-          "disallowed-filters": {
+          "disallowed-functions": {
             "$ref": "#/$defs/RuleSettings216",
             "default": {
               "enabled": false,
@@ -9400,7 +9427,7 @@
               "names": []
             }
           },
-          "disallowed-tags": {
+          "disallowed-filters": {
             "$ref": "#/$defs/RuleSettings217",
             "default": {
               "enabled": false,
@@ -9408,60 +9435,48 @@
               "names": []
             }
           },
-          "explicit-include-context": {
+          "disallowed-tags": {
             "$ref": "#/$defs/RuleSettings218",
             "default": {
               "enabled": false,
-              "level": "Warning"
+              "level": "Warning",
+              "names": []
             }
           },
-          "no-include-ignore-missing": {
+          "explicit-include-context": {
             "$ref": "#/$defs/RuleSettings219",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
-          "prefer-include-function": {
+          "no-include-ignore-missing": {
             "$ref": "#/$defs/RuleSettings220",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
-          "no-nested-ternary": {
+          "prefer-include-function": {
             "$ref": "#/$defs/RuleSettings221",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
-          "constant-condition": {
+          "no-nested-ternary": {
             "$ref": "#/$defs/RuleSettings222",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
-          }
-        },
-        "additionalProperties": false
-      },
-      "RuleSettings198": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": true
           },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
+          "constant-condition": {
+            "$ref": "#/$defs/RuleSettings223",
+            "default": {
+              "enabled": false,
+              "level": "Warning"
             }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Error"
           }
         },
         "additionalProperties": false
@@ -9501,7 +9516,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Error"
           }
         },
         "additionalProperties": false
@@ -9601,7 +9616,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -9611,7 +9626,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": false
+            "default": true
           },
           "exclude": {
             "type": "array",
@@ -9621,7 +9636,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Help"
           }
         },
         "additionalProperties": false
@@ -9701,7 +9716,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -9731,7 +9746,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": true
+            "default": false
           },
           "exclude": {
             "type": "array",
@@ -9741,7 +9756,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Help"
           }
         },
         "additionalProperties": false
@@ -9751,7 +9766,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": false
+            "default": true
           },
           "exclude": {
             "type": "array",
@@ -9802,14 +9817,6 @@
           "level": {
             "$ref": "#/$defs/Level",
             "default": "Warning"
-          },
-          "names": {
-            "description": "The names to disallow.",
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "default": []
           }
         },
         "additionalProperties": false
@@ -9886,6 +9893,14 @@
           "level": {
             "$ref": "#/$defs/Level",
             "default": "Warning"
+          },
+          "names": {
+            "description": "The names to disallow.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
           }
         },
         "additionalProperties": false
@@ -9951,6 +9966,26 @@
         "additionalProperties": false
       },
       "RuleSettings222": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Warning"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings223": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -11387,6 +11422,10 @@
             "enabled": true,
             "level": "Warning"
           },
+          "no-ternary": {
+            "enabled": false,
+            "level": "Warning"
+          },
           "no-hash-emoji": {
             "enabled": true,
             "level": "Warning"
@@ -12565,85 +12604,92 @@
               "level": "Warning"
             }
           },
-          "no-hash-emoji": {
+          "no-ternary": {
             "$ref": "#/$defs/RuleSettings87",
             "default": {
-              "enabled": true,
+              "enabled": false,
               "level": "Warning"
             }
           },
-          "no-hash-comment": {
+          "no-hash-emoji": {
             "$ref": "#/$defs/RuleSettings88",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "no-variable-variable": {
+          "no-hash-comment": {
             "$ref": "#/$defs/RuleSettings89",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "no-goto": {
+          "no-variable-variable": {
             "$ref": "#/$defs/RuleSettings90",
+            "default": {
+              "enabled": true,
+              "level": "Warning"
+            }
+          },
+          "no-goto": {
+            "$ref": "#/$defs/RuleSettings91",
             "default": {
               "enabled": true,
               "level": "Note"
             }
           },
           "no-global": {
-            "$ref": "#/$defs/RuleSettings91",
-            "default": {
-              "enabled": true,
-              "level": "Error"
-            }
-          },
-          "no-ffi": {
             "$ref": "#/$defs/RuleSettings92",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
-          "no-eval": {
+          "no-ffi": {
             "$ref": "#/$defs/RuleSettings93",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
-          "no-error-control-operator": {
+          "no-eval": {
             "$ref": "#/$defs/RuleSettings94",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
-          "no-empty": {
+          "no-error-control-operator": {
             "$ref": "#/$defs/RuleSettings95",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
-          "no-is-null": {
+          "no-empty": {
             "$ref": "#/$defs/RuleSettings96",
+            "default": {
+              "enabled": true,
+              "level": "Error"
+            }
+          },
+          "no-is-null": {
+            "$ref": "#/$defs/RuleSettings97",
             "default": {
               "enabled": false,
               "level": "Note"
             }
           },
           "no-iterator-to-array-in-foreach": {
-            "$ref": "#/$defs/RuleSettings97",
+            "$ref": "#/$defs/RuleSettings98",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
           "no-isset": {
-            "$ref": "#/$defs/RuleSettings98",
+            "$ref": "#/$defs/RuleSettings99",
             "default": {
               "enabled": true,
               "level": "Warning",
@@ -12651,21 +12697,21 @@
             }
           },
           "no-empty-loop": {
-            "$ref": "#/$defs/RuleSettings99",
+            "$ref": "#/$defs/RuleSettings100",
             "default": {
               "enabled": true,
               "level": "Note"
             }
           },
           "no-missing-format-argument": {
-            "$ref": "#/$defs/RuleSettings100",
+            "$ref": "#/$defs/RuleSettings101",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
           "no-empty-comment": {
-            "$ref": "#/$defs/RuleSettings101",
+            "$ref": "#/$defs/RuleSettings102",
             "default": {
               "enabled": true,
               "level": "Note",
@@ -12673,28 +12719,28 @@
             }
           },
           "no-empty-catch-clause": {
-            "$ref": "#/$defs/RuleSettings102",
+            "$ref": "#/$defs/RuleSettings103",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
           "no-else-clause": {
-            "$ref": "#/$defs/RuleSettings103",
-            "default": {
-              "enabled": true,
-              "level": "Help"
-            }
-          },
-          "no-closing-tag": {
             "$ref": "#/$defs/RuleSettings104",
             "default": {
               "enabled": true,
               "level": "Help"
             }
           },
-          "no-boolean-flag-parameter": {
+          "no-closing-tag": {
             "$ref": "#/$defs/RuleSettings105",
+            "default": {
+              "enabled": true,
+              "level": "Help"
+            }
+          },
+          "no-boolean-flag-parameter": {
+            "$ref": "#/$defs/RuleSettings106",
             "default": {
               "enabled": true,
               "level": "Help",
@@ -12703,14 +12749,14 @@
             }
           },
           "no-assign-in-argument": {
-            "$ref": "#/$defs/RuleSettings106",
+            "$ref": "#/$defs/RuleSettings107",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
           "no-assign-in-condition": {
-            "$ref": "#/$defs/RuleSettings107",
+            "$ref": "#/$defs/RuleSettings108",
             "default": {
               "enabled": true,
               "level": "Warning",
@@ -12718,21 +12764,21 @@
             }
           },
           "no-fully-qualified-global-class-like": {
-            "$ref": "#/$defs/RuleSettings108",
-            "default": {
-              "enabled": false,
-              "level": "Help"
-            }
-          },
-          "no-fully-qualified-global-constant": {
             "$ref": "#/$defs/RuleSettings109",
             "default": {
               "enabled": false,
               "level": "Help"
             }
           },
-          "no-fully-qualified-global-function": {
+          "no-fully-qualified-global-constant": {
             "$ref": "#/$defs/RuleSettings110",
+            "default": {
+              "enabled": false,
+              "level": "Help"
+            }
+          },
+          "no-fully-qualified-global-function": {
+            "$ref": "#/$defs/RuleSettings111",
             "default": {
               "enabled": false,
               "level": "Help",
@@ -12740,28 +12786,28 @@
             }
           },
           "no-alias-function": {
-            "$ref": "#/$defs/RuleSettings111",
+            "$ref": "#/$defs/RuleSettings112",
             "default": {
               "enabled": true,
               "level": "Note"
             }
           },
           "lowercase-type-hint": {
-            "$ref": "#/$defs/RuleSettings112",
+            "$ref": "#/$defs/RuleSettings113",
             "default": {
               "enabled": true,
               "level": "Help"
             }
           },
           "identity-comparison": {
-            "$ref": "#/$defs/RuleSettings113",
+            "$ref": "#/$defs/RuleSettings114",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
           "suspicious-explode-arguments": {
-            "$ref": "#/$defs/RuleSettings114",
+            "$ref": "#/$defs/RuleSettings115",
             "default": {
               "enabled": true,
               "level": "Warning",
@@ -12769,35 +12815,35 @@
             }
           },
           "ineffective-format-ignore-next": {
-            "$ref": "#/$defs/RuleSettings115",
-            "default": {
-              "enabled": true,
-              "level": "Warning"
-            }
-          },
-          "ineffective-format-ignore-region": {
             "$ref": "#/$defs/RuleSettings116",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "inline-variable-return": {
+          "ineffective-format-ignore-region": {
             "$ref": "#/$defs/RuleSettings117",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "instanceof-stringable": {
+          "inline-variable-return": {
             "$ref": "#/$defs/RuleSettings118",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "interface-name": {
+          "instanceof-stringable": {
             "$ref": "#/$defs/RuleSettings119",
+            "default": {
+              "enabled": true,
+              "level": "Warning"
+            }
+          },
+          "interface-name": {
+            "$ref": "#/$defs/RuleSettings120",
             "default": {
               "enabled": true,
               "level": "Help",
@@ -12805,21 +12851,21 @@
             }
           },
           "invalid-open-tag": {
-            "$ref": "#/$defs/RuleSettings120",
+            "$ref": "#/$defs/RuleSettings121",
             "default": {
               "enabled": true,
               "level": "Note"
             }
           },
           "no-legacy-constructor": {
-            "$ref": "#/$defs/RuleSettings121",
+            "$ref": "#/$defs/RuleSettings122",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
           "file-name": {
-            "$ref": "#/$defs/RuleSettings122",
+            "$ref": "#/$defs/RuleSettings123",
             "default": {
               "enabled": true,
               "level": "Warning",
@@ -12827,7 +12873,7 @@
             }
           },
           "function-name": {
-            "$ref": "#/$defs/RuleSettings123",
+            "$ref": "#/$defs/RuleSettings124",
             "default": {
               "enabled": true,
               "level": "Help",
@@ -12836,28 +12882,28 @@
             }
           },
           "explicit-nullable-param": {
-            "$ref": "#/$defs/RuleSettings124",
-            "default": {
-              "enabled": true,
-              "level": "Warning"
-            }
-          },
-          "explicit-octal": {
             "$ref": "#/$defs/RuleSettings125",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "prefer-arrow-function": {
+          "explicit-octal": {
             "$ref": "#/$defs/RuleSettings126",
+            "default": {
+              "enabled": true,
+              "level": "Warning"
+            }
+          },
+          "prefer-arrow-function": {
+            "$ref": "#/$defs/RuleSettings127",
             "default": {
               "enabled": true,
               "level": "Help"
             }
           },
           "prefer-early-continue": {
-            "$ref": "#/$defs/RuleSettings127",
+            "$ref": "#/$defs/RuleSettings128",
             "default": {
               "enabled": true,
               "level": "Help",
@@ -12865,7 +12911,7 @@
             }
           },
           "prefer-early-return": {
-            "$ref": "#/$defs/RuleSettings128",
+            "$ref": "#/$defs/RuleSettings129",
             "default": {
               "enabled": false,
               "level": "Help",
@@ -12873,119 +12919,119 @@
             }
           },
           "prefer-interface": {
-            "$ref": "#/$defs/RuleSettings129",
+            "$ref": "#/$defs/RuleSettings130",
             "default": {
               "enabled": true,
               "level": "Note"
             }
           },
           "prefer-static-closure": {
-            "$ref": "#/$defs/RuleSettings130",
+            "$ref": "#/$defs/RuleSettings131",
             "default": {
               "enabled": true,
               "level": "Help"
             }
           },
           "prefer-test-attribute": {
-            "$ref": "#/$defs/RuleSettings131",
+            "$ref": "#/$defs/RuleSettings132",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
           "prefer-view-array": {
-            "$ref": "#/$defs/RuleSettings132",
+            "$ref": "#/$defs/RuleSettings133",
             "default": {
               "enabled": true,
               "level": "Help"
             }
           },
           "prefer-while-loop": {
-            "$ref": "#/$defs/RuleSettings133",
+            "$ref": "#/$defs/RuleSettings134",
             "default": {
               "enabled": true,
               "level": "Note"
             }
           },
           "psl-array-functions": {
-            "$ref": "#/$defs/RuleSettings134",
-            "default": {
-              "enabled": true,
-              "level": "Warning"
-            }
-          },
-          "psl-data-structures": {
             "$ref": "#/$defs/RuleSettings135",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "psl-datetime": {
+          "psl-data-structures": {
             "$ref": "#/$defs/RuleSettings136",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "psl-math-functions": {
+          "psl-datetime": {
             "$ref": "#/$defs/RuleSettings137",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "psl-output": {
+          "psl-math-functions": {
             "$ref": "#/$defs/RuleSettings138",
+            "default": {
+              "enabled": true,
+              "level": "Warning"
+            }
+          },
+          "psl-output": {
+            "$ref": "#/$defs/RuleSettings139",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
           "psl-randomness-functions": {
-            "$ref": "#/$defs/RuleSettings139",
-            "default": {
-              "enabled": true,
-              "level": "Warning"
-            }
-          },
-          "psl-regex-functions": {
             "$ref": "#/$defs/RuleSettings140",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "psl-sleep-functions": {
+          "psl-regex-functions": {
             "$ref": "#/$defs/RuleSettings141",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "psl-string-functions": {
+          "psl-sleep-functions": {
             "$ref": "#/$defs/RuleSettings142",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "str-contains": {
+          "psl-string-functions": {
             "$ref": "#/$defs/RuleSettings143",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "str-starts-with": {
+          "str-contains": {
             "$ref": "#/$defs/RuleSettings144",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "strict-behavior": {
+          "str-starts-with": {
             "$ref": "#/$defs/RuleSettings145",
+            "default": {
+              "enabled": true,
+              "level": "Warning"
+            }
+          },
+          "strict-behavior": {
+            "$ref": "#/$defs/RuleSettings146",
             "default": {
               "enabled": true,
               "level": "Warning",
@@ -12993,7 +13039,7 @@
             }
           },
           "strict-types": {
-            "$ref": "#/$defs/RuleSettings146",
+            "$ref": "#/$defs/RuleSettings147",
             "default": {
               "enabled": true,
               "level": "Warning",
@@ -13001,21 +13047,21 @@
             }
           },
           "tagged-fixme": {
-            "$ref": "#/$defs/RuleSettings147",
-            "default": {
-              "enabled": true,
-              "level": "Warning"
-            }
-          },
-          "tagged-todo": {
             "$ref": "#/$defs/RuleSettings148",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "too-many-enum-cases": {
+          "tagged-todo": {
             "$ref": "#/$defs/RuleSettings149",
+            "default": {
+              "enabled": true,
+              "level": "Warning"
+            }
+          },
+          "too-many-enum-cases": {
+            "$ref": "#/$defs/RuleSettings150",
             "default": {
               "enabled": true,
               "level": "Error",
@@ -13023,7 +13069,7 @@
             }
           },
           "too-many-methods": {
-            "$ref": "#/$defs/RuleSettings150",
+            "$ref": "#/$defs/RuleSettings151",
             "default": {
               "enabled": true,
               "level": "Error",
@@ -13033,7 +13079,7 @@
             }
           },
           "too-many-properties": {
-            "$ref": "#/$defs/RuleSettings151",
+            "$ref": "#/$defs/RuleSettings152",
             "default": {
               "enabled": true,
               "level": "Error",
@@ -13041,7 +13087,7 @@
             }
           },
           "trait-name": {
-            "$ref": "#/$defs/RuleSettings152",
+            "$ref": "#/$defs/RuleSettings153",
             "default": {
               "enabled": true,
               "level": "Help",
@@ -13049,7 +13095,7 @@
             }
           },
           "validated-sanitized-input": {
-            "$ref": "#/$defs/RuleSettings153",
+            "$ref": "#/$defs/RuleSettings154",
             "default": {
               "enabled": false,
               "level": "Error",
@@ -13058,14 +13104,14 @@
             }
           },
           "valid-docblock": {
-            "$ref": "#/$defs/RuleSettings154",
+            "$ref": "#/$defs/RuleSettings155",
             "default": {
               "enabled": true,
               "level": "Note"
             }
           },
           "variable-name": {
-            "$ref": "#/$defs/RuleSettings155",
+            "$ref": "#/$defs/RuleSettings156",
             "default": {
               "enabled": false,
               "level": "Help",
@@ -13075,42 +13121,42 @@
             }
           },
           "constant-condition": {
-            "$ref": "#/$defs/RuleSettings156",
+            "$ref": "#/$defs/RuleSettings157",
             "default": {
               "enabled": true,
               "level": "Help"
             }
           },
           "no-array-accumulation-in-loop": {
-            "$ref": "#/$defs/RuleSettings157",
+            "$ref": "#/$defs/RuleSettings158",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
           "no-ini-set": {
-            "$ref": "#/$defs/RuleSettings158",
+            "$ref": "#/$defs/RuleSettings159",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
           "no-parameter-shadowing": {
-            "$ref": "#/$defs/RuleSettings159",
+            "$ref": "#/$defs/RuleSettings160",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
           "no-inline": {
-            "$ref": "#/$defs/RuleSettings160",
+            "$ref": "#/$defs/RuleSettings161",
             "default": {
               "enabled": false,
               "level": "Error"
             }
           },
           "no-side-effects-with-declarations": {
-            "$ref": "#/$defs/RuleSettings161",
+            "$ref": "#/$defs/RuleSettings162",
             "default": {
               "enabled": false,
               "level": "Warning",
@@ -13120,21 +13166,21 @@
             }
           },
           "no-insecure-comparison": {
-            "$ref": "#/$defs/RuleSettings162",
-            "default": {
-              "enabled": true,
-              "level": "Error"
-            }
-          },
-          "no-literal-password": {
             "$ref": "#/$defs/RuleSettings163",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
-          "tainted-data-to-sink": {
+          "no-literal-password": {
             "$ref": "#/$defs/RuleSettings164",
+            "default": {
+              "enabled": true,
+              "level": "Error"
+            }
+          },
+          "tainted-data-to-sink": {
+            "$ref": "#/$defs/RuleSettings165",
             "default": {
               "enabled": true,
               "level": "Error",
@@ -13144,14 +13190,14 @@
             }
           },
           "sensitive-parameter": {
-            "$ref": "#/$defs/RuleSettings165",
+            "$ref": "#/$defs/RuleSettings166",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
           "property-name": {
-            "$ref": "#/$defs/RuleSettings166",
+            "$ref": "#/$defs/RuleSettings167",
             "default": {
               "enabled": false,
               "level": "Help",
@@ -13160,35 +13206,35 @@
             }
           },
           "no-unsafe-finally": {
-            "$ref": "#/$defs/RuleSettings167",
+            "$ref": "#/$defs/RuleSettings168",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
           "strict-assertions": {
-            "$ref": "#/$defs/RuleSettings168",
-            "default": {
-              "enabled": true,
-              "level": "Warning"
-            }
-          },
-          "use-specific-assertions": {
             "$ref": "#/$defs/RuleSettings169",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "no-request-all": {
+          "use-specific-assertions": {
             "$ref": "#/$defs/RuleSettings170",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "no-service-state-mutation": {
+          "no-request-all": {
             "$ref": "#/$defs/RuleSettings171",
+            "default": {
+              "enabled": true,
+              "level": "Warning"
+            }
+          },
+          "no-service-state-mutation": {
+            "$ref": "#/$defs/RuleSettings172",
             "default": {
               "enabled": false,
               "level": "Warning",
@@ -13210,42 +13256,42 @@
             }
           },
           "middleware-in-routes": {
-            "$ref": "#/$defs/RuleSettings172",
+            "$ref": "#/$defs/RuleSettings173",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
           "use-compound-assignment": {
-            "$ref": "#/$defs/RuleSettings173",
+            "$ref": "#/$defs/RuleSettings174",
             "default": {
               "enabled": true,
               "level": "Help"
             }
           },
           "require-preg-quote-delimiter": {
-            "$ref": "#/$defs/RuleSettings174",
+            "$ref": "#/$defs/RuleSettings175",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
           "require-namespace": {
-            "$ref": "#/$defs/RuleSettings175",
+            "$ref": "#/$defs/RuleSettings176",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
           "sorted-integer-keys": {
-            "$ref": "#/$defs/RuleSettings176",
+            "$ref": "#/$defs/RuleSettings177",
             "default": {
               "enabled": false,
               "level": "Help"
             }
           },
           "string-style": {
-            "$ref": "#/$defs/RuleSettings177",
+            "$ref": "#/$defs/RuleSettings178",
             "default": {
               "enabled": false,
               "level": "Note",
@@ -13253,14 +13299,14 @@
             }
           },
           "single-class-per-file": {
-            "$ref": "#/$defs/RuleSettings178",
+            "$ref": "#/$defs/RuleSettings179",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
           "readable-literal": {
-            "$ref": "#/$defs/RuleSettings179",
+            "$ref": "#/$defs/RuleSettings180",
             "default": {
               "enabled": true,
               "level": "Warning",
@@ -13268,7 +13314,7 @@
             }
           },
           "yoda-conditions": {
-            "$ref": "#/$defs/RuleSettings180",
+            "$ref": "#/$defs/RuleSettings181",
             "default": {
               "enabled": false,
               "level": "Help",
@@ -13276,49 +13322,49 @@
             }
           },
           "no-short-bool-cast": {
-            "$ref": "#/$defs/RuleSettings181",
+            "$ref": "#/$defs/RuleSettings182",
             "default": {
               "enabled": false,
               "level": "Help"
             }
           },
           "no-alternative-syntax": {
-            "$ref": "#/$defs/RuleSettings182",
+            "$ref": "#/$defs/RuleSettings183",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
           "prefer-pre-increment": {
-            "$ref": "#/$defs/RuleSettings183",
-            "default": {
-              "enabled": false,
-              "level": "Help"
-            }
-          },
-          "prefer-self-return-type": {
             "$ref": "#/$defs/RuleSettings184",
             "default": {
               "enabled": false,
               "level": "Help"
             }
           },
-          "prefer-self": {
+          "prefer-self-return-type": {
             "$ref": "#/$defs/RuleSettings185",
             "default": {
               "enabled": false,
               "level": "Help"
             }
           },
-          "prefer-null-coalescing-assignment": {
+          "prefer-self": {
             "$ref": "#/$defs/RuleSettings186",
+            "default": {
+              "enabled": false,
+              "level": "Help"
+            }
+          },
+          "prefer-null-coalescing-assignment": {
+            "$ref": "#/$defs/RuleSettings187",
             "default": {
               "enabled": true,
               "level": "Help"
             }
           },
           "prefer-pipe": {
-            "$ref": "#/$defs/RuleSettings187",
+            "$ref": "#/$defs/RuleSettings188",
             "default": {
               "enabled": false,
               "level": "Help",
@@ -13326,63 +13372,63 @@
             }
           },
           "switch-continue-to-break": {
-            "$ref": "#/$defs/RuleSettings188",
+            "$ref": "#/$defs/RuleSettings189",
             "default": {
               "enabled": false,
               "level": "Warning"
             }
           },
           "no-null-property-init": {
-            "$ref": "#/$defs/RuleSettings189",
+            "$ref": "#/$defs/RuleSettings190",
             "default": {
               "enabled": false,
               "level": "Help"
             }
           },
           "use-wp-functions": {
-            "$ref": "#/$defs/RuleSettings190",
-            "default": {
-              "enabled": true,
-              "level": "Warning"
-            }
-          },
-          "no-direct-db-query": {
             "$ref": "#/$defs/RuleSettings191",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
-          "no-implicit-model-query": {
+          "no-direct-db-query": {
             "$ref": "#/$defs/RuleSettings192",
+            "default": {
+              "enabled": true,
+              "level": "Warning"
+            }
+          },
+          "no-implicit-model-query": {
+            "$ref": "#/$defs/RuleSettings193",
             "default": {
               "enabled": true,
               "level": "Note"
             }
           },
           "no-db-schema-change": {
-            "$ref": "#/$defs/RuleSettings193",
-            "default": {
-              "enabled": true,
-              "level": "Error"
-            }
-          },
-          "no-unescaped-output": {
             "$ref": "#/$defs/RuleSettings194",
             "default": {
               "enabled": true,
               "level": "Error"
             }
           },
-          "no-roles-as-capabilities": {
+          "no-unescaped-output": {
             "$ref": "#/$defs/RuleSettings195",
+            "default": {
+              "enabled": true,
+              "level": "Error"
+            }
+          },
+          "no-roles-as-capabilities": {
+            "$ref": "#/$defs/RuleSettings196",
             "default": {
               "enabled": true,
               "level": "Warning"
             }
           },
           "missing-docs": {
-            "$ref": "#/$defs/RuleSettings196",
+            "$ref": "#/$defs/RuleSettings197",
             "default": {
               "enabled": false,
               "level": "Help",
@@ -13411,7 +13457,7 @@
             }
           },
           "no-literal-namespace-string": {
-            "$ref": "#/$defs/RuleSettings197",
+            "$ref": "#/$defs/RuleSettings198",
             "default": {
               "enabled": false,
               "level": "Warning"
@@ -15473,7 +15519,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": true
+            "default": false
           },
           "exclude": {
             "type": "array",
@@ -15543,7 +15589,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Note"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -15563,7 +15609,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Error"
+            "default": "Note"
           }
         },
         "additionalProperties": false
@@ -15653,7 +15699,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": false
+            "default": true
           },
           "exclude": {
             "type": "array",
@@ -15663,7 +15709,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Note"
+            "default": "Error"
           }
         },
         "additionalProperties": false
@@ -15683,12 +15729,32 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Note"
           }
         },
         "additionalProperties": false
       },
       "RuleSettings98": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Warning"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings99": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -15712,7 +15778,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings99": {
+      "RuleSettings100": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -15732,7 +15798,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings100": {
+      "RuleSettings101": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -15752,7 +15818,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings101": {
+      "RuleSettings102": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -15776,26 +15842,6 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings102": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": true
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Warning"
-          }
-        },
-        "additionalProperties": false
-      },
       "RuleSettings103": {
         "type": "object",
         "properties": {
@@ -15811,7 +15857,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -15852,6 +15898,26 @@
           "level": {
             "$ref": "#/$defs/Level",
             "default": "Help"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings106": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Help"
           },
           "exclude-setters": {
             "description": "When enabled, methods whose name starts with `set` are exempt from this rule.",
@@ -15866,7 +15932,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings106": {
+      "RuleSettings107": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -15886,7 +15952,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings107": {
+      "RuleSettings108": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -15906,26 +15972,6 @@
           "ignore-while-statements": {
             "type": "boolean",
             "default": false
-          }
-        },
-        "additionalProperties": false
-      },
-      "RuleSettings108": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": false
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Help"
           }
         },
         "additionalProperties": false
@@ -15966,10 +16012,6 @@
           "level": {
             "$ref": "#/$defs/Level",
             "default": "Help"
-          },
-          "namespaced": {
-            "type": "boolean",
-            "default": false
           }
         },
         "additionalProperties": false
@@ -15979,7 +16021,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": true
+            "default": false
           },
           "exclude": {
             "type": "array",
@@ -15989,7 +16031,11 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Note"
+            "default": "Help"
+          },
+          "namespaced": {
+            "type": "boolean",
+            "default": false
           }
         },
         "additionalProperties": false
@@ -16009,7 +16055,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
+            "default": "Note"
           }
         },
         "additionalProperties": false
@@ -16029,12 +16075,32 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Help"
           }
         },
         "additionalProperties": false
       },
       "RuleSettings114": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Warning"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings115": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -16057,26 +16123,6 @@
             "format": "uint",
             "minimum": 0,
             "default": 10
-          }
-        },
-        "additionalProperties": false
-      },
-      "RuleSettings115": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": true
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -16156,11 +16202,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
-          },
-          "psr": {
-            "type": "boolean",
-            "default": false
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -16180,7 +16222,11 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Note"
+            "default": "Help"
+          },
+          "psr": {
+            "type": "boolean",
+            "default": false
           }
         },
         "additionalProperties": false
@@ -16200,12 +16246,32 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Note"
           }
         },
         "additionalProperties": false
       },
       "RuleSettings122": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Warning"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings123": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -16229,7 +16295,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings123": {
+      "RuleSettings124": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -16253,26 +16319,6 @@
           "either": {
             "type": "boolean",
             "default": false
-          }
-        },
-        "additionalProperties": false
-      },
-      "RuleSettings124": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": true
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -16312,7 +16358,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -16333,12 +16379,6 @@
           "level": {
             "$ref": "#/$defs/Level",
             "default": "Help"
-          },
-          "max_allowed_statements": {
-            "type": "integer",
-            "format": "uint",
-            "minimum": 0,
-            "default": 0
           }
         },
         "additionalProperties": false
@@ -16348,7 +16388,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": false
+            "default": true
           },
           "exclude": {
             "type": "array",
@@ -16374,7 +16414,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": true
+            "default": false
           },
           "exclude": {
             "type": "array",
@@ -16384,7 +16424,13 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Note"
+            "default": "Help"
+          },
+          "max_allowed_statements": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0,
+            "default": 0
           }
         },
         "additionalProperties": false
@@ -16404,12 +16450,32 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
+            "default": "Note"
           }
         },
         "additionalProperties": false
       },
       "RuleSettings131": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Help"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings132": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -16429,7 +16495,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings132": {
+      "RuleSettings133": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -16449,26 +16515,6 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings133": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": true
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Note"
-          }
-        },
-        "additionalProperties": false
-      },
       "RuleSettings134": {
         "type": "object",
         "properties": {
@@ -16484,7 +16530,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Note"
           }
         },
         "additionalProperties": false
@@ -16564,7 +16610,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Error"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -16584,7 +16630,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Error"
           }
         },
         "additionalProperties": false
@@ -16705,10 +16751,6 @@
           "level": {
             "$ref": "#/$defs/Level",
             "default": "Warning"
-          },
-          "allow-loose-behavior": {
-            "type": "boolean",
-            "default": false
           }
         },
         "additionalProperties": false
@@ -16730,7 +16772,7 @@
             "$ref": "#/$defs/Level",
             "default": "Warning"
           },
-          "allow-disabling": {
+          "allow-loose-behavior": {
             "type": "boolean",
             "default": false
           }
@@ -16753,6 +16795,10 @@
           "level": {
             "$ref": "#/$defs/Level",
             "default": "Warning"
+          },
+          "allow-disabling": {
+            "type": "boolean",
+            "default": false
           }
         },
         "additionalProperties": false
@@ -16792,6 +16838,26 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
+            "default": "Warning"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings150": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
             "default": "Error"
           },
           "threshold": {
@@ -16804,7 +16870,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings150": {
+      "RuleSettings151": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -16839,7 +16905,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings151": {
+      "RuleSettings152": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -16866,7 +16932,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings152": {
+      "RuleSettings153": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -16890,7 +16956,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings153": {
+      "RuleSettings154": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -16924,7 +16990,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings154": {
+      "RuleSettings155": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -16944,7 +17010,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings155": {
+      "RuleSettings156": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -16976,7 +17042,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings156": {
+      "RuleSettings157": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -16996,32 +17062,12 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings157": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": false
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Warning"
-          }
-        },
-        "additionalProperties": false
-      },
       "RuleSettings158": {
         "type": "object",
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": true
+            "default": false
           },
           "exclude": {
             "type": "array",
@@ -17041,7 +17087,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": false
+            "default": true
           },
           "exclude": {
             "type": "array",
@@ -17071,12 +17117,32 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Error"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
       },
       "RuleSettings161": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Error"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings162": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -17107,26 +17173,6 @@
             "description": "When true, top-level `class_exists(...)` calls are allowed alongside\ndeclarations. This is commonly used to trigger autoloading/preloading.",
             "type": "boolean",
             "default": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "RuleSettings162": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": true
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Error"
           }
         },
         "additionalProperties": false
@@ -17167,16 +17213,6 @@
           "level": {
             "$ref": "#/$defs/Level",
             "default": "Error"
-          },
-          "known-sink-functions": {
-            "type": "array",
-            "uniqueItems": true,
-            "items": {
-              "type": "string"
-            },
-            "default": [
-              "printf"
-            ]
           }
         },
         "additionalProperties": false
@@ -17197,11 +17233,41 @@
           "level": {
             "$ref": "#/$defs/Level",
             "default": "Error"
+          },
+          "known-sink-functions": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            },
+            "default": [
+              "printf"
+            ]
           }
         },
         "additionalProperties": false
       },
       "RuleSettings166": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Error"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings167": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -17229,26 +17295,6 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings167": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": true
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Error"
-          }
-        },
-        "additionalProperties": false
-      },
       "RuleSettings168": {
         "type": "object",
         "properties": {
@@ -17264,7 +17310,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Error"
           }
         },
         "additionalProperties": false
@@ -17310,6 +17356,26 @@
         "additionalProperties": false
       },
       "RuleSettings171": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Warning"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings172": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -17368,26 +17434,6 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings172": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": true
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Warning"
-          }
-        },
-        "additionalProperties": false
-      },
       "RuleSettings173": {
         "type": "object",
         "properties": {
@@ -17403,7 +17449,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -17423,7 +17469,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Help"
           }
         },
         "additionalProperties": false
@@ -17433,7 +17479,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": false
+            "default": true
           },
           "exclude": {
             "type": "array",
@@ -17463,12 +17509,32 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
       },
       "RuleSettings177": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Help"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings178": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -17499,7 +17565,7 @@
           "concatenation"
         ]
       },
-      "RuleSettings178": {
+      "RuleSettings179": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -17519,7 +17585,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings179": {
+      "RuleSettings180": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -17546,7 +17612,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings180": {
+      "RuleSettings181": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -17584,26 +17650,6 @@
           }
         ]
       },
-      "RuleSettings181": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": false
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Help"
-          }
-        },
-        "additionalProperties": false
-      },
       "RuleSettings182": {
         "type": "object",
         "properties": {
@@ -17619,7 +17665,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Help"
           }
         },
         "additionalProperties": false
@@ -17639,7 +17685,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -17689,7 +17735,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": true
+            "default": false
           },
           "exclude": {
             "type": "array",
@@ -17705,6 +17751,26 @@
         "additionalProperties": false
       },
       "RuleSettings187": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Help"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings188": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -17730,26 +17796,6 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings188": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean",
-            "default": false
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "level": {
-            "$ref": "#/$defs/Level",
-            "default": "Warning"
-          }
-        },
-        "additionalProperties": false
-      },
       "RuleSettings189": {
         "type": "object",
         "properties": {
@@ -17765,7 +17811,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Help"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -17775,7 +17821,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": true
+            "default": false
           },
           "exclude": {
             "type": "array",
@@ -17785,7 +17831,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Help"
           }
         },
         "additionalProperties": false
@@ -17825,7 +17871,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Note"
+            "default": "Warning"
           }
         },
         "additionalProperties": false
@@ -17845,7 +17891,7 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Error"
+            "default": "Note"
           }
         },
         "additionalProperties": false
@@ -17885,12 +17931,32 @@
           },
           "level": {
             "$ref": "#/$defs/Level",
-            "default": "Warning"
+            "default": "Error"
           }
         },
         "additionalProperties": false
       },
       "RuleSettings196": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "level": {
+            "$ref": "#/$defs/Level",
+            "default": "Warning"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RuleSettings197": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -18043,7 +18109,7 @@
         },
         "additionalProperties": false
       },
-      "RuleSettings197": {
+      "RuleSettings198": {
         "type": "object",
         "properties": {
           "enabled": {

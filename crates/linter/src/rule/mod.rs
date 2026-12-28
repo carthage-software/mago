@@ -451,6 +451,7 @@ define_rules! {
     NoMultiAssignments(no_multi_assignments @ NoMultiAssignmentsRule),
     NoNegatedTernary(no_negated_ternary @ NoNegatedTernaryRule),
     NoNestedTernary(no_nested_ternary @ NoNestedTernaryRule),
+    NoTernary(no_ternary @ NoTernaryRule),
     NoHashEmoji(no_hash_emoji @ NoHashEmojiRule),
     NoHashComment(no_hash_comment @ NoHashCommentRule),
     NoVariableVariable(no_variable_variable @ NoVariableVariableRule),
