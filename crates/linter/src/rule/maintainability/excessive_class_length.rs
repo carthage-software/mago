@@ -600,15 +600,15 @@ impl LintRule for ExcessiveClassLengthRule {
         let (kind, start, end) = match node {
             Node::Class(class) => {
                 let start = class.modifiers.first().map_or(class.class.span(), HasSpan::span).start_offset();
-                ("Class", start, class.right_brace.end_offset())
+                ("class", start, class.right_brace.end_offset())
             }
-            Node::Trait(r#trait) => ("Trait", r#trait.r#trait.start_offset(), r#trait.right_brace.end_offset()),
-            Node::Enum(r#enum) => ("Enum", r#enum.r#enum.start_offset(), r#enum.right_brace.end_offset()),
+            Node::Trait(r#trait) => ("trait", r#trait.r#trait.start_offset(), r#trait.right_brace.end_offset()),
+            Node::Enum(r#enum) => ("enum", r#enum.r#enum.start_offset(), r#enum.right_brace.end_offset()),
             Node::Interface(interface) => {
-                ("Interface", interface.interface.start_offset(), interface.right_brace.end_offset())
+                ("interface", interface.interface.start_offset(), interface.right_brace.end_offset())
             }
             Node::AnonymousClass(class) => {
-                ("Anonymous class", class.new.start_offset(), class.right_brace.end_offset())
+                ("anonymous class", class.new.start_offset(), class.right_brace.end_offset())
             }
             _ => return,
         };
@@ -620,11 +620,10 @@ impl LintRule for ExcessiveClassLengthRule {
             return;
         }
 
-        let issue = Issue::new(self.cfg.level, format!("{kind} is too long."))
+        let issue = Issue::new(self.cfg.level, format!("The {kind} is too long."))
             .with_code(self.meta.code)
             .with_annotation(Annotation::primary(node.span()).with_message(format!(
-                "This {} spans {lines} lines, which exceeds the threshold of {}.",
-                kind.to_ascii_lowercase(),
+                "This {kind} spans {lines} lines, which exceeds the threshold of {}.",
                 self.cfg.threshold
             )))
             .with_note("Large classes tend to have too many responsibilities and are harder to change safely.")
