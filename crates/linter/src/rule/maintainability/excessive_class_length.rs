@@ -48,6 +48,10 @@ impl Config for ExcessiveClassLengthConfig {
     fn level(&self) -> Level {
         self.level
     }
+
+    fn default_enabled() -> bool {
+        false
+    }
 }
 
 impl LintRule for ExcessiveClassLengthRule {

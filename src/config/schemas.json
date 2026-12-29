@@ -204,7 +204,7 @@
               "threshold": 200
             },
             "excessive-class-length": {
-              "enabled": true,
+              "enabled": false,
               "level": "Warning",
               "threshold": 500,
               "count-only-code-lines": false
@@ -1509,7 +1509,7 @@
                 "threshold": 200
               },
               "excessive-class-length": {
-                "enabled": true,
+                "enabled": false,
                 "level": "Warning",
                 "threshold": 500,
                 "count-only-code-lines": false
@@ -2478,7 +2478,7 @@
           "excessive-class-length": {
             "$ref": "#/$defs/RuleSettings19",
             "default": {
-              "enabled": true,
+              "enabled": false,
               "level": "Warning",
               "threshold": 500,
               "count-only-code-lines": false
@@ -4432,7 +4432,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": true
+            "default": false
           },
           "exclude": {
             "type": "array",
@@ -11203,7 +11203,7 @@
             "threshold": 200
           },
           "excessive-class-length": {
-            "enabled": true,
+            "enabled": false,
             "level": "Warning",
             "threshold": 500,
             "count-only-code-lines": false
@@ -12172,7 +12172,7 @@
           "excessive-class-length": {
             "$ref": "#/$defs/RuleSettings19",
             "default": {
-              "enabled": true,
+              "enabled": false,
               "level": "Warning",
               "threshold": 500,
               "count-only-code-lines": false
@@ -14126,7 +14126,7 @@
         "properties": {
           "enabled": {
             "type": "boolean",
-            "default": true
+            "default": false
           },
           "exclude": {
             "type": "array",
