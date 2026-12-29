@@ -34,8 +34,8 @@ use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::WordSet;
 use mago_word::ascii_lowercase_word;
-use mago_word::concat_word;
 use mago_word::starts_with_ignore_case;
+use mago_word::word;
 
 use crate::artifacts::AnalysisArtifacts;
 use crate::invocation::EffectiveCallableSignature;
@@ -432,7 +432,7 @@ struct MethodTarget {
 
 impl MethodTarget {
     fn matches(&self, codebase: &CodebaseMetadata, class: &[u8], method: &[u8]) -> bool {
-        class_pattern_matches(codebase, &self.class, class) && pattern_matches(&self.method, method)
+        pattern_matches(&self.method, method) && class_pattern_matches(codebase, &self.class, class)
     }
 }
 
@@ -485,7 +485,7 @@ struct PropertyTarget {
 
 impl PropertyTarget {
     fn matches(&self, codebase: &CodebaseMetadata, class: &[u8], property: &[u8]) -> bool {
-        class_pattern_matches(codebase, &self.class, class) && property_pattern_matches(&self.property, property)
+        property_pattern_matches(&self.property, property) && class_pattern_matches(codebase, &self.class, class)
     }
 }
 
@@ -627,6 +627,7 @@ impl NodeAnalysisRequirements {
 }
 
 type ProviderExactIndex = WordMap<Vec<u16>>;
+type ProviderMemberIndex = WordMap<ProviderExactIndex>;
 type ProviderWildcardIndex<T> = Vec<(u16, Vec<T>)>;
 
 enum ProviderIndices {
@@ -806,20 +807,20 @@ struct Backend<T> {
     function_signature_wildcard: Vec<(u16, Vec<FunctionTarget>)>,
     function_assertion_exact: WordMap<Vec<u16>>,
     function_assertion_wildcard: Vec<(u16, Vec<FunctionTarget>)>,
-    method_exact: WordMap<Vec<u16>>,
+    method_exact: ProviderMemberIndex,
     method_wildcard: Vec<(u16, Vec<MethodTarget>)>,
-    method_signature_exact: WordMap<Vec<u16>>,
+    method_signature_exact: ProviderMemberIndex,
     method_signature_wildcard: Vec<(u16, Vec<MethodTarget>)>,
-    method_assertion_exact: WordMap<Vec<u16>>,
+    method_assertion_exact: ProviderMemberIndex,
     method_assertion_wildcard: Vec<(u16, Vec<MethodTarget>)>,
     function_throw_type_exact: ProviderExactIndex,
     function_throw_type_wildcard: ProviderWildcardIndex<FunctionTarget>,
-    method_throw_type_exact: ProviderExactIndex,
+    method_throw_type_exact: ProviderMemberIndex,
     method_throw_type_wildcard: ProviderWildcardIndex<MethodTarget>,
     expression_throw_type_indices: Box<[u16]>,
-    property_exact: ProviderExactIndex,
+    property_exact: ProviderMemberIndex,
     property_wildcard: ProviderWildcardIndex<PropertyTarget>,
-    property_initialization_exact: ProviderExactIndex,
+    property_initialization_exact: ProviderMemberIndex,
     property_initialization_wildcard: ProviderWildcardIndex<PropertyTarget>,
     class_initializer_exact: ProviderExactIndex,
     class_initializer_wildcard: ProviderWildcardIndex<Vec<u8>>,
@@ -1332,8 +1333,8 @@ fn index_function_providers<'provider>(
 
 fn index_method_providers<'provider>(
     providers: impl IntoIterator<Item = &'provider ProviderRegistration<MethodTarget>>,
-) -> (ProviderExactIndex, ProviderWildcardIndex<MethodTarget>) {
-    let mut exact = WordMap::default();
+) -> (ProviderMemberIndex, ProviderWildcardIndex<MethodTarget>) {
+    let mut exact = ProviderMemberIndex::default();
     let mut wildcard = Vec::new();
     for provider in providers {
         let mut wildcard_targets = Vec::new();
@@ -1343,10 +1344,7 @@ fn index_method_providers<'provider>(
             } else {
                 let class = ascii_lowercase_word(&target.class);
                 let method = ascii_lowercase_word(&target.method);
-                push_provider_index(
-                    exact.entry(concat_word!(class, b"::", method)).or_insert_with(Vec::new),
-                    provider.index,
-                );
+                push_provider_index(exact.entry(method).or_default().entry(class).or_default(), provider.index);
             }
         }
         if !wildcard_targets.is_empty() {
@@ -1380,14 +1378,14 @@ fn matching_function_provider_indices(
 }
 
 fn matching_method_provider_indices(
-    exact_index: &ProviderExactIndex,
+    exact_index: &ProviderMemberIndex,
     wildcard_index: &ProviderWildcardIndex<MethodTarget>,
     codebase: &CodebaseMetadata,
     class: &[u8],
     method: &[u8],
 ) -> (Option<ProviderIndices>, usize) {
     let (exact, exact_candidates) =
-        matching_exact_member_providers(exact_index, codebase, class, ascii_lowercase_word(method).as_bytes());
+        matching_exact_member_providers(exact_index, codebase, class, ascii_lowercase_word(method));
     let candidates = exact_candidates + wildcard_index.len();
     let wildcards = wildcard_index
         .iter()
@@ -1451,8 +1449,8 @@ fn matching_exact_class_providers(
 
 fn index_property_providers(
     providers: &[PropertyProvider],
-) -> (ProviderExactIndex, ProviderWildcardIndex<PropertyTarget>) {
-    let mut exact = WordMap::default();
+) -> (ProviderMemberIndex, ProviderWildcardIndex<PropertyTarget>) {
+    let mut exact = ProviderMemberIndex::default();
     let mut wildcard = Vec::new();
     for provider in providers {
         let mut wildcard_targets = Vec::new();
@@ -1461,11 +1459,8 @@ fn index_property_providers(
                 wildcard_targets.push(target.clone());
             } else {
                 let class = ascii_lowercase_word(&target.class);
-                let indices =
-                    exact.entry(concat_word!(class, b"::", target.property.as_slice())).or_insert_with(Vec::new);
-                if indices.last() != Some(&provider.index) {
-                    indices.push(provider.index);
-                }
+                let classes = exact.entry(word(&target.property)).or_default();
+                push_provider_index(classes.entry(class).or_default(), provider.index);
             }
         }
 
@@ -1478,13 +1473,13 @@ fn index_property_providers(
 }
 
 fn matching_property_provider_indices(
-    exact_index: &ProviderExactIndex,
+    exact_index: &ProviderMemberIndex,
     wildcard_index: &ProviderWildcardIndex<PropertyTarget>,
     codebase: &CodebaseMetadata,
     class: &[u8],
     property: &[u8],
 ) -> (Option<ProviderIndices>, usize) {
-    let (exact, exact_candidates) = matching_exact_member_providers(exact_index, codebase, class, property);
+    let (exact, exact_candidates) = matching_exact_member_providers(exact_index, codebase, class, word(property));
     let candidates = exact_candidates + wildcard_index.len();
     let wildcards = wildcard_index
         .iter()
@@ -1495,28 +1490,12 @@ fn matching_property_provider_indices(
 }
 
 fn matching_exact_member_providers(
-    index: &WordMap<Vec<u16>>,
+    index: &ProviderMemberIndex,
     codebase: &CodebaseMetadata,
     class: &[u8],
-    member: &[u8],
+    member: Word,
 ) -> (Option<ProviderIndices>, usize) {
-    let mut providers: Option<ProviderIndices> = None;
-    let mut candidates = 0;
-    for candidate in class_hierarchy(codebase, class) {
-        let key = concat_word!(candidate, b"::", member);
-        let Some(indices) = index.get(&key) else {
-            continue;
-        };
-        candidates += indices.len();
-        for provider in indices {
-            match &mut providers {
-                Some(providers) => providers.insert_sorted(*provider),
-                None => providers = Some(ProviderIndices::One(*provider)),
-            }
-        }
-    }
-
-    (providers, candidates)
+    index.get(&member).map_or((None, 0), |classes| matching_exact_class_providers(classes, codebase, class))
 }
 
 fn class_hierarchy<'codebase>(
