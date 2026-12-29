@@ -1536,21 +1536,11 @@ impl IncrementalAnalysisService {
     }
 
     fn file_has_other_reference_owner(&self, file_id: FileId) -> bool {
-        self.file_states.get(&file_id).is_some_and(|state| {
-            state
-                .entry_keys
-                .class_like_names
+        self.codebase.get_file_signature(&file_id).is_some_and(|signature| {
+            signature
+                .ast_nodes
                 .iter()
-                .chain(&state.entry_keys.constant_names)
-                .chain(
-                    state
-                        .entry_keys
-                        .function_like_keys
-                        .iter()
-                        .filter(|(owner, _)| owner.is_empty())
-                        .map(|(_, name)| name),
-                )
-                .any(|&name| Self::reference_origin_has_other_owner(&self.codebase, name, file_id))
+                .any(|node| Self::reference_origin_has_other_owner(&self.codebase, node.name, file_id))
         })
     }
 
@@ -6323,6 +6313,25 @@ mod tests {
         service.update_database(db.read_only());
         service.analyze_incremental(None).expect("Incremental failed.");
         assert_matches_full(&service, &db, "global constant changed");
+    }
+
+    #[test]
+    fn removed_duplicate_declarations_match_full_analysis() {
+        let user = "<?php function user(): int { return LIMIT; }";
+        for (first, second) in [("src/a.php", "src/b.php"), ("src/b.php", "src/a.php")] {
+            let mut database = make_database(vec![
+                ("src/user.php", user),
+                (first, "<?php const LIMIT = 'first';"),
+                (second, "<?php const LIMIT = 'second';"),
+            ]);
+            let mut service = make_watch_service(&database);
+            service.analyze().unwrap();
+
+            database.update(FileId::new(first.as_bytes()), Cow::Borrowed(b"<?php"));
+            service.update_database(database.read_only());
+            service.analyze_incremental(None).unwrap();
+            assert_matches_full(&service, &database, &format!("{first} without the constant"));
+        }
     }
 
     #[test]
