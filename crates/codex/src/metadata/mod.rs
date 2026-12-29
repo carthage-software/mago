@@ -1212,7 +1212,8 @@ impl CodebaseMetadata {
     ///
     /// The previous `FileSignature` if it existed.
     #[inline]
-    pub fn set_file_signature(&mut self, file_id: FileId, signature: FileSignature) -> Option<FileSignature> {
+    pub fn set_file_signature(&mut self, file_id: FileId, mut signature: FileSignature) -> Option<FileSignature> {
+        signature.add_constants(self.constants.values().filter(|constant| constant.span.file_id == file_id));
         self.file_signatures.insert(file_id, signature)
     }
 

@@ -6392,6 +6392,79 @@ mod tests {
         }
     }
 
+    #[test]
+    fn issue_3258() {
+        let users = [
+            "<?php function user(): int { return LIMIT; }",
+            "<?php namespace App; function user(): int { return LIMIT; }",
+            "<?php namespace App; function user(): int { return \\LIMIT; }",
+            "<?php namespace App; final class User { public function get(): int { return LIMIT; } }",
+            "<?php namespace App; echo strlen(LIMIT);",
+            "<?php namespace Other; use const App\\LIMIT; echo strlen(LIMIT);",
+        ];
+        let steps = [
+            "<?php const LIMIT = 1;",
+            "<?php const LIMIT = 'text';",
+            "<?php",
+            "<?php define('LIMIT', 1);",
+            "<?php define('LIMIT', 'text');",
+            "<?php /** @deprecated */ define('LIMIT', 'text');",
+            "<?php if (!defined('LIMIT')) { define('LIMIT', 'text'); }",
+            "<?php define('LIMIT', 'text');",
+            "<?php function boot(): void { define('LIMIT', 1); }",
+            "<?php function boot(): void { define('LIMIT', 'text'); }",
+            "<?php const BASE = 1; const LIMIT = BASE;",
+            "<?php const BASE = 'text'; const LIMIT = BASE;",
+            "<?php define('BASE', 1); define('LIMIT', BASE);",
+            "<?php define('BASE', 'text'); define('LIMIT', BASE);",
+            "<?php namespace App; const LIMIT = 1;",
+            "<?php define('App\\LIMIT', 'text');",
+            "<?php const OTHER = 1;",
+            "<?php const LIMIT = 1;",
+        ];
+        for user in users {
+            for global in ["<?php", "<?php const LIMIT = 'global';", "<?php define('LIMIT', 'global');"] {
+                let mut database =
+                    make_database(vec![("src/user.php", user), ("src/a.php", "<?php"), ("src/b.php", global)]);
+                let mut service = make_watch_service(&database);
+                service.analyze().unwrap();
+
+                for step in steps {
+                    database.update(FileId::new(b"src/a.php"), Cow::Borrowed(step.as_bytes()));
+                    service.update_database(database.read_only());
+                    service.analyze_incremental(None).unwrap();
+                    assert_matches_full(&service, &database, &format!("{user} with {global}, after {step}"));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn issue_3258_files_that_come_and_go() {
+        let user = "<?php namespace App; function user(): int { return LIMIT; }";
+        for declaration in ["<?php const LIMIT = 'text';", "<?php define('LIMIT', 'text');"] {
+            let mut database = make_database(vec![("src/user.php", user)]);
+            let mut service = make_watch_service(&database);
+            service.analyze().unwrap();
+            for round in 0..2 {
+                database.add(File::new(
+                    Cow::Borrowed(b"src/limit.php"),
+                    FileType::Host,
+                    None,
+                    Cow::Borrowed(declaration.as_bytes()),
+                ));
+                service.update_database(database.read_only());
+                service.analyze_incremental(None).unwrap();
+                assert_matches_full(&service, &database, &format!("{declaration} added, round {round}"));
+
+                database.delete(FileId::new(b"src/limit.php"));
+                service.update_database(database.read_only());
+                service.analyze_incremental(None).unwrap();
+                assert_matches_full(&service, &database, &format!("{declaration} deleted, round {round}"));
+            }
+        }
+    }
+
     /// Enum case added/removed.
     #[test]
     fn test_watch_enum_case_added_removed() {
