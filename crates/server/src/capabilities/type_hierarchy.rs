@@ -184,7 +184,7 @@ fn method_implementations(codebase: &CodebaseMetadata, method: MethodIdentifier)
         .collect()
 }
 
-fn declared_method_at(server: &mut Server, file: FileId, offset: u32) -> Option<MethodIdentifier> {
+pub(crate) fn declared_method_at(server: &mut Server, file: FileId, offset: u32) -> Option<MethodIdentifier> {
     let class = server.class_at(file, offset)?.name;
     let codebase = server.codebase();
     codebase.get_class_like_by_name(class)?.methods.iter().map(|name| MethodIdentifier::new(class, *name)).find(|id| {

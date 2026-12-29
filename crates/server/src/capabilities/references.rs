@@ -1,17 +1,81 @@
+use foldhash::HashMap;
+use mago_analyzer::artifacts::editor::MethodReference;
+use mago_codex::identifier::method::MethodIdentifier;
+use mago_codex::metadata::CodebaseMetadata;
 use mago_database::DatabaseReader;
 use mago_database::file::FileId;
 use mago_database::file::FileType;
+use mago_span::Span;
+use mago_word::Word;
 
 use crate::Server;
 use crate::call_analysis::ImplicitCalls;
 use crate::capabilities::rename::{parameter_references, phpdoc_class_at, promoted_parameter_at};
+use crate::capabilities::type_hierarchy::declared_method_at;
 use crate::doc_names::DocName;
 use crate::domain::SymbolLocation;
 use crate::file_analysis::FileAnalysis;
 use crate::semantic_index::SymbolKind;
 use crate::symbol_resolution::{
-    declared_member_at, may_refer_to, members_at, methods_at, resolved_symbol_name, same_name,
+    declared_member_at, may_refer_to, members_at, method_name_span, methods_at, resolved_symbol_name, same_name,
 };
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Relation {
+    Overridden(Word),
+    Implementation(Word),
+}
+
+impl Relation {
+    fn includes(self, codebase: &CodebaseMetadata, source: &[u8], call: &MethodReference) -> bool {
+        let receiver = call.receiver_class.as_bytes();
+        match self {
+            Self::Overridden(class) => {
+                !names_class(source, call) && codebase.is_instance_of(class.as_bytes(), receiver)
+            }
+            Self::Implementation(class) => codebase.is_instance_of(receiver, class.as_bytes()),
+        }
+    }
+}
+
+fn names_class(source: &[u8], call: &MethodReference) -> bool {
+    let receiver = source.get(call.receiver_span.0 as usize..call.receiver_span.1 as usize).unwrap_or_default();
+    call.static_access
+        && !receiver.eq_ignore_ascii_case(b"static")
+        && receiver.iter().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'\\' | 0x80..))
+}
+
+fn related_declarations(codebase: &CodebaseMetadata, method: MethodIdentifier) -> Vec<(Span, Relation)> {
+    let name = method.get_method_name();
+    let Some(class) = codebase.get_class_like_by_name(method.get_class_name()) else { return Vec::new() };
+    let Some(metadata) = codebase
+        .get_method_by_id(&method)
+        .and_then(|method| method.method_metadata.as_ref())
+        .filter(|method| !method.is_constructor && !method.visibility.is_private())
+    else {
+        return Vec::new();
+    };
+    let overridden = class
+        .overridden_method_ids
+        .get(&name)
+        .into_iter()
+        .flat_map(|parents| parents.values())
+        .map(|parent| (*parent, Relation::Overridden(class.name)));
+    let implementations = codebase
+        .all_class_like_descendants
+        .get(&class.name)
+        .filter(|_| metadata.is_abstract)
+        .into_iter()
+        .flatten()
+        .map(|child| {
+            let declaring = codebase.get_declaring_method_identifier(&MethodIdentifier::new(*child, name));
+            (declaring, Relation::Implementation(class.name))
+        });
+    overridden
+        .chain(implementations)
+        .filter_map(|(method, relation)| Some((method_name_span(codebase.get_method_by_id(&method)?)?, relation)))
+        .collect()
+}
 
 impl Server {
     pub fn get_references(&mut self, file_id: FileId, offset: u32, include_declaration: bool) -> Vec<SymbolLocation> {
@@ -19,8 +83,11 @@ impl Server {
         if let Some(span) = declared_member_at(self, file_id, offset) {
             targets.push(span);
         }
+        let mut selected: Vec<_> = declared_method_at(self, file_id, offset).into_iter().collect();
         if let Some(editor) = self.editor_file(file_id) {
-            targets.extend(methods_at(&editor, offset).iter().filter_map(|method| method.declaration));
+            let methods = methods_at(&editor, offset);
+            targets.extend(methods.iter().filter_map(|method| method.declaration));
+            selected.extend(methods.iter().filter(|method| !method.magic).map(|method| method.method));
             targets.extend(members_at(&editor, offset).iter().filter_map(|member| member.declaration));
         }
         if !targets.is_empty() {
@@ -28,7 +95,17 @@ impl Server {
             if include_declaration {
                 locations.extend(targets.iter().copied().map(SymbolLocation::from));
             }
-            let implicit = ImplicitCalls::of(self.database(), &targets);
+            let mut related: HashMap<Span, Vec<Relation>> = HashMap::default();
+            for method in selected {
+                for (span, relation) in related_declarations(self.codebase(), method) {
+                    let relations = related.entry(span).or_default();
+                    if !relations.contains(&relation) {
+                        relations.push(relation);
+                    }
+                }
+            }
+            let reached: Vec<_> = targets.iter().chain(related.keys()).copied().collect();
+            let implicit = ImplicitCalls::of(self.database(), &reached);
             let files: Vec<_> = self.database().files_with_type(FileType::Host).collect();
             for file in files {
                 let Some(editor) = self.editor_file(file.id) else { continue };
@@ -37,17 +114,26 @@ impl Server {
                 {
                     locations.extend(
                         implicit
-                            .ranges(self.codebase(), &file, &analysis, Some(&editor), &targets, false)
+                            .ranges(self.codebase(), &file, &analysis, Some(&editor), &reached, false)
                             .map(|range| SymbolLocation { file: file.id, range }),
                     );
                 }
-                let methods = editor.methods.iter().map(|row| (row.declaration, row.selector_span));
-                let members = editor.members.iter().map(|row| (row.declaration, row.selector_span));
+                let codebase = self.codebase();
+                let is_related = |row: &MethodReference, span: &Span| {
+                    related
+                        .get(span)
+                        .is_some_and(|found| found.iter().any(|it| it.includes(codebase, &file.contents, row)))
+                };
+                let methods = editor.methods.iter().filter(|row| {
+                    row.declaration.is_some_and(|span| targets.contains(&span) || is_related(row, &span))
+                });
+                let members =
+                    editor.members.iter().filter(|row| row.declaration.is_some_and(|span| targets.contains(&span)));
                 locations.extend(
                     methods
-                        .chain(members)
-                        .filter(|(declaration, _)| declaration.is_some_and(|span| targets.contains(&span)))
-                        .map(|(_, range)| SymbolLocation { file: file.id, range: range.into() }),
+                        .map(|row| row.selector_span)
+                        .chain(members.map(|row| row.selector_span))
+                        .map(|range| SymbolLocation { file: file.id, range: range.into() }),
                 );
             }
             for span in targets {

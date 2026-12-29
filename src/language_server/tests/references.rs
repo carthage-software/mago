@@ -407,3 +407,74 @@ async fn alias_references_stay_in_their_namespace_and_select_only_the_prefix() {
     assert_eq!(refs.as_array().unwrap().len(), 3);
     assert!(refs.as_array().unwrap().iter().any(|reference| reference["uri"] == h.url("b.php")));
 }
+
+async fn method_references(h: &mut Harness, source: &str, needle: &str) -> Vec<u64> {
+    let position = position(source, source.find(needle).unwrap());
+    let found = references(h, position.line, position.character, false).await;
+    found.as_array().unwrap().iter().map(|location| location["range"]["start"]["line"].as_u64().unwrap()).collect()
+}
+
+#[tokio::test]
+async fn issue_3270() {
+    let source = "<?php
+interface Shape { public function area(): int; }
+abstract class Base implements Shape { public static function make(): void {} public function name(): void {} }
+class Square extends Base {
+    public function area(): int { return 1; }
+    public static function make(): void { parent::make(); }
+    public function name(): void { parent::name(); }
+}
+class Circle extends Base { public function area(): int { return 2; } }
+class Alone { public function area(): int { return 3; } }
+function a(Shape $shape): int { return $shape->area(); }
+function b(Base $base): int { return $base->area(); }
+function c(Square $square): int { return $square->area(); }
+function d(Circle $circle): int { return $circle->area(); }
+function e(Alone $alone): int { return $alone->area(); }
+function f(Base $base): void { $base->name(); }
+function g(Square $square): void { $square->name(); }
+function h(Circle $circle): void { $circle->name(); }
+function i(Base $base): void { $base::make(); Base::make(); }
+function j(): void { Square::make(); }
+";
+    let mut h = Harness::start(&[("a.php", source)]).await;
+    for (needle, expected) in [
+        ("area(): int; }", vec![10, 11, 12, 13]),
+        ("area(): int { return 1", vec![10, 11, 12]),
+        ("area(): int { return 2", vec![10, 11, 13]),
+        ("area(): int { return 3", vec![14]),
+        ("area(); }\nfunction b", vec![10, 11, 12, 13]),
+        ("area(); }\nfunction d", vec![10, 11, 12]),
+        ("name(): void {}", vec![6, 15, 17]),
+        ("name(): void { parent", vec![15, 16]),
+        ("make(): void {}", vec![5, 18, 18]),
+        ("make(): void { parent", vec![18, 19]),
+    ] {
+        assert_eq!(method_references(&mut h, source, needle).await, expected, "{needle}");
+    }
+}
+
+#[tokio::test]
+async fn invoke_references_reach_calls_through_the_interface() {
+    let source = "<?php
+interface Handler { public function __invoke(): void; }
+final class First implements Handler { public function __invoke(): void {} }
+function a(Handler $handler): void { $handler(); }
+function b(First $first): void { $first(); }
+";
+    let mut h = Harness::start(&[("a.php", source)]).await;
+    for needle in ["__invoke(): void;", "__invoke(): void {}"] {
+        assert_eq!(method_references(&mut h, source, needle).await, [3, 4], "{needle}");
+    }
+}
+
+#[tokio::test]
+async fn private_methods_share_no_references() {
+    let source = "<?php
+class Base { private function run(): void {} public function start(): void { $this->run(); } }
+class Child extends Base { private function run(): void {} public function next(): void { $this->run(); } }
+";
+    let mut h = Harness::start(&[("a.php", source)]).await;
+    assert_eq!(method_references(&mut h, source, "run(): void {} public function start").await, [1]);
+    assert_eq!(method_references(&mut h, source, "run(): void {} public function next").await, [2]);
+}
