@@ -75,6 +75,7 @@ excludes = ["worker.php"]
 [extension-hosts.proof]
 command = ["php", "worker.php"]
 workers = 1
+environment = { MAGO_EXTENSION_CACHE_DIR = "" }
 
 [linter.rules]
 "proof/class" = { level = "warning" }

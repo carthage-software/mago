@@ -918,6 +918,35 @@ environment = { APP_ENV = "test" }
     }
 
     #[test]
+    fn issue_3252() {
+        let directory = temp_dir().join("extension-cache-directory");
+        let _ = fs::remove_dir_all(&directory);
+        let cache = directory.join("cache");
+        let cache_directories = |project: &str| {
+            let file = directory.join(project).join("mago.toml");
+            write_file(
+                &file,
+                "[extension-hosts]\nfirst = { command = [\"php\"] }\nsecond = { command = [\"php\"] }\nthird = { command = [\"php\"], environment = { MAGO_EXTENSION_CACHE_DIR = \"custom\" } }\n",
+            );
+
+            temp_env::with_vars([("XDG_CACHE_HOME", Some(&cache))], || {
+                let hosts = Configuration::load(None, Some(&file), None, None, false, false).unwrap().extension_hosts;
+                assert!(hosts["third"].cache_directory().is_none());
+                ["first", "second"].map(|host| hosts[host].cache_directory().unwrap().to_path_buf())
+            })
+        };
+
+        let first_project = cache_directories("one");
+        let second_project = cache_directories("two");
+
+        assert_eq!(first_project, cache_directories("one"));
+        assert!(first_project.iter().all(|path| path.starts_with(cache.join("mago/extensions"))));
+        assert_ne!(first_project[0], first_project[1]);
+        assert_ne!(first_project[0], second_project[0]);
+        assert!(!cache.exists());
+    }
+
+    #[test]
     fn extension_hosts_are_adaptive_when_worker_count_is_omitted() {
         let directory = temp_dir().join("adaptive-extension-configuration");
         let _ = fs::remove_dir_all(&directory);
