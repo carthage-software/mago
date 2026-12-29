@@ -31,6 +31,7 @@ use crate::ttype::atomic::object::TObject;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
 use crate::ttype::expander;
+use crate::ttype::expander::StaticClassType;
 use crate::ttype::expander::TypeExpansionOptions;
 use crate::ttype::get_arraykey;
 use crate::ttype::intersect_union_types;
@@ -472,12 +473,25 @@ fn documents_same_signature(
         )
     };
 
+    let expand = |mut union: TUnion| {
+        let static_class_type = StaticClassType::Name(class_metadata.name);
+        expander::expand_union(
+            codebase,
+            &mut union,
+            &TypeExpansionOptions { static_class_type, ..TypeExpansionOptions::default() },
+        );
+
+        union
+    };
+
     let first_result = template_result(first_class);
     let second_result = template_result(second_class);
     let same = |first_type: Option<&TypeMetadata>, second_type: Option<&TypeMetadata>| match (first_type, second_type) {
         (Some(first_type), Some(second_type)) => {
-            localize(&first_type.type_union, first_result.as_ref(), codebase)
-                == localize(&second_type.type_union, second_result.as_ref(), codebase)
+            let first_type = localize(&first_type.type_union, first_result.as_ref(), codebase);
+            let second_type = localize(&second_type.type_union, second_result.as_ref(), codebase);
+
+            first_type == second_type || expand(first_type.into_owned()) == expand(second_type.into_owned())
         }
         (first_type, second_type) => first_type.is_none() && second_type.is_none(),
     };
