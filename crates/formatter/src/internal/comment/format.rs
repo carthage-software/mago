@@ -575,6 +575,33 @@ where
         })
     }
 
+    pub(crate) fn first_comment_of_next_branch(&self, last_statement: Span, right_brace: Span) -> Option<u32> {
+        let next = self.source_text[right_brace.end_offset() as usize..].trim_ascii_start();
+        let keyword = next.iter().position(|byte| !byte.is_ascii_alphabetic()).unwrap_or(next.len());
+        if ![&b"else"[..], b"elseif"].iter().any(|branch| next[..keyword].eq_ignore_ascii_case(branch)) {
+            return None;
+        }
+
+        let brace_indent = self.line_indent(right_brace.start_offset())?;
+        if self.line_indent(last_statement.start_offset())?.len() <= brace_indent.len() {
+            return None;
+        }
+
+        self.all_comments[self.next_comment_index..]
+            .iter()
+            .map(|trivia| trivia.span)
+            .take_while(|comment| comment.end_offset() <= right_brace.start_offset())
+            .map(|comment| comment.start_offset())
+            .find(|start| *start > last_statement.start_offset() && self.line_indent(*start) == Some(brace_indent))
+    }
+
+    fn line_indent(&self, offset: u32) -> Option<&'arena [u8]> {
+        let line = self.file.lines[self.file.line_number(offset) as usize];
+        let indent = &self.source_text[line as usize..offset as usize];
+
+        indent.trim_ascii().is_empty().then_some(indent)
+    }
+
     #[must_use]
     pub(crate) fn print_dangling_comments_between_nodes(
         &mut self,
