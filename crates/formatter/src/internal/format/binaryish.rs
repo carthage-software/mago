@@ -786,7 +786,7 @@ fn should_flatten<'arena>(operator: &BinaryishOperator<'arena>, parent_op: &Bina
     operator.is_same_as(parent_op)
 }
 
-fn should_inline_binary_rhs_expression<A>(
+pub(super) fn should_inline_binary_rhs_expression<A>(
     f: &FormatterState<'_, '_, A>,
     rhs: &Expression<'_>,
     operator: &BinaryishOperator<'_>,

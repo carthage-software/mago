@@ -127,8 +127,10 @@ final class SchemaPropertyMetadataFactory implements PropertyMetadataFactoryInte
 
         $className = null;
         $typeIsResourceClass = function (Type $type) use (&$className): bool {
-            return $type instanceof ObjectType
-            && $this->resourceClassResolver->isResourceClass($className = $type->getClassName());
+            return (
+                $type instanceof ObjectType
+                && $this->resourceClassResolver->isResourceClass($className = $type->getClassName())
+            );
         };
         $isResourceClass = $type?->isSatisfiedBy($typeIsResourceClass);
 
@@ -440,12 +442,14 @@ final class SchemaPropertyMetadataFactory implements PropertyMetadataFactoryInte
         }
 
         if ($propertyMetadata->getUriTemplate()) {
-            return $propertySchema
-            + [
-                'type' => 'string',
-                'format' => 'iri-reference',
-                'example' => 'https://example.com/',
-            ];
+            return (
+                $propertySchema
+                + [
+                    'type' => 'string',
+                    'format' => 'iri-reference',
+                    'example' => 'https://example.com/',
+                ]
+            );
         }
 
         $valueSchema = [];

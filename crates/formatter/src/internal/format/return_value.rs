@@ -11,6 +11,8 @@ use crate::document::Line;
 use crate::internal::FormatterState;
 use crate::internal::comment::CommentFlags;
 use crate::internal::format::Format;
+use crate::internal::format::binaryish::BinaryishOperator;
+use crate::internal::format::binaryish::should_inline_binary_rhs_expression;
 use crate::internal::format::misc::has_new_line_in_range;
 use crate::internal::format::misc::is_expandable_expression;
 use crate::internal::format::misc::is_simple_expression;
@@ -117,7 +119,11 @@ where
 {
     match value {
         Expression::Binary(binary) => {
-            if is_simple_expression_or_binary(f, binary.lhs) && is_expandable_expression(binary.rhs, true) {
+            if is_simple_expression_or_binary(f, binary.lhs)
+                && is_expandable_expression(binary.rhs, true)
+                && (f.settings.preserve_breaking_binary_expression
+                    || should_inline_binary_rhs_expression(f, binary.rhs, &BinaryishOperator::Binary(&binary.operator)))
+            {
                 return false;
             }
 
