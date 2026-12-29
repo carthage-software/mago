@@ -116,6 +116,7 @@ async fn extensions_report_and_the_server_survives_their_failures() {
     // A worker that dies starts again, and nobody notices.
     h.open("a.php", &format!("{SOURCE}final class Leave {{}}\n")).await;
     assert_eq!(reported(&mut h).await, [true; 3]);
+    pause().await;
     assert!(h.workspace.join("left").exists());
 
     h.edit("a.php", &format!("{SOURCE}final class Explode {{}}\n")).await;
@@ -152,4 +153,51 @@ async fn each_tool_runs_its_own_extensions_and_hosts_that_do_not_start_leave_the
     let mut h = Harness::start(&[("mago.toml", CONFIG), ("worker.php", "<?php exit(1);"), ("a.php", &source)]).await;
     assert!(message(&mut h).await.contains("extension hosts are off, because they did not start"));
     assert_eq!(reported(&mut h).await, [false, false, true]);
+}
+
+async fn marker_line(h: &mut Harness) -> Option<Option<u64>> {
+    let url = h.url("a.php");
+    let report = h.diagnostics().await.into_iter().rfind(|report| report["uri"] == url)?;
+    let diagnostics = report["diagnostics"].as_array().unwrap();
+    let marker = diagnostics.iter().find(|diagnostic| diagnostic["code"] == "proof/marker");
+    Some(marker.map(|marker| marker["range"]["start"]["line"].as_u64().unwrap()))
+}
+
+async fn pause() {
+    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+}
+
+#[tokio::test]
+async fn issue_3269() {
+    let Some(worker) = worker() else { return };
+    let worker =
+        worker.replace("$marker = $context", "file_put_contents('runs', '.', FILE_APPEND); $marker = $context");
+    let marker = "<?php\n\nfinal class Marker {}\n";
+    let other = "<?php\n\nfinal class Other {}\n";
+    let files = [("mago.toml", CONFIG), ("worker.php", worker.as_str()), ("a.php", marker), ("b.php", other)];
+    let mut h = Harness::start(&files).await;
+    let runs = |h: &Harness| std::fs::read(h.workspace.join("runs")).unwrap().len();
+    assert_eq!(marker_line(&mut h).await, Some(Some(2)));
+    assert_eq!(runs(&h), 1);
+
+    h.open("b.php", other).await;
+    for version in 2..6 {
+        h.change("b.php", &format!("{other}/* {version} */\n"), version).await;
+    }
+    h.diagnostics().await;
+    assert_eq!(runs(&h), 1);
+    pause().await;
+    assert_eq!(runs(&h), 2);
+    assert_eq!(marker_line(&mut h).await, None);
+
+    h.open("a.php", marker).await;
+    h.change("a.php", &marker.replace("final", "/* Moved. */\nfinal"), 2).await;
+    assert_eq!(marker_line(&mut h).await, Some(Some(3)));
+    assert_eq!(runs(&h), 2);
+    pause().await;
+    assert_eq!(runs(&h), 3);
+    assert_eq!(marker_line(&mut h).await, None);
+
+    h.change("a.php", "<?php\n", 3).await;
+    assert_eq!(marker_line(&mut h).await, Some(None));
 }

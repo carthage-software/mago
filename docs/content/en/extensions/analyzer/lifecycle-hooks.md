@@ -169,6 +169,8 @@ Mago sends one after-analysis callback per enabled plugin that registered at lea
 
 This is the right place for project-wide checks such as unused framework declarations or type-coverage summaries. It may report new issues, but cannot retroactively alter types inferred during file analysis.
 
+The language server runs these hooks again once edits stop for a second. Until then, it keeps their last issues and moves them along with the text.
+
 ## Shared lifecycle services
 
 Before-, after-file, targeted-analysis, and after-analysis contexts extend `LifecycleContext`:

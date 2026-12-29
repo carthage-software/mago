@@ -169,6 +169,15 @@ impl WorkspaceRegistry {
         self.adapt_update(update)
     }
 
+    pub fn has_deferred_project_hooks(&self) -> bool {
+        self.core.has_deferred_project_hooks()
+    }
+
+    pub fn run_deferred_project_hooks(&mut self) -> WorkspaceUpdate {
+        let update = self.core.run_deferred_project_hooks();
+        self.adapt_update(update)
+    }
+
     fn adapt_update(&mut self, update: mago_server::workspace::registry::WorkspaceUpdate) -> WorkspaceUpdate {
         let mut output = WorkspaceUpdate {
             changed_files: update.changed_files,

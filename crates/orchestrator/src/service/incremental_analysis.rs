@@ -53,6 +53,7 @@ use mago_word::WordSet;
 
 use crate::error::OrchestratorError;
 use crate::service::issue_reconciliation::DeferredIssueReconciler;
+use crate::service::moved_issues::follow_edits;
 
 /// Per-file cached state for incremental analysis.
 #[derive(Debug, Clone)]
@@ -77,6 +78,7 @@ struct SelectiveAnalysisOutput {
     snapshots: Vec<Arc<FileAnalysisSnapshot>>,
     editor_files: HashMap<FileId, Arc<EditorFileData>>,
     codebase_issues: IssueCollection,
+    project_hook_issues: Option<IssueCollection>,
 }
 
 /// A self-contained incremental analysis service.
@@ -111,6 +113,9 @@ pub struct IncrementalAnalysisService {
     needs_full_rebuild: bool,
     codebase_issues: Arc<IssueCollection>,
     lifecycle_issues: Arc<IssueCollection>,
+    defer_project_hooks: bool,
+    project_hooks_pending: bool,
+    project_hook_issues: IssueCollection,
     analysis_snapshots: HashMap<FileId, Arc<FileAnalysisSnapshot>>,
     editor_artifacts: bool,
     editor_files: HashMap<FileId, Arc<EditorFileData>>,
@@ -138,6 +143,9 @@ impl std::fmt::Debug for IncrementalAnalysisService {
             .field("needs_full_rebuild", &self.needs_full_rebuild)
             .field("codebase_issues", &self.codebase_issues.len())
             .field("lifecycle_issues", &self.lifecycle_issues.len())
+            .field("defer_project_hooks", &self.defer_project_hooks)
+            .field("project_hooks_pending", &self.project_hooks_pending)
+            .field("project_hook_issues", &self.project_hook_issues.len())
             .field("analysis_snapshots", &self.analysis_snapshots.len())
             .field("editor_files", &self.editor_files.len())
             .field("editor_artifacts", &self.editor_artifacts)
@@ -190,6 +198,9 @@ impl IncrementalAnalysisService {
             needs_full_rebuild: false,
             codebase_issues: Arc::default(),
             lifecycle_issues: Arc::default(),
+            defer_project_hooks: false,
+            project_hooks_pending: false,
+            project_hook_issues: IssueCollection::new(),
             analysis_snapshots: HashMap::default(),
             editor_artifacts: false,
             editor_files: HashMap::default(),
@@ -203,6 +214,9 @@ impl IncrementalAnalysisService {
     /// Call this before [`analyze_incremental()`](Self::analyze_incremental) with the
     /// updated database that reflects file changes.
     pub fn update_database(&mut self, database: ReadDatabase) {
+        if self.defer_project_hooks {
+            follow_edits(&mut self.project_hook_issues, &self.database, &database);
+        }
         self.database = database;
     }
 
@@ -220,6 +234,15 @@ impl IncrementalAnalysisService {
     pub fn set_plugin_registry(&mut self, plugin_registry: Arc<PluginRegistry>) {
         self.plugin_registry = plugin_registry;
         self.needs_full_rebuild |= self.initialized;
+    }
+
+    pub fn set_defer_project_hooks(&mut self, defer: bool) {
+        self.defer_project_hooks = defer;
+    }
+
+    #[must_use]
+    pub fn has_deferred_project_hooks(&self) -> bool {
+        self.project_hooks_pending
     }
 
     /// Enables editor data capture. Enabling it after analysis rebuilds data on the next run.
@@ -446,6 +469,8 @@ impl IncrementalAnalysisService {
         self.file_states = HashMap::default();
         self.codebase_issues = Arc::default();
         self.lifecycle_issues = Arc::default();
+        self.project_hooks_pending = false;
+        self.project_hook_issues = IssueCollection::new();
         self.analysis_snapshots = HashMap::default();
         self.editor_files = HashMap::default();
         self.codebase_scan_plan = None;
@@ -550,8 +575,10 @@ impl IncrementalAnalysisService {
             snapshots,
             editor_files,
             codebase_issues: all_codebase_issues,
+            project_hook_issues,
         } =
             self.run_analyzer_selective(&mut merged_codebase, symbol_references, &self.settings, &HashSet::default())?;
+        self.project_hook_issues = project_hook_issues.unwrap_or_default();
         self.external_symbol_references = external_symbol_references;
         self.late_symbol_references = late_symbol_references;
         self.replace_references(&mut analysis_result, native_symbol_references);
@@ -622,6 +649,33 @@ impl IncrementalAnalysisService {
         changed_hint: Option<&[FileId]>,
     ) -> Result<(), OrchestratorError> {
         self.analyze_incremental_inner(changed_hint).map(drop)
+    }
+
+    #[allow(clippy::missing_errors_doc)]
+    pub fn run_deferred_project_hooks(&mut self) -> Result<bool, OrchestratorError> {
+        if !self.project_hooks_pending || self.needs_full_rebuild {
+            return Ok(false);
+        }
+
+        let files: HashSet<FileId> = self.file_states.keys().copied().collect();
+        let mut codebase = std::mem::take(&mut self.codebase);
+        let symbol_references = std::mem::take(&mut self.native_symbol_references);
+        let codebase_issues = Arc::clone(&self.codebase_issues);
+        let defer = std::mem::replace(&mut self.defer_project_hooks, false);
+        let output = self.run_analyzer_selective(&mut codebase, symbol_references, &self.settings, &files);
+        self.defer_project_hooks = defer;
+        match output {
+            Ok(output) => {
+                let hashes = HashMap::default();
+                self.finish_selective_analysis(output, codebase, Vec::new(), &hashes, &files, &files, &files, false);
+                self.codebase_issues = codebase_issues;
+                Ok(true)
+            }
+            Err(error) => {
+                self.reset_analysis();
+                Err(error)
+            }
+        }
     }
 
     fn analyze_incremental_inner(
@@ -1340,7 +1394,12 @@ impl IncrementalAnalysisService {
             snapshots,
             editor_files,
             codebase_issues: new_codebase_issues,
+            project_hook_issues,
         } = output;
+        self.project_hooks_pending = project_hook_issues.is_none();
+        if let Some(issues) = project_hook_issues {
+            self.project_hook_issues = issues;
+        }
         self.external_symbol_references = external_symbol_references;
         self.late_symbol_references = late_symbol_references;
         self.replace_references(&mut analysis_result, native_symbol_references);
@@ -1752,6 +1811,7 @@ impl IncrementalAnalysisService {
                 snapshots: Vec::new(),
                 editor_files: HashMap::default(),
                 codebase_issues: codebase.take_issues(true),
+                project_hook_issues: Some(IssueCollection::new()),
             });
         }
 
@@ -1995,7 +2055,12 @@ impl IncrementalAnalysisService {
         aggregated_result.symbol_references.extend(late_symbol_references.clone());
 
         let codebase_issues = codebase.take_issues(true);
-        if after_analysis {
+        let mut project_hook_issues = None;
+        if !after_analysis {
+            project_hook_issues = Some(IssueCollection::new());
+        } else if self.defer_project_hooks && self.initialized {
+            aggregated_result.issues.extend(pragma_reconciler.reconcile(self.project_hook_issues.clone())?);
+        } else {
             let analyzed = snapshots.iter().map(|snapshot| snapshot.file_id()).collect::<HashSet<_>>();
             let current = self
                 .database
@@ -2053,6 +2118,7 @@ impl IncrementalAnalysisService {
                     "Incremental external after-analysis hooks completed."
                 );
             }
+            project_hook_issues = Some(after_issues.clone());
             aggregated_result.issues.extend(pragma_reconciler.reconcile(after_issues)?);
         }
 
@@ -2073,6 +2139,7 @@ impl IncrementalAnalysisService {
             snapshots,
             editor_files,
             codebase_issues,
+            project_hook_issues,
         })
     }
 }

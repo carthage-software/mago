@@ -6,6 +6,8 @@ use crate::config::language_server::Provider;
 use crate::language_server::registry::{WorkspaceRegistry, WorkspaceUpdate, disk_events};
 
 use super::Backend;
+use super::debounce::Debounced;
+use super::restarts::{QUIET_PERIOD, WeakBackend};
 
 impl Backend {
     /// Database writes and their analysis share one lock, so queries cannot see stale caches.
@@ -16,7 +18,9 @@ impl Backend {
     {
         let started = Instant::now();
         let Some(session) = self.session.get() else { return false };
-        let (update, warnings) = session.with_registry_mut(|registry| (mutate(registry), registry.take_warnings()));
+        let (update, warnings, hooks_deferred) = session.with_registry_mut(|registry| {
+            (mutate(registry), registry.take_warnings(), registry.has_deferred_project_hooks())
+        });
         let succeeded = update.errors.is_empty();
 
         if update.changed_files > 0 {
@@ -38,7 +42,23 @@ impl Backend {
         {
             session.refresh_code_lenses(&self.client);
         }
+        if hooks_deferred {
+            session.project_hooks.lock().unwrap().get_or_insert_with(|| self.project_hooks_timer()).schedule(0);
+        }
         succeeded
+    }
+
+    fn project_hooks_timer(&self) -> Debounced {
+        let backend = WeakBackend::new(self);
+        Debounced::start(QUIET_PERIOD, move |_| {
+            if let Some(backend) = backend.upgrade() {
+                let tasks = backend.tasks.clone();
+                tasks.spawn(async move {
+                    backend.apply_registry_update(WorkspaceRegistry::run_deferred_project_hooks).await;
+                });
+            }
+            std::future::ready(())
+        })
     }
 
     pub(super) async fn apply_disk_change(&self, uri: Uri) {

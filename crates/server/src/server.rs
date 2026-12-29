@@ -184,6 +184,23 @@ impl Server {
         self.service.analyze_without_collecting()
     }
 
+    pub fn set_defer_project_hooks(&mut self, defer: bool) {
+        self.service.set_defer_project_hooks(defer);
+    }
+
+    #[must_use]
+    pub fn has_deferred_project_hooks(&self) -> bool {
+        self.service.has_deferred_project_hooks()
+    }
+
+    #[allow(clippy::missing_errors_doc)]
+    pub fn run_deferred_project_hooks(&mut self) -> Result<bool, OrchestratorError> {
+        self.service.run_deferred_project_hooks().or_else(|error| {
+            self.clear_query_caches();
+            self.recover(Err(error)).map(|()| true)
+        })
+    }
+
     fn warn_about_external_rules(&mut self) {
         let failure = self.file_analyses.take_external_failure();
         self.warnings.extend(

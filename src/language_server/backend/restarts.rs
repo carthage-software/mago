@@ -20,7 +20,7 @@ use super::Backend;
 use super::debounce::Debounced;
 use super::session::Session;
 
-const QUIET_PERIOD: Duration = if cfg!(test) { Duration::from_millis(50) } else { Duration::from_secs(1) };
+pub(super) const QUIET_PERIOD: Duration = if cfg!(test) { Duration::from_millis(50) } else { Duration::from_secs(1) };
 
 #[derive(Default)]
 pub(super) struct Restarts {
@@ -80,7 +80,7 @@ impl Restarts {
 }
 
 /// The restart timers' handle on the backend, which must not keep the session alive.
-struct WeakBackend {
+pub(super) struct WeakBackend {
     client: Client,
     config: Arc<ServerConfig>,
     session: Weak<OnceLock<Session>>,
@@ -88,7 +88,16 @@ struct WeakBackend {
 }
 
 impl WeakBackend {
-    fn upgrade(&self) -> Option<Backend> {
+    pub(super) fn new(backend: &Backend) -> Self {
+        Self {
+            client: backend.client.clone(),
+            config: Arc::clone(&backend.config),
+            session: Arc::downgrade(&backend.session),
+            tasks: backend.tasks.clone(),
+        }
+    }
+
+    pub(super) fn upgrade(&self) -> Option<Backend> {
         Some(Backend {
             client: self.client.clone(),
             config: Arc::clone(&self.config),
@@ -119,13 +128,7 @@ impl Backend {
     }
 
     fn restart_timer(&self, folder: PathBuf) -> Debounced {
-        let backend = WeakBackend {
-            client: self.client.clone(),
-            config: Arc::clone(&self.config),
-            session: Arc::downgrade(&self.session),
-            tasks: self.tasks.clone(),
-        };
-
+        let backend = WeakBackend::new(self);
         Debounced::start(QUIET_PERIOD, move |token| {
             if let Some(backend) = backend.upgrade() {
                 let folder = folder.clone();

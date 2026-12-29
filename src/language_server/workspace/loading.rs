@@ -203,6 +203,7 @@ fn build(
 
     let mut server = Server::new(database, metadata, symbol_references, settings);
     server.warnings = warnings;
+    server.set_defer_project_hooks(true);
     analyze_workspace(&mut server, report)?;
 
     let sources = SourceFiles::new(&root);
