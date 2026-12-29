@@ -843,3 +843,4 @@ test_case!(issue_3249);
 test_case!(issue_3250);
 test_case!(issue_3251);
 test_case!(issue_3251_only_arguments);
+test_case!(issue_3259);

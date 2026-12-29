@@ -203,6 +203,14 @@ where
         };
 
         if !self.settings.parentheses_around_assignment_operand {
+            // The enclosing expression already wraps the assignment when it is called or accessed.
+            if matches!(self.great_grandparent_node(), Some(Node::Access(_) | Node::PartialApplication(_)))
+                || matches!(parent_node, Node::ArrayAppend(_) | Node::Instantiation(_))
+                || matches!(parent_node, Node::ArrayAccess(access) if node.end_offset() < access.left_bracket.start_offset())
+            {
+                return false;
+            }
+
             return is_parenthesized_child(parent_node, node)
                 || self
                     .following_operator_precedence(node)
