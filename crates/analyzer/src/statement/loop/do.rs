@@ -12,6 +12,7 @@ use std::rc::Rc;
 
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner::CombinerOptions;
+use mago_codex::ttype::union::TUnion;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
@@ -38,13 +39,18 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for DoWhile<'arena> {
     where
         A: Arena,
     {
+        let runs_once = self.condition.is_constant(&context.settings.version, false) && {
+            context.record(|context| self.condition.analyze(context, &mut block_context.clone(), artifacts)).0?;
+
+            artifacts.get_expression_type(self.condition).is_some_and(TUnion::is_always_falsy)
+        };
+
         let mut loop_block_context = block_context.clone();
         loop_block_context.break_types.push(BreakContext::Loop(self.span()));
-        loop_block_context
-            .flags
-            .set_inside_loop(block_context.flags.inside_loop() || !r#loop::is_literal_false(self.condition));
+        loop_block_context.flags.set_inside_loop(block_context.flags.inside_loop() || !runs_once);
 
-        let loop_scope = LoopScope::new(self.span(), block_context.locals.clone(), None);
+        let mut loop_scope = LoopScope::new(self.span(), block_context.locals.clone(), None);
+        loop_scope.condition_always_false = runs_once;
         let mut mixed_variable_ids = vec![];
         for (variable_id, variable_type) in &loop_scope.parent_context_variables {
             if variable_type.is_mixed() {
@@ -151,9 +157,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for DoWhile<'arena> {
             );
         }
 
-        let infinite_loop = artifacts
-            .get_expression_type(self.condition)
-            .is_some_and(mago_codex::ttype::union::TUnion::is_always_truthy);
+        let infinite_loop = artifacts.get_expression_type(self.condition).is_some_and(TUnion::is_always_truthy);
 
         // The loop is left through the condition at the end of the body or after a `continue`, and
         // through each `break`: a variable leaves with the union of those.

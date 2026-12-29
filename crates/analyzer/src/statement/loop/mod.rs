@@ -555,13 +555,6 @@ fn inherit_loop_block_context<'ctx, A>(
     }
 }
 
-pub(crate) fn is_literal_false(condition: &Expression<'_>) -> bool {
-    matches!(
-        unwrap_expression(condition),
-        Expression::Literal(Literal::False(_) | Literal::Integer(LiteralInteger { value: Some(0), .. }))
-    )
-}
-
 #[allow(clippy::similar_names)]
 fn analyze<'ctx, 'ast, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
@@ -669,7 +662,7 @@ where
 
     let mut pre_conditions_applied = false;
 
-    let runs_once = is_do && pre_conditions.iter().all(|condition| is_literal_false(condition));
+    let runs_once = is_do && loop_scope.condition_always_false;
 
     if assignment_depth == 0 || does_always_break || runs_once {
         continue_context = loop_context.clone();
