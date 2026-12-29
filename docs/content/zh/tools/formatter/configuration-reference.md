@@ -188,6 +188,7 @@ public function bar(
 | :--- | :--- | :--- | :--- |
 | `null-type-hint` | 枚举 | `"question"` | 如何格式化可空类型。`null_pipe` 把 `?T` 重写为 `null\|T`,保留联合的顺序。`null_pipe_last` 把 `?T` 重写为 `T\|null`,并将联合中的 `null` 放到末尾。`question` 把 `null\|T` 和 `T\|null` 重写为 `?T`。 |
 | `parentheses-around-new-in-member-access` | 布尔值 | `false` | 在成员访问中包裹 `new`:`(new Foo)->bar()`。 |
+| `parentheses-around-assignment-operand` | 布尔值 | `true` | 为作为操作数的赋值添加括号:`false !== ($line = next())`。设为 `false` 时保持原样。 |
 | `parentheses-in-new-expression` | 布尔值 | `true` | 为没有实参的 `new` 添加 `()`:`new Foo()`。 |
 | `parentheses-in-exit-and-die` | 布尔值 | `true` | 为 `exit` 和 `die` 添加 `()`。 |
 | `parentheses-in-attribute` | 布尔值 | `false` | 为没有实参的 attribute 添加 `()`。 |

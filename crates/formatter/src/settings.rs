@@ -896,6 +896,8 @@ generate_formatter_settings! {
     /// Default: false
     parentheses_around_new_in_member_access: bool => "default_false",
 
+    parentheses_around_assignment_operand: bool => "default_true",
+
     /// Whether to include parentheses in `new` expressions when no arguments are provided.
     ///
     /// When enabled:

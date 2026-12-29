@@ -839,3 +839,4 @@ fn formatting_diff_preserves_non_utf8_byte_differences() {
     assert!(message.contains("FF"));
 }
 test_case!(block_comment_after_line_comment);
+test_case!(issue_3249);

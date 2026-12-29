@@ -189,6 +189,7 @@ public function bar(
 | :--- | :--- | :--- | :--- |
 | `null-type-hint` | enum | `"question"` | How to format nullable types. `null_pipe` rewrites `?T` to `null\|T`, preserving union order. `null_pipe_last` rewrites `?T` to `T\|null` and reorders unions to put `null` last. `question` rewrites `null\|T` and `T\|null` to `?T`. |
 | `parentheses-around-new-in-member-access` | boolean | `false` | Wrap `new` in member access: `(new Foo)->bar()`. |
+| `parentheses-around-assignment-operand` | boolean | `true` | Add parens around an assignment used as an operand: `false !== ($line = next())`. When `false`, keep them as written. |
 | `parentheses-in-new-expression` | boolean | `true` | Add `()` to `new` without arguments: `new Foo()`. |
 | `parentheses-in-exit-and-die` | boolean | `true` | Add `()` to `exit` and `die`. |
 | `parentheses-in-attribute` | boolean | `false` | Add `()` to attributes without arguments. |

@@ -8782,6 +8782,10 @@
             "type": "boolean",
             "default": false
           },
+          "parentheses-around-assignment-operand": {
+            "type": "boolean",
+            "default": true
+          },
           "parentheses-in-new-expression": {
             "description": "Whether to include parentheses in `new` expressions when no arguments are provided.\n\nWhen enabled:\n```php\n$foo = new Foo();\n```\n\nWhen disabled:\n```php\n$foo = new Foo;\n```\n\nDefault: true",
             "type": "boolean",
@@ -18420,6 +18424,10 @@
         "description": "Whether to include parentheses around `new` when followed by a member access.\n\nControls whether to use PHP 8.4's shorthand syntax for new expressions\nfollowed by member access. If PHP version is earlier than 8.4, this is always true.\n\nWhen enabled:\n```php\n$foo = (new Foo)->bar();\n```\n\nWhen disabled (PHP 8.4+ only):\n```php\n$foo = new Foo->bar();\n```\n\nDefault: false",
         "type": "boolean",
         "default": false
+      },
+      "parentheses-around-assignment-operand": {
+        "type": "boolean",
+        "default": true
       },
       "parentheses-in-new-expression": {
         "description": "Whether to include parentheses in `new` expressions when no arguments are provided.\n\nWhen enabled:\n```php\n$foo = new Foo();\n```\n\nWhen disabled:\n```php\n$foo = new Foo;\n```\n\nDefault: true",

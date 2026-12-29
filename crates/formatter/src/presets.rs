@@ -171,6 +171,7 @@ const DEFAULT_PRESET: FormatSettings = FormatSettings {
     expand_use_groups: true,
     null_type_hint: NullTypeHint::Question,
     parentheses_around_new_in_member_access: false,
+    parentheses_around_assignment_operand: true,
     parentheses_in_new_expression: true,
     parentheses_in_exit_and_die: true,
     parentheses_in_attribute: false,

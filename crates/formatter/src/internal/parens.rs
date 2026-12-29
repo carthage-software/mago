@@ -202,6 +202,13 @@ where
             return false;
         };
 
+        if !self.settings.parentheses_around_assignment_operand {
+            return is_parenthesized_child(parent_node, node)
+                || self
+                    .following_operator_precedence(node)
+                    .is_some_and(|precedence| precedence > Precedence::Assignment);
+        }
+
         self.is_unary_or_binary_or_ternary(parent_node)
             || matches!(parent_node, Node::VariadicArrayElement(_) | Node::Clone(_))
     }
@@ -794,6 +801,16 @@ fn is_clone_call(expression: &Expression<'_>) -> bool {
     };
 
     matches!(function, Expression::Identifier(Identifier::Local(name)) if name.value.eq_ignore_ascii_case(b"clone"))
+}
+
+fn is_parenthesized_child(parent: Node<'_, '_>, node: Node<'_, '_>) -> bool {
+    let mut parenthesized = false;
+    parent.visit_children(|child| {
+        parenthesized |= matches!(child, Node::Expression(Expression::Parenthesized(wrapper))
+            if wrapper.span().has_offset(node.start_offset()));
+    });
+
+    parenthesized
 }
 
 fn binary_has_explicit_wrapping_parens<'arena>(
