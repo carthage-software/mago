@@ -34,7 +34,6 @@
 
 use std::borrow::Cow;
 use std::path::Path;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::OnceLock;
 
@@ -227,10 +226,7 @@ impl<'cfg> Orchestrator<'cfg> {
                             Exclusion::Pattern(Cow::Borrowed(pattern))
                         }
                     } else {
-                        let path = PathBuf::from(pattern);
-                        let path_buf = if path.is_absolute() { path } else { root.join(path) };
-
-                        Exclusion::Path(Cow::Owned(path_buf.canonicalize().unwrap_or(path_buf)))
+                        Exclusion::Path(Cow::Owned(root.join(pattern)))
                     }
                 })
                 .collect()

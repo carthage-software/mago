@@ -31,6 +31,7 @@ use crate::file::FileType;
 use crate::git::GitIgnores;
 use crate::matcher::build_glob_set;
 use crate::matcher::directory_patterns;
+use crate::membership::excluded_locations;
 use crate::utils::bytes_to_os_str;
 use crate::utils::bytes_to_path;
 use crate::utils::bytes_to_string_lossy;
@@ -369,15 +370,8 @@ impl<'config> DatabaseLoader<'config> {
         // per-file canonicalize() + Path::starts_with (Components iteration).
         let canonical_excludes: Vec<String> = path_excludes
             .iter()
-            .filter_map(|ex| {
-                let p = if Path::new(ex.as_ref()).is_absolute() {
-                    ex.as_ref().to_path_buf()
-                } else {
-                    self.configuration.workspace.join(ex.as_ref())
-                };
-
-                p.canonicalize().ok()?.into_os_string().into_string().ok()
-            })
+            .flat_map(|excluded| excluded_locations(&self.configuration.workspace, &canonical_workspace, excluded))
+            .filter_map(|path| path.into_os_string().into_string().ok())
             .collect();
 
         // The bool flags a path that was named exactly (a literal file on disk) rather than
@@ -1397,6 +1391,35 @@ mod tests {
             ["src/Foo.php"],
             "a file below a symlinked directory should keep its workspace-relative name"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn issue_3266() {
+        let temp_dir = TempDir::new().unwrap();
+        let package = TempDir::new().unwrap();
+        create_test_file(&package, "src/Foo.php", "<?php class Foo {}\n");
+        create_test_file(&package, "vendor/Bar.php", "<?php class Bar {}\n");
+        create_test_file(&package, "vendored/Baz.php", "<?php class Baz {}\n");
+        std::fs::create_dir_all(temp_dir.path().join("vendor")).unwrap();
+        std::os::unix::fs::symlink(package.path(), temp_dir.path().join("vendor/package")).unwrap();
+
+        for excluded in ["vendor/package/vendor", "vendor/package/vendor/", "vendor/./package//vendor"] {
+            for excluded in [PathBuf::from(excluded), temp_dir.path().join(excluded)] {
+                let mut config = create_test_config(&temp_dir, vec![], vec!["vendor/"]);
+                config.excludes = vec![Exclusion::Path(Cow::Borrowed(&excluded))];
+                let db = DatabaseLoader::new(config).load().unwrap();
+
+                let mut names: Vec<_> = db.files().map(|file| name_str(&file.name).into_owned()).collect();
+                names.sort_unstable();
+                assert_eq!(
+                    names,
+                    ["vendor/package/src/Foo.php", "vendor/package/vendored/Baz.php"],
+                    "{}",
+                    excluded.display()
+                );
+            }
+        }
     }
 
     #[cfg(unix)]

@@ -39,8 +39,7 @@ use std::path::Path;
 /// When a directory is excluded, all files and subdirectories within it are also
 /// excluded.
 ///
-/// Paths can be absolute or relative to the workspace. Relative paths are
-/// canonicalized during loader construction.
+/// Paths can be absolute or relative to the workspace.
 ///
 /// ## Pattern Exclusion
 ///

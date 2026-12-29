@@ -31,6 +31,7 @@ mod source;
 
 use source::SourcePattern;
 use source::canonical_path;
+pub(crate) use source::excluded_locations;
 
 /// Resolves whether a single path belongs to the workspace database and, if so,
 /// as which [`FileType`]. Built once from a [`DatabaseConfiguration`]; cheap to
@@ -61,7 +62,7 @@ impl WorkspaceMatcher {
             configuration.extensions.iter().map(|s| bytes_to_os_str(s.as_ref()).into_owned()).collect()
         };
 
-        let exclusions = PathExclusions::new(&workspace, &configuration.excludes, configuration.glob)?;
+        let exclusions = PathExclusions::new(&configuration.workspace, &configuration.excludes, configuration.glob)?;
 
         let make_sources = |patterns: &[Cow<'_, [u8]>]| -> Result<Vec<SourcePattern>, DatabaseError> {
             patterns.iter().map(|pattern| SourcePattern::new(&workspace, pattern)).collect()
@@ -234,7 +235,7 @@ pub struct PathExclusions {
 
 impl PathExclusions {
     fn new(workspace: &Path, exclusions: &[Exclusion<'_>], glob: GlobSettings) -> Result<Self, DatabaseError> {
-        let workspace = canonical_path(workspace);
+        let canonical_workspace = canonical_path(workspace);
         let patterns = || {
             exclusions.iter().filter_map(|exclusion| match exclusion {
                 Exclusion::Pattern(pattern) => Some(pattern.as_ref()),
@@ -246,14 +247,19 @@ impl PathExclusions {
         let paths = exclusions
             .iter()
             .filter_map(|exclusion| match exclusion {
-                Exclusion::Path(path) => {
-                    Some(canonical_path(&if path.is_absolute() { path.to_path_buf() } else { workspace.join(path) }))
-                }
+                Exclusion::Path(path) => Some(excluded_locations(workspace, &canonical_workspace, path)),
                 Exclusion::Pattern(_) => None,
             })
+            .flatten()
             .collect();
 
-        Ok(Self { workspace, globs, directories, paths, sources: <[Vec<SourcePattern>; 3]>::default() })
+        Ok(Self {
+            workspace: canonical_workspace,
+            globs,
+            directories,
+            paths,
+            sources: <[Vec<SourcePattern>; 3]>::default(),
+        })
     }
 
     #[must_use]
@@ -414,6 +420,25 @@ mod tests {
         let matcher = matcher(&config(&dir, &["app"], &[], excludes));
 
         assert_eq!(matcher.classify(&dir.path().join("app/cache/Bar.php")), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn issue_3266() {
+        let dir = TempDir::new().unwrap();
+        let package = TempDir::new().unwrap();
+        touch(&package, "src/Foo.php");
+        touch(&package, "vendor/Bar.php");
+        std::fs::create_dir_all(dir.path().join("vendor")).unwrap();
+        std::os::unix::fs::symlink(package.path(), dir.path().join("vendor/package")).unwrap();
+        let excludes = vec![Exclusion::Path(Cow::Owned(dir.path().join("vendor/package/vendor/")))];
+        let matcher = matcher(&config(&dir, &["src"], &["vendor"], excludes));
+        let package = dir.path().canonicalize().unwrap().join("vendor/package");
+
+        assert_eq!(matcher.classify(&package.join("src/Foo.php")), Some(FileType::Vendored));
+        assert!(!matcher.contains(&package.join("vendor/Bar.php")));
+        assert!(matcher.excludes_directory(&package.join("vendor")));
+        assert!(!matcher.excludes_directory(&package));
     }
 
     #[test]

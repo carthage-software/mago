@@ -32,6 +32,7 @@ use crate::file::FileId;
 use crate::file::FileType;
 use crate::loader::calculate_pattern_specificity;
 use crate::loader::resolve_file_type;
+use crate::membership::excluded_locations;
 use crate::utils::bytes_to_path;
 
 const DEFAULT_POLL_INTERVAL_MS: u64 = 1000;
@@ -131,12 +132,14 @@ impl<'config> DatabaseWatcher<'config> {
 
         let glob_excludes = glob_builder.build()?;
 
+        let canonical_workspace = config.workspace.canonicalize().unwrap_or_else(|_| config.workspace.to_path_buf());
         let path_excludes: HashSet<PathBuf> = all_exclusions
             .iter()
             .filter_map(|ex| match ex {
-                Exclusion::Path(p) => Some(p.as_ref().to_path_buf()),
+                Exclusion::Path(p) => Some(excluded_locations(&config.workspace, &canonical_workspace, p)),
                 Exclusion::Pattern(_) => None,
             })
+            .flatten()
             .collect();
 
         let extensions: HashSet<Vec<u8>> = config.extensions.iter().map(|c| c.to_vec()).collect();

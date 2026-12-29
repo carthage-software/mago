@@ -67,3 +67,15 @@ pub(super) fn canonical_path(path: &Path) -> PathBuf {
             .unwrap_or_else(|| path.to_path_buf())
     })
 }
+
+pub(crate) fn excluded_locations(
+    workspace: &Path,
+    canonical_workspace: &Path,
+    excluded: &Path,
+) -> impl Iterator<Item = PathBuf> {
+    let written = canonical_workspace.join(excluded.strip_prefix(workspace).unwrap_or(excluded));
+    let written: PathBuf = written.components().collect();
+    let resolved = Some(canonical_path(&written)).filter(|resolved| *resolved != written);
+
+    std::iter::once(written).chain(resolved)
+}

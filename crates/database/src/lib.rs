@@ -168,13 +168,9 @@ impl<'config> DatabaseConfiguration<'config> {
 
         let excludes = excludes
             .into_iter()
-            .filter_map(|exclusion| match exclusion {
-                Exclusion::Path(p) => Some(if p.is_absolute() {
-                    Exclusion::Path(p)
-                } else {
-                    workspace.join(p).canonicalize().ok().map(Cow::Owned).map(Exclusion::Path)?
-                }),
-                Exclusion::Pattern(pat) => Some(Exclusion::Pattern(pat)),
+            .map(|exclusion| match exclusion {
+                Exclusion::Path(path) if path.is_relative() => Exclusion::Path(Cow::Owned(workspace.join(path))),
+                exclusion => exclusion,
             })
             .collect();
 
