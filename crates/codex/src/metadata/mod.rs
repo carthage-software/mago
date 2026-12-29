@@ -1792,12 +1792,7 @@ impl CodebaseMetadata {
             issues.extend(meta.take_issues());
         }
 
-        for meta in self.function_likes.values_mut() {
-            if user_defined && !meta.flags.is_user_defined() {
-                continue;
-            }
-            issues.extend(meta.take_issues());
-        }
+        take_function_like_issues(&mut self.function_likes, user_defined, &mut issues);
 
         for meta in self.constants.values_mut() {
             if user_defined && !meta.flags.is_user_defined() {
@@ -1813,9 +1808,7 @@ impl CodebaseMetadata {
             issues.extend(meta.take_issues());
         }
 
-        for meta in self.patch_function_likes.values_mut() {
-            issues.extend(meta.take_issues());
-        }
+        take_function_like_issues(&mut self.patch_function_likes, false, &mut issues);
 
         for meta in self.patch_constants.values_mut() {
             issues.extend(meta.take_issues());
@@ -1903,6 +1896,23 @@ fn orphan_patch_constant_diagnostic(meta: &ConstantMetadata) -> Issue {
         "The patch may be misnamed or out-of-date relative to the vendored or built-in definition; \
          check the constant name and verify the patch still matches the upstream source.",
     )
+}
+
+fn take_function_like_issues(
+    function_likes: &mut HashMap<(Word, Word), Box<FunctionLikeMetadata>>,
+    user_defined: bool,
+    issues: &mut IssueCollection,
+) {
+    let mut reported: Vec<_> = function_likes
+        .iter_mut()
+        .filter(|(_, meta)| !meta.issues.is_empty() && (!user_defined || meta.flags.is_user_defined()))
+        .collect();
+
+    reported.sort_unstable_by_key(|(id, meta)| (meta.span, **id));
+
+    for (_, meta) in reported {
+        issues.extend(meta.take_issues());
+    }
 }
 
 /// A patch flag on `existing` marks an entry an earlier patch run added where nothing was declared.
