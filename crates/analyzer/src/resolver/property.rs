@@ -455,7 +455,10 @@ where
                         *prop_name,
                         for_assignment,
                     ),
-                    Some(method) if for_assignment || !block_context.flags.inside_isset() => {
+                    Some(method)
+                        if (for_assignment || !block_context.flags.inside_isset())
+                            && !is_documented_magic_property(context.codebase, &resolved_property, for_assignment) =>
+                    {
                         let class_like =
                             context.codebase.get_class_like(magic_method_identifier.get_class_name().as_bytes());
                         for thrown_type in context.codebase.get_function_like_thrown_types(class_like, method) {
@@ -946,6 +949,22 @@ pub(crate) fn resolve_declared_property<'ctx>(
         property: real_property,
         kind: DeclaredPropertyKind::Real { annotation },
     })
+}
+
+fn is_documented_magic_property(
+    codebase: &CodebaseMetadata,
+    resolved_property: &ResolvedProperty,
+    for_assignment: bool,
+) -> bool {
+    resolved_property
+        .declaring_class_id
+        .and_then(|class| codebase.get_class_like_by_name(class))
+        .and_then(|class| class.magic_properties.get(&resolved_property.property_name))
+        .is_some_and(
+            |property| {
+                if for_assignment { !property.flags.is_readonly() } else { !property.flags.is_writeonly() }
+            },
+        )
 }
 
 /// Resolves external access to a property of `class_metadata` where the accessing scope is not

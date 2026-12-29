@@ -4415,6 +4415,7 @@ test_case!(is_callable_guards_the_function_it_names);
 test_case!(do_while_false_runs_once);
 test_case!(issue_3219);
 test_case!(inherited_nested_static_return_fits_interface);
+test_case!(issue_3264);
 test_case!(empty_generator_closure_yields_never);
 test_case!(array_write_casts_resource_and_drops_iterable_keys);
 test_case!(constructor_ending_in_never_call_leaves_before_end);
