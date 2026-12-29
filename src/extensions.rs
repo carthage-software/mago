@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -13,6 +14,23 @@ use mago_orchestrator::OrchestratorError;
 use mago_php_version::PHPVersion;
 
 use crate::config::extension::ExtensionHostConfiguration;
+
+pub(crate) fn usable_cache_directory<'host>(
+    name: &str,
+    host: &'host ExtensionHostConfiguration,
+) -> Option<&'host Path> {
+    host.cache_directory().filter(|directory| {
+        std::fs::create_dir_all(directory)
+            .and_then(|()| tempfile::tempfile_in(directory))
+            .inspect_err(|error| {
+                tracing::warn!(
+                    "Extension host `{name}` runs without its cache directory `{}`: {error}",
+                    directory.display()
+                );
+            })
+            .is_ok()
+    })
+}
 
 /// Starts every enabled extension host, returning one worker pool per host.
 fn spawn_extension_pools<E>(
@@ -30,17 +48,8 @@ where
         .map(|(name, host)| {
             let host_start = tracing::enabled!(tracing::Level::TRACE).then(Instant::now);
             let command = host
-                .worker_command()
+                .worker_command(usable_cache_directory(name, host))
                 .ok_or_else(|| missing_command(format!("enabled extension host `{name}` has no command")))?;
-
-            if let Some(directory) = host.cache_directory()
-                && let Err(error) = std::fs::create_dir_all(directory)
-            {
-                tracing::warn!(
-                    "Could not create the cache directory `{}` of extension host `{name}`: {error}",
-                    directory.display()
-                );
-            }
 
             let size = host.worker_count(mago_threads);
             let options = host.worker_pool_options();

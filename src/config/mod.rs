@@ -908,7 +908,7 @@ environment = { APP_ENV = "test" }
 
         let configuration = load_isolated(&configuration_file);
         let host = &configuration.extension_hosts["php"];
-        let command = host.worker_command().unwrap();
+        let command = host.worker_command(None).unwrap();
 
         assert_eq!(command.program(), directory.join("./vendor/bin/mago-extension"));
         assert_eq!(command.arguments(), ["--verbose"]);
@@ -944,6 +944,24 @@ environment = { APP_ENV = "test" }
         assert_ne!(first_project[0], first_project[1]);
         assert_ne!(first_project[0], second_project[0]);
         assert!(!cache.exists());
+    }
+
+    #[test]
+    fn issue_3267() {
+        let directory = temp_dir().join("extension-unusable-cache-directory");
+        let _ = fs::remove_dir_all(&directory);
+        let file = directory.join("mago.toml");
+        write_file(&file, "[extension-hosts]\nhost = { command = [\"php\"] }\n");
+
+        let is_usable = |cache: &Path| {
+            temp_env::with_vars([("XDG_CACHE_HOME", Some(cache))], || {
+                let hosts = Configuration::load(None, Some(&file), None, None, false, false).unwrap().extension_hosts;
+                crate::extensions::usable_cache_directory("host", &hosts["host"]).is_some_and(Path::is_dir)
+            })
+        };
+
+        assert!(is_usable(&directory.join("cache")));
+        assert!(!is_usable(&file));
     }
 
     #[test]

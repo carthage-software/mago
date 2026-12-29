@@ -147,7 +147,7 @@ impl ExtensionHostConfiguration {
     ///
     /// Returns `None` only for a disabled host without a command.
     #[must_use]
-    pub fn worker_command(&self) -> Option<WorkerCommand> {
+    pub fn worker_command(&self, cache_directory: Option<&Path>) -> Option<WorkerCommand> {
         let program = self.command.first()?;
         let program_path = Path::new(program);
         let program = if program_path.is_relative() && program_path.components().count() > 1 {
@@ -164,7 +164,7 @@ impl ExtensionHostConfiguration {
             .with_arguments(self.command.iter().skip(1).map(String::as_str))
             .with_current_directory(working_directory)
             .with_clear_environment(!self.inherit_environment);
-        if let Some(directory) = &self.cache_directory {
+        if let Some(directory) = cache_directory {
             command = command.with_environment(CACHE_DIRECTORY_VARIABLE, directory);
         }
         for (key, value) in &self.environment {
