@@ -109,6 +109,9 @@ impl LintRule for DisallowedFunctionsRule {
                 `functions` or `extensions` options. This helps enforce coding standards,
                 security restrictions, or the usage of preferred alternatives.
 
+                The language constructs `exit`, `die`, `print` and `eval` can be listed in `functions`
+                too. `exit` and `die` are separate entries: list both to disallow both.
+
                 Each entry can be a simple string or an object with `name`, an optional `help`,
                 and an optional `level` that supersedes the top-level `level` for that entry:
 
@@ -142,7 +145,13 @@ impl LintRule for DisallowedFunctionsRule {
     }
 
     fn targets() -> &'static [NodeKind] {
-        &[NodeKind::FunctionCall]
+        &[
+            NodeKind::FunctionCall,
+            NodeKind::ExitConstruct,
+            NodeKind::DieConstruct,
+            NodeKind::PrintConstruct,
+            NodeKind::EvalConstruct,
+        ]
     }
 
     fn build(settings: &RuleSettings<Self::Config>) -> Self {
@@ -153,14 +162,19 @@ impl LintRule for DisallowedFunctionsRule {
     where
         A: Arena,
     {
-        let Node::FunctionCall(function_call) = node else {
-            return;
-        };
-
         // Check explicit disallowed functions
         for entry in &self.cfg.functions {
             let function_name = entry.name();
-            if !function_call_matches(ctx, function_call, function_name) {
+            let is_match = match node {
+                Node::FunctionCall(function_call) => function_call_matches(ctx, function_call, function_name),
+                Node::ExitConstruct(_) => function_name.eq_ignore_ascii_case("exit"),
+                Node::DieConstruct(_) => function_name.eq_ignore_ascii_case("die"),
+                Node::PrintConstruct(_) => function_name.eq_ignore_ascii_case("print"),
+                Node::EvalConstruct(_) => function_name.eq_ignore_ascii_case("eval"),
+                _ => false,
+            };
+
+            if !is_match {
                 continue;
             }
 
@@ -173,7 +187,7 @@ impl LintRule for DisallowedFunctionsRule {
             let issue = Issue::new(level, format!("Function `{function_name}` is disallowed."))
                 .with_code(self.meta.code)
                 .with_annotation(
-                    Annotation::primary(function_call.span())
+                    Annotation::primary(node.span())
                         .with_message(format!("call to disallowed function `{function_name}`")),
                 )
                 .with_note(format!(
@@ -185,6 +199,10 @@ impl LintRule for DisallowedFunctionsRule {
 
             return;
         }
+
+        let Node::FunctionCall(function_call) = node else {
+            return;
+        };
 
         // Check disallowed extensions
         for (extension, functions) in &EXTENSION_FUNCTIONS {
@@ -221,5 +239,52 @@ impl LintRule for DisallowedFunctionsRule {
                 return;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use indoc::indoc;
+
+    use super::*;
+    use crate::test_lint_failure;
+    use crate::test_lint_success;
+
+    test_lint_failure! {
+        name = issue_3262,
+        rule = DisallowedFunctionsRule,
+        count = 7,
+        settings = |s: &mut crate::settings::Settings| {
+            s.rules.disallowed_functions.config.functions =
+                ["exit", "Die", "print", "eval"].map(|name| DisallowedEntry::Simple(name.to_string())).to_vec();
+        },
+        code = indoc! {r"
+            <?php
+
+            namespace App;
+
+            print 'x';
+            eval('1;');
+            \exit(1);
+            EXIT(1);
+            $ready or die;
+            $ready or die('x');
+            exit;
+        "}
+    }
+
+    test_lint_success! {
+        name = issue_3262_exit_does_not_cover_die,
+        rule = DisallowedFunctionsRule,
+        settings = |s: &mut crate::settings::Settings| {
+            s.rules.disallowed_functions.config.functions = vec![DisallowedEntry::Simple("exit".to_string())];
+            s.rules.disallowed_functions.config.extensions = vec![DisallowedEntry::Simple("curl".to_string())];
+        },
+        code = indoc! {r"
+            <?php
+
+            print 'x';
+            die('x');
+        "}
     }
 }

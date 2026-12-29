@@ -9582,6 +9582,9 @@ You can specify which functions or extensions should be disallowed through the
 `functions` or `extensions` options. This helps enforce coding standards,
 security restrictions, or the usage of preferred alternatives.
 
+The language constructs `exit`, `die`, `print` and `eval` can be listed in `functions`
+too. `exit` and `die` are separate entries: list both to disallow both.
+
 Each entry can be a simple string or an object with `name`, an optional `help`,
 and an optional `level` that supersedes the top-level `level` for that entry:
 
