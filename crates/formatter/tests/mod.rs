@@ -841,3 +841,5 @@ fn formatting_diff_preserves_non_utf8_byte_differences() {
 test_case!(block_comment_after_line_comment);
 test_case!(issue_3249);
 test_case!(issue_3250);
+test_case!(issue_3251);
+test_case!(issue_3251_only_arguments);

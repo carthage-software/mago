@@ -115,6 +115,8 @@ generate_formatter_settings! {
     /// Default: true
     trailing_comma: bool => "default_true",
 
+    trailing_comma_in_arguments: Option<bool> => "Option::<bool>::default",
+
     /// Whether to remove the trailing PHP close tag (`?>`) from files.
     ///
     /// Default: true

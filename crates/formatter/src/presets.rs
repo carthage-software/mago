@@ -124,6 +124,7 @@ const DEFAULT_PRESET: FormatSettings = FormatSettings {
     end_of_line: EndOfLine::Auto,
     single_quote: true,
     trailing_comma: true,
+    trailing_comma_in_arguments: None,
     remove_trailing_close_tag: true,
     control_brace_style: BraceStyle::SameLine,
     following_clause_on_newline: false,
