@@ -118,6 +118,21 @@ pub(crate) fn previous(tokens: &[Token<'_>], before: usize) -> Option<usize> {
     tokens[..before].iter().rposition(|token| !is_trivia(token.kind))
 }
 
+pub(crate) fn starts_below_arrow(tokens: &[Token<'_>], mut index: usize) -> bool {
+    let arrow = |index| {
+        previous(tokens, index).filter(|operator| {
+            matches!(tokens[*operator].kind, TokenKind::MinusGreaterThan | TokenKind::QuestionMinusGreaterThan)
+        })
+    };
+    while tokens[index].kind.is_identifier_maybe_reserved() {
+        let Some(object) = arrow(index).and_then(|operator| previous(tokens, operator)) else { return false };
+        index = object;
+    }
+    tokens[index].kind == TokenKind::Variable
+        && arrow(index)
+            .is_some_and(|operator| tokens[operator + 1..index].iter().any(|token| token.value.contains(&b'\n')))
+}
+
 pub(crate) fn token_end(token: &Token<'_>) -> u32 {
     token.start.offset + token.value.len() as u32
 }

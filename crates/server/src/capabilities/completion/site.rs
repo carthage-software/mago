@@ -125,11 +125,13 @@ impl<'a> CompletionSite<'a> {
         editor: &'s EditorFileData,
         receiver_end: u32,
     ) -> Cow<'s, [Word]> {
+        let token = self.tokens.partition_point(|token| token.start.offset < receiver_end).checked_sub(1);
+        let below_arrow = token.is_some_and(|token| lookup::starts_below_arrow(self.tokens, token));
         let receiver = self
             .analysis
             .expression_spans
             .iter()
-            .filter(|(_, end)| *end == receiver_end)
+            .filter(|(_, end)| *end == receiver_end && !below_arrow)
             .min_by_key(|(start, _)| *start);
         if let Some(receiver) = receiver {
             return Cow::Borrowed(
@@ -139,10 +141,7 @@ impl<'a> CompletionSite<'a> {
                     .map_or(&[], |index| &editor.expression_classes[index].classes),
             );
         }
-        let Some(receiver) = self.tokens.partition_point(|token| token.start.offset < receiver_end).checked_sub(1)
-        else {
-            return Cow::Borrowed(&[]);
-        };
+        let Some(receiver) = token else { return Cow::Borrowed(&[]) };
         match token_receiver_classes(server.codebase(), self.file, self.analysis, editor, self.tokens, receiver) {
             Some(Cow::Borrowed(expression)) => Cow::Borrowed(&expression.classes),
             Some(Cow::Owned(expression)) => Cow::Owned(expression.classes.into_vec()),

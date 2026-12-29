@@ -95,3 +95,22 @@ async fn unclosed_control_heads_keep_narrowing_in_their_existing_bodies() {
         );
     }
 }
+
+#[tokio::test]
+async fn issue_3271() {
+    let declarations = "<?php class Leaf { public int $id; public Leaf $next; public function work(): void {} } ";
+    let mut h = Harness::start(&[("a.php", declarations)]).await;
+    h.open("a.php", declarations).await;
+    for body in [
+        "function test(Leaf $a, Leaf $b) {\n    $a->\n    $b->|\n}",
+        "function test(Leaf $a, Leaf $b) {\n    $a?->\n    $b?->|\n}",
+        "function test(Leaf $a, Leaf $b) {\n    $a->\n    $b->next->|\n}",
+        "class C { public Leaf $leaf; function test(Leaf $a) {\n    $a->\n    $this->leaf->|\n} }",
+    ] {
+        let (_, items) = h.complete_marked(&format!("{declarations}{body}")).await;
+        assert!(has(&items, "id") && has(&items, "work"), "{body}: {items:?}");
+    }
+
+    let (_, items) = h.complete_marked(&format!("{declarations}function test(Leaf $a, Leaf $b) {{ $a->$b->| }}")).await;
+    assert!(!has(&items, "work"), "{items:?}");
+}
