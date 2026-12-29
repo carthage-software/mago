@@ -229,7 +229,7 @@ async fn change_folders(client: &mut LspClient, root: &std::path::Path, added: &
 }
 
 async fn provider_messages(client: &mut LspClient) -> Vec<Value> {
-    request(client, "workspace/symbol", json!({ "query": "Greeter" })).await;
+    client.settle().await;
     client
         .take_pending_notifications()
         .into_iter()
