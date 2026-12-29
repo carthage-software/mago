@@ -431,12 +431,26 @@ fn docblock_fits_native(docblock: Option<&TypeMetadata>, native: Option<&TUnion>
         || union_comparator::is_contained(codebase, &docblock.type_union, native)
 }
 
+fn own_type<'meta>(
+    effective: Option<&'meta TypeMetadata>,
+    native: Option<&'meta TypeMetadata>,
+) -> Option<&'meta TypeMetadata> {
+    effective.filter(|metadata| !metadata.inferred).or(native)
+}
+
+fn own_return_type(method: &FunctionLikeMetadata) -> Option<&TypeMetadata> {
+    own_type(method.return_type_metadata.as_ref(), method.return_type_declaration_metadata.as_ref())
+}
+
+fn own_parameter_type(parameter: &FunctionLikeParameterMetadata) -> Option<&TypeMetadata> {
+    own_type(parameter.get_type_metadata(), parameter.get_type_declaration_metadata())
+}
+
 fn has_docblock_types(method: &FunctionLikeMetadata) -> bool {
-    method.return_type_metadata.as_ref().is_some_and(|metadata| metadata.from_docblock)
-        || method
-            .parameters
-            .iter()
-            .any(|parameter| parameter.get_type_metadata().is_some_and(|metadata| metadata.from_docblock))
+    std::iter::once(own_return_type(method))
+        .chain(method.parameters.iter().map(own_parameter_type))
+        .flatten()
+        .any(|metadata| metadata.from_docblock)
 }
 
 fn documents_same_signature(
@@ -470,9 +484,9 @@ fn documents_same_signature(
 
     first.parameters.len() == second.parameters.len()
         && first.parameters.iter().zip(&second.parameters).all(|(first_parameter, second_parameter)| {
-            same(first_parameter.get_type_metadata(), second_parameter.get_type_metadata())
+            same(own_parameter_type(first_parameter), own_parameter_type(second_parameter))
         })
-        && same(first.return_type_metadata.as_ref(), second.return_type_metadata.as_ref())
+        && same(own_return_type(first), own_return_type(second))
 }
 
 fn localize<'union>(

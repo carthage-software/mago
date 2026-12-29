@@ -6325,6 +6325,64 @@ mod tests {
         assert_matches_full(&service, &db, "global constant changed");
     }
 
+    #[test]
+    fn issue_3257() {
+        let finder = "<?php interface Finder {
+            /**
+             * @param string $id
+             * @return int|null
+             */
+            public function find($id);
+        }";
+        let base = "<?php abstract class Base implements Finder {
+            /** {@inheritdoc} */
+            public function find($id) { return null; }
+        }";
+        let partly_documented_base = "<?php abstract class Base implements Finder {
+            /**
+             * {@inheritdoc}
+             * @return int|null
+             */
+            public function find($id) { return null; }
+        }";
+        let items = "<?php class Items extends Base implements Manager {
+            /** {@inheritdoc} */
+            public function find($id) { return strlen($id); }
+        }";
+        for base in [base, partly_documented_base] {
+            for manager_type in ["int", "int|null"] {
+                let manager = format!(
+                    "<?php interface Manager {{
+                        /**
+                         * @param string $id
+                         * @return {manager_type}
+                         */
+                        public function find($id);
+                    }}"
+                );
+                let mut database = make_database(vec![
+                    ("src/Finder.php", finder),
+                    ("src/Manager.php", &manager),
+                    ("src/Base.php", base),
+                    ("src/Items.php", items),
+                ]);
+                let mut service = make_watch_service(&database);
+                service.analyze().unwrap();
+
+                for edited in [
+                    format!("{items} /* edited */"),
+                    items.replace("return strlen", "$length = 1; return strlen"),
+                    items.replace("}\n        }", "}\n public function other(): int { return 1; } }"),
+                ] {
+                    database.update(FileId::new(b"src/Items.php"), Cow::Owned(edited.clone().into_bytes()));
+                    service.update_database(database.read_only());
+                    service.analyze_incremental(None).unwrap();
+                    assert_matches_full(&service, &database, &format!("{manager_type}, {base}, {edited}"));
+                }
+            }
+        }
+    }
+
     /// Enum case added/removed.
     #[test]
     fn test_watch_enum_case_added_removed() {
