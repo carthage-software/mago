@@ -5038,11 +5038,9 @@ fn check_trait_use_adaptations<A>(
 
 fn returns_static(method: &FunctionLikeMetadata) -> bool {
     [&method.return_type_metadata, &method.return_type_declaration_metadata].into_iter().flatten().any(|return_type| {
-        return_type
-            .type_union
-            .types
-            .iter()
-            .any(|atomic| matches!(atomic, TAtomic::Object(TObject::Named(named_object)) if named_object.is_static))
+        return_type.type_union.any_child_node(|node| {
+            matches!(node, TypeRef::Atomic(TAtomic::Object(TObject::Named(named_object))) if named_object.is_static)
+        })
     })
 }
 
