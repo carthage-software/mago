@@ -7244,6 +7244,8 @@ function handle_input() {
 <p>You can specify which functions or extensions should be disallowed through the
 <code>functions</code> or <code>extensions</code> options. This helps enforce coding standards,
 security restrictions, or the usage of preferred alternatives.</p>
+<p>The language constructs <code>exit</code>, <code>die</code>, <code>print</code> and <code>eval</code> can be listed in <code>functions</code>
+too. <code>exit</code> and <code>die</code> are separate entries: list both to disallow both.</p>
 <p>Each entry can be a simple string or an object with <code>name</code>, an optional <code>help</code>,
 and an optional <code>level</code> that supersedes the top-level <code>level</code> for that entry:</p>
 <pre><code class="language-toml">functions = [

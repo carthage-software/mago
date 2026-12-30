@@ -988,6 +988,7 @@ final class FileMetrics implements AfterFileAnalysisHook
 <li>the final merged <code>SymbolReferences</code> graph.</li>
 </ul>
 <p>This is the right place for project-wide checks such as unused framework declarations or type-coverage summaries. It may report new issues, but cannot retroactively alter types inferred during file analysis.</p>
+<p>The language server runs these hooks again once edits stop for a second. Until then, it keeps their last issues and moves them along with the text.</p>
 <h2 id="shared-lifecycle-services">Shared lifecycle services</h2>
 <p>Before-, after-file, targeted-analysis, and after-analysis contexts extend <code>LifecycleContext</code>:</p>
 <table><thead><tr><th style="text-align: left">Member</th><th style="text-align: left">Purpose</th></tr></thead><tbody>
