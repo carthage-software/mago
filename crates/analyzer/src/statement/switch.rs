@@ -56,6 +56,7 @@ use crate::formula::negate_or_synthesize;
 use crate::reconciler::reconcile_keyed_types;
 use crate::resolver::function::get_builtin_get_class_or_gettype_call;
 use crate::statement::analyze_statements;
+use crate::utils::expression::get_cleared_members;
 use crate::utils::expression::get_expression_id;
 use crate::utils::expression::get_root_expression_id;
 use crate::utils::misc::check_for_paradox;
@@ -92,6 +93,8 @@ where
     possibly_redefined_variables: Option<WordMap<Rc<TUnion>>>,
     unset_variables: Option<WordSet>,
     possibly_unset_variables: WordSet,
+    forgotten_members: WordSet,
+    members_changed_by_conditions: WordSet,
     leftover_statement_groups: Vec<(Vec<Statement<'arena>>, bool)>,
     leftover_case_equality_expression: Option<Expression<'arena>>,
     has_fallthrough: bool,
@@ -129,6 +132,8 @@ where
             possibly_redefined_variables: None,
             unset_variables: None,
             possibly_unset_variables: WordSet::default(),
+            forgotten_members: WordSet::default(),
+            members_changed_by_conditions: WordSet::default(),
             leftover_statement_groups: vec![],
             leftover_case_equality_expression: None,
             has_fallthrough: false,
@@ -309,7 +314,7 @@ where
                 self.new_assigned_variable_ids.extend(new_locals.keys().map(|variable_id| (*variable_id, offset)));
                 self.block_context.locals.extend(new_locals);
             } else {
-                for (var_id, var_type) in new_locals {
+                for (var_id, var_type) in new_locals.into_iter().filter(|(var_id, _)| !var_id.is_access_path()) {
                     let mut var_type = Rc::unwrap_or_clone(var_type);
                     var_type.set_possibly_undefined(true, None);
                     self.block_context.locals.insert(var_id, Rc::new(var_type));
@@ -337,7 +342,7 @@ where
                     var_id,
                     combine_union_types_rc(&var_type, &context_type, self.context.codebase, CombinerOptions::default()),
                 );
-            } else {
+            } else if !var_id.is_access_path() {
                 let mut var_type = Rc::unwrap_or_clone(var_type);
                 var_type.set_possibly_undefined(true, None);
                 self.block_context.locals.insert(var_id, Rc::new(var_type));
@@ -354,6 +359,8 @@ where
                 self.block_context.possibly_undefined_variable_ids.insert(variable_id);
             }
         }
+
+        self.block_context.forget_members(self.context, self.forgotten_members);
 
         self.artifacts.fully_matched_switch_offsets.insert(switch.start_position().offset);
         self.block_context.assigned_variable_ids.extend(self.new_assigned_variable_ids);
@@ -514,6 +521,9 @@ where
                 condition_context = Some(negated_context);
             }
 
+            let locals_before_conditions = (reads_variables || !previous_empty_cases.is_empty())
+                .then(|| condition_context.as_ref().unwrap_or(&*self.block_context).locals.clone());
+            let mut changed_members = Vec::new();
             let mut has_non_duplicate_empty_case = false;
             for previous_empty_case in previous_empty_cases {
                 let previous_context = condition_context.as_mut().unwrap_or(&mut *self.block_context);
@@ -540,10 +550,24 @@ where
                 condition_assigned_variables =
                     copy_condition_assignments(original_block_context, &condition_context, &mut case_block_context);
                 copy_condition_assignments(original_block_context, &condition_context, self.block_context);
+                if let Some(locals_before_conditions) = &locals_before_conditions {
+                    changed_members = get_cleared_members(locals_before_conditions, &condition_context.locals);
+                }
             } else {
                 case_condition.analyze(self.context, self.block_context, self.artifacts)?;
                 condition_assigned_variables =
                     copy_condition_assignments(original_block_context, self.block_context, &mut case_block_context);
+                if let Some(locals_before_conditions) = &locals_before_conditions {
+                    changed_members = get_cleared_members(locals_before_conditions, &self.block_context.locals);
+                }
+            }
+
+            if !changed_members.is_empty() {
+                self.negated_clauses
+                    .retain(|clause| !clause.possibilities.keys().any(|id| changed_members.contains(id)));
+                self.block_context.forget_members(self.context, changed_members.iter().copied());
+                self.running_else_context.forget_members(self.context, changed_members.iter().copied());
+                self.members_changed_by_conditions.extend(changed_members);
             }
 
             let has_alternate_entry = self.has_reachable_fallthrough || has_non_duplicate_empty_case;
@@ -707,6 +731,12 @@ where
             });
         }
 
+        if !self.members_changed_by_conditions.is_empty() {
+            let changed_members = &self.members_changed_by_conditions;
+            case_block_context.locals.retain(|id, _| !changed_members.contains(id));
+            entry_clauses.retain(|clause| !clause.possibilities.keys().any(|id| changed_members.contains(id)));
+        }
+
         case_block_context.clauses = if case_clauses.is_empty() {
             entry_clauses
         } else if let Some(case_condition) = switch_case.expression() {
@@ -867,6 +897,12 @@ where
 
         inherit_branch_context_properties(self.context, self.block_context, &case_block_context);
 
+        if let Some(members) = &case_scope.members_at_every_break {
+            self.forgotten_members.extend(
+                self.block_context.locals.keys().filter(|id| id.is_access_path() && !members.contains(*id)).copied(),
+            );
+        }
+
         if let Some(break_vars) = &case_scope.break_vars {
             if let Some(ref mut possibly_redefined_var_ids) = self.possibly_redefined_variables {
                 for (var_id, var_type) in break_vars {
@@ -1012,6 +1048,7 @@ where
         let case_redefined_vars =
             case_block_context.get_redefined_locals(&original_block_context.locals, false, &mut removed_var_ids);
 
+        self.forgotten_members.extend(removed_var_ids.iter().copied().filter(|id| id.is_access_path()));
         removed_var_ids.retain(|id| {
             !id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
                 && self.block_context.locals.contains_key(id)

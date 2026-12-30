@@ -63,6 +63,23 @@ function through_leaving_else_if(Box $box, int $number): Item
     return $box->get();
 }
 
+function through_leaving_case(Box $box, int $number): Item
+{
+    if ($box->get() === null) { return new Item(); }
+    switch ($number) { case 1: $box->reset(); return new Item(); case 2: echo 2; break; default: echo 3; }
+    return $box->get();
+}
+
+/** @param list<int> $numbers */
+function through_quiet_loop(Box $box, array $numbers): Item
+{
+    if ($box->get() === null) { return new Item(); }
+    $sum = 0;
+    foreach ($numbers as $number) { if ($number === 1) { continue; } if ($number === 5) { break; } $sum += $number; }
+    echo $sum;
+    return $box->get();
+}
+
 /** @param list<int> $numbers */
 function inside_quiet_loop(Box $box, array $numbers): Item
 {
@@ -99,6 +116,13 @@ function of_each_target(array $boxes): Item
 {
     foreach ($boxes as $box) { if ($box->get() === null) { continue; } return $box->get(); }
     return new Item();
+}
+
+function through_while(Box $box, int $count): Item
+{
+    if ($box->get() === null) { return new Item(); }
+    while ($count > 0) { $count--; if ($count === 3) { break; } }
+    return $box->get();
 }
 
 function element_of_a_remembered_result_may_be_missing(Bag $bag, string $id, bool $flag): int

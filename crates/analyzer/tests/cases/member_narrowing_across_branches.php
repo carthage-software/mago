@@ -47,6 +47,20 @@ function through_elseif(Session $s, int $x): int
     return $s->closed ? 1 : 2;
 }
 
+function through_switch(Session $s, int $x): int
+{
+    if ($s->closed) { return 0; }
+    switch ($x) { case 1: echo 1; break; case 2: $s->close(); break; default: echo 3; }
+    return $s->closed ? 1 : 2;
+}
+
+function through_match(Session $s, int $x): int
+{
+    if ($s->closed) { return 0; }
+    $y = match ($x) { 1 => true, 2 => $s->close(), default => false };
+    return $s->closed ? 1 : 2;
+}
+
 function through_ternary(Session $s, bool $x): int
 {
     if ($s->closed) { return 0; }
@@ -143,6 +157,14 @@ function through_for_continue_same_object(Session $s, int $n): int
     return $c;
 }
 
+/** @param list<int> $xs */
+function through_foreach_after_break(Session $s, array $xs): int
+{
+    if ($s->closed) { return 0; }
+    foreach ($xs as $x) { if ($x === 1) { $s->close(); break; } }
+    return $s->closed ? 1 : 2;
+}
+
 /** @param list<Session> $xs */
 function through_foreach_target(array $xs): int
 {
@@ -207,6 +229,43 @@ function through_and_else(Session $s, bool $x): int
     return 3;
 }
 
+function through_switch_if(Session $s, int $x): int
+{
+    if ($s->closed) { return 0; }
+    switch ($x) { case 1: $s->close(); break; }
+    if ($s->closed) { return 1; }
+    return 3;
+}
+
+function through_switch_fallthrough(Session $s, int $x): int
+{
+    if ($s->closed) { return 0; }
+    switch ($x) { case 1: $s->close(); case 2: if ($s->closed) { return 1; } }
+    return 3;
+}
+
+function through_match_cond(Session $s, int $x): int
+{
+    if ($s->closed) { return 0; }
+    return match (true) { $x === 1 && $s->close() => 1, $s->closed => 4, default => 5 };
+}
+
+function through_while_break(Session $s, int $n): int
+{
+    if ($s->closed) { return 0; }
+    while ($n > 0) { $n--; if ($n === 3) { $s->close(); break; } }
+    if ($s->closed) { return 1; }
+    return 3;
+}
+
+function through_while_true_break(Session $s, int $n): int
+{
+    if ($s->closed) { return 0; }
+    while (true) { $n--; if ($n === 3) { $s->close(); break; } }
+    if ($s->closed) { return 1; }
+    return 3;
+}
+
 function through_for_post(Session $s, int $n): int
 {
     if ($s->closed) { return 0; }
@@ -240,6 +299,22 @@ function through_nested_continue_two(Session $s, array $xs): int
     return $c;
 }
 
+/** @param list<int> $xs */
+function through_nested_break_two(Session $s, array $xs): int
+{
+    if ($s->closed) { return 0; }
+    foreach ($xs as $x) { foreach ($xs as $y) { if ($y === $x) { $s->close(); break 2; } } }
+    return $s->closed ? 1 : 2;
+}
+
+/** @param list<int> $xs */
+function through_break_in_switch(Session $s, array $xs): int
+{
+    if ($s->closed) { return 0; }
+    foreach ($xs as $x) { switch ($x) { case 1: $s->close(); break 2; default: echo 1; } }
+    return $s->closed ? 1 : 2;
+}
+
 function through_do_while_condition(Session $s): int
 {
     if ($s->closed) { return 0; }
@@ -255,10 +330,34 @@ function through_ternary_if(Session $s, bool $x): int
     return 3;
 }
 
+function through_match_if(Session $s, int $x): int
+{
+    if ($s->closed) { return 0; }
+    $y = match ($x) { 1 => true, 2 => $s->close(), default => false };
+    if ($s->closed) { return 1; }
+    return 3;
+}
+
 function through_reassign_if(Session $s, Session $t, bool $x): int
 {
     if ($s->closed) { return 0; }
     if ($x) { $s = $t; }
+    if ($s->closed) { return 1; }
+    return 3;
+}
+
+function through_reassign_switch(Session $s, Session $t, int $x): int
+{
+    if ($s->closed) { return 0; }
+    switch ($x) { case 1: $s = $t; break; }
+    if ($s->closed) { return 1; }
+    return 3;
+}
+
+function through_reassign_match(Session $s, Session $t, int $x): int
+{
+    if ($s->closed) { return 0; }
+    $y = match ($x) { 1 => $s = $t, default => 1 };
     if ($s->closed) { return 1; }
     return 3;
 }
@@ -280,6 +379,15 @@ function through_reassign_loop(Session $s, array $ts): int
     return 3;
 }
 
+/** @param list<Session> $ts */
+function through_reassign_break(Session $s, array $ts): int
+{
+    if ($s->closed) { return 0; }
+    foreach ($ts as $t) { if ($t !== $s) { $s = $t; break; } }
+    if ($s->closed) { return 1; }
+    return 3;
+}
+
 function through_coalesce_if(Session $s, ?bool $x): int
 {
     if ($s->closed) { return 0; }
@@ -292,6 +400,22 @@ function through_elvis_if(Session $s, bool $x): int
 {
     if ($s->closed) { return 0; }
     $y = $x ?: $s->close();
+    if ($s->closed) { return 1; }
+    return 3;
+}
+
+function through_match_condition(Session $s, int $x): int
+{
+    if ($s->closed) { return 0; }
+    $y = match (true) { $x === 1, $s->close() => 1, default => 2 };
+    if ($s->closed) { return 1; }
+    return 3;
+}
+
+function through_switch_condition(Session $s, int $x): int
+{
+    if ($s->closed) { return 0; }
+    switch (true) { case $x === 1: echo 1; break; case $s->close(): echo 2; break; }
     if ($s->closed) { return 1; }
     return 3;
 }
@@ -311,8 +435,36 @@ function through_or_both(Session $s): int
     return 3;
 }
 
+function through_switch_condition_body(Session $s, int $x): int
+{
+    if ($s->closed) { return 0; }
+    switch (true) { case $x === 1: echo 1; break; case $s->close(): if ($s->closed) { return 1; } break; }
+    return 3;
+}
+
+function through_switch_later_case(Session $s, int $x): int
+{
+    if ($s->closed) { return 0; }
+    switch (true) { case $x === 1: echo 1; break; case $s->close(): break; default: if ($s->closed) { return 1; } }
+    return 3;
+}
+
+function through_switch_condition_first(Session $s, int $x): int
+{
+    if ($s->closed) { return 0; }
+    switch ($x) { case $s->close() ? 1 : 2: if ($s->closed) { return 1; } }
+    if ($s->closed) { return 1; }
+    return 3;
+}
+
 function through_and_both(Session $s): int
 {
     if (!$s->closed && $s->close()) { if ($s->closed) { return 1; } }
     return 3;
+}
+
+function through_match_later_condition(Session $s, int $x): int
+{
+    if ($s->closed) { return 0; }
+    return match (true) { $x === 1 => 1, $s->close() => $s->closed ? 6 : 7, $s->closed => 4, default => 5 };
 }

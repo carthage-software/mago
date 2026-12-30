@@ -165,6 +165,7 @@ pub(super) fn record_break<A>(
         let mut removed_var_ids = WordSet::default();
         let redefined_vars =
             block_context.get_redefined_locals(&loop_scope.parent_context_variables, false, &mut removed_var_ids);
+        loop_scope.forgotten_at_breaks.extend(removed_var_ids.into_iter().filter(|var_id| var_id.is_access_path()));
 
         for var_id in loop_scope.parent_context_variables.keys() {
             if !redefined_vars.contains_key(var_id)

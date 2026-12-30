@@ -547,6 +547,8 @@ fn inherit_loop_block_context<'ctx, A>(
         }
     }
 
+    block_context.forget_members(context, loop_scope.forgotten_at_breaks);
+
     if can_leave_loop {
         block_context.variables_possibly_in_scope.extend(loop_block_context.variables_possibly_in_scope);
         block_context.possibly_assigned_variable_ids.extend(loop_block_context.possibly_assigned_variable_ids);
