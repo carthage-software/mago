@@ -123,6 +123,7 @@ pub struct BlockContext<'ctx> {
     pub break_types: Vec<BreakContext>,
     pub finally_scope: Option<Rc<RefCell<FinallyScope>>>,
     pub catch_scope: Option<Rc<RefCell<FinallyScope>>>,
+    pub forget_logs: Vec<Rc<RefCell<WordSet>>>,
     pub parent_conflicting_clause_variables: WordSet,
     pub loop_bounds: (u32, u32),
     pub if_body_context: Option<Rc<RefCell<Self>>>,
@@ -171,13 +172,6 @@ pub struct BlockContext<'ctx> {
     /// Key: method call expression id (e.g., "$statements->first()")
     /// Value: assertion set to apply to the method's return type
     pub active_method_call_assertions: WordMap<AssertionSet>,
-
-    /// Assertions inferred for repeated zero-argument method calls in the active branch.
-    pub stable_method_call_assertions: WordMap<AssertionSet>,
-
-    /// Zero-argument method calls known to be stable since the last potentially
-    /// mutating invocation.
-    pub stable_method_calls: WordSet,
 
     class_type_relations: WordMap<WordSet>,
 }
@@ -264,6 +258,7 @@ impl<'ctx> BlockContext<'ctx> {
             break_types: self.break_types,
             finally_scope: self.finally_scope,
             catch_scope: self.catch_scope,
+            forget_logs: self.forget_logs,
             parent_conflicting_clause_variables: self.parent_conflicting_clause_variables,
             loop_bounds: self.loop_bounds,
             if_body_context: None,
@@ -282,8 +277,6 @@ impl<'ctx> BlockContext<'ctx> {
             called_methods: self.called_methods,
             calls_parent_initializer: self.calls_parent_initializer,
             active_method_call_assertions: self.active_method_call_assertions,
-            stable_method_call_assertions: self.stable_method_call_assertions,
-            stable_method_calls: self.stable_method_calls,
             class_type_relations: self.class_type_relations,
         }
     }
@@ -337,6 +330,7 @@ impl<'ctx> BlockContext<'ctx> {
             break_types: Vec::new(),
             finally_scope: None,
             catch_scope: None,
+            forget_logs: Vec::new(),
             parent_conflicting_clause_variables: WordSet::default(),
             loop_bounds: (0, 0),
             if_body_context: None,
@@ -355,8 +349,6 @@ impl<'ctx> BlockContext<'ctx> {
             called_methods: HashSet::default(),
             calls_parent_initializer: None,
             active_method_call_assertions: WordMap::default(),
-            stable_method_call_assertions: WordMap::default(),
-            stable_method_calls: WordSet::default(),
             class_type_relations: WordMap::default(),
         }
     }
@@ -781,11 +773,38 @@ impl<'ctx> BlockContext<'ctx> {
         self.remove_access_paths_of(remove_var_id);
     }
 
+    pub(crate) fn forget_locals(&mut self, mut forgets: impl FnMut(Word, &mut Rc<TUnion>) -> bool) {
+        self.locals.retain(|variable_id, variable_type| {
+            let forgotten = forgets(*variable_id, variable_type);
+            if forgotten {
+                for log in &self.forget_logs {
+                    log.borrow_mut().insert(*variable_id);
+                }
+            }
+
+            !forgotten
+        });
+    }
+
+    pub(crate) fn forget_members<A>(
+        &mut self,
+        context: &mut Context<'ctx, '_, A>,
+        members: impl IntoIterator<Item = Word>,
+    ) where
+        A: Arena,
+    {
+        for member in members {
+            if self.locals.remove(&member).is_some() {
+                self.remove_variable_from_conflicting_clauses(context, member, None);
+            }
+        }
+    }
+
     pub(crate) fn remove_access_paths_of(&mut self, variable_id: Word) {
-        self.locals.retain(|var_id, _| {
-            !var_id.may_be_access_path()
-                || (!var_has_root(*var_id, variable_id)
-                    && !uses_variable_as_offset(var_id.as_bytes(), variable_id.as_bytes()))
+        self.forget_locals(|var_id, _| {
+            var_id.may_be_access_path()
+                && (var_has_root(var_id, variable_id)
+                    || uses_variable_as_offset(var_id.as_bytes(), variable_id.as_bytes()))
         });
         self.object_alias_sources
             .retain(|alias, source| !var_has_root(*alias, variable_id) && !var_has_root(*source, variable_id));

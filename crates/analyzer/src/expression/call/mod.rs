@@ -11,6 +11,7 @@ use mago_codex::ttype::TType;
 use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner::CombinerOptions;
+use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_null;
@@ -481,20 +482,13 @@ where
         }
     };
 
-    if method_call_is_stable
-        && let (Some(this_variable), Some(method_name)) = (this_variable, method_name_for_assertions)
-    {
-        block_context.stable_method_calls.insert(concat_word!(this_variable, "->", method_name, "()"));
+    let method_call_id = this_variable
+        .zip(method_name_for_assertions)
+        .map(|(this_variable, method_name)| concat_word!(this_variable, "->", method_name, "()"));
+    let mut resulting_type = apply_method_call_assertions(context, block_context, method_call_id, resulting_type);
+    if method_call_is_stable && let Some(method_call_id) = method_call_id {
+        resulting_type = remember_method_result(context, block_context, method_call_id, resulting_type);
     }
-
-    let resulting_type = apply_method_call_assertions(
-        context,
-        block_context,
-        this_variable.as_ref().map(Word::as_bytes),
-        method_name_for_assertions,
-        method_call_is_stable,
-        resulting_type,
-    );
 
     if resulting_type.is_never() && !block_context.flags.inside_loop() {
         artifacts.set_expression_type(&call_span, resulting_type);
@@ -516,61 +510,63 @@ where
 fn apply_method_call_assertions<'ctx, A>(
     context: &mut Context<'ctx, '_, A>,
     block_context: &BlockContext<'ctx>,
-    this_variable: Option<&[u8]>,
-    method_name: Option<Word>,
-    method_is_stable: bool,
+    method_call_id: Option<Word>,
     mut return_type: TUnion,
 ) -> TUnion
 where
     A: Arena,
 {
-    let Some(this_var) = this_variable else {
+    let Some(assertions) = method_call_id.and_then(|id| block_context.active_method_call_assertions.get(&id)) else {
         return return_type;
     };
 
-    let Some(method) = method_name else {
-        return return_type;
-    };
+    for clause in assertions {
+        let mut narrowed_type = None;
+        for assertion in clause {
+            let candidate = assertion_reconciler::reconcile(
+                context,
+                assertion,
+                Some(&return_type),
+                None,
+                block_context.flags.inside_loop(),
+                None,
+                false,
+                false,
+            );
 
-    if block_context.active_method_call_assertions.is_empty()
-        && (!method_is_stable || block_context.stable_method_call_assertions.is_empty())
-    {
-        return return_type;
-    }
-
-    let method_call_key = concat_word!(this_var, "->", method, "()");
-
-    let mut apply_assertions = |assertions: &AssertionSet| {
-        for clause in assertions {
-            let mut narrowed_type = None;
-            for assertion in clause {
-                let candidate = assertion_reconciler::reconcile(
-                    context,
-                    assertion,
-                    Some(&return_type),
-                    None,
-                    block_context.flags.inside_loop(),
-                    None,
-                    false,
-                    false,
-                );
-
-                narrowed_type = Some(add_optional_union_type(candidate, narrowed_type.as_ref(), context.codebase));
-            }
-
-            if let Some(narrowed_type) = narrowed_type {
-                return_type = narrowed_type;
-            }
+            narrowed_type = Some(add_optional_union_type(candidate, narrowed_type.as_ref(), context.codebase));
         }
-    };
 
-    if method_is_stable && let Some(assertions) = block_context.stable_method_call_assertions.get(&method_call_key) {
-        apply_assertions(assertions);
+        if let Some(narrowed_type) = narrowed_type {
+            return_type = narrowed_type;
+        }
     }
 
-    if let Some(assertions) = block_context.active_method_call_assertions.get(&method_call_key) {
-        apply_assertions(assertions);
+    return_type
+}
+
+fn remember_method_result<A>(
+    context: &Context<'_, '_, A>,
+    block_context: &mut BlockContext<'_>,
+    method_call_id: Word,
+    return_type: TUnion,
+) -> TUnion
+where
+    A: Arena,
+{
+    if let Some(known_type) = block_context.locals.get(&method_call_id)
+        && !known_type.possibly_undefined()
+    {
+        if **known_type == return_type {
+            return return_type;
+        }
+
+        if !union_comparator::is_contained(context.codebase, &return_type, known_type) {
+            return (**known_type).clone();
+        }
     }
+
+    block_context.locals.insert(method_call_id, Rc::new(return_type.clone()));
 
     return_type
 }

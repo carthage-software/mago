@@ -12,6 +12,7 @@ use mago_algebra::saturate_shared_clauses;
 use mago_bytes::BytesDisplay;
 use mago_codex::assertion::Assertion;
 use mago_codex::ttype::combine_union_types_rc;
+use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::get_bool;
 use mago_codex::ttype::get_false;
 use mago_codex::ttype::get_mixed;
@@ -46,6 +47,7 @@ use crate::utils::docblock::docblock_variant;
 use crate::utils::expression::expression_has_observable_side_effect;
 use crate::utils::expression::get_cleared_members;
 use crate::utils::expression::uses_variable_as_offset;
+use crate::utils::misc::unwrap_expression;
 use crate::utils::symbol_existence::extract_function_constant_existence;
 
 /// Merges variables assigned by a short-circuiting right-hand side back into the
@@ -90,14 +92,59 @@ fn merge_short_circuited_assignments<'ctx, A>(
 
 /// A call in the right operand may change the members the left operand narrowed: when it clears
 /// a property, element or static member, the narrowing no longer holds after the expression.
-fn forget_members_cleared_by_right_operand(
-    block_context: &mut BlockContext<'_>,
-    left_locals: &WordMap<Rc<TUnion>>,
-    right_locals: &WordMap<Rc<TUnion>>,
-) {
-    for cleared_member in get_cleared_members(left_locals, right_locals) {
-        block_context.locals.remove(&cleared_member);
+fn forget_members_cleared_by_right_operand<'ctx, A>(
+    context: &mut Context<'ctx, '_, A>,
+    block_context: &mut BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+    binary: &Binary<'_>,
+    left_block_context: &BlockContext<'ctx>,
+    right_block_context: &BlockContext<'ctx>,
+) where
+    A: Arena,
+{
+    let right_never_returns = right_block_context.flags.has_returned()
+        || artifacts.get_expression_type(binary.rhs).is_some_and(TUnion::is_never);
+    if right_never_returns && !block_context.flags.inside_try() {
+        return;
     }
+
+    let cleared_members = get_cleared_members(&left_block_context.locals, &right_block_context.locals);
+    if let Some(if_body_context) = &block_context.if_body_context {
+        if_body_context.borrow_mut().locals.retain(|variable_id, _| !cleared_members.contains(variable_id));
+    }
+
+    let mut changed_members: WordSet = cleared_members.iter().copied().collect();
+    for operand in [binary.lhs, binary.rhs] {
+        let span = unwrap_expression(operand).span();
+        if let Some(members) = artifacts.members_changed_by_right_operand.get(&(span.start_offset(), span.end_offset()))
+        {
+            changed_members
+                .extend(members.iter().filter(|member| !right_block_context.locals.contains_key(*member)).copied());
+        }
+    }
+
+    let binary_range = (binary.span().start_offset(), binary.span().end_offset());
+    if changed_members.is_empty() {
+        artifacts.members_changed_by_right_operand.remove(&binary_range);
+    } else {
+        artifacts.members_changed_by_right_operand.insert(binary_range, changed_members);
+    }
+
+    block_context.forget_members(context, cleared_members);
+
+    for (variable_id, right_type) in &right_block_context.locals {
+        if variable_id.is_access_path()
+            && let Some(known_type) = block_context.locals.get_mut(variable_id)
+            && known_type != right_type
+            && !union_comparator::is_contained(context.codebase, right_type, known_type)
+        {
+            *known_type =
+                combine_union_types_rc(known_type, right_type, context.codebase, context.settings.combiner_options());
+            block_context.remove_variable_from_conflicting_clauses(context, *variable_id, None);
+        }
+    }
+
+    reconciler::remember_method_results(context, block_context, right_block_context.locals.keys().copied());
 }
 
 fn get_short_circuit_branch_types<'ctx, A>(
@@ -554,21 +601,6 @@ where
         .parent_conflicting_clause_variables
         .extend(right_block_context.parent_conflicting_clause_variables.iter().copied());
 
-    let continuing_context = if !block_context.flags.inside_try()
-        && (right_block_context.flags.has_returned()
-            || artifacts.get_expression_type(binary.rhs).is_some_and(TUnion::is_never))
-    {
-        &left_block_context
-    } else {
-        &right_block_context
-    };
-
-    block_context.stable_method_calls.clone_from(&continuing_context.stable_method_calls);
-    block_context.stable_method_call_assertions.retain(|method_call, _| {
-        left_block_context.stable_method_call_assertions.contains_key(method_call)
-            && continuing_context.stable_method_call_assertions.contains_key(method_call)
-    });
-
     if let Some(if_body_context) = &block_context.if_body_context
         && !block_context.flags.inside_negation()
     {
@@ -586,10 +618,6 @@ where
             .assigned_variable_ids
             .extend(block_context.assigned_variable_ids.iter().map(|(k, v)| (*k, *v)));
         if_body_context_inner.reconciled_expression_clauses.extend(partitioned_clauses.1);
-        if_body_context_inner.stable_method_calls.clone_from(&block_context.stable_method_calls);
-        if_body_context_inner
-            .stable_method_call_assertions
-            .retain(|method_call, _| block_context.stable_method_call_assertions.contains_key(method_call));
     }
 
     block_context
@@ -611,7 +639,14 @@ where
         }
     }
 
-    forget_members_cleared_by_right_operand(block_context, &left_block_context.locals, &right_block_context.locals);
+    forget_members_cleared_by_right_operand(
+        context,
+        block_context,
+        artifacts,
+        binary,
+        &left_block_context,
+        &right_block_context,
+    );
 
     let has_right_assignments =
         right_assigned_var_ids.keys().any(|var_id| right_block_context.locals.contains_key(var_id));
@@ -1058,23 +1093,6 @@ where
         block_context.assigned_variable_ids.extend(right_block_context.assigned_variable_ids.clone());
     }
 
-    let continuing_context = if !block_context.flags.inside_try()
-        && (right_block_context.flags.has_returned()
-            || artifacts.get_expression_type(binary.rhs).is_some_and(TUnion::is_never))
-    {
-        &left_block_context
-    } else {
-        &right_block_context
-    };
-
-    block_context.stable_method_calls.clone_from(&continuing_context.stable_method_calls);
-    block_context.stable_method_call_assertions.retain(|method_call, assertions| {
-        continuing_context
-            .stable_method_call_assertions
-            .get(method_call)
-            .is_some_and(|current| assertions.iter().all(|clause| current.contains(clause)))
-    });
-
     if let Some(if_body_context) = &block_context.if_body_context {
         let mut if_body_context_inner = if_body_context.borrow_mut();
         for (var_id, right_type) in &right_block_context.locals {
@@ -1102,16 +1120,16 @@ where
         if_body_context_inner
             .assigned_variable_ids
             .extend(block_context.assigned_variable_ids.iter().map(|(k, v)| (*k, *v)));
-        if_body_context_inner.stable_method_calls.clone_from(&block_context.stable_method_calls);
-        if_body_context_inner.stable_method_call_assertions.retain(|method_call, assertions| {
-            block_context
-                .stable_method_call_assertions
-                .get(method_call)
-                .is_some_and(|current| assertions.iter().all(|clause| current.contains(clause)))
-        });
     }
 
-    forget_members_cleared_by_right_operand(block_context, &left_block_context.locals, &right_block_context.locals);
+    forget_members_cleared_by_right_operand(
+        context,
+        block_context,
+        artifacts,
+        binary,
+        &left_block_context,
+        &right_block_context,
+    );
 
     let has_right_assignments =
         right_assigned_var_ids.keys().any(|var_id| right_block_context.locals.contains_key(var_id));

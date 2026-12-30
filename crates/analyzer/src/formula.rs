@@ -1591,6 +1591,14 @@ where
                 formula_size_threshold,
             );
 
+            let condition_span = unwrap_expression(conditional).span();
+            if let Some(changed_members) = artifacts
+                .members_changed_by_right_operand
+                .get(&(condition_span.start_offset(), condition_span.end_offset()))
+            {
+                negated_clauses.retain(|clause| !clause.possibilities.keys().any(|id| changed_members.contains(id)));
+            }
+
             negated_clauses
         }
         None => match get_formula(

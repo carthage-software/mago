@@ -420,8 +420,6 @@ fn same_flow(left: &BlockContext<'_>, right: &BlockContext<'_>) -> bool {
         && left.called_methods == right.called_methods
         && left.calls_parent_initializer == right.calls_parent_initializer
         && same_named_assertions(&left.active_method_call_assertions, &right.active_method_call_assertions)
-        && same_named_assertions(&left.stable_method_call_assertions, &right.stable_method_call_assertions)
-        && left.stable_method_calls == right.stable_method_calls
         && left.finally_scope.is_none()
         && right.finally_scope.is_none()
         && left.if_body_context.is_none()

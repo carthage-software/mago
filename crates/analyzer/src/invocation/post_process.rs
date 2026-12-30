@@ -338,9 +338,7 @@ where
         false,
     );
 
-    block_context
-        .stable_method_calls
-        .extend(resolved_if_true_assertions.keys().filter(|variable| variable.as_bytes().ends_with(b"()")).copied());
+    reconciler::remember_method_results(context, block_context, resolved_if_true_assertions.keys().copied());
 
     for (variable, assertions) in resolved_if_true_assertions {
         artifacts.if_true_assertions.entry(range).or_default().entry(variable).or_default().extend(assertions);
@@ -358,9 +356,7 @@ where
         false,
     );
 
-    block_context
-        .stable_method_calls
-        .extend(resolved_if_false_assertions.keys().filter(|variable| variable.as_bytes().ends_with(b"()")).copied());
+    reconciler::remember_method_results(context, block_context, resolved_if_false_assertions.keys().copied());
 
     for (variable, assertions) in resolved_if_false_assertions {
         artifacts.if_false_assertions.entry(range).or_default().entry(variable).or_default().extend(assertions);
@@ -838,9 +834,7 @@ fn apply_assertion_to_call_context<'ctx, 'arena, A>(
         return;
     }
 
-    block_context
-        .stable_method_calls
-        .extend(type_assertions.keys().filter(|variable| variable.as_bytes().ends_with(b"()")).copied());
+    reconciler::remember_method_results(context, block_context, type_assertions.keys().copied());
 
     let referenced_variable_ids: WordSet = type_assertions.keys().copied().collect();
     let mut changed_variable_ids: WordSet = WordSet::default();
@@ -1460,16 +1454,11 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
             && !counts_with_side_effects
     });
 
-    if !preserves_stable_method_results {
-        if preserves_property_narrowings {
-            forget_method_call_results(block_context);
-        } else {
-            block_context.stable_method_call_assertions.clear();
-            block_context.stable_method_calls.clear();
-        }
-    }
-
     if preserves_property_narrowings {
+        if !preserves_stable_method_results {
+            forget_method_call_results(block_context);
+        }
+
         return;
     }
 
@@ -1597,9 +1586,9 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
     });
 
     let mut resource_ids = WordSet::default();
-    block_context.locals.retain(|var_id, current_type| {
-        if references_method_call_key(*var_id) {
-            return false;
+    block_context.forget_locals(|var_id, current_type| {
+        if references_method_call_key(var_id) {
+            return true;
         }
 
         if suspends_fiber
@@ -1608,7 +1597,7 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
                 .iter()
                 .any(|atomic| matches!(atomic, TAtomic::Resource(resource) if resource.is_open()))
         {
-            resource_ids.insert(*var_id);
+            resource_ids.insert(var_id);
             let mut widened = (**current_type).clone();
             for atomic in widened.types.to_mut() {
                 if let TAtomic::Resource(resource) = atomic
@@ -1620,26 +1609,26 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
             *current_type = Rc::new(widened);
         }
 
-        if clears_this && clears_this_narrowing(*var_id) {
-            return false;
-        }
-        if call_may_write_static_property(*var_id) {
-            return false;
-        }
-        if keeps_superglobals {
+        if clears_this && clears_this_narrowing(var_id) {
             return true;
         }
-        if is_superglobal_index_key(*var_id) {
+        if call_may_write_static_property(var_id) {
+            return true;
+        }
+        if keeps_superglobals {
             return false;
+        }
+        if is_superglobal_index_key(var_id) {
+            return true;
         }
         if is_superglobal_name(var_id.as_bytes()) {
-            if let Some(declared) = crate::common::global::get_global_variable_type(*var_id) {
+            if let Some(declared) = crate::common::global::get_global_variable_type(var_id) {
                 *current_type = declared;
-                return true;
+                return false;
             }
-            return false;
+            return true;
         }
-        true
+        false
     });
 
     let retains_clause = |clause: &Rc<Clause>| {
@@ -1790,7 +1779,7 @@ fn clear_object_property_narrowings<'ctx, 'arena, A>(
         is_descendant_of_any(var_id, &escaped_roots)
     };
 
-    block_context.locals.retain(|var_id, _| !should_wipe(*var_id));
+    block_context.forget_locals(|var_id, _| should_wipe(var_id));
 
     block_context.clauses.retain(|clause| clause.wedge || !clause.possibilities.keys().copied().any(should_wipe));
     block_context
@@ -1844,17 +1833,15 @@ fn array_has_string_keys(atomic: &TAtomic) -> bool {
 }
 
 pub(crate) fn forget_method_call_results(block_context: &mut BlockContext<'_>) {
-    block_context.stable_method_call_assertions.clear();
-    block_context.stable_method_calls.clear();
     let references_method_call =
         |clause: &Rc<Clause>| clause.possibilities.keys().copied().any(references_method_call_key);
-    block_context.locals.retain(|key, _| !references_method_call_key(*key));
+    block_context.forget_locals(|key, _| references_method_call_key(key));
     block_context.clauses.retain(|clause| !references_method_call(clause));
     block_context.reconciled_expression_clauses.retain(|clause| !references_method_call(clause));
     block_context.retain_valid_class_type_relations();
 }
 
-fn references_method_call_key(key: Word) -> bool {
+pub(crate) fn references_method_call_key(key: Word) -> bool {
     if !key.may_be_access_path() {
         return false;
     }
@@ -2128,7 +2115,11 @@ where
                 let mut new_variable_possibilities: AssertionSet = vec![];
                 let mut resolved_or_clause: Disjunction<Assertion> = Vec::new();
 
-                let asserted_type = match block_context.locals.get(&assertion_variable) {
+                let known_type = block_context
+                    .locals
+                    .get(&assertion_variable)
+                    .filter(|_| !assertion_variable.as_bytes().ends_with(b"()"));
+                let asserted_type = match known_type {
                     Some(local) if local.possibly_undefined() => assertion_expression
                         .and_then(|expression| artifacts.get_expression_type(expression))
                         .or(Some(local)),

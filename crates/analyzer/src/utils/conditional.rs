@@ -30,6 +30,7 @@ use crate::context::utils::merge_older_assignments;
 use crate::context::utils::merge_older_ids;
 use crate::error::AnalysisError;
 use crate::reconciler::reconcile_keyed_types;
+use crate::reconciler::remember_method_results;
 use crate::utils::docblock::docblock_variant;
 use crate::utils::expression::get_cleared_members;
 
@@ -148,17 +149,9 @@ where
 
         for target_context in [&mut post_if_context, &mut *externally_applied_context] {
             // A call in the rest of the condition may clear a member the definitely evaluated part narrowed.
-            for cleared_member in get_cleared_members(&target_context.locals, &if_conditional_context.locals) {
-                target_context.locals.remove(&cleared_member);
-            }
-
-            target_context.stable_method_calls.clone_from(&if_conditional_context.stable_method_calls);
-            target_context.stable_method_call_assertions.retain(|method_call, assertions| {
-                if_conditional_context
-                    .stable_method_call_assertions
-                    .get(method_call)
-                    .is_some_and(|current| assertions.iter().all(|clause| current.contains(clause)))
-            });
+            let cleared_members = get_cleared_members(&target_context.locals, &if_conditional_context.locals);
+            target_context.forget_members(context, cleared_members);
+            remember_method_results(context, target_context, if_conditional_context.locals.keys().copied());
         }
 
         for variable_id in if_conditional_context.assigned_variable_ids.keys() {
@@ -198,6 +191,7 @@ where
             ref_cell.into_inner()
         };
         if_body_context.if_body_context = tmp_if_body_context_nested;
+        remember_method_results(context, &mut if_body_context, if_conditional_context.locals.keys().copied());
         if_body_context
             .definitely_initialized_properties
             .extend(externally_applied_context.definitely_initialized_properties.iter().copied());

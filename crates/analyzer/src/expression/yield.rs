@@ -34,6 +34,7 @@ use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::invocation::arguments::holds_closure;
 use crate::invocation::arguments::register_closure_hints;
+use crate::invocation::post_process::forget_method_call_results;
 use crate::resolver::property::localize_property_type;
 use crate::utils::expected_type::infer_for_expected_type;
 use crate::utils::get_type_diff;
@@ -65,8 +66,7 @@ fn forget_this_while_suspended<A>(context: &Context<'_, '_, A>, block_context: &
 where
     A: Arena,
 {
-    block_context.stable_method_call_assertions.clear();
-    block_context.stable_method_calls.clear();
+    forget_method_call_results(block_context);
     block_context.forget_bound_globals();
 
     let Some(class_metadata) = block_context.scope.get_class_like() else {
@@ -88,7 +88,7 @@ where
                 .is_some_and(MetadataFlags::keeps_its_value)
     };
 
-    block_context.locals.retain(|variable_id, _| !forgets(*variable_id));
+    block_context.forget_locals(|variable_id, _| forgets(variable_id));
     let retains = |clause: &Rc<Clause>| clause.wedge || !clause.possibilities.keys().copied().any(forgets);
     block_context.clauses.retain(retains);
     block_context.reconciled_expression_clauses.retain(retains);

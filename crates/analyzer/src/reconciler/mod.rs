@@ -179,10 +179,6 @@ pub fn reconcile_keyed_types<'ctx, A>(
 
         let key_str = key.as_bytes();
         if key_str.ends_with(b"()") && !block_context.locals.contains_key(key) {
-            if block_context.stable_method_calls.contains(key) {
-                block_context.stable_method_call_assertions.entry(*key).or_default().extend(new_type_parts.clone());
-            }
-
             continue;
         }
 
@@ -300,6 +296,7 @@ pub fn reconcile_keyed_types<'ctx, A>(
                 // An offset or property read from its parent here may carry the parent's narrowing
                 // that this very assertion implied (`!empty($q['a'])` narrows `$q` to have `'a'`).
                 let mut report_this_assertion = can_report_issues
+                    && !key_str.ends_with(b"()")
                     && new_type_part_parts.len() == 1
                     && (did_type_exist || !matches!(assertion, Assertion::IsIsset | Assertion::IsEqualIsset))
                     && referenced_var_ids.contains(key)
@@ -1851,6 +1848,72 @@ where
     block_context.locals.get(&base_key_atom).map(|t| (**t).clone())
 }
 
+pub(crate) fn remember_method_results<A>(
+    context: &Context<'_, '_, A>,
+    block_context: &mut BlockContext<'_>,
+    method_call_ids: impl Iterator<Item = Word>,
+) where
+    A: Arena,
+{
+    for method_call_id in method_call_ids.filter(|id| id.may_be_access_path() && id.as_bytes().ends_with(b"()")) {
+        if !block_context.locals.contains_key(&method_call_id) {
+            let known_locals = block_context.locals.clone();
+            let result_type = get_value_for_key(
+                context,
+                method_call_id,
+                block_context,
+                &AssertionMap::default(),
+                false,
+                false,
+                false,
+                false,
+                false,
+                &mut false,
+            );
+
+            block_context.locals = known_locals;
+            if let Some(result_type) = result_type {
+                block_context.locals.insert(method_call_id, Rc::new(result_type));
+            }
+        }
+    }
+}
+
+fn get_method_result_type<A>(
+    context: &Context<'_, '_, A>,
+    class_name: Word,
+    type_parameters: &[TUnion],
+    method_name: &[u8],
+) -> Option<TUnion>
+where
+    A: Arena,
+{
+    let class_metadata = context.codebase.get_class_like(class_name.as_bytes())?;
+    let declaring_class = context.codebase.get_declaring_method_class(class_name.as_bytes(), method_name)?;
+    let declaring_class = context.codebase.get_class_like(declaring_class.as_bytes())?;
+    let method = context.codebase.get_method(declaring_class.name.as_bytes(), method_name)?;
+    if !method.flags.is_pure() && !method.flags.is_mutation_free() {
+        return None;
+    }
+
+    let mut result_type = method.return_type_metadata.as_ref()?.type_union.clone();
+    expander::expand_union(
+        context.codebase,
+        &mut result_type,
+        &TypeExpansionOptions {
+            self_class: Some(declaring_class.name),
+            static_class_type: StaticClassType::Name(class_name),
+            ..Default::default()
+        },
+    );
+
+    if !type_parameters.is_empty() && !declaring_class.template_types.is_empty() {
+        result_type = localize_property_type(context, &result_type, type_parameters, class_metadata, declaring_class);
+    }
+
+    Some(result_type)
+}
+
 fn get_property_type<A>(
     context: &Context<'_, '_, A>,
     classlike_name: Word,
@@ -1862,6 +1925,10 @@ fn get_property_type<A>(
 where
     A: Arena,
 {
+    if let Some(method_name) = property_name_str.strip_suffix(b"()") {
+        return get_method_result_type(context, classlike_name, type_parameters, method_name);
+    }
+
     // Add `$` prefix
     let property_name = concat_word!(b"$", property_name_str);
 

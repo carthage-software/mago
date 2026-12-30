@@ -68,6 +68,8 @@ use crate::formula::get_formula;
 use crate::formula::negate_or_synthesize;
 use crate::invocation::arguments::holds_closure;
 use crate::invocation::arguments::register_closure_hints;
+use crate::invocation::post_process::forget_method_call_results;
+use crate::invocation::post_process::references_method_call_key;
 use crate::resolver::function::is_builtin_function_call;
 use crate::utils::docblock::check_docblock_type_incompatibility;
 use crate::utils::docblock::get_type_from_var_docblock;
@@ -709,19 +711,16 @@ pub(crate) fn forget_stable_method_results(block_context: &mut BlockContext<'_>,
         let belongs_to_root =
             |key: &Word| key.as_bytes().strip_prefix(root.as_bytes()).is_some_and(|suffix| suffix.starts_with(b"->"));
 
-        block_context.stable_method_call_assertions.retain(|key, _| !belongs_to_root(key));
-        block_context.stable_method_calls.retain(|key| !belongs_to_root(key));
+        if !matches!(target_expression, Expression::Variable(_))
+            && !block_context.locals.get(&root).is_some_and(|root_type| root_type.is_array())
+        {
+            block_context.forget_locals(|key, _| references_method_call_key(key) && belongs_to_root(&key));
+        }
+
         block_context.clauses.retain(|clause| !clause.possibilities.keys().any(belongs_to_root));
         block_context.reconciled_expression_clauses.retain(|clause| !clause.possibilities.keys().any(belongs_to_root));
     } else if !matches!(target_expression, Expression::Variable(_)) {
-        block_context.stable_method_call_assertions.clear();
-        block_context.stable_method_calls.clear();
-        block_context.clauses.retain(|clause| {
-            !clause.possibilities.keys().any(|key| memchr::memmem::find(key.as_bytes(), b"()").is_some())
-        });
-        block_context.reconciled_expression_clauses.retain(|clause| {
-            !clause.possibilities.keys().any(|key| memchr::memmem::find(key.as_bytes(), b"()").is_some())
-        });
+        forget_method_call_results(block_context);
     }
 }
 
@@ -1123,7 +1122,7 @@ pub fn analyze_assignment_to_variable<'ctx, 'arena, A>(
         );
     }
 
-    block_context.locals.retain(|var_id, _| !var_references_dynamic(*var_id, variable_id));
+    block_context.forget_locals(|var_id, _| var_references_dynamic(var_id, variable_id));
     block_context.derived_local_sources.remove(&variable_id);
     block_context.possibly_undefined_variable_ids.remove(&variable_id);
     block_context.class_string_sources.retain(|holder, source| {
