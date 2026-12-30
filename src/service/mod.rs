@@ -321,6 +321,10 @@ pub struct BaselineIssueProcessor {
     pub issue_processor: IssueProcessor,
 }
 
+/// What `IssueProcessor::apply_fixes` counted, in the order it documents, and
+/// the files it changed.
+type FixCounts = (usize, usize, usize, usize, usize, Vec<FileId>);
+
 impl IssueProcessor {
     /// Processes issues by either reporting them or applying fixes.
     ///
@@ -567,7 +571,7 @@ impl IssueProcessor {
         orchestrator: &Orchestrator<'_>,
         database: &mut Database<'_>,
         issues: IssueCollection,
-    ) -> Result<(usize, usize, usize, usize, usize, Vec<FileId>), Error> {
+    ) -> Result<FixCounts, Error> {
         let read_database = Arc::new(database.read_only());
         let change_log = ChangeLog::new();
 
