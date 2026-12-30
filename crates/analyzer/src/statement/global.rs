@@ -42,6 +42,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Global<'arena> {
 
         for variable in &self.variables {
             if let Some(var_id) = get_variable_id(variable) {
+                block_context.remove_variable(var_id, true, context);
                 block_context.locals.insert(Word::from(var_id), Rc::new(get_mixed()));
             }
         }
@@ -90,10 +91,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Global<'arena> {
 
             block_context.references_to_external_scope.insert(var_id_atom);
 
-            if block_context.references_in_scope.contains_key(&var_id_atom) {
-                block_context.decrement_reference_count(var_id_atom.as_bytes());
-                block_context.references_in_scope.remove(&var_id_atom);
-            }
+            block_context.detach_reference(var_id_atom);
         }
 
         Ok(())

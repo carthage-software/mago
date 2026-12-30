@@ -2,8 +2,6 @@ use std::hash::Hash;
 use std::hash::Hasher;
 
 use mago_names::ResolvedNames;
-use mago_span::HasSpan;
-use mago_syntax::comments::docblock::PrecedingDocblocks;
 use mago_syntax::cst::AnonymousClass;
 use mago_syntax::cst::Class;
 use mago_syntax::cst::ClassLikeConstant;
@@ -35,6 +33,7 @@ use mago_syntax::cst::TraitUseSpecification;
 
 use crate::FingerprintOptions;
 use crate::Fingerprintable;
+use crate::fingerprint_docblocks;
 use crate::modifier::fingerprint_modifiers;
 
 impl Fingerprintable for AnonymousClass<'_> {
@@ -198,6 +197,7 @@ impl Fingerprintable for ClassLikeConstant<'_> {
     where
         H: Hasher,
     {
+        fingerprint_docblocks(self, hasher, opts);
         "class_const".hash(hasher);
         for attribute_list in &self.attribute_lists {
             attribute_list.fingerprint_with_hasher(hasher, names, opts);
@@ -220,6 +220,7 @@ impl Fingerprintable for Property<'_> {
     where
         H: Hasher,
     {
+        fingerprint_docblocks(self, hasher, opts);
         match self {
             Property::Plain(plain) => {
                 "property_plain".hash(hasher);
@@ -368,6 +369,7 @@ impl Fingerprintable for EnumCase<'_> {
     where
         H: Hasher,
     {
+        fingerprint_docblocks(self, hasher, opts);
         "enum_case".hash(hasher);
         for attribute_list in &self.attribute_lists {
             attribute_list.fingerprint_with_hasher(hasher, names, opts);
@@ -403,13 +405,7 @@ impl Fingerprintable for Method<'_> {
     where
         H: Hasher,
     {
-        if let Some(trivia) = opts.trivia_context {
-            for t in PrecedingDocblocks::new(trivia, self.span().start.offset)
-                .important_only(opts.important_comment_patterns)
-            {
-                t.value.hash(hasher);
-            }
-        }
+        fingerprint_docblocks(self, hasher, opts);
         "method".hash(hasher);
         for attribute_list in &self.attribute_lists {
             attribute_list.fingerprint_with_hasher(hasher, names, opts);
@@ -453,13 +449,7 @@ impl Fingerprintable for Class<'_> {
     where
         H: Hasher,
     {
-        if let Some(trivia) = opts.trivia_context {
-            for t in PrecedingDocblocks::new(trivia, self.span().start.offset)
-                .important_only(opts.important_comment_patterns)
-            {
-                t.value.hash(hasher);
-            }
-        }
+        fingerprint_docblocks(self, hasher, opts);
         "class".hash(hasher);
         for attribute_list in &self.attribute_lists {
             attribute_list.fingerprint_with_hasher(hasher, names, opts);
@@ -481,13 +471,7 @@ impl Fingerprintable for Interface<'_> {
     where
         H: Hasher,
     {
-        if let Some(trivia) = opts.trivia_context {
-            for t in PrecedingDocblocks::new(trivia, self.span().start.offset)
-                .important_only(opts.important_comment_patterns)
-            {
-                t.value.hash(hasher);
-            }
-        }
+        fingerprint_docblocks(self, hasher, opts);
         "interface".hash(hasher);
         for attribute_list in &self.attribute_lists {
             attribute_list.fingerprint_with_hasher(hasher, names, opts);
@@ -506,13 +490,7 @@ impl Fingerprintable for Trait<'_> {
     where
         H: Hasher,
     {
-        if let Some(trivia) = opts.trivia_context {
-            for t in PrecedingDocblocks::new(trivia, self.span().start.offset)
-                .important_only(opts.important_comment_patterns)
-            {
-                t.value.hash(hasher);
-            }
-        }
+        fingerprint_docblocks(self, hasher, opts);
         "trait".hash(hasher);
         for attribute_list in &self.attribute_lists {
             attribute_list.fingerprint_with_hasher(hasher, names, opts);
@@ -530,13 +508,7 @@ impl Fingerprintable for Enum<'_> {
     where
         H: Hasher,
     {
-        if let Some(trivia) = opts.trivia_context {
-            for t in PrecedingDocblocks::new(trivia, self.span().start.offset)
-                .important_only(opts.important_comment_patterns)
-            {
-                t.value.hash(hasher);
-            }
-        }
+        fingerprint_docblocks(self, hasher, opts);
         "enum".hash(hasher);
         for attribute_list in &self.attribute_lists {
             attribute_list.fingerprint_with_hasher(hasher, names, opts);

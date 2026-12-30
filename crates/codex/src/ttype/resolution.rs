@@ -2,7 +2,9 @@ use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::WordSet;
 
+use crate::metadata::class_like::TemplateTypes;
 use crate::ttype::template::GenericTemplate;
+use crate::ttype::union::TUnion;
 
 /// Holds contextual information necessary for resolving generic template types (`@template`).
 ///
@@ -21,6 +23,9 @@ pub struct TypeResolutionContext {
     /// Imported type aliases (from @import-type tags).
     /// Maps local alias name to (source class FQCN, original type name).
     imported_type_aliases: WordMap<(Word, Word)>,
+
+    #[cfg_attr(feature = "serde", serde(default))]
+    local_type_aliases: WordMap<(TemplateTypes, TUnion)>,
 }
 
 /// Provides a default, empty type resolution context.
@@ -38,6 +43,7 @@ impl TypeResolutionContext {
             template_definitions: WordMap::default(),
             type_aliases: WordSet::default(),
             imported_type_aliases: WordMap::default(),
+            local_type_aliases: WordMap::default(),
         }
     }
 
@@ -45,7 +51,7 @@ impl TypeResolutionContext {
     #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.template_definitions.is_empty() && self.type_aliases.is_empty() && self.imported_type_aliases.is_empty()
+        self.template_definitions.is_empty() && !self.has_type_aliases()
     }
 
     /// Adds a template type definition (e.g., from an `@template T of Constraint` tag).
@@ -75,7 +81,7 @@ impl TypeResolutionContext {
     #[inline]
     #[must_use]
     pub fn has_type_aliases(&self) -> bool {
-        !self.type_aliases.is_empty() || !self.imported_type_aliases.is_empty()
+        !self.type_aliases.is_empty() || !self.imported_type_aliases.is_empty() || !self.local_type_aliases.is_empty()
     }
 
     /// Looks up the constraints for a specific template parameter defined in this context.
@@ -149,6 +155,24 @@ impl TypeResolutionContext {
     pub fn with_imported_type_alias(mut self, local_name: Word, source_class: Word, original_name: Word) -> Self {
         self.imported_type_aliases.insert(local_name, (source_class, original_name));
         self
+    }
+
+    #[must_use]
+    pub fn with_local_type_alias(mut self, name: Word, templates: TemplateTypes, type_union: TUnion) -> Self {
+        self.local_type_aliases.insert(name, (templates, type_union));
+        self
+    }
+
+    #[must_use]
+    pub fn with_type_aliases_of(mut self, enclosing: &TypeResolutionContext) -> Self {
+        self.local_type_aliases.extend(enclosing.local_type_aliases.iter().map(|(name, alias)| (*name, alias.clone())));
+        self.imported_type_aliases.extend(enclosing.imported_type_aliases.iter().map(|(name, alias)| (*name, *alias)));
+        self
+    }
+
+    #[must_use]
+    pub fn get_local_type_alias(&self, name: Word) -> Option<&(TemplateTypes, TUnion)> {
+        self.local_type_aliases.get(&name)
     }
 
     /// Looks up an imported type alias in this context.

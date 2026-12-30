@@ -8,6 +8,8 @@ nav_section = "实用方案"
 
 VS Code 目前还没有官方的 Mago 扩展,因此本方案通过 [Custom Local Formatters](https://marketplace.visualstudio.com/items?itemName=jkillian.custom-local-formatters) 扩展把 Mago 接进来。
 
+本方案只涉及格式化。如需诊断、补全和导航,请参见实验性的[语言服务器](/tools/language-server/)。
+
 ## 前置条件
 
 - 已安装 Mago。如果还没有,请参阅 [安装指南](/guide/installation/)。

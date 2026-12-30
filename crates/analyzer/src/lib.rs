@@ -557,6 +557,46 @@ namespace App {
         .run();
     }
 
+    #[test]
+    fn missing_requirement_messages_name_the_declared_class_likes() {
+        TestCase::new(
+            "missing_requirement_messages_name_the_declared_class_likes",
+            "<?php
+
+class BaseThing {}
+
+interface ShinyThing {}
+
+/**
+ * @require-extends BaseThing
+ * @require-implements ShinyThing
+ */
+trait NeedsBase {}
+
+final class Uses
+{
+    use NeedsBase;
+}
+
+/** @require-implements ShinyThing */
+abstract class NeedsShine {}
+
+final class Shined extends NeedsShine {}
+",
+        )
+        .expect_issues(vec![
+            IssueCode::MissingRequiredInterface,
+            IssueCode::MissingRequiredParent,
+            IssueCode::MissingRequiredInterface,
+        ])
+        .expect_messages(vec![
+            "Class `Uses` must implement required interface `ShinyThing`",
+            "Class `Uses` must extend required class `BaseThing`",
+            "Class `Shined` must implement required interface `ShinyThing`",
+        ])
+        .run();
+    }
+
     #[macro_export]
     macro_rules! test_analysis {
         (name = $test_name:ident, code = $code_str:expr $(,)?) => {

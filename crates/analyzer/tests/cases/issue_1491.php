@@ -48,7 +48,7 @@ function four(int $n): void
         $n++;
     }
 
-    if (!$n) { // @mago-expect analysis:impossible-condition
+    if (!$n) { // @mago-expect analysis:docblock-type-contradiction
         echo 'nothing';
     }
 }

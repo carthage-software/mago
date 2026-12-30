@@ -25,6 +25,7 @@ use mago_analyzer::external::FileAnalysisSnapshot;
 use mago_analyzer::plugin::PluginRegistry;
 use mago_analyzer::settings::Settings;
 use mago_codex::diff::CodebaseDiff;
+use mago_codex::differ::compute_file_diff;
 use mago_codex::metadata::CodebaseEntryKeys;
 use mago_codex::metadata::CodebaseEntrySpans;
 use mago_codex::metadata::CodebaseMetadata;
@@ -37,14 +38,17 @@ use mago_codex::signature_builder;
 use mago_collector::DeferredPragmas;
 use mago_database::DatabaseReader;
 use mago_database::ReadDatabase;
+use mago_database::file::File;
 use mago_database::file::FileId;
 use mago_database::file::FileType;
 use mago_names::resolver::NameResolver;
 use mago_reporting::Issue;
 use mago_reporting::IssueCollection;
 use mago_semantics::SemanticsChecker;
+use mago_span::Span;
 use mago_syntax::parser::parse_file_with_settings;
 use mago_syntax::settings::ParserSettings;
+use mago_word::Word;
 use mago_word::WordSet;
 
 use crate::error::OrchestratorError;
@@ -210,6 +214,12 @@ impl IncrementalAnalysisService {
             self.editor_files.clear();
             self.analysis_snapshots.clear();
         }
+    }
+
+    /// Replaces the analyzer plugins. The next run analyzes everything again.
+    pub fn set_plugin_registry(&mut self, plugin_registry: Arc<PluginRegistry>) {
+        self.plugin_registry = plugin_registry;
+        self.needs_full_rebuild |= self.initialized;
     }
 
     /// Enables editor data capture. Enabling it after analysis rebuilds data on the next run.
@@ -769,40 +779,58 @@ impl IncrementalAnalysisService {
         let parser_settings = self.parser_settings;
         let php_version = self.settings.version;
         let codebase_scan_plan = self.codebase_scan_plan.clone();
-        let scanned_files: Vec<(FileId, CodebaseMetadata, Option<CodebaseScanFile>)> = changed_files
-            .into_par_iter()
-            .map_init(LocalArena::new, |arena, file| {
-                let program = parse_file_with_settings(arena, file, parser_settings);
-                if program.has_errors() {
-                    tracing::warn!(
-                        "Encountered {} parsing error(s) in '{}'. Codebase analysis may be incomplete.",
-                        program.errors.len(),
-                        mago_bytes::BytesDisplay(&file.name),
+        let scan_files = |files: Vec<&Arc<File>>| {
+            files
+                .into_par_iter()
+                .map_init(LocalArena::new, |arena, file| {
+                    let program = parse_file_with_settings(arena, file, parser_settings);
+                    if program.has_errors() {
+                        tracing::warn!(
+                            "Encountered {} parsing error(s) in '{}'. Codebase analysis may be incomplete.",
+                            program.errors.len(),
+                            mago_bytes::BytesDisplay(&file.name),
+                        );
+                    }
+
+                    let resolver = NameResolver::new(arena);
+                    let resolved_names = resolver.resolve(program);
+                    let mut metadata = scan_program(arena, file, program, &resolved_names, php_version);
+                    metadata.set_file_signature(
+                        file.id,
+                        signature_builder::build_file_signature(file, program, &resolved_names),
                     );
-                }
+                    if file.file_type.is_patch() {
+                        metadata.convert_partial_to_patch();
+                    }
+                    let codebase_scan = codebase_scan_plan
+                        .as_deref()
+                        .map(|plan| plan.capture(file, program, &resolved_names))
+                        .transpose()?
+                        .flatten();
 
-                let resolver = NameResolver::new(arena);
-                let resolved_names = resolver.resolve(program);
-                let mut metadata = scan_program(arena, file, program, &resolved_names, php_version);
-                metadata.set_file_signature(
-                    file.id,
-                    signature_builder::build_file_signature(file, program, &resolved_names),
-                );
-                if file.file_type.is_patch() {
-                    metadata.convert_partial_to_patch();
-                }
-                let codebase_scan = codebase_scan_plan
-                    .as_deref()
-                    .map(|plan| plan.capture(file, program, &resolved_names))
-                    .transpose()?
-                    .flatten();
+                    arena.reset();
 
-                arena.reset();
+                    Ok((file.id, metadata, codebase_scan))
+                })
+                .collect::<Result<Vec<_>, mago_analyzer::external::ExternalAnalyzerError>>()
+                .map_err(mago_analyzer::error::AnalysisError::from)
+        };
 
-                Ok((file.id, metadata, codebase_scan))
-            })
-            .collect::<Result<Vec<_>, mago_analyzer::external::ExternalAnalyzerError>>()
-            .map_err(mago_analyzer::error::AnalysisError::from)?;
+        let mut scanned_files: Vec<(FileId, CodebaseMetadata, Option<CodebaseScanFile>)> = scan_files(changed_files)?;
+
+        // Metadata keeps the links and the inherited types it was populated with, and only a new scan clears them.
+        let stale_files = self.files_with_stale_metadata(&source_files, &current_file_ids, &scanned_files);
+        if !stale_files.is_empty() {
+            if stale_files.iter().any(|file| file.file_type == FileType::Vendored)
+                && source_files.iter().any(|file| file.file_type.is_patch())
+            {
+                return Ok(None);
+            }
+
+            let stale_ids: HashSet<FileId> = stale_files.iter().map(|file| file.id).collect();
+            unchanged_file_ids.retain(|id| !stale_ids.contains(id));
+            scanned_files.extend(scan_files(stale_files)?);
+        }
 
         // A patch whose content actually changed requires rebuilding the merged codebase from
         // scratch. Patches that were force-rescanned due to a vendor change (same hash) go
@@ -905,18 +933,30 @@ impl IncrementalAnalysisService {
         // Which methods a class calls on `$this` decides whether a descendant's protected method is used, which
         // properties a trait accesses on `$this` decides whether a property of a class that uses it is used, and
         // neither is re-checked for an edit inside a method body.
-        let this_calls_changed = new_file_scans.iter().any(|(_, metadata)| {
+        let decides_unused_member = new_file_scans.iter().any(|(_, metadata)| {
             metadata.class_likes.iter().any(|(name, class_like)| {
                 self.codebase.class_likes.get(name).is_some_and(|previous| {
-                    previous.methods_called_on_this != class_like.methods_called_on_this
-                        || previous.properties_accessed_on_this != class_like.properties_accessed_on_this
+                    let methods: Vec<_> = previous
+                        .methods_called_on_this
+                        .symmetric_difference(&class_like.methods_called_on_this)
+                        .copied()
+                        .collect();
+                    let properties: Vec<_> = previous
+                        .properties_accessed_on_this
+                        .symmetric_difference(&class_like.properties_accessed_on_this)
+                        .copied()
+                        .collect();
+
+                    self.declares_inherited_member(*name, &methods, &properties)
                 })
             })
         });
 
-        if this_calls_changed {
+        if decides_unused_member {
             return Ok(None);
         }
+
+        self.follow_moved_declarations(&new_file_scans);
 
         let body_only = diff.get_changed().is_empty() && deleted_count == 0;
         let mut changed_symbols = HashSet::default();
@@ -1038,6 +1078,9 @@ impl IncrementalAnalysisService {
 
             return Ok(None);
         };
+
+        // A scanned class has lost what it inherited, even when its own signature is unchanged.
+        merged_codebase.safe_symbols.retain(|name| !changed_class_like_names.contains(name));
 
         // Ensure classes that depend on changed class_likes are not marked safe.
         // This handles cases where reference graph edges were lost (e.g., a parent
@@ -1177,6 +1220,102 @@ impl IncrementalAnalysisService {
         )))
     }
 
+    /// Moves what other files know about the place of a declaration along with it: their editor data, the
+    /// notes of their issues, and the constants that classes inherit. An edit that only moves a declaration
+    /// changes no signature, so nothing else updates them.
+    fn follow_moved_declarations(&mut self, new_file_scans: &[(FileId, CodebaseMetadata)]) {
+        // Where each declaration started before the edit and where it starts now.
+        let mut starts: HashMap<FileId, Vec<(u32, u32)>> = HashMap::default();
+        let mut follow = |old: Option<Span>, new: Option<Span>| {
+            if let (Some(old), Some(new)) = (old, new)
+                && old.file_id == new.file_id
+            {
+                starts.entry(old.file_id).or_default().push((old.start.offset, new.start.offset));
+            }
+        };
+        for (_, metadata) in new_file_scans {
+            for (id, function) in &metadata.function_likes {
+                let Some(old) = self.codebase.function_likes.get(id) else { continue };
+                follow(Some(old.span), Some(function.span));
+                follow(old.name_span, function.name_span);
+                for (old, parameter) in old.parameters.iter().zip(&function.parameters) {
+                    follow(Some(old.span), Some(parameter.span));
+                    follow(Some(old.name_span), Some(parameter.name_span));
+                }
+            }
+            for (name, constant) in &metadata.constants {
+                follow(self.codebase.constants.get(name).map(|old| old.span), Some(constant.span));
+            }
+            for (name, class) in &metadata.class_likes {
+                let Some(old) = self.codebase.class_likes.get(name) else { continue };
+                follow(Some(old.span), Some(class.span));
+                follow(old.name_span, class.name_span);
+                for (properties, old) in
+                    [(&class.properties, &old.properties), (&class.magic_properties, &old.magic_properties)]
+                {
+                    for (name, property) in properties {
+                        let Some(old) = old.get(name) else { continue };
+                        follow(old.span, property.span);
+                        follow(old.name_span, property.name_span);
+                    }
+                }
+                for (name, case) in &class.enum_cases {
+                    follow(old.enum_cases.get(name).map(|old| old.name_span), Some(case.name_span));
+                }
+                for (name, constant) in &class.constants {
+                    let declared = old.constants.get(name).filter(|constant| old.span.contains(&constant.span));
+                    follow(declared.map(|old| old.span), Some(constant.span));
+                }
+            }
+        }
+        starts.retain(|_, starts| starts.iter().any(|(old, new)| old != new));
+        if starts.is_empty() {
+            return;
+        }
+
+        for starts in starts.values_mut() {
+            starts.sort_unstable();
+        }
+        let is_stale = |span: &Span| starts.contains_key(&span.file_id);
+        let follow = |span: &mut Span| {
+            let Some(starts) = starts.get(&span.file_id) else { return };
+            let next = starts.partition_point(|(old, _)| *old <= span.start.offset);
+            if let Some((old, new)) = next.checked_sub(1).map(|index| starts[index]) {
+                span.start.offset = span.start.offset - old + new;
+                span.end.offset = span.end.offset - old + new;
+            }
+        };
+
+        let mut inherited = HashSet::default();
+        for class in new_file_scans.iter().flat_map(|(_, metadata)| metadata.class_likes.values()) {
+            let heirs = self.codebase.all_class_like_descendants.get(&class.name).into_iter().flatten();
+            inherited.extend(heirs.flat_map(|heir| class.constants.keys().map(|name| (*heir, *name))));
+        }
+        for (heir, name) in inherited {
+            let heir = self.codebase.class_likes.get_mut(&heir);
+            if let Some(constant) = heir.and_then(|heir| heir.constants.get_mut(&name)) {
+                follow(&mut constant.span);
+            }
+        }
+        self.editor_files.par_iter_mut().filter(|(file_id, _)| !starts.contains_key(file_id)).for_each(|(_, data)| {
+            let methods = data.methods.iter().filter_map(|row| row.declaration.as_ref());
+            if !methods.chain(data.members.iter().filter_map(|row| row.declaration.as_ref())).any(is_stale) {
+                return;
+            }
+            let data = Arc::make_mut(data);
+            data.methods.iter_mut().filter_map(|row| row.declaration.as_mut()).for_each(follow);
+            data.members.iter_mut().filter_map(|row| row.declaration.as_mut()).for_each(follow);
+        });
+        self.file_states.par_iter_mut().filter(|(file_id, _)| !starts.contains_key(file_id)).for_each(|(_, state)| {
+            for issues in [&mut state.unreconciled_analysis_issues, &mut state.codebase_issues] {
+                if issues.iter().flat_map(|issue| &issue.annotations).any(|note| is_stale(&note.span)) {
+                    let issues = Arc::make_mut(issues).iter_mut();
+                    issues.flat_map(|issue| &mut issue.annotations).for_each(|note| follow(&mut note.span));
+                }
+            }
+        });
+    }
+
     /// Applies the output of a selective analysis to the cached per-file state.
     #[allow(clippy::too_many_arguments)]
     fn finish_selective_analysis(
@@ -1294,22 +1433,114 @@ impl IncrementalAnalysisService {
         })
     }
 
+    fn files_of_descendants(&self, name: Word) -> impl Iterator<Item = FileId> + '_ {
+        self.codebase
+            .all_class_like_descendants
+            .get(&name)
+            .into_iter()
+            .flatten()
+            .filter_map(|descendant| Some(self.codebase.class_likes.get(descendant)?.span.file_id))
+    }
+
+    /// The unchanged files whose metadata may be out of date after the scanned files changed: they declare a class
+    /// that inherits from a changed one, or name a symbol that no scanned file declares anymore, as a file does that
+    /// declares the same symbol and that the removed declaration hid.
+    fn files_with_stale_metadata<'files>(
+        &self,
+        source_files: &'files [Arc<File>],
+        current_file_ids: &HashSet<FileId>,
+        scanned_files: &[(FileId, CodebaseMetadata, Option<CodebaseScanFile>)],
+    ) -> Vec<&'files Arc<File>> {
+        let scanned: HashSet<FileId> = scanned_files.iter().map(|(id, ..)| *id).collect();
+        let mut classes = WordSet::default();
+        let mut functions = WordSet::default();
+        let mut constants = WordSet::default();
+        let is_replaced = |id: &FileId| scanned.contains(id) || !current_file_ids.contains(id);
+        for (_, state) in self.file_states.iter().filter(|(id, _)| is_replaced(id)) {
+            let keys = &state.entry_keys;
+            classes.extend(&keys.class_like_names);
+            functions
+                .extend(keys.function_like_keys.iter().filter(|(owner, _)| owner.is_empty()).map(|(_, name)| name));
+            constants.extend(&keys.constant_names);
+        }
+
+        // An anonymous class or a closure is named by its position, and no other file can name it.
+        let is_named = |name: &Word| !name.as_bytes().iter().any(|byte| matches!(byte, b':' | b'@' | b'{'));
+        for (_, metadata, _) in scanned_files {
+            classes.retain(|name| !metadata.class_likes.contains_key(name));
+            functions.retain(|name| !metadata.function_likes.contains_key(&(mago_word::empty_word(), *name)));
+            constants.retain(|name| !metadata.constants.contains_key(name));
+        }
+        classes.retain(is_named);
+        functions.retain(is_named);
+
+        let mut descendants: HashSet<FileId> = HashSet::default();
+        for (id, metadata, _) in scanned_files {
+            let new_signature = metadata.file_signatures.get(id);
+            let diff = compute_file_diff(*id, self.codebase.get_file_signature(id), new_signature);
+            descendants.extend(
+                diff.get_changed()
+                    .iter()
+                    .filter(|key| key.1.is_empty())
+                    .flat_map(|key| self.files_of_descendants(key.0)),
+            );
+        }
+        descendants.extend(classes.iter().flat_map(|name| self.files_of_descendants(*name)));
+        if descendants.is_empty() && classes.is_empty() && functions.is_empty() && constants.is_empty() {
+            return Vec::new();
+        }
+
+        let original_class_name = |name: &Word| self.codebase.class_likes.get(name).map(|class| class.original_name);
+        let original_function_name = |name: &Word| {
+            let key = (mago_word::empty_word(), *name);
+            self.codebase.function_likes.get(&key).map(|function| function.original_name)
+        };
+        let finders: Vec<_> = classes
+            .iter()
+            .map(|name| original_class_name(name).unwrap_or(*name))
+            .chain(functions.iter().map(|name| original_function_name(name).unwrap_or(*name)))
+            .chain(constants.iter().copied())
+            .map(|name| {
+                let short = name.as_bytes().rsplit(|byte| *byte == b'\\').next().unwrap_or_default();
+                memchr::memmem::Finder::new(short).into_owned()
+            })
+            .collect();
+
+        source_files
+            .par_iter()
+            .filter(|file| !scanned.contains(&file.id))
+            .filter(|file| {
+                descendants.contains(&file.id) || finders.iter().any(|finder| finder.find(&file.contents).is_some())
+            })
+            .collect()
+    }
+
+    /// Whether a class that extends or uses `ancestor` declares one of `methods` or `properties`.
+    fn declares_inherited_member(&self, ancestor: Word, methods: &[Word], properties: &[Word]) -> bool {
+        if methods.is_empty() && properties.is_empty() {
+            return false;
+        }
+
+        self.codebase.class_likes.values().any(|class_like| {
+            (methods.iter().any(|name| class_like.methods.contains(name))
+                || properties.iter().any(|name| class_like.properties.contains_key(name)))
+                && (class_like.all_parent_classes.contains(&ancestor)
+                    || class_like.used_traits.contains(&ancestor)
+                    || class_like.all_parent_classes.iter().any(|parent| {
+                        self.codebase
+                            .class_likes
+                            .get(parent)
+                            .is_some_and(|parent| parent.used_traits.contains(&ancestor))
+                    }))
+        })
+    }
+
     fn file_has_other_reference_owner(&self, file_id: FileId) -> bool {
-        self.file_states.get(&file_id).is_some_and(|state| {
-            state
-                .entry_keys
-                .class_like_names
+        self.codebase.get_file_signature(&file_id).is_some_and(|signature| {
+            signature
+                .ast_nodes
                 .iter()
-                .chain(&state.entry_keys.constant_names)
-                .chain(
-                    state
-                        .entry_keys
-                        .function_like_keys
-                        .iter()
-                        .filter(|(owner, _)| owner.is_empty())
-                        .map(|(_, name)| name),
-                )
-                .any(|&name| Self::reference_origin_has_other_owner(&self.codebase, name, file_id))
+                .any(|node| Self::reference_origin_has_other_owner(&self.codebase, node.name, file_id))
         })
     }
 
@@ -1531,9 +1762,9 @@ impl IncrementalAnalysisService {
         let snapshot_ns = AtomicU64::new(0);
         #[cfg(not(target_arch = "wasm32"))]
         let snapshot_count = AtomicU64::new(0);
+        plugin_registry.prepare_external_analyzer().map_err(mago_analyzer::error::AnalysisError::from)?;
         let external_session =
             self.plugin_registry.create_external_analysis_session(self.database.files()).map(Arc::new);
-        plugin_registry.prepare_external_analyzer().map_err(mago_analyzer::error::AnalysisError::from)?;
         let after_file = plugin_registry
             .has_external_after_file_analysis_hooks()
             .map_err(mago_analyzer::error::AnalysisError::from)?;
@@ -2107,6 +2338,295 @@ mod tests {
             db.update(base_id, Cow::Owned(source.as_bytes().to_vec()));
             service.update_database(db.read_only());
             assert_eq!(reports_unused_method(&service.analyze_incremental(Some(&[base_id])).unwrap().issues), unused);
+        }
+    }
+
+    #[test]
+    fn test_signature_edit_keeps_the_types_that_other_classes_in_the_file_inherit() {
+        let source =
+            "<?php\ninterface Contract { /** @return iterable<int, string> */ public function all(): iterable; }\n
+            final class Kept implements Contract { public function all(): iterable { return ['a']; } }\n
+            final class Edited { public function run(): int { return 1; } }\n
+            function first(Kept $kept): string { foreach ($kept->all() as $value) { return $value; } return ''; }\n";
+        let (contract, rest) = source.split_once("\n\n").unwrap();
+        let rest = format!("<?php\n{rest}");
+        let mut db = make_database(vec![("src/contract.php", contract), ("src/classes.php", &rest)]);
+        let mut service = make_watch_service(&db);
+        service.analyze().unwrap();
+
+        let id = FileId::new(b"src/classes.php");
+        db.update(id, Cow::Owned(rest.replace("run(): int", "run(): float").into_bytes()));
+        service.update_database(db.read_only());
+        service.analyze_incremental(Some(&[id])).unwrap();
+        assert_matches_full(&service, &db, "signature edit next to an inheriting class");
+    }
+
+    #[test]
+    fn test_descendants_drop_the_docblock_types_that_their_ancestor_stops_declaring() {
+        let contract = "<?php\ninterface Contract { /** @param list<int> $keys\n @return iterable<int, string> */ public function all(array $keys): iterable; }\n";
+        let parent =
+            "<?php\nabstract class Base implements Contract { /** @var list<int> */ public array $ids = []; }\n";
+        let child = "<?php\nfinal class Child extends Base { public array $ids = [1];\n public function all(array $keys): iterable { foreach ($keys as $key) { yield $key => 'a'; } } }\n
+            function first(Child $child): string { foreach ($child->all($child->ids) as $value) { return $value; } return ''; }\n";
+        let mut db = make_database(vec![("src/a.php", contract), ("src/b.php", parent), ("src/c.php", child)]);
+        let mut service = make_watch_service(&db);
+        service.analyze().unwrap();
+
+        for (name, source, from, to) in [
+            ("src/a.php", contract, "function all", "function everything"),
+            ("src/a.php", contract, "@return iterable<int, string>", ""),
+            ("src/a.php", contract, "@param list<int> $keys", ""),
+            ("src/b.php", parent, "$ids", "$names"),
+            ("src/b.php", parent, "@var list<int>", ""),
+            ("src/b.php", parent, "implements Contract", ""),
+        ] {
+            let id = FileId::new(name.as_bytes());
+            for (step, edit) in [("edited", source.replace(from, to)), ("restored", source.to_string())] {
+                db.update(id, Cow::Owned(edit.into_bytes()));
+                service.update_database(db.read_only());
+                service.analyze_incremental(Some(&[id])).unwrap();
+                assert_matches_full(&service, &db, &format!("{name}: `{from}` {step}"));
+            }
+        }
+    }
+
+    #[test]
+    fn test_docblock_and_import_edits_reach_the_files_that_use_the_declaration() {
+        let library = "<?php\nnamespace Lib;\nuse Lib\\One\\Item;\n
+            /** @var list<int> */\nconst IDS = [1];\n
+            /** @return Item */\nfunction item(): object { return new Item(); }\n
+            abstract class Model {\n
+                /** @var list<int> */\npublic const array KEYS = [1];\n
+                /** @var list<int> */\npublic array $ids = [1];\n
+                public function __construct(\n/** @var list<int> */\npublic array $promoted = [1]) {}\n
+                /** @return Item */\npublic function item(): object { return new Item(); }\n
+            }\n
+            enum Kind { /** @deprecated */\ncase Old;\n case New; }\n";
+        let items = "<?php\nnamespace Lib\\One { final class Item { public int $value = 1; } }\n
+            namespace Lib\\Two { final class Item { public string $value = ''; } }\n";
+        let consumer = "<?php\nnamespace App;\nuse Lib\\Kind;\nuse Lib\\Model;\n
+            function takes(int $value): int { return $value; }\n
+            function run(Model $model): void {\n
+                foreach ($model->ids as $id) { takes($id); }\n
+                foreach ($model->promoted as $id) { takes($id); }\n
+                foreach (Model::KEYS as $id) { takes($id); }\n
+                foreach (\\Lib\\IDS as $id) { takes($id); }\n
+                takes($model->item()->value);\n
+                takes(\\Lib\\item()->value);\n
+                echo Kind::Old->name;\n
+            }\n";
+        let mut db = make_database(vec![("src/lib.php", library), ("src/items.php", items), ("src/app.php", consumer)]);
+        let mut service = make_watch_service(&db);
+        service.analyze().unwrap();
+
+        let id = FileId::new(b"src/lib.php");
+        let mut edits: Vec<_> =
+            library.match_indices("list<int>").map(|(at, from)| (at, from, "list<string>")).collect();
+        edits.push((library.find("One\\Item").unwrap(), "One\\Item", "Two\\Item"));
+        edits.push((library.find("@deprecated").unwrap(), "@deprecated", ""));
+        for (at, from, to) in edits {
+            let edited = format!("{}{to}{}", &library[..at], &library[at + from.len()..]);
+            for (step, source) in [("edited", edited.as_str()), ("restored", library)] {
+                db.update(id, Cow::Owned(source.as_bytes().to_vec()));
+                service.update_database(db.read_only());
+                service.analyze_incremental(Some(&[id])).unwrap();
+                assert_matches_full(&service, &db, &format!("`{from}` at {at} {step}"));
+            }
+        }
+    }
+
+    #[test]
+    fn test_classes_named_only_by_a_docblock_reach_the_files_that_use_the_declaration() {
+        let files = [
+            (
+                "src/Node.php",
+                "<?php\nnamespace App;\n/** @inheritors Leaf|Branch */\ninterface Node { public function first(): ?Node; }\n
+                    final class Leaf implements Node { public function first(): ?Node { return null; } }\n",
+            ),
+            (
+                "src/Branch.php",
+                "<?php\nnamespace App;\nfinal class Branch implements Node { public function first(): ?Node { return new Leaf(); } }\n",
+            ),
+            ("src/Types.php", "<?php\nnamespace App;\n/** @type Id int */\nfinal class Types {}\n"),
+            (
+                "src/Holder.php",
+                "<?php\nnamespace App;\n/** @import-type Id from Types */\nfinal class Holder { /** @return Id */\npublic function id() { return 1; } }\n",
+            ),
+            (
+                "src/app.php",
+                "<?php\nnamespace App;\nfunction takes(int $value): int { return $value; }\n
+                    function calls(Node $node): ?Node { if ($node instanceof Leaf) { return null; } return $node->first(); }\n
+                    function returns(Node $node): ?Node { if ($node instanceof Leaf) { return null; } return $node; }\n
+                    function id(Holder $holder): int { return takes($holder->id()); }\n",
+            ),
+        ];
+        let mut db = make_database(files.to_vec());
+        let mut service = make_watch_service(&db);
+        service.analyze().unwrap();
+
+        for (class, declaration, user) in
+            [("Branch", "src/Branch.php", "src/Node.php"), ("Types", "src/Types.php", "src/Holder.php")]
+        {
+            for order in [[user, declaration], [declaration, user]] {
+                for (from, to) in [(class, "Renamed"), ("Renamed", class)] {
+                    for name in order {
+                        let id = FileId::new(name.as_bytes());
+                        let source = String::from_utf8(db.get(&id).unwrap().contents.to_vec()).unwrap();
+                        db.update(id, Cow::Owned(source.replace(from, to).into_bytes()));
+                        service.update_database(db.read_only());
+                        service.analyze_incremental(Some(&[id])).unwrap();
+                        assert_matches_full(&service, &db, &format!("{from} to {to} in {name}, order {order:?}"));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_editor_data_follows_members_that_an_edit_moves() {
+        let library = "<?php\nnamespace App;\n
+            enum Suit: string { case Clubs = 'c'; case Hearts = 'h'; }\n
+            interface Limits { public const int MAX = 9; }\n
+            /** @property int $magic\n * @method int call() */\n
+            abstract class Base implements Limits {\n
+                public const int LIMIT = 3;\n
+                public string $name = '';\n
+                public static int $count = 0;\n
+                public function __construct(public readonly int $size) {}\n
+                public function __get(string $name): int { return 1; }\n
+                public function __call(string $name, array $arguments): int { return 1; }\n
+                public function run(): int { return 1; }\n
+                public static function make(): int { return 2; }\n
+                final public function stop(int $now): void {}\n
+            }\n
+            abstract class Middle extends Base { public const int LIMIT = 5; }\n
+            trait Helps { public function help(): int { return 1; } }\n";
+        let user = "<?php\nnamespace App;\nfunction uses(Child $c, Suit $s): void {\n
+            echo Suit::Hearts->value, Child::LIMIT, Child::MAX, Base::LIMIT, Limits::MAX, $c->name, Child::$count, $c->size;\n
+            echo $c->run(), Child::make(), $c->help(), $c->magic, $c->call(), $s === Suit::Clubs;\n}\n";
+        let mut db = make_database(vec![
+            ("library.php", library),
+            (
+                "child.php",
+                "<?php\nnamespace App;\nfinal class Child extends Middle { use Helps; public function stop(string $now): void {} }\n",
+            ),
+            ("user.php", user),
+        ]);
+        let mut service = make_watch_service(&db);
+        service.analyze().unwrap();
+
+        let edits = [
+            library.replace("enum", "\n\nenum"),
+            library.replace('\n', "\r\n"),
+            library.replace("public ", "/* 𝔘 */ public "),
+            library.replace("case Clubs = 'c'; case Hearts = 'h';", "case Hearts = 'h'; case Clubs = 'c';"),
+            library.replace("return 1;", "return 1 + 0;"),
+            library
+                .replace("trait Helps", "final class Added extends Base { public const int LIMIT = 4; }\ntrait Helps"),
+            library.to_owned(),
+        ];
+        for (step, edit) in edits.into_iter().enumerate() {
+            for (name, source) in [("library.php", edit), ("user.php", format!("{user}// {step}"))] {
+                let id = FileId::new(name.as_bytes());
+                db.update(id, Cow::Owned(source.into_bytes()));
+                service.update_database(db.read_only());
+                service.analyze_incremental(Some(&[id])).unwrap();
+                assert_matches_full(&service, &db, &format!("step {step}, {name}"));
+            }
+        }
+    }
+
+    #[test]
+    fn test_removed_symbols_match_full_analysis_in_files_that_depend_on_them() {
+        let contract =
+            "<?php\nnamespace App;\ninterface Contract { /** @return list<int> */ public function all(): array; }\n";
+        let failure = "<?php\nnamespace App;\nfinal class Failure extends \\Exception {}\n";
+        let helper = "<?php\nnamespace App;\nfunction helper(): int { return 1; }\nconst LIMIT = 3;\n";
+        let base = "<?php\nnamespace App;\nabstract class Base implements Contract {}\n";
+        let child = "<?php\nnamespace App;\nfinal class Child extends Base { public function all(): array { return [helper(), LIMIT]; } }\n";
+        let consumer = "<?php\nnamespace App;\n/** @throws Failure */\nfunction consume(Contract $contract): int { return $contract->all()[0] ?? throw new Failure(); }\n
+            function outer(): int { return consume(new Child()); }\n";
+        let files = [
+            ("src/Contract.php", contract),
+            ("src/Failure.php", failure),
+            ("src/helper.php", helper),
+            ("src/Base.php", base),
+            ("src/Child.php", child),
+            ("src/consumer.php", consumer),
+        ];
+        let mut db = make_database(files.to_vec());
+        let mut service = make_watch_service(&db);
+        service.analyze().unwrap();
+        let check = |service: &mut IncrementalAnalysisService, db: &Database<'_>, id: FileId, step: &str| {
+            service.update_database(db.read_only());
+            service.analyze_incremental(Some(&[id])).unwrap_or_else(|error| panic!("[{step}] {error}"));
+            assert_matches_full(service, db, step);
+        };
+
+        for (name, source) in files {
+            let id = FileId::new(name.as_bytes());
+            let renamed = source
+                .replace("Contract {", "Agreement {")
+                .replace("Failure ext", "Defect ext")
+                .replace("helper()", "assist()");
+            let moved = source.replace("namespace App;", "namespace Moved;");
+            for (step, edit) in [("empty", ""), ("renamed", renamed.as_str()), ("moved", moved.as_str())] {
+                db.update(id, Cow::Owned(edit.as_bytes().to_vec()));
+                check(&mut service, &db, id, &format!("{name} {step}"));
+                db.update(id, Cow::Owned(source.as_bytes().to_vec()));
+                check(&mut service, &db, id, &format!("{name} restored after {step}"));
+            }
+
+            let copy = db.add(File::ephemeral(
+                Cow::Owned(name.replace(".php", "Copy.php").into_bytes()),
+                Cow::Owned(source.as_bytes().to_vec()),
+            ));
+            check(&mut service, &db, copy, &format!("{name} copied"));
+            db.update(copy, Cow::Owned(source.replace("App;", "Other;").into_bytes()));
+            check(&mut service, &db, copy, &format!("{name} copy renamed"));
+            db.update(copy, Cow::Owned(source.as_bytes().to_vec()));
+            check(&mut service, &db, copy, &format!("{name} copy duplicated again"));
+            db.delete(copy);
+            check(&mut service, &db, copy, &format!("{name} copy deleted"));
+        }
+    }
+
+    #[test]
+    fn test_this_calls_and_properties_that_no_descendant_declares_keep_other_files() {
+        let base = |body: &str| format!("<?php\nabstract class Base {{ public function run(): mixed {{ {body} }} }}\n");
+        let shared = |body: &str| format!("<?php\ntrait Shared {{ public function read(): mixed {{ {body} }} }}\n");
+        let child = "<?php\nfinal class Child extends Base {
+            use Shared;
+            private int $kept = 1;
+            protected function resolve(): string { return 'ok'; }
+        }\n";
+        let base_id = FileId::new(b"src/Base.php");
+        let shared_id = FileId::new(b"src/Shared.php");
+        let child_id = FileId::new(b"src/Child.php");
+        let (base_source, shared_source) = (base("return null;"), shared("return null;"));
+        let mut db = make_database(vec![
+            ("src/Base.php", base_source.as_str()),
+            ("src/Shared.php", shared_source.as_str()),
+            ("src/Child.php", child),
+        ]);
+        let mut service = make_watch_service(&db);
+        service.analyze().unwrap();
+
+        for (id, source, reused) in [
+            (base_id, base("return $this->resol();"), true),
+            (base_id, base("return $this->resolve();"), false),
+            (base_id, base("return $this->resolver();"), false),
+            (base_id, base("return $this->resolvers();"), true),
+            (shared_id, shared("return $this->kep;"), true),
+            (shared_id, shared("return $this->kept;"), false),
+            (shared_id, shared("return $this->keptt;"), false),
+        ] {
+            let cached = Arc::clone(&service.file_states[&child_id].analysis_issues);
+            db.update(id, Cow::Owned(source.clone().into_bytes()));
+            service.update_database(db.read_only());
+            service.analyze_incremental(Some(&[id])).unwrap();
+            assert_matches_full(&service, &db, &source);
+            assert_eq!(Arc::ptr_eq(&cached, &service.file_states[&child_id].analysis_issues), reused, "{source}");
         }
     }
 
@@ -4102,7 +4622,7 @@ mod tests {
     }
 
     fn make_watch_service(db: &Database<'_>) -> IncrementalAnalysisService {
-        make_service_with_settings(
+        let mut service = make_service_with_settings(
             db,
             Settings {
                 diff: true,
@@ -4111,7 +4631,9 @@ mod tests {
                 check_missing_override: true,
                 ..Default::default()
             },
-        )
+        );
+        service.set_editor_artifacts(true);
+        service
     }
 
     /// Compare incremental analysis against a fresh full analysis.
@@ -4125,6 +4647,22 @@ mod tests {
             only_incr.is_empty() && only_full.is_empty(),
             "[{context}] incremental != full.\n  Only in incremental: {only_incr:?}\n  Only in full: {only_full:?}"
         );
+        let notes = |issues: &IssueCollection| {
+            let mut notes: Vec<_> = issues
+                .iter()
+                .flat_map(|issue| issue.annotations.iter().map(|note| (&issue.code, &issue.message, note.span)))
+                .map(|note| format!("{note:?}"))
+                .collect();
+            notes.sort_unstable();
+            notes
+        };
+        assert_eq!(notes(&incremental_issues), notes(&full.issues), "[{context}] notes");
+        for file in db.files().filter(|_| service.editor_artifacts) {
+            let rows = |service: &IncrementalAnalysisService| {
+                service.editor_file(file.id).map(|data| (data.methods.clone(), data.members.clone()))
+            };
+            assert_eq!(rows(service), rows(&fresh), "[{context}] {}", mago_bytes::BytesDisplay(&file.name));
+        }
     }
 
     #[test]
@@ -5775,6 +6313,156 @@ mod tests {
         service.update_database(db.read_only());
         service.analyze_incremental(None).expect("Incremental failed.");
         assert_matches_full(&service, &db, "global constant changed");
+    }
+
+    #[test]
+    fn removed_duplicate_declarations_match_full_analysis() {
+        let user = "<?php function user(): int { return LIMIT; }";
+        for (first, second) in [("src/a.php", "src/b.php"), ("src/b.php", "src/a.php")] {
+            let mut database = make_database(vec![
+                ("src/user.php", user),
+                (first, "<?php const LIMIT = 'first';"),
+                (second, "<?php const LIMIT = 'second';"),
+            ]);
+            let mut service = make_watch_service(&database);
+            service.analyze().unwrap();
+
+            database.update(FileId::new(first.as_bytes()), Cow::Borrowed(b"<?php"));
+            service.update_database(database.read_only());
+            service.analyze_incremental(None).unwrap();
+            assert_matches_full(&service, &database, &format!("{first} without the constant"));
+        }
+    }
+
+    #[test]
+    fn issue_3257() {
+        let finder = "<?php interface Finder {
+            /**
+             * @param string $id
+             * @return int|null
+             */
+            public function find($id);
+        }";
+        let base = "<?php abstract class Base implements Finder {
+            /** {@inheritdoc} */
+            public function find($id) { return null; }
+        }";
+        let partly_documented_base = "<?php abstract class Base implements Finder {
+            /**
+             * {@inheritdoc}
+             * @return int|null
+             */
+            public function find($id) { return null; }
+        }";
+        let items = "<?php class Items extends Base implements Manager {
+            /** {@inheritdoc} */
+            public function find($id) { return strlen($id); }
+        }";
+        for base in [base, partly_documented_base] {
+            for manager_type in ["int", "int|null"] {
+                let manager = format!(
+                    "<?php interface Manager {{
+                        /**
+                         * @param string $id
+                         * @return {manager_type}
+                         */
+                        public function find($id);
+                    }}"
+                );
+                let mut database = make_database(vec![
+                    ("src/Finder.php", finder),
+                    ("src/Manager.php", &manager),
+                    ("src/Base.php", base),
+                    ("src/Items.php", items),
+                ]);
+                let mut service = make_watch_service(&database);
+                service.analyze().unwrap();
+
+                for edited in [
+                    format!("{items} /* edited */"),
+                    items.replace("return strlen", "$length = 1; return strlen"),
+                    items.replace("}\n        }", "}\n public function other(): int { return 1; } }"),
+                ] {
+                    database.update(FileId::new(b"src/Items.php"), Cow::Owned(edited.clone().into_bytes()));
+                    service.update_database(database.read_only());
+                    service.analyze_incremental(None).unwrap();
+                    assert_matches_full(&service, &database, &format!("{manager_type}, {base}, {edited}"));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn issue_3258() {
+        let users = [
+            "<?php function user(): int { return LIMIT; }",
+            "<?php namespace App; function user(): int { return LIMIT; }",
+            "<?php namespace App; function user(): int { return \\LIMIT; }",
+            "<?php namespace App; final class User { public function get(): int { return LIMIT; } }",
+            "<?php namespace App; echo strlen(LIMIT);",
+            "<?php namespace Other; use const App\\LIMIT; echo strlen(LIMIT);",
+        ];
+        let steps = [
+            "<?php const LIMIT = 1;",
+            "<?php const LIMIT = 'text';",
+            "<?php",
+            "<?php define('LIMIT', 1);",
+            "<?php define('LIMIT', 'text');",
+            "<?php /** @deprecated */ define('LIMIT', 'text');",
+            "<?php if (!defined('LIMIT')) { define('LIMIT', 'text'); }",
+            "<?php define('LIMIT', 'text');",
+            "<?php function boot(): void { define('LIMIT', 1); }",
+            "<?php function boot(): void { define('LIMIT', 'text'); }",
+            "<?php const BASE = 1; const LIMIT = BASE;",
+            "<?php const BASE = 'text'; const LIMIT = BASE;",
+            "<?php define('BASE', 1); define('LIMIT', BASE);",
+            "<?php define('BASE', 'text'); define('LIMIT', BASE);",
+            "<?php namespace App; const LIMIT = 1;",
+            "<?php define('App\\LIMIT', 'text');",
+            "<?php const OTHER = 1;",
+            "<?php const LIMIT = 1;",
+        ];
+        for user in users {
+            for global in ["<?php", "<?php const LIMIT = 'global';", "<?php define('LIMIT', 'global');"] {
+                let mut database =
+                    make_database(vec![("src/user.php", user), ("src/a.php", "<?php"), ("src/b.php", global)]);
+                let mut service = make_watch_service(&database);
+                service.analyze().unwrap();
+
+                for step in steps {
+                    database.update(FileId::new(b"src/a.php"), Cow::Borrowed(step.as_bytes()));
+                    service.update_database(database.read_only());
+                    service.analyze_incremental(None).unwrap();
+                    assert_matches_full(&service, &database, &format!("{user} with {global}, after {step}"));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn issue_3258_files_that_come_and_go() {
+        let user = "<?php namespace App; function user(): int { return LIMIT; }";
+        for declaration in ["<?php const LIMIT = 'text';", "<?php define('LIMIT', 'text');"] {
+            let mut database = make_database(vec![("src/user.php", user)]);
+            let mut service = make_watch_service(&database);
+            service.analyze().unwrap();
+            for round in 0..2 {
+                database.add(File::new(
+                    Cow::Borrowed(b"src/limit.php"),
+                    FileType::Host,
+                    None,
+                    Cow::Borrowed(declaration.as_bytes()),
+                ));
+                service.update_database(database.read_only());
+                service.analyze_incremental(None).unwrap();
+                assert_matches_full(&service, &database, &format!("{declaration} added, round {round}"));
+
+                database.delete(FileId::new(b"src/limit.php"));
+                service.update_database(database.read_only());
+                service.analyze_incremental(None).unwrap();
+                assert_matches_full(&service, &database, &format!("{declaration} deleted, round {round}"));
+            }
+        }
     }
 
     /// Enum case added/removed.

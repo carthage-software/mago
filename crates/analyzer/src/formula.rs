@@ -398,8 +398,10 @@ where
             let (left_is_true, left_is_false) = check_boolean(binary.lhs);
             let (right_is_true, right_is_false) = check_boolean(binary.rhs);
 
+            let right_is_literal = binary.rhs.is_true() || binary.rhs.is_false();
+
             let boolean_comparison = match (left_is_true || left_is_false, right_is_true || right_is_false) {
-                (true, _) => Some((binary.rhs, left_is_true)),
+                (true, _) if !right_is_literal => Some((binary.rhs, left_is_true)),
                 (_, true) => Some((binary.lhs, right_is_true)),
                 _ => None,
             };
@@ -1161,7 +1163,8 @@ fn collect_conditional_assertions_inner(
                 }
             };
 
-            let (other, literal) = if let Some(literal) = boolean_literal(binary.lhs) {
+            let right_is_literal = binary.rhs.is_true() || binary.rhs.is_false();
+            let (other, literal) = if !right_is_literal && let Some(literal) = boolean_literal(binary.lhs) {
                 (binary.rhs, literal)
             } else if let Some(literal) = boolean_literal(binary.rhs) {
                 (binary.lhs, literal)

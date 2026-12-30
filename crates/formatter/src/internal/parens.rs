@@ -8,6 +8,9 @@ use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Call;
 use mago_syntax::cst::Construct;
 use mago_syntax::cst::Expression;
+use mago_syntax::cst::FunctionCall;
+use mago_syntax::cst::FunctionPartialApplication;
+use mago_syntax::cst::Identifier;
 use mago_syntax::cst::Instantiation;
 use mago_syntax::cst::Literal;
 use mago_syntax::cst::Node;
@@ -198,6 +201,13 @@ where
         let Some(parent_node) = self.nth_parent_kind(2) else {
             return false;
         };
+
+        if !self.settings.parentheses_around_assignment_operand {
+            return is_parenthesized_child(parent_node, node)
+                || self
+                    .following_operator_precedence(node)
+                    .is_some_and(|precedence| precedence > Precedence::Assignment);
+        }
 
         self.is_unary_or_binary_or_ternary(parent_node)
             || matches!(parent_node, Node::VariadicArrayElement(_) | Node::Clone(_))
@@ -585,7 +595,7 @@ where
             match parent {
                 Node::Binary(binary) => {
                     let is_concatenation = matches!(binary.operator, BinaryOperator::StringConcat(_));
-                    if binary.operator.start_offset() > node.end_offset() {
+                    if binary.operator.start_offset() >= node.end_offset() {
                         return is_concatenation;
                     }
 
@@ -612,6 +622,19 @@ where
             return true;
         }
 
+        if matches!(expression, Expression::ConstantAccess(_))
+            && matches!(
+                self.parent_node(),
+                Node::Call(Call::StaticMethod(_))
+                    | Node::StaticMethodCall(_)
+                    | Node::StaticMethodPartialApplication(_)
+                    | Node::StaticPropertyAccess(_)
+                    | Node::ClassConstantAccess(_)
+            )
+        {
+            return true;
+        }
+
         if let Some(Node::PartialApplication(partial_application)) = self.grandparent_node() {
             if let PartialApplication::Function(_) = partial_application {
                 return self.function_callee_expression_need_parenthesis(expression);
@@ -635,6 +658,11 @@ where
         if let Node::ArrayAccess(access) = self.parent_node() {
             return !matches!(expression, Expression::Binary(_))
                 && expression.end_offset() < access.left_bracket.start_offset()
+                && self.callee_expression_need_parenthesis(expression, false);
+        }
+
+        if let Node::ArrayAppend(_) = self.parent_node() {
+            return !matches!(expression, Expression::Binary(_) | Expression::Conditional(_) | Expression::Pipe(_))
                 && self.callee_expression_need_parenthesis(expression, false);
         }
 
@@ -688,8 +716,8 @@ where
             }
         }
 
-        if let Expression::Construct(construct) = expression {
-            return !construct.has_bounds();
+        if is_clone_call(expression) {
+            return true;
         }
 
         !matches!(
@@ -698,6 +726,7 @@ where
                 | Expression::Array(_)
                 | Expression::LegacyArray(_)
                 | Expression::ArrayAccess(_)
+                | Expression::ArrayAppend(_)
                 | Expression::Variable(_)
                 | Expression::Identifier(_)
                 | Expression::ConstantAccess(_)
@@ -715,13 +744,13 @@ where
             return self.instantiation_needs_parens(instantiation);
         }
 
-        if let Expression::Construct(construct) = expression {
-            return !construct.has_bounds();
+        if is_clone_call(expression) {
+            return true;
         }
 
         !matches!(
             expression,
-            Expression::Literal(Literal::String(_) | Literal::True(_) | Literal::False(_) | Literal::Null(_))
+            Expression::Literal(Literal::String(_))
                 | Expression::Array(_)
                 | Expression::LegacyArray(_)
                 | Expression::ArrayAccess(_)
@@ -761,6 +790,27 @@ fn is_silenced_include(unary: &UnaryPrefix<'_>) -> bool {
                 Construct::Include(_) | Construct::IncludeOnce(_) | Construct::Require(_) | Construct::RequireOnce(_)
             )
         )
+}
+
+fn is_clone_call(expression: &Expression<'_>) -> bool {
+    let (Expression::Call(Call::Function(FunctionCall { function, .. }))
+    | Expression::PartialApplication(PartialApplication::Function(FunctionPartialApplication { function, .. }))) =
+        expression
+    else {
+        return false;
+    };
+
+    matches!(function, Expression::Identifier(Identifier::Local(name)) if name.value.eq_ignore_ascii_case(b"clone"))
+}
+
+fn is_parenthesized_child(parent: Node<'_, '_>, node: Node<'_, '_>) -> bool {
+    let mut parenthesized = false;
+    parent.visit_children(|child| {
+        parenthesized |= matches!(child, Node::Expression(Expression::Parenthesized(wrapper))
+            if wrapper.span().has_offset(node.start_offset()));
+    });
+
+    parenthesized
 }
 
 fn binary_has_explicit_wrapping_parens<'arena>(

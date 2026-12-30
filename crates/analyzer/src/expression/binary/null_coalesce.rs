@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use mago_algebra::AssertionMap;
 use mago_algebra::clause::Clause;
+use mago_algebra::find_satisfying_assignments;
 use mago_codex::assertion::Assertion;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
@@ -31,6 +32,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::access::property_access::is_isset_from_loop_mixed;
+use crate::formula::add_access_base_clauses;
 use crate::reconciler::reconcile_keyed_types;
 use crate::utils::docblock::docblock_variant;
 use crate::utils::expression::has_assignment;
@@ -215,23 +217,35 @@ where
 
     artifacts.set_rc_expression_type(binary, Rc::new(result_type));
 
-    if rhs_is_never
-        && let Some(lhs_id) = context.get_assertion_context_from_block(block_context).get_expression_id(binary.lhs)
-    {
-        let mut assertions = AssertionMap::default();
-        assertions.insert(lhs_id, vec![vec![Assertion::IsIsset]]);
+    if rhs_is_never {
+        let assertion_context = context.get_assertion_context_from_block(block_context);
+        let lhs_span = binary.lhs.span();
+        let mut clauses = vec![];
+        if let Some(lhs_id) = assertion_context.get_expression_id(binary.lhs) {
+            let isset = Assertion::IsIsset;
+            clauses.push(Clause::new(
+                AssertionMap::from_iter([(lhs_id, AssertionMap::from_iter([(isset.to_hash(), isset)]))]),
+                lhs_span,
+                lhs_span,
+                None,
+                None,
+                None,
+            ));
+        }
+
+        add_access_base_clauses(binary.lhs, &mut clauses, lhs_span, lhs_span, assertion_context, artifacts);
 
         let mut referenced_variable_ids = WordSet::default();
-        referenced_variable_ids.insert(lhs_id);
+        let (assertions, active_assertions) = find_satisfying_assignments(&clauses, None, &mut referenced_variable_ids);
 
         reconcile_keyed_types(
             context,
             &assertions,
-            AssertionMap::default(),
+            active_assertions,
             block_context,
             &mut WordSet::default(),
             &referenced_variable_ids,
-            &binary.lhs.span(),
+            &lhs_span,
             false,
             false,
         );

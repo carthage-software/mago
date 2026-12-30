@@ -1,4 +1,11 @@
+use std::hash::BuildHasher;
+
+use foldhash::fast::FixedState;
+
 use mago_word::Word;
+use mago_word::WordMap;
+
+use crate::metadata::constant::ConstantMetadata;
 
 /// Represents a signature node for a definition (function, class, method, constant, etc.).
 ///
@@ -50,6 +57,32 @@ pub struct FileSignature {
     pub file_name: Word,
     pub hash: u64,
     pub ast_nodes: Vec<DefSignatureNode>,
+}
+
+impl FileSignature {
+    pub(crate) fn add_constants<'meta>(&mut self, constants: impl Iterator<Item = &'meta ConstantMetadata>) {
+        let mut constants: Vec<_> = constants.collect();
+        if constants.is_empty() {
+            return;
+        }
+
+        constants.sort_unstable_by_key(|constant| constant.span.start);
+        let mut declared: WordMap<_> =
+            self.ast_nodes.iter_mut().filter(|node| !node.is_function).map(|node| (node.name, node)).collect();
+        let mut defined = Vec::new();
+        for constant in constants {
+            let declared_type = constant.type_metadata.as_ref().map(|metadata| &metadata.type_union);
+            let hash = FixedState::default().hash_one((declared_type, &constant.inferred_type, constant.flags));
+            if let Some(node) = declared.get_mut(&constant.name) {
+                node.hash ^= hash;
+                node.signature_hash ^= hash;
+            } else {
+                defined.push(DefSignatureNode::new(constant.name, false, hash, hash));
+            }
+        }
+
+        self.ast_nodes.extend(defined);
+    }
 }
 
 impl Default for FileSignature {

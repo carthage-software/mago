@@ -115,6 +115,8 @@ generate_formatter_settings! {
     /// Default: true
     trailing_comma: bool => "default_true",
 
+    trailing_comma_in_arguments: Option<bool> => "Option::<bool>::default",
+
     /// Whether to remove the trailing PHP close tag (`?>`) from files.
     ///
     /// Default: true
@@ -895,6 +897,8 @@ generate_formatter_settings! {
     ///
     /// Default: false
     parentheses_around_new_in_member_access: bool => "default_false",
+
+    parentheses_around_assignment_operand: bool => "default_true",
 
     /// Whether to include parentheses in `new` expressions when no arguments are provided.
     ///

@@ -14,6 +14,7 @@ use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
+use mago_syntax::cst::Expression;
 use mago_syntax::cst::StaticPropertyAccess;
 use mago_word::Word;
 
@@ -22,7 +23,9 @@ use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::assignment::PropertyWriteKind;
 use crate::resolver::static_property::resolve_static_properties;
+use crate::utils::expected_type::infer_written_property_type;
 use crate::utils::get_type_diff;
 
 pub(crate) fn analyze<'ctx, 'arena, A>(
@@ -31,8 +34,9 @@ pub(crate) fn analyze<'ctx, 'arena, A>(
     artifacts: &mut AnalysisArtifacts,
     property_access: &StaticPropertyAccess<'arena>,
     assigned_value_type: &TUnion,
+    assigned_value: Option<&Expression<'arena>>,
     property_access_id: Option<Word>,
-    in_place: bool,
+    write_kind: PropertyWriteKind,
 ) -> Result<(), AnalysisError>
 where
     A: Arena,
@@ -50,7 +54,7 @@ where
     let mut matched_all_properties = true;
     let mut widened_assigned_type: Option<TUnion> = None;
     let mut native_float_types = Vec::new();
-    let in_place_union_type = (in_place && property_resolution.properties.len() > 1)
+    let in_place_union_type = (write_kind != PropertyWriteKind::Direct && property_resolution.properties.len() > 1)
         .then(|| {
             property_resolution.properties.iter().fold(None, |union: Option<TUnion>, property| {
                 Some(add_optional_union_type(property.property_type.clone(), union.as_ref(), context.codebase))
@@ -87,7 +91,7 @@ where
         let mut union_comparison_result = ComparisonResult::new();
 
         let expected_type = in_place_union_type.as_ref().unwrap_or(&resolved_property.property_type);
-        let type_match_found = union_comparator::is_contained_by(
+        let mut type_match_found = union_comparator::is_contained_by(
             context.codebase,
             assigned_value_type,
             expected_type,
@@ -96,6 +100,16 @@ where
             false,
             &mut union_comparison_result,
         );
+
+        if !type_match_found
+            && let Some(written_type) = assigned_value.and_then(|value| {
+                infer_written_property_type(context, artifacts, value, write_kind, &resolved_property.property_type)
+            })
+        {
+            type_match_found = true;
+            union_comparison_result =
+                ComparisonResult { replacement_union_type: Some(written_type), ..ComparisonResult::new() };
+        }
 
         if !type_match_found && union_comparison_result.type_coerced.is_none() && !in_place_mismatch_reported {
             in_place_mismatch_reported = in_place_union_type.is_some();

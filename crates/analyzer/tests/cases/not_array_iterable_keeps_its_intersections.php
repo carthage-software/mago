@@ -12,6 +12,7 @@ interface NotArrayIterableHasName
  */
 function not_array_iterable_keeps_its_intersections(iterable $value): string
 {
+    // @mago-expect analysis:docblock-type-contradiction(2)
     if (is_array($value)) {
         return '';
     }

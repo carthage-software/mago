@@ -2,6 +2,7 @@ use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::Access;
 use mago_syntax::cst::Block;
+use mago_syntax::cst::Construct;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Method;
 use mago_syntax::cst::MethodBody;
@@ -9,7 +10,34 @@ use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
 use mago_syntax::cst::Return;
 use mago_syntax::cst::Statement;
+use mago_syntax::cst::UnaryPrefixOperator;
 use mago_syntax::cst::Variable;
+
+#[must_use]
+pub fn may_have_side_effects(expression: &Expression<'_>) -> bool {
+    let effects = Node::Expression(expression).filter_map(|node| {
+        let has_effect = match node {
+            Node::Assignment(_)
+            | Node::Call(_)
+            | Node::Clone(_)
+            | Node::Instantiation(_)
+            | Node::Pipe(_)
+            | Node::ShellExecuteString(_)
+            | Node::Throw(_)
+            | Node::UnaryPostfix(_)
+            | Node::Yield(_) => true,
+            Node::Construct(construct) => !matches!(construct, Construct::Isset(_) | Construct::Empty(_)),
+            Node::UnaryPrefix(unary) => {
+                matches!(unary.operator, UnaryPrefixOperator::PreIncrement(_) | UnaryPrefixOperator::PreDecrement(_))
+            }
+            _ => false,
+        };
+
+        has_effect.then_some(())
+    });
+
+    !effects.is_empty()
+}
 
 /// Returns the minimal span for a class-like node (just keyword + name).
 ///

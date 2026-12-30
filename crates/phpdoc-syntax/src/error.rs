@@ -12,6 +12,7 @@ pub enum ParseError {
     MalformedCodeBlock(Span),
     UnclosedLiteralString(Span),
     RecursionLimitExceeded(Span),
+    UnusedTypeArguments(Span),
 }
 
 impl ParseError {
@@ -40,6 +41,7 @@ impl ParseError {
             ParseError::RecursionLimitExceeded(_) => {
                 "This type nests deeper than the parser supports, so it cannot be analyzed."
             }
+            ParseError::UnusedTypeArguments(_) => "Mago reads the type as if these arguments were not there.",
         }
     }
 
@@ -56,6 +58,7 @@ impl ParseError {
             ParseError::RecursionLimitExceeded(_) => {
                 "Reduce the nesting, for example by extracting part of the type into a `@phpstan-type` alias."
             }
+            ParseError::UnusedTypeArguments(_) => "Remove these arguments, or use a type that accepts them.",
         }
     }
 }
@@ -70,7 +73,8 @@ impl HasSpan for ParseError {
             | ParseError::UnclosedCodeBlock(span)
             | ParseError::MalformedCodeBlock(span)
             | ParseError::UnclosedLiteralString(span)
-            | ParseError::RecursionLimitExceeded(span) => *span,
+            | ParseError::RecursionLimitExceeded(span)
+            | ParseError::UnusedTypeArguments(span) => *span,
         }
     }
 }
@@ -86,6 +90,7 @@ impl std::fmt::Display for ParseError {
             ParseError::MalformedCodeBlock(_) => write!(f, "Malformed code block"),
             ParseError::UnclosedLiteralString(_) => write!(f, "Unclosed string literal in type"),
             ParseError::RecursionLimitExceeded(_) => write!(f, "Type nested too deeply"),
+            ParseError::UnusedTypeArguments(_) => write!(f, "This type does not accept these type arguments"),
         }
     }
 }

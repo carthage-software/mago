@@ -11,14 +11,20 @@ where
 {
     pub(crate) fn parse_negated_type(&mut self) -> Result<Type<'arena>, ParseError> {
         let minus = self.stream.consume_span()?;
-        let operand = self.parse_primary_type()?;
+        self.stream.enter_recursion()?;
+        let operand = self.parse_primary_type();
+        self.stream.leave_recursion();
+        let operand = operand?;
 
         Ok(Type::Negated(NegatedType { minus, operand: self.alloc(operand) }))
     }
 
     pub(crate) fn parse_posited_type(&mut self) -> Result<Type<'arena>, ParseError> {
         let plus = self.stream.consume_span()?;
-        let operand = self.parse_primary_type()?;
+        self.stream.enter_recursion()?;
+        let operand = self.parse_primary_type();
+        self.stream.leave_recursion();
+        let operand = operand?;
 
         Ok(Type::Posited(PositedType { plus, operand: self.alloc(operand) }))
     }

@@ -115,7 +115,9 @@ where
         Ok(Some(visibility))
     }
 
-    fn parse_method_templates(&mut self) -> Result<Option<&'arena MethodTemplateParameterList<'arena>>, ParseError> {
+    pub(super) fn parse_method_templates(
+        &mut self,
+    ) -> Result<Option<&'arena MethodTemplateParameterList<'arena>>, ParseError> {
         if !self.stream.is_at(TokenKind::LeftAngleBracket) {
             return Ok(None);
         }

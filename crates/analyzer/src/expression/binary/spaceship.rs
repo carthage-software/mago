@@ -21,6 +21,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::binary::comparison::report_operands_rejected_by_comparison_handler;
+use crate::expression::binary::utils::compares_unordered_enum_and_bool;
 use crate::expression::binary::utils::is_always_greater_than;
 use crate::expression::binary::utils::is_always_identical_to;
 use crate::expression::binary::utils::is_always_less_than;
@@ -108,7 +109,10 @@ where
         report_operands_rejected_by_comparison_handler(context, binary, lhs_type, rhs_type);
     }
 
-    let result_type = if !block_context.flags.inside_loop_expressions() && is_always_greater_than(lhs_type, rhs_type) {
+    let unordered = compares_unordered_enum_and_bool(context.settings.version, lhs_type, rhs_type);
+    let result_type = if let Some(always_unordered) = unordered {
+        if always_unordered { get_one_int() } else { get_signum_result() }
+    } else if !block_context.flags.inside_loop_expressions() && is_always_greater_than(lhs_type, rhs_type) {
         context.collector.report_with_code(
             IssueCode::RedundantTypeComparison,
             Issue::help("Redundant spaceship comparison: left-hand side is always greater than right-hand side.")

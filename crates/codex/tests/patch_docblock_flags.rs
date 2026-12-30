@@ -1036,3 +1036,145 @@ fn consistent_constructor_patch_uses_constructor_added_after_vendor_rescan() {
     assert_eq!(constructor.parameters.len(), 1);
     assert!(!constructor.flags.is_pure());
 }
+
+#[test]
+fn method_tag_patch_adds_the_method_to_the_class_and_its_children() {
+    for file_type in [FileType::Vendored, FileType::Builtin] {
+        let mut codebase = scan(
+            b"vendor.php",
+            file_type,
+            "<?php
+                class Root { public function inherited(): mixed { return 1; } }
+                class P extends Root { public function real(): mixed { return 1; } }
+                class C extends P {}
+            ",
+        );
+        codebase.extend(scan(
+            b"patch.php",
+            FileType::Patch,
+            "<?php
+                /**
+                 * @method static non-empty-string tagged()
+                 * @method int real()
+                 * @method int inherited()
+                 */
+                class P extends Root {}
+            ",
+        ));
+
+        for _ in 0..2 {
+            codebase.apply_patches_pass();
+            populate(&mut codebase);
+
+            for class in [b"P", b"C"] {
+                for (method, return_type, is_magic) in [
+                    (b"tagged".as_slice(), "non-empty-string", true),
+                    (b"real".as_slice(), "int", false),
+                    (b"inherited".as_slice(), "int", false),
+                ] {
+                    let method = codebase.get_declaring_method(class, method).unwrap();
+                    assert_eq!(method.flags.is_magic_method(), is_magic);
+                    assert_eq!(
+                        method.return_type_metadata.as_ref().unwrap().type_union.get_id().to_string(),
+                        return_type
+                    );
+                }
+            }
+
+            let pseudo_methods = &codebase.class_likes[&word("p")].pseudo_methods;
+            assert_eq!(pseudo_methods.iter().copied().collect::<Vec<_>>(), [word("tagged")]);
+        }
+        assert!(codebase.take_issues(false).is_empty());
+    }
+}
+
+#[test]
+fn method_tag_patch_gives_way_to_a_method_added_after_vendor_rescan() {
+    let vendor = scan(b"vendor.php", FileType::Vendored, "<?php class C {}");
+    let patch_source = "<?php /** @method int value() */ class C {}";
+    let patch = scan(b"patch.php", FileType::Patch, patch_source);
+    let vendor_spans = vendor.entry_spans();
+    let patch_spans = patch.entry_spans();
+    let mut codebase = CodebaseMetadata::new();
+    codebase.extend(vendor);
+    codebase.extend(patch);
+    codebase.apply_patches_pass();
+    populate(&mut codebase);
+    assert!(codebase.get_declaring_method(b"C", b"value").unwrap().flags.is_magic_method());
+
+    let vendor_keys = vendor_spans.into_owned_keys(&codebase);
+    let patch_keys = patch_spans.into_owned_keys(&codebase);
+    codebase.remove_entries_by_keys(&vendor_keys);
+    codebase.remove_entries_by_keys(&patch_keys);
+    codebase.extend(scan(
+        b"vendor.php",
+        FileType::Vendored,
+        "<?php class C { public function value(): mixed { return 1; } }",
+    ));
+    codebase.extend(scan(b"patch.php", FileType::Patch, patch_source));
+    codebase.apply_patches_pass();
+    populate(&mut codebase);
+
+    assert!(!codebase.get_declaring_method(b"C", b"value").unwrap().flags.is_magic_method());
+    assert!(codebase.class_likes[&word("c")].pseudo_methods.is_empty());
+}
+
+#[test]
+fn inherited_method_patch_gives_way_to_a_method_added_after_vendor_rescan() {
+    let child = scan(b"child.php", FileType::Vendored, "<?php class C extends P {}");
+    let patch_source = "<?php class C extends P { /** @return positive-int */ public function value(): int {} }";
+    let patch = scan(b"patch.php", FileType::Patch, patch_source);
+    let child_spans = child.entry_spans();
+    let patch_spans = patch.entry_spans();
+    let mut codebase = CodebaseMetadata::new();
+    codebase.extend(scan(
+        b"parent.php",
+        FileType::Vendored,
+        "<?php class P { public function value(): int { return 1; } }",
+    ));
+    codebase.extend(child);
+    codebase.extend(patch);
+    codebase.apply_patches_pass();
+    populate(&mut codebase);
+
+    let child_keys = child_spans.into_owned_keys(&codebase);
+    let patch_keys = patch_spans.into_owned_keys(&codebase);
+    codebase.remove_entries_by_keys(&child_keys);
+    codebase.remove_entries_by_keys(&patch_keys);
+    codebase.extend(scan(
+        b"child.php",
+        FileType::Vendored,
+        "<?php class C extends P { /** @deprecated */ public function value(): int { return 2; } }",
+    ));
+    codebase.extend(scan(b"patch.php", FileType::Patch, patch_source));
+    codebase.apply_patches_pass();
+    populate(&mut codebase);
+
+    let method = &codebase.function_likes[&(word("c"), word("value"))];
+    assert!(method.flags.is_deprecated());
+    assert!(!method.flags.is_patch());
+}
+
+#[test]
+fn function_like_patch_issues_are_taken_in_source_order() {
+    let mut codebase = scan(
+        b"patch.php",
+        FileType::Patch,
+        "<?php
+            /** @param int $x */ function h(): void {}
+            /** @param int $x */ function c(): void {}
+            /** @param int $x */ function a(): void {}
+            /** @param int $x */ function f(): void {}
+            /** @param int $x */ function b(): void {}
+            /** @param int $x */ function g(): void {}
+            /** @param int $x */ function e(): void {}
+            /** @param int $x */ function d(): void {}
+        ",
+    );
+
+    let issues = codebase.take_issues(true);
+    let offsets = issues.iter().filter_map(|issue| issue.primary_span()).map(|span| span.start.offset);
+
+    assert_eq!(issues.len(), 8);
+    assert!(offsets.is_sorted());
+}

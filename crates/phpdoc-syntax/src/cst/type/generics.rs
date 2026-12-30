@@ -2,6 +2,7 @@ use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax_core::cst::Sequence;
 
+use crate::cst::identifier::Identifier;
 use crate::cst::keyword::Keyword;
 use crate::cst::r#type::Type;
 
@@ -17,8 +18,16 @@ pub enum GenericParameterVariance<'arena> {
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct GenericParameterEntry<'arena> {
     pub variance: Option<GenericParameterVariance<'arena>>,
+    pub template: Option<KeyTemplate<'arena>>,
     pub inner: Type<'arena>,
     pub comma: Option<Span>,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub struct KeyTemplate<'arena> {
+    pub name: Identifier<'arena>,
+    pub of: Keyword<'arena>,
 }
 
 impl<'arena> GenericParameterVariance<'arena> {
@@ -66,9 +75,10 @@ pub struct SingleGenericParameter<'arena> {
 
 impl HasSpan for GenericParameterEntry<'_> {
     fn span(&self) -> Span {
-        let start = match &self.variance {
-            Some(variance) => variance.span(),
-            None => self.inner.span(),
+        let start = match (&self.variance, &self.template) {
+            (Some(variance), _) => variance.span(),
+            (None, Some(template)) => template.name.span,
+            (None, None) => self.inner.span(),
         };
 
         match &self.comma {
@@ -86,6 +96,10 @@ impl std::fmt::Display for GenericParameterEntry<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if let Some(variance) = &self.variance {
             write!(f, "{variance} ")?;
+        }
+
+        if let Some(template) = &self.template {
+            write!(f, "{} {} ", template.name, template.of)?;
         }
 
         write!(f, "{}", self.inner)

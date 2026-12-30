@@ -1,6 +1,9 @@
 use mago_allocator::Arena;
+use mago_span::HasSpan;
 
+use crate::cst::r#type::CallableType;
 use crate::cst::r#type::CallableTypeKind;
+use crate::cst::r#type::ClassStringMapType;
 use crate::cst::r#type::PropertiesOfFilter;
 use crate::cst::r#type::ReferenceKind;
 use crate::cst::r#type::Type;
@@ -71,8 +74,8 @@ where
     }
 
     #[inline]
-    pub(crate) fn is_at_member_identifier(&mut self) -> bool {
-        self.is_at_member_identifier_at(0)
+    pub(crate) fn is_at_adjacent(&mut self, kind: TokenKind) -> bool {
+        self.stream.is_at(kind) && !self.stream.is_preceded_by_whitespace(0)
     }
 
     #[inline]
@@ -105,6 +108,12 @@ where
             _ => return Err(ParseError::UnexpectedToken(next.span_for(file_id))),
         };
 
+        if self.is_at_adjacent(TokenKind::LeftAngleBracket) && !self.is_html_tag_next() {
+            let arguments = self.parse_generic_parameters()?;
+
+            self.record_error(ParseError::UnusedTypeArguments(arguments.span()));
+        }
+
         Ok(inner)
     }
 
@@ -123,6 +132,10 @@ where
             | TypeKeyword::AssociativeArray
             | TypeKeyword::List
             | TypeKeyword::NonEmptyList => self.parse_array_like_type()?,
+            TypeKeyword::ClassStringMap => Type::ClassStringMap(ClassStringMapType {
+                keyword: self.parse_keyword()?,
+                parameters: self.parse_array_parameters_or_none()?,
+            }),
             TypeKeyword::Object => self.parse_object_type()?,
             TypeKeyword::Iterable => self.parse_iterable_type()?,
             TypeKeyword::KeyOf => self.parse_key_of_type()?,
@@ -147,7 +160,12 @@ where
             TypeKeyword::NonEmptyMixed => Type::NonEmptyMixed(self.parse_keyword()?),
             TypeKeyword::NonEmptyScalar => Type::NonEmptyScalar(self.parse_keyword()?),
             TypeKeyword::CallableArray => Type::CallableArray(self.parse_keyword()?),
-            TypeKeyword::CallableObject => Type::CallableObject(self.parse_keyword()?),
+            TypeKeyword::StaticClosure => self.parse_callable_type(CallableTypeKind::StaticClosure)?,
+            TypeKeyword::StaticPureClosure => self.parse_callable_type(CallableTypeKind::StaticPureClosure)?,
+            TypeKeyword::CallableObject => match self.parse_callable_type(CallableTypeKind::CallableObject)? {
+                Type::Callable(CallableType { keyword, specification: None, .. }) => Type::CallableObject(keyword),
+                r#type => r#type,
+            },
             TypeKeyword::Null => Type::Null(self.parse_keyword()?),
             TypeKeyword::Void => Type::Void(self.parse_keyword()?),
             TypeKeyword::Never
@@ -171,6 +189,8 @@ where
             TypeKeyword::LowercaseCallableString => Type::LowercaseCallableString(self.parse_keyword()?),
             TypeKeyword::UppercaseCallableString => Type::UppercaseCallableString(self.parse_keyword()?),
             TypeKeyword::NumericString => Type::NumericString(self.parse_keyword()?),
+            TypeKeyword::DecimalIntString => Type::DecimalIntString(self.parse_keyword()?),
+            TypeKeyword::NonDecimalIntString => Type::NonDecimalIntString(self.parse_keyword()?),
             TypeKeyword::NonEmptyString => Type::NonEmptyString(self.parse_keyword()?),
             TypeKeyword::NonEmptyLowercaseString => Type::NonEmptyLowercaseString(self.parse_keyword()?),
             TypeKeyword::LowercaseString => Type::LowercaseString(self.parse_keyword()?),
@@ -250,15 +270,17 @@ mod tests {
     #[test]
     fn deeply_nested_type_does_not_overflow() {
         let spawned = std::thread::Builder::new().stack_size(128 * 1024 * 1024).spawn(|| {
-            let arena = LocalArena::new();
-            let input = "(".repeat(5000);
-            let span = Span::new(FileId::zero(), Position::new(0), Position::new(input.len() as u32));
-            let mut parser = PHPDocParser::new(&arena, input.as_bytes(), span);
+            for input in ["(".repeat(5000), format!("{}1", "-".repeat(200_000)), format!("{}1", "+".repeat(200_000))] {
+                let arena = LocalArena::new();
+                let span = Span::new(FileId::zero(), Position::new(0), Position::new(input.len() as u32));
+                let mut parser = PHPDocParser::new(&arena, input.as_bytes(), span);
 
-            assert!(
-                matches!(parser.parse_type(), Err(ParseError::RecursionLimitExceeded(_))),
-                "expected RecursionLimitExceeded for deeply nested parentheses"
-            );
+                assert!(
+                    matches!(parser.parse_type(), Err(ParseError::RecursionLimitExceeded(_))),
+                    "expected RecursionLimitExceeded for {}",
+                    &input[..1]
+                );
+            }
         });
 
         let Ok(handle) = spawned else {
@@ -485,7 +507,9 @@ mod tests {
     fn parses_member_reference_wildcard_selectors() {
         let arena = LocalArena::new();
 
-        for input in [&b"self::FOO*"[..], b"self::*FOO", b"self::*FOO*", b"self::*"] {
+        for input in
+            [&b"self::FOO*"[..], b"self::*FOO", b"self::*FOO*", b"self::*", b"self::FOO_*_BAR", b"self::*FOO*BAR*"]
+        {
             let Type::MemberReference(reference) = parse(&arena, input) else {
                 panic!("expected a member reference for {}", String::from_utf8_lossy(input));
             };

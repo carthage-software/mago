@@ -188,6 +188,11 @@ impl Renderer<'_> {
                 self.write_name(alias.get_class_name(), output);
                 output.extend_from_slice(b"::");
                 output.extend_from_slice(alias.get_alias_name().as_bytes());
+                if let Some(parameters) = alias.get_parameters() {
+                    output.push(b'<');
+                    self.write_types(parameters.iter(), output);
+                    output.push(b'>');
+                }
             }
             TAtomic::Scalar(TScalar::ClassLikeString(string)) => self.write_class_string(string, output),
             TAtomic::Array(array) => self.write_array(array, output),
@@ -281,6 +286,10 @@ impl Renderer<'_> {
         match callable {
             TCallable::Signature(signature) => {
                 output.push(b'(');
+                if signature.is_static {
+                    output.extend_from_slice(b"static-");
+                }
+
                 if signature.is_pure() {
                     output.extend_from_slice(b"pure-");
                 }
@@ -370,7 +379,9 @@ impl Renderer<'_> {
                 output.extend_from_slice(b"::");
                 match member_selector {
                     TReferenceMemberSelector::Wildcard => output.push(b'*'),
-                    TReferenceMemberSelector::Identifier(name) => output.extend_from_slice(name.as_bytes()),
+                    TReferenceMemberSelector::Identifier(name) | TReferenceMemberSelector::Pattern(name) => {
+                        output.extend_from_slice(name.as_bytes());
+                    }
                     TReferenceMemberSelector::StartsWith(name) => {
                         output.extend_from_slice(name.as_bytes());
                         output.push(b'*');
@@ -414,6 +425,7 @@ impl Renderer<'_> {
 fn write_parent(parent: &GenericParent, output: &mut Vec<u8>) {
     match parent {
         GenericParent::ClassLike(name) => output.extend_from_slice(name.as_bytes()),
+        GenericParent::ArrayKey => output.extend_from_slice(b"array"),
         GenericParent::FunctionLike((class, name)) => {
             if !class.is_empty() {
                 output.extend_from_slice(class.as_bytes());

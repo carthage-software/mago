@@ -3701,17 +3701,19 @@ fn has_literal_operand(
     is_literal: fn(&Expression) -> bool,
     is_type: fn(&TUnion) -> bool,
 ) -> Option<OtherValuePosition> {
-    for (operand, position) in [(right, OtherValuePosition::Right), (left, OtherValuePosition::Left)] {
-        if is_literal(unwrap_expression(operand)) {
-            return Some(position);
-        }
+    let has_type = |operand: &Expression| artifacts.get_expression_type(operand).is_some_and(is_type);
 
-        if artifacts.get_expression_type(operand).is_some_and(is_type) {
-            return Some(position);
-        }
+    if is_literal(unwrap_expression(right)) {
+        Some(OtherValuePosition::Right)
+    } else if is_literal(unwrap_expression(left)) {
+        Some(OtherValuePosition::Left)
+    } else if has_type(right) {
+        Some(OtherValuePosition::Right)
+    } else if has_type(left) {
+        Some(OtherValuePosition::Left)
+    } else {
+        None
     }
-
-    None
 }
 
 #[inline]

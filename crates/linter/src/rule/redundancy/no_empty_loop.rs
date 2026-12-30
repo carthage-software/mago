@@ -131,8 +131,12 @@ impl LintRule for NoEmptyLoopRule {
         );
 
         ctx.collector.propose(issue, |edits| {
-            let edit =
-                if is_braceless_body { TextEdit::replace(node.span(), "{}") } else { TextEdit::delete(node.span()) };
+            let mut range = node.span().to_range();
+            if ctx.source_file.contents[node.span().to_range_usize()].ends_with(b"?>") {
+                range.end -= 2;
+            }
+
+            let edit = TextEdit::replace(range, if is_braceless_body { "{}" } else { "" });
 
             edits.push(edit.with_safety(Safety::Unsafe));
         });
@@ -241,6 +245,27 @@ mod tests {
             if ($a) {}
             elseif ($b) {}
             else {}
+        "}
+    }
+
+    test_lint_fix! {
+        name = fix_keeps_the_closing_tag,
+        rule = NoEmptyLoopRule,
+        code = indoc! {r"
+            <?php while (false): endwhile ?>
+            <p>1</p>
+            <?php do {} while (false) ?>
+            <p>2</p>
+            <?php if ($a) foreach ([] as $x): endforeach ?>
+            <p>3</p>
+        "},
+        fixed = indoc! {r"
+            <?php ?>
+            <p>1</p>
+            <?php ?>
+            <p>2</p>
+            <?php if ($a) {}?>
+            <p>3</p>
         "}
     }
 }

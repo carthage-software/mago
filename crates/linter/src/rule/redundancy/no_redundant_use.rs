@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::collections::HashSet;
 
 use indoc::indoc;
@@ -151,13 +150,8 @@ impl LintRule for NoRedundantUseRule {
             }
         }
 
-        let grouped_by_parent = use_declarations.into_iter().fold(HashMap::new(), |mut acc, decl| {
-            acc.entry(decl.parent_stmt.span()).or_insert_with(Vec::new).push(decl);
-            acc
-        });
-
-        for (_, mut decls) in grouped_by_parent {
-            decls.retain(|d| !same_namespace_spans.contains(&d.item.span()));
+        for decls in use_declarations.chunk_by(|a, b| a.parent_stmt.span() == b.parent_stmt.span()) {
+            let decls: Vec<_> = decls.iter().filter(|d| !same_namespace_spans.contains(&d.item.span())).collect();
             if decls.is_empty() {
                 continue;
             }
@@ -357,8 +351,8 @@ mod utils {
     pub(super) fn is_item_used<'arena, A>(
         decl: &UseDeclaration<'_>,
         used_fqns: &HashSet<'arena, &'arena [u8], A>,
-        docblocks: &Vec<&[u8]>,
-        inline_contents: &Vec<&[u8]>,
+        docblocks: &[&[u8]],
+        inline_contents: &[&[u8]],
     ) -> bool
     where
         A: Arena,
@@ -555,6 +549,7 @@ mod tests {
     use super::NoRedundantUseRule;
     use crate::integration::Integration;
     use crate::integration::IntegrationSet;
+    use crate::rule::tests::collect_issues;
     use crate::settings::Settings;
     use crate::test_lint_failure;
     use crate::test_lint_success;
@@ -981,5 +976,28 @@ mod tests {
                 }
             }
         "}
+    }
+
+    #[test]
+    fn unused_imports_are_reported_in_source_order() {
+        let code = indoc! {r"
+            <?php
+
+            namespace App;
+
+            use Vendor\H;
+            use Vendor\C;
+            use Vendor\A;
+            use Vendor\F;
+            use Vendor\B;
+            use Vendor\G;
+            use Vendor\E;
+            use Vendor\D;
+        "};
+
+        let issues = collect_issues::<NoRedundantUseRule, fn(&mut Settings)>(code, None, None);
+        let messages = issues.iter().map(|issue| &*issue.message).collect::<Vec<_>>();
+
+        assert_eq!(messages, ["H", "C", "A", "F", "B", "G", "E", "D"].map(|name| format!("Unused import: `{name}`.")));
     }
 }

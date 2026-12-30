@@ -369,6 +369,18 @@ fn get_extended_expression_id<'ast, 'arena>(
     codebase: Option<&CodebaseMetadata>,
     solve_identifiers: bool,
 ) -> Option<Word> {
+    crate::utils::with_stack(|| {
+        build_extended_expression_id(expression, this_class_name, resolved_names, codebase, solve_identifiers)
+    })
+}
+
+fn build_extended_expression_id<'ast, 'arena>(
+    expression: &'ast Expression<'arena>,
+    this_class_name: Option<Word>,
+    resolved_names: &'ast ResolvedNames<'arena>,
+    codebase: Option<&CodebaseMetadata>,
+    solve_identifiers: bool,
+) -> Option<Word> {
     let expression = unwrap_expression(expression);
 
     if let Expression::Assignment(assignment) = expression {

@@ -31,3 +31,7 @@ Enforces dependency rules and structural conventions. Useful when you want to fo
 ## [Twig linter](/tools/twig-linter/)
 
 `mago twig:lint` checks Twig templates with its own rules and settings. It supports native reports, baselines, pragmas, staged files, stdin, and safe fixes. The PHP commands do not run Twig lint rules.
+
+## [Language server](/tools/language-server/)
+
+`mago language-server` runs the analyzer, the linter, the guard and the formatter inside your editor. It is experimental and may change in any release until Mago `2.0`.

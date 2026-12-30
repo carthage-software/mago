@@ -2,8 +2,6 @@ use std::hash::Hash;
 use std::hash::Hasher;
 
 use mago_names::ResolvedNames;
-use mago_span::HasSpan;
-use mago_syntax::comments::docblock::PrecedingDocblocks;
 use mago_syntax::cst::ArrowFunction;
 use mago_syntax::cst::Closure;
 use mago_syntax::cst::ClosureUseClause;
@@ -16,6 +14,7 @@ use mago_syntax::cst::FunctionLikeReturnTypeHint;
 
 use crate::FingerprintOptions;
 use crate::Fingerprintable;
+use crate::fingerprint_docblocks;
 
 impl Fingerprintable for Closure<'_> {
     #[inline]
@@ -68,13 +67,7 @@ impl Fingerprintable for Function<'_> {
     where
         H: Hasher,
     {
-        if let Some(trivia) = opts.trivia_context {
-            for t in PrecedingDocblocks::new(trivia, self.span().start.offset)
-                .important_only(opts.important_comment_patterns)
-            {
-                t.value.hash(hasher);
-            }
-        }
+        fingerprint_docblocks(self, hasher, opts);
         "function".hash(hasher);
         for attribute_list in &self.attribute_lists {
             attribute_list.fingerprint_with_hasher(hasher, names, opts);
@@ -128,6 +121,7 @@ impl Fingerprintable for FunctionLikeParameter<'_> {
     where
         H: Hasher,
     {
+        fingerprint_docblocks(self, hasher, opts);
         "param".hash(hasher);
         for attribute_list in &self.attribute_lists {
             attribute_list.fingerprint_with_hasher(hasher, names, opts);

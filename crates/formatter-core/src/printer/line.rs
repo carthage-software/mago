@@ -97,10 +97,11 @@ impl<'arena, A: Arena> Printer<'arena, A> {
         &mut self,
         indentation: Indentation<'arena>,
         mode: Mode,
+        separator: Document<'arena, A>,
         mut should_remeasure: bool,
     ) -> bool {
         if !self.line_suffix.is_empty() {
-            self.commands.push(Command::new(indentation, mode, self.arena.alloc(Document::space())));
+            self.commands.push(Command::new(indentation, mode, self.arena.alloc(separator)));
             self.flush_line_suffix();
 
             should_remeasure = true;

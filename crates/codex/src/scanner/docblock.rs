@@ -1,4 +1,5 @@
 use mago_allocator::Arena;
+use mago_names::scope::NamespaceScope;
 use mago_phpdoc_syntax::PHPDocParser;
 use mago_phpdoc_syntax::cst::AssertSubject;
 use mago_phpdoc_syntax::cst::Document;
@@ -6,6 +7,7 @@ use mago_phpdoc_syntax::cst::ParamTagValue;
 use mago_phpdoc_syntax::cst::Tag;
 use mago_phpdoc_syntax::cst::TagValue;
 use mago_phpdoc_syntax::cst::TagVendor;
+use mago_phpdoc_syntax::cst::TypeAliasTagValue;
 use mago_phpdoc_syntax::cst::TypelessParamTagValue;
 use mago_phpdoc_syntax::cst::r#type::Type;
 use mago_span::HasSpan;
@@ -14,8 +16,17 @@ use mago_word::Word;
 use mago_word::concat_word;
 use mago_word::word;
 
+use crate::metadata::class_like::TemplateTypes;
 use crate::metadata::flags::MetadataFlags;
+use crate::metadata::ttype::TypeMetadata;
+use crate::misc::GenericParent;
 use crate::scanner::Context;
+use crate::scanner::ttype::get_type_metadata_from_type;
+use crate::ttype::builder;
+use crate::ttype::error::TypeError;
+use crate::ttype::get_mixed;
+use crate::ttype::resolution::TypeResolutionContext;
+use crate::ttype::template::GenericTemplate;
 
 const VENDORS_BY_ASCENDING_TRUST: [Option<TagVendor>; 5] =
     [None, Some(TagVendor::Phan), Some(TagVendor::PhpStan), Some(TagVendor::Psalm), Some(TagVendor::Mago)];
@@ -74,6 +85,36 @@ pub fn find_most_trusted_tag<'arena, T>(
     }
 
     selected.map(|(_, value)| value)
+}
+
+pub(super) fn scan_type_alias(
+    alias: &TypeAliasTagValue<'_>,
+    owner: Word,
+    classname: Option<Word>,
+    type_context: &TypeResolutionContext,
+    scope: &NamespaceScope,
+) -> Result<(TemplateTypes, TypeMetadata), TypeError> {
+    let mut templates = TemplateTypes::default();
+    let Some(list) = alias.templates else {
+        return Ok((templates, get_type_metadata_from_type(alias.r#type, classname, type_context, scope)?));
+    };
+
+    let entity = GenericParent::FunctionLike((owner, concat_word!("!", alias.alias.value)));
+    let mut type_context = type_context.clone();
+    for entry in list.entries.iter() {
+        let get_type = |ty| builder::get_union_from_type(ty, scope, &type_context, classname);
+        let bound = entry.template.bound.map_or_else(|| Ok(get_mixed()), |bound| get_type(bound.r#type))?;
+        let default = entry.template.default.map(|default| get_type(default.r#type)).transpose()?;
+        let name = word(entry.template.name.value);
+        let definition = GenericTemplate::new(entity, bound).with_default(default);
+
+        templates.insert(name, definition.clone());
+        type_context = type_context.with_template_definition(name, vec![definition]);
+    }
+
+    let body = get_type_metadata_from_type(alias.r#type, classname, &type_context, scope)?;
+
+    Ok((templates, body))
 }
 
 /// Applies a docblock tag shared by every declaration metadata kind.

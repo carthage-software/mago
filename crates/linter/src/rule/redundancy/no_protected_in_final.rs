@@ -6,9 +6,11 @@ use mago_reporting::Issue;
 use mago_reporting::Level;
 use mago_span::HasSpan;
 use mago_syntax::cst::ClassLikeMember;
+use mago_syntax::cst::ClassLikeMemberSequenceExt;
 use mago_syntax::cst::ModifierSequenceExt;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
+use mago_text_edit::Safety;
 use mago_text_edit::TextEdit;
 
 use crate::category::Category;
@@ -112,10 +114,13 @@ impl LintRule for NoProtectedInFinalRule {
                         Annotation::primary(span).with_message("This `protected` visibility can be made `private`"),
                     )
                     .with_help("Replace the `protected` visibility by `private`.");
+                let may_repeat_a_trait_property =
+                    matches!(member, ClassLikeMember::Property(_)) && members.contains_trait_uses();
+                let safety = if may_repeat_a_trait_property { Safety::PotentiallyUnsafe } else { Safety::Safe };
 
                 if protected_modifier.is_protected_set() {
                     ctx.collector.propose(issue, |edits| {
-                        edits.push(TextEdit::replace(span, "private(set)"));
+                        edits.push(TextEdit::replace(span, "private(set)").with_safety(safety));
                     });
                 } else if let Some(set_modifier) = modifiers.get_first_write_visibility() {
                     let issue = issue.with_annotation(
@@ -123,15 +128,51 @@ impl LintRule for NoProtectedInFinalRule {
                             .with_message("This write visibility will become redundant"),
                     );
                     ctx.collector.propose(issue, |edits| {
-                        edits.push(TextEdit::replace(span, "private"));
-                        edits.push(TextEdit::delete(set_modifier.span()));
+                        edits.push(TextEdit::replace(span, "private").with_safety(safety));
+                        edits.push(TextEdit::delete(set_modifier.span()).with_safety(safety));
                     });
                 } else {
                     ctx.collector.propose(issue, |edits| {
-                        edits.push(TextEdit::replace(span, "private"));
+                        edits.push(TextEdit::replace(span, "private").with_safety(safety));
                     });
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use indoc::indoc;
+
+    use mago_text_edit::Safety;
+
+    use super::NoProtectedInFinalRule;
+    use crate::rule::tests::collect_fix_safety;
+
+    #[test]
+    fn issue_3229() {
+        let safety = collect_fix_safety::<NoProtectedInFinalRule>(indoc! {r"
+            <?php
+
+            final class User
+            {
+                use HasName;
+
+                protected $name = 'x';
+
+                protected function name(): string
+                {
+                    return $this->name;
+                }
+            }
+
+            final class Plain
+            {
+                protected $name = 'x';
+            }
+        "});
+
+        assert_eq!(safety, [Safety::PotentiallyUnsafe, Safety::Safe, Safety::Safe]);
     }
 }

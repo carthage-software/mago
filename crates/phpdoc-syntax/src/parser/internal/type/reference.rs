@@ -48,7 +48,7 @@ where
             return self.parse_member_reference(ReferenceKind::Identifier(identifier));
         }
 
-        if self.stream.is_at(TokenKind::Asterisk) {
+        if self.is_at_adjacent(TokenKind::Asterisk) {
             let asterisk = self.stream.consume_span()?;
 
             return Ok(Type::GlobalWildcardReference(GlobalWildcardType {
@@ -74,14 +74,15 @@ where
     fn parse_member_reference(&mut self, kind: ReferenceKind<'arena>) -> Result<Type<'arena>, ParseError> {
         let file_id = self.file_id();
         let double_colon = self.stream.consume_span()?;
+        let mut span = self.stream.peek()?.span_for(file_id);
 
         let member = if self.stream.is_at(TokenKind::Asterisk) {
             let asterisk = self.stream.consume_span()?;
 
-            if self.is_at_member_identifier() {
+            if self.is_at_adjacent(TokenKind::Identifier) {
                 let member_identifier = Identifier::from_token(self.eat_member_identifier()?, file_id);
 
-                if self.stream.is_at(TokenKind::Asterisk) {
+                if self.is_at_adjacent(TokenKind::Asterisk) {
                     MemberReferenceSelector::Contains(asterisk, member_identifier, self.stream.consume_span()?)
                 } else {
                     MemberReferenceSelector::EndsWith(asterisk, member_identifier)
@@ -92,12 +93,23 @@ where
         } else {
             let member_identifier = Identifier::from_token(self.eat_member_identifier()?, file_id);
 
-            if self.stream.is_at(TokenKind::Asterisk) {
+            if self.is_at_adjacent(TokenKind::Asterisk) {
                 MemberReferenceSelector::StartsWith(member_identifier, self.stream.consume_span()?)
             } else {
                 MemberReferenceSelector::Identifier(member_identifier)
             }
         };
+
+        if !self.is_at_adjacent(TokenKind::Identifier) {
+            return Ok(Type::MemberReference(MemberReferenceType { kind, double_colon, member }));
+        }
+
+        while self.is_at_adjacent(TokenKind::Identifier) || self.is_at_adjacent(TokenKind::Asterisk) {
+            span = span.join(self.stream.consume_span()?);
+        }
+
+        let member =
+            MemberReferenceSelector::Pattern(Identifier { span, value: self.stream.raw_between(span.start, span.end) });
 
         Ok(Type::MemberReference(MemberReferenceType { kind, double_colon, member }))
     }

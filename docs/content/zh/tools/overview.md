@@ -31,3 +31,7 @@ Mago 在一个二进制文件中提供多种工具。每个命令选择自己的
 ## [Twig Linter](/tools/twig-linter/)
 
 `mago twig:lint` 使用独立规则和设置检查 Twig，支持报告、基线、pragma、暂存文件、stdin 和安全修复。PHP 命令不会运行 Twig lint 规则。
+
+## [语言服务器](/tools/language-server/)
+
+`mago language-server` 在编辑器中运行分析器、Linter、guard 和格式化器。它是实验性功能,在 Mago `2.0` 之前,任何版本都可能改变它。

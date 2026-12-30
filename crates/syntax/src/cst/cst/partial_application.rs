@@ -60,8 +60,8 @@ impl<'arena> PartialApplication<'arena> {
 
 mago_span::span_of_variants!(PartialApplication<'_>, Function, Method, StaticMethod);
 
-mago_span::span_of_fields!(FunctionPartialApplication<'_>, function, argument_list);
+span_from_left_edge!(FunctionPartialApplication<'_>, function, argument_list);
 
-mago_span::span_of_fields!(MethodPartialApplication<'_>, object, argument_list);
+span_from_left_edge!(MethodPartialApplication<'_>, object, argument_list);
 
-mago_span::span_of_fields!(StaticMethodPartialApplication<'_>, class, argument_list);
+span_from_left_edge!(StaticMethodPartialApplication<'_>, class, argument_list);

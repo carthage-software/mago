@@ -65,7 +65,7 @@ impl FunctionReturnTypeProvider for ArrayFilterProvider {
         if let Some(callback_arg) = callback_argument {
             let callback_type = ctx.get_expression_type(callback_arg)?;
             if callback_type.is_null() {
-                return filter_arrays(array_type, codebase, filter_falsy_atomics, None);
+                return filter_arrays(array_type, codebase, &filter_falsy_atomics, None);
             }
 
             let callback_metadata = ctx.get_callable_metadata(callback_arg)?;
@@ -100,7 +100,7 @@ impl FunctionReturnTypeProvider for ArrayFilterProvider {
             return filter_arrays(
                 array_type,
                 codebase,
-                |value_type| match value_assertions {
+                &|value_type| match value_assertions {
                     Some(assertions) if is_rejected(&value_type, assertions, codebase) => FilterOutcome::Removed,
                     Some(assertions) => {
                         FilterOutcome::KeptAsOptional(narrow_by_assertions(value_type, assertions, codebase))
@@ -111,7 +111,7 @@ impl FunctionReturnTypeProvider for ArrayFilterProvider {
             );
         }
 
-        filter_arrays(array_type, codebase, filter_falsy_atomics, None)
+        filter_arrays(array_type, codebase, &filter_falsy_atomics, None)
     }
 }
 
@@ -120,7 +120,7 @@ impl FunctionReturnTypeProvider for ArrayFilterProvider {
 fn filter_arrays<F>(
     array_type: &TUnion,
     codebase: &CodebaseMetadata,
-    filter: F,
+    filter: &F,
     key_filter: Option<&KeyFilter<'_>>,
 ) -> Option<TUnion>
 where
@@ -128,11 +128,12 @@ where
 {
     let mut result: Option<TUnion> = None;
     for atomic in array_type.types.as_ref() {
-        let TAtomic::Array(array) = atomic else {
-            return None;
+        let filtered = match atomic {
+            TAtomic::Array(array) => filter_atomic_array(array, filter, key_filter, codebase)?,
+            TAtomic::GenericParameter(parameter) => filter_arrays(&parameter.constraint, codebase, filter, key_filter)?,
+            _ => return None,
         };
 
-        let filtered = filter_atomic_array(array, &filter, key_filter, codebase)?;
         result = Some(match result {
             Some(acc) => add_union_type(acc, &filtered, codebase, CombinerOptions::default()),
             None => filtered,
@@ -262,7 +263,7 @@ where
     };
 
     let filtered_values = match filter(value_type) {
-        FilterOutcome::Removed => return None,
+        FilterOutcome::Removed => return Some(wrap_atomic(TAtomic::Array(TArray::Keyed(TKeyedArray::new())))),
         FilterOutcome::KeptAsRequired(v) | FilterOutcome::KeptAsOptional(v) => v,
     };
 

@@ -34,8 +34,8 @@ use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::WordSet;
 use mago_word::ascii_lowercase_word;
-use mago_word::concat_word;
 use mago_word::starts_with_ignore_case;
+use mago_word::word;
 
 use crate::artifacts::AnalysisArtifacts;
 use crate::invocation::EffectiveCallableSignature;
@@ -432,7 +432,7 @@ struct MethodTarget {
 
 impl MethodTarget {
     fn matches(&self, codebase: &CodebaseMetadata, class: &[u8], method: &[u8]) -> bool {
-        class_pattern_matches(codebase, &self.class, class) && pattern_matches(&self.method, method)
+        pattern_matches(&self.method, method) && class_pattern_matches(codebase, &self.class, class)
     }
 }
 
@@ -485,7 +485,7 @@ struct PropertyTarget {
 
 impl PropertyTarget {
     fn matches(&self, codebase: &CodebaseMetadata, class: &[u8], property: &[u8]) -> bool {
-        class_pattern_matches(codebase, &self.class, class) && property_pattern_matches(&self.property, property)
+        property_pattern_matches(&self.property, property) && class_pattern_matches(codebase, &self.class, class)
     }
 }
 
@@ -627,6 +627,7 @@ impl NodeAnalysisRequirements {
 }
 
 type ProviderExactIndex = WordMap<Vec<u16>>;
+type ProviderMemberIndex = WordMap<ProviderExactIndex>;
 type ProviderWildcardIndex<T> = Vec<(u16, Vec<T>)>;
 
 enum ProviderIndices {
@@ -806,20 +807,20 @@ struct Backend<T> {
     function_signature_wildcard: Vec<(u16, Vec<FunctionTarget>)>,
     function_assertion_exact: WordMap<Vec<u16>>,
     function_assertion_wildcard: Vec<(u16, Vec<FunctionTarget>)>,
-    method_exact: WordMap<Vec<u16>>,
+    method_exact: ProviderMemberIndex,
     method_wildcard: Vec<(u16, Vec<MethodTarget>)>,
-    method_signature_exact: WordMap<Vec<u16>>,
+    method_signature_exact: ProviderMemberIndex,
     method_signature_wildcard: Vec<(u16, Vec<MethodTarget>)>,
-    method_assertion_exact: WordMap<Vec<u16>>,
+    method_assertion_exact: ProviderMemberIndex,
     method_assertion_wildcard: Vec<(u16, Vec<MethodTarget>)>,
     function_throw_type_exact: ProviderExactIndex,
     function_throw_type_wildcard: ProviderWildcardIndex<FunctionTarget>,
-    method_throw_type_exact: ProviderExactIndex,
+    method_throw_type_exact: ProviderMemberIndex,
     method_throw_type_wildcard: ProviderWildcardIndex<MethodTarget>,
     expression_throw_type_indices: Box<[u16]>,
-    property_exact: ProviderExactIndex,
+    property_exact: ProviderMemberIndex,
     property_wildcard: ProviderWildcardIndex<PropertyTarget>,
-    property_initialization_exact: ProviderExactIndex,
+    property_initialization_exact: ProviderMemberIndex,
     property_initialization_wildcard: ProviderWildcardIndex<PropertyTarget>,
     class_initializer_exact: ProviderExactIndex,
     class_initializer_wildcard: ProviderWildcardIndex<Vec<u8>>,
@@ -1332,8 +1333,8 @@ fn index_function_providers<'provider>(
 
 fn index_method_providers<'provider>(
     providers: impl IntoIterator<Item = &'provider ProviderRegistration<MethodTarget>>,
-) -> (ProviderExactIndex, ProviderWildcardIndex<MethodTarget>) {
-    let mut exact = WordMap::default();
+) -> (ProviderMemberIndex, ProviderWildcardIndex<MethodTarget>) {
+    let mut exact = ProviderMemberIndex::default();
     let mut wildcard = Vec::new();
     for provider in providers {
         let mut wildcard_targets = Vec::new();
@@ -1343,10 +1344,7 @@ fn index_method_providers<'provider>(
             } else {
                 let class = ascii_lowercase_word(&target.class);
                 let method = ascii_lowercase_word(&target.method);
-                push_provider_index(
-                    exact.entry(concat_word!(class, b"::", method)).or_insert_with(Vec::new),
-                    provider.index,
-                );
+                push_provider_index(exact.entry(method).or_default().entry(class).or_default(), provider.index);
             }
         }
         if !wildcard_targets.is_empty() {
@@ -1380,14 +1378,14 @@ fn matching_function_provider_indices(
 }
 
 fn matching_method_provider_indices(
-    exact_index: &ProviderExactIndex,
+    exact_index: &ProviderMemberIndex,
     wildcard_index: &ProviderWildcardIndex<MethodTarget>,
     codebase: &CodebaseMetadata,
     class: &[u8],
     method: &[u8],
 ) -> (Option<ProviderIndices>, usize) {
     let (exact, exact_candidates) =
-        matching_exact_member_providers(exact_index, codebase, class, ascii_lowercase_word(method).as_bytes());
+        matching_exact_member_providers(exact_index, codebase, class, ascii_lowercase_word(method));
     let candidates = exact_candidates + wildcard_index.len();
     let wildcards = wildcard_index
         .iter()
@@ -1451,8 +1449,8 @@ fn matching_exact_class_providers(
 
 fn index_property_providers(
     providers: &[PropertyProvider],
-) -> (ProviderExactIndex, ProviderWildcardIndex<PropertyTarget>) {
-    let mut exact = WordMap::default();
+) -> (ProviderMemberIndex, ProviderWildcardIndex<PropertyTarget>) {
+    let mut exact = ProviderMemberIndex::default();
     let mut wildcard = Vec::new();
     for provider in providers {
         let mut wildcard_targets = Vec::new();
@@ -1461,11 +1459,8 @@ fn index_property_providers(
                 wildcard_targets.push(target.clone());
             } else {
                 let class = ascii_lowercase_word(&target.class);
-                let indices =
-                    exact.entry(concat_word!(class, b"::", target.property.as_slice())).or_insert_with(Vec::new);
-                if indices.last() != Some(&provider.index) {
-                    indices.push(provider.index);
-                }
+                let classes = exact.entry(word(&target.property)).or_default();
+                push_provider_index(classes.entry(class).or_default(), provider.index);
             }
         }
 
@@ -1478,13 +1473,13 @@ fn index_property_providers(
 }
 
 fn matching_property_provider_indices(
-    exact_index: &ProviderExactIndex,
+    exact_index: &ProviderMemberIndex,
     wildcard_index: &ProviderWildcardIndex<PropertyTarget>,
     codebase: &CodebaseMetadata,
     class: &[u8],
     property: &[u8],
 ) -> (Option<ProviderIndices>, usize) {
-    let (exact, exact_candidates) = matching_exact_member_providers(exact_index, codebase, class, property);
+    let (exact, exact_candidates) = matching_exact_member_providers(exact_index, codebase, class, word(property));
     let candidates = exact_candidates + wildcard_index.len();
     let wildcards = wildcard_index
         .iter()
@@ -1495,28 +1490,12 @@ fn matching_property_provider_indices(
 }
 
 fn matching_exact_member_providers(
-    index: &WordMap<Vec<u16>>,
+    index: &ProviderMemberIndex,
     codebase: &CodebaseMetadata,
     class: &[u8],
-    member: &[u8],
+    member: Word,
 ) -> (Option<ProviderIndices>, usize) {
-    let mut providers: Option<ProviderIndices> = None;
-    let mut candidates = 0;
-    for candidate in class_hierarchy(codebase, class) {
-        let key = concat_word!(candidate, b"::", member);
-        let Some(indices) = index.get(&key) else {
-            continue;
-        };
-        candidates += indices.len();
-        for provider in indices {
-            match &mut providers {
-                Some(providers) => providers.insert_sorted(*provider),
-                None => providers = Some(ProviderIndices::One(*provider)),
-            }
-        }
-    }
-
-    (providers, candidates)
+    index.get(&member).map_or((None, 0), |classes| matching_exact_class_providers(classes, codebase, class))
 }
 
 fn class_hierarchy<'codebase>(
@@ -1541,6 +1520,7 @@ pub struct ExternalAnalyzer<T = WorkerPool> {
     backends: Box<[Backend<T>]>,
     extensions: Box<[ExternalExtension]>,
     initialization_stubs: Box<[ExternalStub]>,
+    has_enabled_plugins: bool,
     trace_enabled: bool,
     telemetry: ExternalAnalyzerTelemetry,
     started_at: Option<Instant>,
@@ -1548,6 +1528,7 @@ pub struct ExternalAnalyzer<T = WorkerPool> {
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ExternalAnalyzerCapabilities {
+    pub enabled_plugins: bool,
     pub function_return_types: bool,
     pub method_return_types: bool,
     pub function_throw_types: bool,
@@ -1750,6 +1731,7 @@ impl<T> ExternalAnalyzer<T> {
     pub(crate) fn capabilities(&self) -> ExternalAnalyzerCapabilities {
         let any = |predicate: fn(&Backend<T>) -> bool| self.backends.iter().any(predicate);
         ExternalAnalyzerCapabilities {
+            enabled_plugins: self.has_enabled_plugins,
             function_return_types: any(|backend| !backend.registration.function_providers.is_empty()),
             method_return_types: any(|backend| !backend.registration.method_providers.is_empty()),
             function_throw_types: any(|backend| !backend.registration.function_throw_type_providers.is_empty()),
@@ -2567,7 +2549,7 @@ where
         self.count(&self.telemetry.signature_requests);
         let response = self.exchange_provider_request(backend, &mut request, affinity, codebase, session)?;
         let result = self.decode_provider_response(|| {
-            protocol::decode_callable_signature_response(&response, |handle| {
+            protocol::decode_callable_signature_response(&response, codebase, |handle| {
                 protocol::resolve_type_handle(&request.types, handle)
             })
         })?;
@@ -2957,7 +2939,7 @@ where
             let response =
                 self.exchange_provider_request(backend, &mut request, target.affinity(), codebase, session)?;
             let result = self.decode_provider_response(|| {
-                protocol::decode_return_type_response(&response, |handle| {
+                protocol::decode_return_type_response(&response, codebase, |handle| {
                     protocol::resolve_type_handle(&request.types, handle)
                 })
             })?;
@@ -3056,7 +3038,7 @@ where
                 })?;
 
             let decode_start = self.trace_enabled.then(Instant::now);
-            let result = protocol::decode_property_type_response(&response, |handle| {
+            let result = protocol::decode_property_type_response(&response, codebase, |handle| {
                 protocol::resolve_type_handle(&request.types, handle)
             })
             .inspect_err(|_| self.record_error())?;
@@ -3281,6 +3263,7 @@ where
         let mut backends = Vec::new();
         let mut extensions = Vec::new();
         let mut initialization_stubs = Vec::new();
+        let mut has_enabled_plugins = false;
         let mut extension_identifiers = HashSet::new();
         let mut plugin_selectors = HashMap::new();
         for plugin in available_plugins() {
@@ -3345,6 +3328,7 @@ where
                 .filter(|plugin| plugin.is_enabled_by(enabled_plugins, disable_defaults))
                 .map(|plugin| plugin.index)
                 .collect::<HashSet<_>>();
+            has_enabled_plugins |= !enabled.is_empty();
 
             let advertised_function_providers = registration.function_providers.len();
             let advertised_method_providers = registration.method_providers.len();
@@ -3490,6 +3474,7 @@ where
             backends: backends.into_boxed_slice(),
             extensions: extensions.into_boxed_slice(),
             initialization_stubs: initialization_stubs.into_boxed_slice(),
+            has_enabled_plugins,
             trace_enabled,
             telemetry: ExternalAnalyzerTelemetry::default(),
             started_at,
@@ -3881,6 +3866,7 @@ mod tests {
             ExternalAnalyzer::initialize_transports([disabled_transport], PHPVersion::PHP85, false, &[], true)
                 .expect("registration should succeed");
         assert!(disabled.backends[0].registration.function_providers.is_empty());
+        assert!(!disabled.capabilities().enabled_plugins);
 
         let enabled_transport = Arc::new(TestTransport { requests: Mutex::new(Vec::new()) });
         let enabled = ExternalAnalyzer::initialize_transports(
@@ -3892,6 +3878,7 @@ mod tests {
         )
         .expect("registration should succeed");
         assert_eq!(enabled.backends[0].registration.function_providers.len(), 1);
+        assert!(enabled.capabilities().enabled_plugins);
     }
 
     #[test]
@@ -3983,37 +3970,49 @@ mod tests {
 
     #[test]
     fn decodes_constructed_and_lossless_reference_types() {
-        let named =
-            protocol::decode_return_type_response(&protocol::testing::named_object_response("Demo\\Service"), |_| None)
-                .expect("response should decode")
-                .expect("response should be handled");
+        let named = protocol::decode_return_type_response(
+            &protocol::testing::named_object_response("Demo\\Service"),
+            &CodebaseMetadata::new(),
+            |_| None,
+        )
+        .expect("response should decode")
+        .expect("response should be handled");
         assert_eq!(
             named.get_single_named_object().expect("type should be a named object").get_name().as_bytes(),
             b"Demo\\Service"
         );
 
         let original = mago_codex::ttype::get_literal_string(mago_word::word(b"hello"));
-        let referenced = protocol::decode_return_type_response(&protocol::testing::reference_response(0), |slot| {
-            (slot == 0).then_some(&original)
-        })
+        let referenced = protocol::decode_return_type_response(
+            &protocol::testing::reference_response(0),
+            &CodebaseMetadata::new(),
+            |slot| (slot == 0).then_some(&original),
+        )
         .expect("response should decode")
         .expect("response should be handled");
         assert_eq!(referenced.get_id(), original.get_id());
 
-        let non_negative =
-            protocol::decode_return_type_response(&protocol::testing::non_negative_int_response(), |_| None)
-                .expect("response should decode")
-                .expect("response should be handled");
+        let non_negative = protocol::decode_return_type_response(
+            &protocol::testing::non_negative_int_response(),
+            &CodebaseMetadata::new(),
+            |_| None,
+        )
+        .expect("response should decode")
+        .expect("response should be handled");
         assert!(non_negative.get_single_int().expect("type should be an integer").is_non_negative());
 
-        let non_empty =
-            protocol::decode_return_type_response(&protocol::testing::non_empty_string_response(), |_| None)
-                .expect("response should decode")
-                .expect("response should be handled");
+        let non_empty = protocol::decode_return_type_response(
+            &protocol::testing::non_empty_string_response(),
+            &CodebaseMetadata::new(),
+            |_| None,
+        )
+        .expect("response should decode")
+        .expect("response should be handled");
         assert!(non_empty.is_non_empty_string());
 
         let complete = protocol::decode_return_type_response(
             &protocol::testing::complete_non_empty_string_list_response(),
+            &CodebaseMetadata::new(),
             |_| None,
         )
         .expect("complete response should decode")

@@ -57,6 +57,7 @@ mago lint --colors=never        # 错误, --colors 是全局选项
 | :--- | :--- |
 | [`mago config`](/guide/configuration/) | 打印合并后的配置或其 JSON Schema。 |
 | [`mago init`](/guide/initialization/) | 生成一份起步用的 `mago.toml`。 |
+| [`mago language-server`](/tools/language-server/) | 在编辑器中运行 Mago。在 `2.0` 之前为实验性功能。 |
 | [`mago list-files`](/guide/list-files/) | 列出 Mago 将处理的文件。 |
 | [`mago generate-completions`](/guide/generate-completions/) | 打印 shell 补全脚本。 |
 | [`mago self-update`](/guide/upgrading/) | 用更新的发行版替换已安装的二进制。 |

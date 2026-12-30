@@ -20,6 +20,7 @@ use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::bool::TBool;
 use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
+use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeStringKind;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::combiner;
 use mago_codex::ttype::combiner::CombinerOptions;
@@ -36,6 +37,7 @@ use mago_span::Span;
 use crate::reconciler::Context;
 use crate::reconciler::assertion_reconciler::can_iterate_as;
 use crate::reconciler::assertion_reconciler::intersect_atomic_with_atomic;
+use crate::reconciler::assertion_reconciler::narrow_class_string_kind;
 use crate::reconciler::map_generic_constraint;
 use crate::reconciler::simple_assertion_reconciler::get_callable_array_shape;
 use crate::reconciler::simple_negated_assertion_reconciler;
@@ -81,6 +83,26 @@ where
     }
 
     let mut existing_var_type = existing_var_type.clone();
+
+    if is_equality
+        && matches!(
+            assertion.get_type(),
+            Some(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any {
+                kind: TClassLikeStringKind::Interface,
+            })))
+        )
+    {
+        for atomic in existing_var_type.types.to_mut() {
+            if let TAtomic::Scalar(TScalar::ClassLikeString(
+                TClassLikeString::OfType { kind, constraint } | TClassLikeString::Generic { kind, constraint, .. },
+            )) = atomic
+            {
+                *kind = narrow_class_string_kind(context, *kind, *kind, constraint);
+            }
+        }
+
+        return existing_var_type;
+    }
 
     if let Some(assertion_type) = assertion.get_type() {
         if !is_equality {

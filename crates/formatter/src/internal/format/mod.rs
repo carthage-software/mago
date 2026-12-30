@@ -112,6 +112,7 @@ use crate::document::Separator;
 use crate::document::Space;
 use crate::document::Trim;
 use crate::internal::FormatterState;
+use crate::internal::MemberAccessChainContext;
 use crate::internal::format::alignment::Alignment;
 use crate::internal::format::assignment::AssignmentLikeNode;
 use crate::internal::format::assignment::print_assignment_with_alignment;
@@ -469,9 +470,12 @@ where
 
             match &self.body {
                 NamespaceBody::Implicit(namespace_implicit_body) => {
+                    f.in_script_terminating_statement = false;
                     parts.push(namespace_implicit_body.terminator.format(f));
-                    parts.push(Document::Line(Line::hard()));
-                    parts.push(Document::Line(Line::hard()));
+                    if f.scripting_mode {
+                        parts.push(Document::Line(Line::hard()));
+                        parts.push(Document::Line(Line::hard()));
+                    }
 
                     parts.extend(print_statement_sequence(f, &namespace_implicit_body.statements));
                 }
@@ -533,20 +537,31 @@ where
     A: Arena,
 {
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
-        wrap!(f, self, Use, {
-            Document::Group(Group::new(vec_in![f.arena;
-                self.r#use.format(f),
-                Document::space(),
-                match &self.items {
-                    UseItems::Sequence(s) => s.format(f),
-                    UseItems::TypedSequence(s) => s.format(f),
-                    UseItems::TypedList(t) => t.format(f),
-                    UseItems::MixedList(m) => m.format(f),
-                },
-                self.terminator.format(f),
-            ]))
-        })
+        print_use(f, self, |f| self.terminator.format(f))
     }
+}
+
+pub(super) fn print_use<'arena, A>(
+    f: &mut FormatterState<'_, 'arena, A>,
+    r#use: &'arena Use<'arena>,
+    print_terminator: impl FnOnce(&mut FormatterState<'_, 'arena, A>) -> Document<'arena, A>,
+) -> Document<'arena, A>
+where
+    A: Arena,
+{
+    wrap!(f, r#use, Use, {
+        Document::Group(Group::new(vec_in![f.arena;
+            r#use.r#use.format(f),
+            Document::space(),
+            match &r#use.items {
+                UseItems::Sequence(s) => s.format(f),
+                UseItems::TypedSequence(s) => s.format(f),
+                UseItems::TypedList(t) => t.format(f),
+                UseItems::MixedList(m) => m.format(f),
+            },
+            print_terminator(f),
+        ]))
+    })
 }
 
 impl<'arena, A> Format<'arena, A> for UseItem<'arena>
@@ -770,7 +785,10 @@ where
                 self.trait_names.iter().map(|trait_name| trait_name.format(f)),
                 Separator::CommaSpace,
             ));
-            contents.push(self.specification.format(f));
+            contents.push(match &self.specification {
+                TraitUseSpecification::Abstract(s) => s.0.format(f),
+                TraitUseSpecification::Concrete(_) => self.specification.format(f),
+            });
 
             Document::Group(Group::new(contents))
         })
@@ -1221,11 +1239,27 @@ where
     A: Arena,
 {
     fn format(&'arena self, f: &mut FormatterState<'_, 'arena, A>) -> Document<'arena, A> {
+        let comments = f.print_comments_before_terminator(self.span());
+
         wrap!(f, self, Terminator, {
             match self {
-                Terminator::Semicolon(_) | Terminator::TagPair(..) => Document::String(b";"),
+                Terminator::Semicolon(_) | Terminator::TagPair(..) => {
+                    f.print_comments(None, Document::String(b";"), comments)
+                }
                 Terminator::ClosingTag(t) => {
-                    Document::Array(vec_in![f.arena; Document::Space(Space::soft()), t.format(f)])
+                    let closing_tag = t.format(f);
+
+                    if f.scripting_mode {
+                        f.print_comments(None, Document::String(b";"), comments)
+                    } else {
+                        let separator = if comments.is_some() && f.is_at_start_of_line(t.span) {
+                            Document::Line(Line::hard())
+                        } else {
+                            Document::Space(Space::soft())
+                        };
+
+                        f.print_comments(comments, Document::Array(vec_in![f.arena; separator, closing_tag]), None)
+                    }
                 }
                 #[allow(clippy::unreachable)]
                 Terminator::Missing(span) => {
@@ -1236,29 +1270,32 @@ where
     }
 }
 
-/// Returns the document that terminates a statement whose member access chain received
-/// the dangling-semicolon treatment (`method_chain_semicolon_on_next_line`).
+/// Returns the document that goes before the terminator of a statement whose member access chain
+/// received the dangling-semicolon treatment (`method_chain_semicolon_on_next_line`).
 ///
 /// A closing-tag terminator must survive the replacement: dropping it would turn any
 /// inline HTML following the statement into PHP code.
 fn member_chain_dangling_semicolon<'arena, A>(
     f: &mut FormatterState<'_, 'arena, A>,
-    terminator: &'arena Terminator<'arena>,
+    chain: MemberAccessChainContext,
 ) -> Document<'arena, A>
 where
     A: Arena,
 {
-    match terminator {
-        Terminator::ClosingTag(closing_tag) => Document::Array(vec_in![f.arena;
+    let line_break = if f.scripting_mode {
+        Document::Line(Line::hard())
+    } else {
+        Document::Array(vec_in![f.arena;
             Document::Line(Line::hard()),
             Document::String(b";"),
             Document::Line(Line::hard()),
-            closing_tag.format(f),
-        ]),
-        _ => Document::Array(vec_in![f.arena;
-            Document::Line(Line::hard()),
-            Document::String(b";"),
-        ]),
+        ])
+    };
+
+    if chain.must_break {
+        line_break
+    } else {
+        Document::IfBreak(IfBreak::then(f.arena, line_break).with_id(chain.group_id))
     }
 }
 
@@ -1274,16 +1311,7 @@ where
             if let Some(chain) = f.take_member_access_chain_context()
                 && f.settings.method_chain_semicolon_on_next_line
             {
-                let semicolon = member_chain_dangling_semicolon(f, &self.terminator);
-
-                Document::Array(vec_in![f.arena;
-                    expression,
-                    if chain.must_break {
-                        semicolon
-                    } else {
-                        Document::IfBreak(IfBreak::new(f.arena, semicolon, terminator).with_id(chain.group_id))
-                    },
-                ])
+                Document::Array(vec_in![f.arena; expression, member_chain_dangling_semicolon(f, chain), terminator])
             } else {
                 Document::Array(vec_in![f.arena; expression, terminator])
             }
@@ -1506,13 +1534,8 @@ where
             if let Some(chain) = f.take_member_access_chain_context()
                 && f.settings.method_chain_semicolon_on_next_line
             {
-                let semicolon = member_chain_dangling_semicolon(f, &self.terminator);
-
-                contents.push(if chain.must_break {
-                    semicolon
-                } else {
-                    Document::IfBreak(IfBreak::new(f.arena, semicolon, terminator).with_id(chain.group_id))
-                });
+                contents.push(member_chain_dangling_semicolon(f, chain));
+                contents.push(terminator);
 
                 Document::Group(Group::new(contents).with_id(chain.group_id))
             } else {
@@ -1928,7 +1951,10 @@ where
                 contents.push(parameters.format(f));
             }
 
-            contents.push(self.body.format(f));
+            contents.push(match &self.body {
+                PropertyHookBody::Abstract(b) => print_semicolon(f, b.span()),
+                PropertyHookBody::Concrete(_) => self.body.format(f),
+            });
 
             Document::Group(Group::new(contents))
         })
@@ -2356,6 +2382,17 @@ fn format_union_non_null_leaves<'arena, A>(
             docs.push(leaf.format(f));
         }
     }
+}
+
+fn print_semicolon<'arena, A>(f: &mut FormatterState<'_, 'arena, A>, span: Span) -> Document<'arena, A>
+where
+    A: Arena,
+{
+    let comments = f.print_comments_before_terminator(span);
+    let semicolon = f.print_comments(None, Document::String(b";"), comments);
+    let trailing = f.print_trailing_comments(span);
+
+    f.print_comments(None, semicolon, trailing)
 }
 
 fn format_token<'arena, A>(

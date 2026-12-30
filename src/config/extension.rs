@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::env::home_dir;
 use std::num::NonZeroUsize;
 use std::path::Path;
 use std::path::PathBuf;
@@ -9,7 +10,10 @@ use mago_extension::WorkerPoolOptions;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
+use xxhash_rust::xxh3::xxh3_64;
+use xxhash_rust::xxh3::xxh3_64_with_seed;
 
+const CACHE_DIRECTORY_VARIABLE: &str = "MAGO_EXTENSION_CACHE_DIR";
 const DEFAULT_MAXIMUM_PAYLOAD_SIZE: usize = 64 * 1024 * 1024;
 const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 30_000;
 const DEFAULT_SHUTDOWN_TIMEOUT_MS: u64 = 250;
@@ -67,6 +71,18 @@ pub struct ExtensionHostConfiguration {
     #[serde(skip)]
     #[schemars(skip)]
     base_directory: PathBuf,
+
+    #[serde(skip)]
+    #[schemars(skip)]
+    cache_directory: Option<PathBuf>,
+}
+
+fn cache_root() -> Option<PathBuf> {
+    let variable = |name| std::env::var_os(name).map(PathBuf::from).filter(|path| path.is_absolute());
+
+    variable("XDG_CACHE_HOME")
+        .or_else(|| if cfg!(windows) { variable("LOCALAPPDATA") } else { None })
+        .or_else(|| home_dir().filter(|home| home.is_absolute()).map(|home| home.join(".cache")))
 }
 
 impl Default for ExtensionHostConfiguration {
@@ -83,6 +99,7 @@ impl Default for ExtensionHostConfiguration {
             shutdown_timeout_ms: DEFAULT_SHUTDOWN_TIMEOUT_MS,
             stderr_tail_size: DEFAULT_STDERR_TAIL_SIZE,
             base_directory: PathBuf::new(),
+            cache_directory: None,
         }
     }
 }
@@ -90,6 +107,11 @@ impl Default for ExtensionHostConfiguration {
 impl ExtensionHostConfiguration {
     pub(super) fn normalize(&mut self, name: &str, base_directory: &Path) -> Result<(), String> {
         self.base_directory = base_directory.to_path_buf();
+        self.cache_directory =
+            cache_root().filter(|_| !self.environment.contains_key(CACHE_DIRECTORY_VARIABLE)).map(|root| {
+                let base = xxh3_64(base_directory.as_os_str().as_encoded_bytes());
+                root.join(format!("mago/extensions/{:016x}", xxh3_64_with_seed(name.as_bytes(), base)))
+            });
 
         if !self.enabled {
             return Ok(());
@@ -108,6 +130,11 @@ impl ExtensionHostConfiguration {
         }
 
         Ok(())
+    }
+
+    #[must_use]
+    pub fn cache_directory(&self) -> Option<&Path> {
+        self.cache_directory.as_deref()
     }
 
     /// Returns the fixed pool size or the adaptive pool's worker ceiling.
@@ -137,6 +164,9 @@ impl ExtensionHostConfiguration {
             .with_arguments(self.command.iter().skip(1).map(String::as_str))
             .with_current_directory(working_directory)
             .with_clear_environment(!self.inherit_environment);
+        if let Some(directory) = &self.cache_directory {
+            command = command.with_environment(CACHE_DIRECTORY_VARIABLE, directory);
+        }
         for (key, value) in &self.environment {
             command = command.with_environment(key, value);
         }

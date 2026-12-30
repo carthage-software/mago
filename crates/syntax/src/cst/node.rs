@@ -1016,6 +1016,11 @@ impl<'ast, 'arena> Node<'ast, 'arena> {
     where
         F: FnMut(Node<'ast, 'arena>),
     {
+        // Hides the closure from LLVM, which would otherwise clone the whole match for each caller.
+        self.for_each_child(std::hint::black_box(&mut f));
+    }
+
+    fn for_each_child(&self, f: &mut dyn FnMut(Node<'ast, 'arena>)) {
         match &self {
             Node::Program(node) => {
                 for node in node.statements.as_slice() {

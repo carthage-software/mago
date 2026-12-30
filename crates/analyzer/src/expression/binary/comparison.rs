@@ -33,6 +33,7 @@ use crate::error::AnalysisError;
 use crate::expression::binary::utils::are_definitely_loosely_equal;
 use crate::expression::binary::utils::are_definitely_not_identical;
 use crate::expression::binary::utils::are_definitely_not_loosely_equal;
+use crate::expression::binary::utils::compares_unordered_enum_and_bool;
 use crate::expression::binary::utils::is_always_greater_than;
 use crate::expression::binary::utils::is_always_greater_than_or_equal;
 use crate::expression::binary::utils::is_always_identical_to;
@@ -204,8 +205,20 @@ where
         }
     }
 
-    let result_type = if reported_general_invalid_operand {
+    let unordered = if binary.operator.is_comparison() && !binary.operator.is_equality() {
+        compares_unordered_enum_and_bool(context.settings.version, lhs_type, rhs_type)
+    } else {
+        None
+    };
+
+    let result_type = if reported_general_invalid_operand || unordered == Some(false) {
         get_bool()
+    } else if unordered == Some(true) {
+        if !block_context.flags.inside_loop_expressions() {
+            report_redundant_comparison(context, artifacts, binary, "never ordered against", "`false`");
+        }
+
+        get_false()
     } else {
         match binary.operator {
             BinaryOperator::LessThan(_) => {

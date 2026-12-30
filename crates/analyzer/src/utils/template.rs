@@ -12,6 +12,7 @@ use mago_codex::ttype::TType;
 use mago_codex::ttype::TypeRef;
 use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::alias::TAlias;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
@@ -23,6 +24,7 @@ use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::template::GenericTemplate;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
+use mago_codex::ttype::template::variance::Variance;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
 use mago_reporting::Annotation;
@@ -67,8 +69,10 @@ where
                 nodes.push(TypeRef::Union(fails));
             }
             TypeRef::Atomic(atomic) => {
-                if let TAtomic::Object(TObject::Named(named)) = atomic {
-                    check_named_template_arguments(context, named, span);
+                match atomic {
+                    TAtomic::Object(TObject::Named(named)) => check_named_template_arguments(context, named, span),
+                    TAtomic::Alias(alias) => check_alias_arguments(context, alias, span),
+                    _ => {}
                 }
 
                 atomic.append_child_nodes(&mut nodes);
@@ -112,12 +116,60 @@ where
         return;
     };
 
-    let expected = metadata.template_types.len();
-    let required =
-        metadata.template_types.values().rposition(|template| template.default.is_none()).map_or(0, |i| i + 1);
+    check_arguments(
+        context,
+        metadata.original_name,
+        &metadata.template_types,
+        metadata.name_span.unwrap_or(metadata.span),
+        arguments,
+        named.variances.as_deref().map(Vec::as_slice),
+        metadata.name,
+        span,
+    );
+}
+
+fn check_alias_arguments<A>(context: &mut Context<'_, '_, A>, alias: &TAlias, span: Span)
+where
+    A: Arena,
+{
+    let Some((class_like, name)) = alias.get_declaration(context.codebase) else {
+        return;
+    };
+
+    let templates = class_like.type_alias_templates.get(&name);
+    let (Some(declaration), true) =
+        (class_like.type_aliases.get(&name), templates.is_some() || alias.get_parameters().is_some())
+    else {
+        return;
+    };
+
+    check_arguments(
+        context,
+        name,
+        templates.unwrap_or(&TemplateTypes::default()),
+        declaration.span,
+        alias.get_parameters().unwrap_or_default(),
+        None,
+        class_like.name,
+        span,
+    );
+}
+
+fn check_arguments<A>(
+    context: &mut Context<'_, '_, A>,
+    name: Word,
+    templates: &TemplateTypes,
+    definition_span: Span,
+    arguments: &[TUnion],
+    variances: Option<&[Variance]>,
+    declaring_class: Word,
+    span: Span,
+) where
+    A: Arena,
+{
+    let expected = templates.len();
+    let required = templates.values().rposition(|template| template.default.is_none()).map_or(0, |i| i + 1);
     let actual = arguments.len();
-    let name = metadata.original_name;
-    let definition_span = metadata.name_span.unwrap_or(metadata.span);
 
     if actual < required || actual > expected {
         let (code, message) = if actual < required {
@@ -144,14 +196,14 @@ where
     }
 
     let mut replacements = None;
-    for (i, (argument, (template_name, template))) in arguments.iter().zip(&metadata.template_types).enumerate() {
+    for (i, (argument, (template_name, template))) in arguments.iter().zip(templates).enumerate() {
         let argument_is_the_template = matches!(argument.types.as_ref(), [TAtomic::GenericParameter(parameter)]
             if parameter.parameter_name == *template_name && parameter.defining_entity == template.defining_entity);
 
         if template.constraint.is_mixed()
             || argument_is_the_template
             || argument.from_template_fallback()
-            || named.variances.as_ref().and_then(|variances| variances.get(i)).is_some_and(|v| v.is_bivariant())
+            || variances.and_then(|variances| variances.get(i)).is_some_and(|v| v.is_bivariant())
         {
             continue;
         }
@@ -160,8 +212,7 @@ where
             // The arguments go in as they are: a template argument (`Pair<T, Closure(T): void>`)
             // stands for itself, not for its bound.
             let replacements = replacements.get_or_insert_with(|| {
-                let lower_bounds = metadata
-                    .template_types
+                let lower_bounds = templates
                     .iter()
                     .zip(arguments)
                     .map(|((name, template), argument)| {
@@ -177,7 +228,7 @@ where
             template.constraint.clone()
         };
 
-        let options = TypeExpansionOptions { self_class: Some(metadata.name), ..Default::default() };
+        let options = TypeExpansionOptions { self_class: Some(declaring_class), ..Default::default() };
         expander::expand_union(context.codebase, &mut constraint, &options);
 
         let mut argument = argument.clone();
@@ -384,13 +435,14 @@ pub fn get_generic_parameter_for_offset(
                 }) = extended_atomic_type
                     && *current_parameter_name == template_name
                     && *current_defining_class == class_like_name
-                {
-                    return get_generic_parameter_for_offset(
+                    && let Some(found_parameter_type) = get_generic_parameter_for_offset(
                         *extending_class_name,
                         *extended_template_name,
                         template_extended_parameters,
                         found_generic_parameters,
-                    );
+                    )
+                {
+                    return Some(found_parameter_type);
                 }
             }
         }

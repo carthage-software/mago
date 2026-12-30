@@ -44,6 +44,7 @@ pub fn check_for_paradox<A>(
     span: Span,
     algebra_thresholds: &AlgebraThresholds,
     report_exact_repeat: bool,
+    is_always_true: bool,
 ) where
     A: Arena,
 {
@@ -55,7 +56,8 @@ pub fn check_for_paradox<A>(
     let mut formula_2_hashes: HashMap<u32, Span> = HashMap::default();
 
     for formula_2_clause in formula_2 {
-        if !formula_2_clause.generated
+        if !is_always_true
+            && !formula_2_clause.generated
             && !formula_2_clause.wedge
             && formula_2_clause.reconcilable
             && let Some(original_span) =

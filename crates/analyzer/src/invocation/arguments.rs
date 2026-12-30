@@ -45,6 +45,7 @@ use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::invocation::InvocationTarget;
 use crate::utils::docblock::docblock_variant;
+use crate::utils::expected_type::infer_for_expected_type;
 use crate::utils::get_type_diff;
 
 /// Checks if an argument can be passed by reference.
@@ -146,9 +147,13 @@ where
         return Ok(());
     }
 
+    let is_pipe_input = block_context.is_pipe_input(argument_expression.span());
+    let requires_reference = requires_referenceable_argument(invocation_target, referenced_parameter);
+
     // An unpacked argument that is not a variable is a temporary array: PHP binds its elements by reference.
-    let referenced_parameter =
-        referenced_parameter && (argument_offset != usize::MAX || argument_expression.is_referenceable(false));
+    let referenced_parameter = !is_pipe_input
+        && referenced_parameter
+        && (argument_offset != usize::MAX || argument_expression.is_referenceable(false));
 
     let mut branch_closures = Vec::new();
     if !matches!(argument_expression.unparenthesized(), Expression::Closure(_) | Expression::ArrowFunction(_)) {
@@ -230,6 +235,7 @@ where
                 artifacts.set_expression_type(argument_expression, variable_type);
             }
         }
+        _ if is_pipe_input && artifacts.analyzed_pipe_input == Some(argument_expression.span()) => {}
         _ => argument_expression.analyze(context, block_context, artifacts)?,
     }
 
@@ -248,14 +254,26 @@ where
         artifacts.get_rc_expression_type(argument_expression).cloned().unwrap_or_else(|| Rc::new(get_mixed()));
 
     if argument_offset != usize::MAX
-        && requires_referenceable_argument(invocation_target, referenced_parameter)
-        && !is_argument_referenceable(argument_expression, &argument_type)
+        && requires_reference
+        && (is_pipe_input || !is_argument_referenceable(argument_expression, &argument_type))
     {
         let target_kind_str = invocation_target.guess_kind();
         let target_name_str = invocation_target.guess_name(context);
         let parameter_label = invocation_target
             .get_effective_parameter_name(argument_offset)
             .map_or_else(|| format!("#{}", argument_offset + 1), |name| format!("`{}`", BytesDisplay(name.as_bytes())));
+
+        let (note, help) = if is_pipe_input {
+            (
+                "The pipe operator passes a value, never a reference, so PHP throws an `Error` here.",
+                "Call the function directly with a variable instead.",
+            )
+        } else {
+            (
+                "You can only pass variables, properties, array elements, or the result of another function that itself returns a reference.",
+                "To fix this, assign this value to a variable first, and then pass that variable to the function.",
+            )
+        };
 
         context.collector.report_with_code(
             IssueCode::InvalidPassByReference,
@@ -266,10 +284,8 @@ where
                 Annotation::primary(argument_expression.span())
                     .with_message("This expression cannot be passed by reference."),
             )
-            .with_note(
-                "You can only pass variables, properties, array elements, or the result of another function that itself returns a reference."
-            )
-            .with_help("To fix this, assign this value to a variable first, and then pass that variable to the function."),
+            .with_note(note)
+            .with_help(help),
         );
     }
 
@@ -283,6 +299,7 @@ where
 /// Verifies an argument's type against the expected parameter type.
 pub fn verify_argument_type<'arena, A>(
     context: &mut Context<'_, 'arena, A>,
+    artifacts: Option<&AnalysisArtifacts>,
     input_type: &TUnion,
     parameter_type: &TUnion,
     argument_offset: usize,
@@ -423,7 +440,11 @@ pub fn verify_argument_type<'arena, A>(
     let type_match_found =
         is_contained_by(context.codebase, input_type, parameter_type, true, true, false, &mut union_comparison_result);
 
-    if type_match_found {
+    if type_match_found
+        || artifacts.is_some_and(|artifacts| {
+            infer_for_expected_type(context, artifacts, input_expression, parameter_type).is_some()
+        })
+    {
         return;
     }
 
@@ -576,7 +597,7 @@ pub fn verify_argument_type<'arena, A>(
 
                                         arity_fits
                                             && !(rejects_extra_arguments && passes_extra_arguments)
-                                            && (!container_signature.is_pure() || signature.is_pure())
+                                            && (!container_signature.is_pure() || signature.has_no_side_effects())
                                             && variadic_accepts_remaining_parameters(context, &signature, parameters)
                                     }
                                     _ => true,
@@ -838,6 +859,27 @@ pub(crate) fn for_each_closure_in_branches(expression: &Expression<'_>, visit: &
     }
 }
 
+pub(crate) fn register_closure_hints<A>(
+    context: &Context<'_, '_, A>,
+    artifacts: &mut AnalysisArtifacts,
+    expression: &Expression<'_>,
+    expected_type: &TUnion,
+    registered: &mut Vec<Span>,
+) where
+    A: Arena,
+{
+    let first = registered.len();
+    for_each_closure_in_branches(expression, &mut |span| registered.push(span));
+    if registered.len() == first {
+        return register_element_closure_hints(context, artifacts, expression, expected_type, registered);
+    }
+
+    let hints = closure_signature_hints(context, expected_type);
+    for span in &registered[first..] {
+        artifacts.closure_signature_hints.insert(*span, hints.clone());
+    }
+}
+
 /// Gives the closures an array-literal argument holds, directly or in nested arrays, the signature of the element
 /// type the parameter expects (`list<callable(T): U>`).
 fn register_element_closure_hints<A>(
@@ -885,17 +927,11 @@ fn register_element_closure_hints<A>(
         let item_type = key.and_then(|key| expected_item_type(context, expected_type, &key));
         let item_type = item_type.as_ref().unwrap_or(&value_type);
 
-        match value.unparenthesized() {
-            closure @ (Expression::Closure(_) | Expression::ArrowFunction(_)) => {
-                artifacts.closure_signature_hints.insert(closure.span(), closure_signature_hints(context, item_type));
-                registered.push(closure.span());
-            }
-            nested => register_element_closure_hints(context, artifacts, nested, item_type, registered),
-        }
+        register_closure_hints(context, artifacts, value, item_type, registered);
     }
 }
 
-fn literal_array_key(key: &Expression<'_>) -> Option<ArrayKey> {
+pub(crate) fn literal_array_key(key: &Expression<'_>) -> Option<ArrayKey> {
     match key.unparenthesized() {
         Expression::Literal(Literal::String(LiteralString { value: Some(value), .. })) => {
             Some(ArrayKey::from_string(word(value)))
@@ -908,7 +944,11 @@ fn literal_array_key(key: &Expression<'_>) -> Option<ArrayKey> {
 }
 
 /// The type a shape or list expects at `key`, joined over its alternatives.
-fn expected_item_type<A>(context: &Context<'_, '_, A>, expected_type: &TUnion, key: &ArrayKey) -> Option<TUnion>
+pub(crate) fn expected_item_type<A>(
+    context: &Context<'_, '_, A>,
+    expected_type: &TUnion,
+    key: &ArrayKey,
+) -> Option<TUnion>
 where
     A: Arena,
 {

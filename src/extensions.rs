@@ -33,6 +33,15 @@ where
                 .worker_command()
                 .ok_or_else(|| missing_command(format!("enabled extension host `{name}` has no command")))?;
 
+            if let Some(directory) = host.cache_directory()
+                && let Err(error) = std::fs::create_dir_all(directory)
+            {
+                tracing::warn!(
+                    "Could not create the cache directory `{}` of extension host `{name}`: {error}",
+                    directory.display()
+                );
+            }
+
             let size = host.worker_count(mago_threads);
             let options = host.worker_pool_options();
             tracing::trace!(

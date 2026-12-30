@@ -742,6 +742,7 @@ pub(crate) enum DeclaredPropertyKind<'ctx> {
 /// The declaration governing a property access, as resolved by [`resolve_declared_property`].
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct DeclaredProperty<'ctx> {
+    pub class: &'ctx ClassLikeMetadata,
     /// The class holding the governing declaration: the real property's declaring class, or
     /// the class whose docblock carries the `@property*` tag.
     pub declaring_class: &'ctx ClassLikeMetadata,
@@ -911,6 +912,7 @@ pub(crate) fn resolve_declared_property<'ctx>(
         })
     else {
         return annotation.map(|(tag_metadata, annotation)| DeclaredProperty {
+            class: class_metadata,
             declaring_class: tag_metadata,
             property: annotation,
             kind: DeclaredPropertyKind::Magic,
@@ -931,6 +933,7 @@ pub(crate) fn resolve_declared_property<'ctx>(
         && !real_property_reachable()
     {
         return Some(DeclaredProperty {
+            class: class_metadata,
             declaring_class: tag_metadata,
             property: annotation,
             kind: DeclaredPropertyKind::Magic,
@@ -938,6 +941,7 @@ pub(crate) fn resolve_declared_property<'ctx>(
     }
 
     Some(DeclaredProperty {
+        class: class_metadata,
         declaring_class: declaring_metadata,
         property: real_property,
         kind: DeclaredPropertyKind::Real { annotation },
@@ -1621,7 +1625,7 @@ where
             return false;
         }
 
-        let visibility = effective_write_visibility(property, context.settings.version);
+        let visibility = effective_write_visibility(property, property.flags, context.settings.version);
 
         return is_visible_from_scope(
             context.codebase,
@@ -2253,8 +2257,14 @@ fn find_property_in_single_mixin(
 ) -> Option<DeclaredProperty<'_>> {
     let mixin_metadata = codebase.get_class_like(mixin_class_name.as_bytes())?;
     // Mixin access is always external, so a non-public real property defers to a magic
-    // `@property*` annotation when the mixin class documents one.
-    resolve_property_for_external_access(codebase, mixin_metadata, prop_name)
+    // `@property*` annotation when the mixin class documents one. A static or set-only property is
+    // not an instance property the host can read, so the host's `__get()` answers for it.
+    resolve_property_for_external_access(codebase, mixin_metadata, prop_name).filter(|resolution| {
+        !matches!(resolution.kind, DeclaredPropertyKind::Real { .. })
+            || !(resolution.property.flags.is_static()
+                || (resolution.property.flags.is_virtual_property()
+                    && !resolution.property.hooks.contains_key(&word("get"))))
+    })
 }
 
 /// Searches for a property in intersection types of a named object.

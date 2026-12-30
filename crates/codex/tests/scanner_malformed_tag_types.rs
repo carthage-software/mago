@@ -137,3 +137,35 @@ fn malformed_promoted_parameter_docblock_is_reported_once() {
 
     assert_eq!(issue_codes(metadata).get("malformed-docblock-comment"), Some(&1));
 }
+
+#[test]
+fn function_like_issues_are_taken_in_source_order() {
+    let mut metadata = scan(
+        "<?php
+/** @param int $x */
+function h(): void {}
+/** @param int $x */
+function c(): void {}
+class K {
+    /** @param int $x */
+    public function a(): void {}
+    /** @param int $x */
+    public function f(): void {}
+}
+/** @param int $x */
+function b(): void {}
+/** @param int $x */
+function g(): void {}
+/** @param int $x */
+function e(): void {}
+/** @param int $x */
+function d(): void {}
+",
+    );
+
+    let issues = metadata.take_issues(true);
+    let offsets = issues.iter().filter_map(|issue| issue.primary_span()).map(|span| span.start.offset);
+
+    assert_eq!(issues.len(), 8);
+    assert!(offsets.is_sorted());
+}

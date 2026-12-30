@@ -390,6 +390,8 @@ class ReflectionClassConstant implements Reflector
     public function getName(): string {}
 
     /**
+     * @return array<array-key, mixed>|scalar|UnitEnum|Closure|null
+     *
      * @pure
      */
     public function getValue(): mixed {}

@@ -151,6 +151,22 @@ where
         Span::new(self.stream.file_id(), position, position)
     }
 
+    /// Runs `parse` one level deeper, failing once nesting passes [`MAX_RECURSION_DEPTH`].
+    fn nested<T>(&mut self, parse: impl FnOnce(&mut Self) -> Result<T, ParseError>) -> Result<T, ParseError> {
+        if self.state.recursion_depth >= MAX_RECURSION_DEPTH {
+            let file_id = self.stream.file_id();
+
+            return Err(ParseError::RecursionLimitExceeded(
+                self.stream.lookahead(0)?.map_or_else(|| self.empty_span(), |token| token.span_for(file_id)),
+            ));
+        }
+
+        self.state.recursion_depth += 1;
+        let result = parse(self);
+        self.state.recursion_depth -= 1;
+        result
+    }
+
     /// Creates a new parser for the given file.
     ///
     /// # Parameters

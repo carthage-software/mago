@@ -1,4 +1,5 @@
 use mago_allocator::Arena;
+use mago_names::kind::NameKind;
 use mago_names::scope::NamespaceScope;
 use mago_phpdoc_syntax::cst::AssertPattern;
 use mago_phpdoc_syntax::cst::AssertSubject;
@@ -11,10 +12,14 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::Access;
 use mago_syntax::cst::ArrowFunction;
+use mago_syntax::cst::AssignmentOperator;
 use mago_syntax::cst::Block;
+use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::Closure;
 use mago_syntax::cst::Expression;
+use mago_syntax::cst::ExpressionStatement;
 use mago_syntax::cst::ForBody;
 use mago_syntax::cst::ForeachBody;
 use mago_syntax::cst::Function;
@@ -23,6 +28,7 @@ use mago_syntax::cst::Literal;
 use mago_syntax::cst::Method;
 use mago_syntax::cst::MethodBody;
 use mago_syntax::cst::ModifierSequenceExt;
+use mago_syntax::cst::PropertyAccess;
 use mago_syntax::cst::Statement;
 use mago_syntax::cst::SwitchBody;
 use mago_syntax::cst::SwitchCase;
@@ -57,6 +63,7 @@ use crate::scanner::docblock::find_most_trusted_tag;
 use crate::scanner::docblock::for_each_tag_by_ascending_trust;
 use crate::scanner::docblock::parse_docblock;
 use crate::scanner::docblock::parse_docblock_trivia;
+use crate::scanner::docblock::scan_type_alias;
 use crate::scanner::parameter::scan_function_like_parameter;
 use crate::scanner::parameter::scan_function_like_parameter_with_constants;
 use crate::scanner::ttype::get_type_metadata_from_hint;
@@ -65,7 +72,10 @@ use crate::scanner::ttype::merge_return_type_with_native;
 use crate::scanner::ttype::merge_type_preserving_nullability;
 use crate::scanner::typing_error_issue;
 use crate::scanner::version_claim::evaluate_version_attributes;
+use crate::ttype::TType;
 use crate::ttype::atomic::TAtomic;
+use crate::ttype::atomic::derived::TDerived;
+use crate::ttype::atomic::derived::intersection::TDerivedIntersection;
 use crate::ttype::atomic::mixed::TMixed;
 use crate::ttype::atomic::reference::TReference;
 use crate::ttype::builder;
@@ -75,8 +85,34 @@ use crate::ttype::get_mixed;
 use crate::ttype::get_string;
 use crate::ttype::resolution::TypeResolutionContext;
 use crate::ttype::template::GenericTemplate;
+use crate::ttype::union::TUnion;
 use crate::visibility::Visibility;
 use mago_database::file::FileType;
+
+fn only_assigns_properties(constructor: &Method<'_>, body: &Block<'_>) -> bool {
+    constructor.parameter_list.parameters.iter().all(|parameter| parameter.hooks.is_none())
+        && body.statements.iter().all(|statement| {
+            let Statement::Expression(ExpressionStatement { expression: Expression::Assignment(assignment), .. }) =
+                statement
+            else {
+                return statement.is_noop();
+            };
+
+            matches!(assignment.operator, AssignmentOperator::Assign(_))
+                && matches!(
+                    assignment.lhs,
+                    Expression::Access(Access::Property(PropertyAccess {
+                        object: Expression::Variable(Variable::Direct(object)),
+                        property: ClassLikeMemberSelector::Identifier(_),
+                        ..
+                    })) if object.name == b"$this"
+                )
+                && matches!(
+                    assignment.rhs,
+                    Expression::Variable(Variable::Direct(_)) | Expression::Literal(_) | Expression::ConstantAccess(_)
+                )
+        })
+}
 
 #[inline]
 pub fn scan_method<'arena, A>(
@@ -150,6 +186,10 @@ where
 
         if utils::block_has_throws(block) {
             metadata.flags |= MetadataFlags::HAS_THROW;
+        }
+
+        if method_metadata.is_constructor && only_assigns_properties(method, block) {
+            metadata.flags |= MetadataFlags::ONLY_ASSIGNS_PROPERTIES;
         }
 
         collect_globals_into(block, &mut metadata.globals_accessed);
@@ -283,6 +323,10 @@ where
         flags |= MetadataFlags::HAS_THROW;
     }
 
+    if closure.r#static.is_some() {
+        flags |= MetadataFlags::STATIC;
+    }
+
     if closure.ampersand.is_some() {
         flags |= MetadataFlags::BY_REFERENCE;
     }
@@ -341,6 +385,10 @@ where
 
     if utils::expression_has_throws(arrow_function.expression) {
         flags |= MetadataFlags::HAS_THROW;
+    }
+
+    if arrow_function.r#static.is_some() {
+        flags |= MetadataFlags::STATIC;
     }
 
     if arrow_function.ampersand.is_some() {
@@ -489,6 +537,42 @@ fn scan_function_like_docblock<A>(
                     }),
                 ),
             };
+        }
+    }
+
+    for tag in document.tags() {
+        let TagValue::TypeAliasImport(import) = &tag.value else {
+            continue;
+        };
+
+        let source_class = ascii_lowercase_word(&scope.resolve_str(NameKind::Default, import.imported_from.value).0);
+        let type_name = word(import.imported_alias.value);
+        let alias = import.imported_as.as_ref().map_or(type_name, |renamed| word(renamed.local.value));
+
+        type_context = type_context.with_imported_type_alias(alias, source_class, type_name);
+    }
+
+    for reports_errors in [false, true] {
+        for tag in document.tags() {
+            let TagValue::TypeAlias(type_alias) = &tag.value else {
+                continue;
+            };
+
+            match scan_type_alias(type_alias, functionlike_id.1, classname, &type_context, scope) {
+                Ok((templates, type_metadata)) => {
+                    type_context = type_context.with_local_type_alias(
+                        word(type_alias.alias.value),
+                        templates,
+                        type_metadata.type_union,
+                    );
+                }
+                Err(typing_error) if reports_errors => metadata.issues.push(typing_error_issue(
+                    "Could not resolve the type in the `@type` tag.",
+                    ScanningIssueKind::InvalidTypeTag,
+                    &typing_error,
+                )),
+                Err(_) => {}
+            }
         }
     }
 
@@ -887,9 +971,7 @@ fn scan_function_like_docblock<A>(
             _ => &mut metadata.assertions,
         };
 
-        for assertion in assertions {
-            bucket.entry(assertion_subject).or_default().push(assertion);
-        }
+        add_tag_assertions(bucket.entry(assertion_subject).or_default(), assertions);
     }
 
     metadata.type_resolution_context = Some(type_context);
@@ -1051,6 +1133,39 @@ fn parse_assertions_from_tag(
     }
 
     assertions
+}
+
+/// Every tag of a subject holds, while the types inside one tag are alternatives, so types from two tags intersect.
+fn add_tag_assertions(existing: &mut Vec<Assertion>, mut assertions: Vec<Assertion>) {
+    let asserts_type = |assertion: &Assertion| matches!(assertion, Assertion::IsType(_) | Assertion::IsIdentical(_));
+    let asserted_types = |assertions: &[Assertion]| -> Vec<TAtomic> {
+        assertions.iter().filter(|a| asserts_type(a)).filter_map(Assertion::get_type).cloned().collect()
+    };
+
+    let existing_types = asserted_types(existing);
+    let types = asserted_types(&assertions);
+    if existing_types.is_empty() || types.is_empty() {
+        existing.extend(assertions);
+        return;
+    }
+
+    let is_equality = existing.iter().chain(&assertions).any(|a| matches!(a, Assertion::IsIdentical(_)));
+    existing.retain(|assertion| !asserts_type(assertion));
+    assertions.retain(|assertion| !asserts_type(assertion));
+    existing.append(&mut assertions);
+
+    let types = if existing_types == types {
+        types
+    } else {
+        let mut intersection = TDerivedIntersection::new(TUnion::from_vec(existing_types));
+        intersection.add_intersection_type(TAtomic::Derived(TDerived::Intersection(TDerivedIntersection::new(
+            TUnion::from_vec(types),
+        ))));
+
+        vec![TAtomic::Derived(TDerived::Intersection(intersection))]
+    };
+
+    existing.extend(types.into_iter().map(if is_equality { Assertion::IsIdentical } else { Assertion::IsType }));
 }
 
 /// `truthy` and `falsy` inside an asserted union are the truthiness keywords, not class names.

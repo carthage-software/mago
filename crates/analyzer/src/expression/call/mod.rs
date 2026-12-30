@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use mago_algebra::assertion_set::AssertionSet;
 use mago_algebra::assertion_set::or_assertion_sets;
+use mago_codex::assertion::Assertion;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::ttype::TType;
@@ -129,14 +130,35 @@ fn or_assertion_maps(merged: Option<WordMap<AssertionSet>>, next: WordMap<Assert
         return next;
     };
 
+    if merged == next {
+        return merged;
+    }
+
+    // Which target runs is unknown, so the opposite result excludes none of the asserted types.
     merged.retain(|variable, _| next.contains_key(variable));
     for (variable, assertions) in next {
         if let Some(merged_assertions) = merged.get_mut(&variable) {
-            *merged_assertions = or_assertion_sets(std::mem::take(merged_assertions), assertions);
+            *merged_assertions = or_assertion_sets(
+                into_one_way_assertions(std::mem::take(merged_assertions)),
+                into_one_way_assertions(assertions),
+            );
         }
     }
 
     merged
+}
+
+/// An equality assertion narrows only the result it is asserted for.
+fn into_one_way_assertions(mut assertions: AssertionSet) -> AssertionSet {
+    for assertion in assertions.iter_mut().flatten() {
+        *assertion = match std::mem::replace(assertion, Assertion::Any) {
+            Assertion::IsType(atomic) => Assertion::IsIdentical(atomic),
+            Assertion::IsNotType(atomic) => Assertion::IsNotIdentical(atomic),
+            assertion => assertion,
+        };
+    }
+
+    assertions
 }
 
 fn analyze_invocation_targets<'ctx, 'ast, 'arena, A>(
@@ -932,7 +954,7 @@ where
         InvocationArgumentsSource::ArgumentList(argument_list) => {
             argument_list.analyze(context, block_context, artifacts)?;
         }
-        InvocationArgumentsSource::PipeInput(pipe) => {
+        InvocationArgumentsSource::PipeInput(pipe) if artifacts.analyzed_pipe_input != Some(pipe.input.span()) => {
             let was_inside_call = block_context.flags.inside_call();
             let was_inside_general_use = block_context.flags.inside_general_use();
             block_context.flags.set_inside_call(true);

@@ -11,4 +11,5 @@ enum GenericParentKind
 {
     case ClassLike;
     case FunctionLike;
+    case ArrayKey;
 }

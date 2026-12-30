@@ -105,6 +105,7 @@ impl<'code> NameDisplay<'code> {
                     output.push(b'\\');
                     output.extend_from_slice(name.as_bytes());
                 }
+                GenericParent::ArrayKey => {}
                 GenericParent::FunctionLike((class, name)) => {
                     if !class.is_empty() {
                         let class =

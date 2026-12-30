@@ -1,4 +1,5 @@
 use std::fs;
+#[cfg(windows)]
 use std::io;
 use std::path::Path;
 
@@ -15,6 +16,7 @@ pub fn extract_file(archive_path: &Path, file_to_extract: &str, into_dir: &Path)
         }
     }
 
+    #[cfg(windows)]
     if ext == "zip" {
         return extract_zip(archive_path, file_to_extract, into_dir);
     }
@@ -38,6 +40,7 @@ fn extract_tar_gz(archive_path: &Path, file_to_extract: &str, into_dir: &Path) -
     Ok(())
 }
 
+#[cfg(windows)]
 fn extract_zip(archive_path: &Path, file_to_extract: &str, into_dir: &Path) -> Result<(), UpdateError> {
     let file = fs::File::open(archive_path)?;
     let mut archive = zip::ZipArchive::new(file)?;
@@ -54,7 +57,7 @@ fn extract_zip(archive_path: &Path, file_to_extract: &str, into_dir: &Path) -> R
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use std::io::Write;
 

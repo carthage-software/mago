@@ -68,6 +68,10 @@ pub fn is_contained_by(
                 return false;
             }
 
+            if c.is_decimal_int.is_some() && c.is_decimal_int != i.get_decimal_int() {
+                return false;
+            }
+
             let casing_mismatch = match c.casing {
                 TStringCasing::Lowercase => !i.is_lowercase(),
                 TStringCasing::Uppercase => !i.is_uppercase(),

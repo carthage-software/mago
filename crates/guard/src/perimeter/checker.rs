@@ -1,4 +1,6 @@
+use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::Identifier;
 
 use crate::SymbolTable;
 use crate::context::GuardContext;
@@ -33,6 +35,28 @@ pub fn check_usage(
     if let Some(breach) = find_breach(ctx, dependency_fqn, dependency_kind, vector, span) {
         ctx.boundary_breaches.push(breach);
     }
+}
+
+pub fn check_fallback_usage(
+    ctx: &mut GuardContext<'_, '_>,
+    name: &Identifier<'_>,
+    dependency_kind: PermittedDependencyKind,
+    vector: BreachVector,
+) {
+    let Some(fqn) = ctx.try_lookup_name(name) else {
+        return;
+    };
+
+    let breach = find_breach(ctx, fqn, dependency_kind, vector, name.span()).and_then(|breach| {
+        let is_built_in = match dependency_kind {
+            PermittedDependencyKind::Constant => ctx.symbols.is_built_in_constant(name.value()),
+            _ => ctx.symbols.is_built_in_function(name.value()),
+        };
+        let falls_back = name.is_local() && !ctx.resolved_names.is_imported(name) && is_built_in;
+        if falls_back { find_breach(ctx, name.value(), dependency_kind, vector, name.span()) } else { Some(breach) }
+    });
+
+    ctx.boundary_breaches.extend(breach);
 }
 
 /// Returns the boundary breach when a usage violates the configured perimeter.

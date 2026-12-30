@@ -1,9 +1,12 @@
 use std::hash::BuildHasher;
+use std::hash::Hash;
 use std::hash::Hasher;
 
 use foldhash::fast::FixedState;
 
 use mago_names::ResolvedNames;
+use mago_span::HasSpan;
+use mago_syntax::comments::docblock::PrecedingDocblocks;
 use mago_syntax::cst::Trivia;
 
 macro_rules! fingerprint_fields {
@@ -219,6 +222,21 @@ impl<'opts> FingerprintOptions<'opts> {
         }
 
         false
+    }
+}
+
+/// Hashes the important docblocks in front of a declaration.
+#[inline]
+pub(crate) fn fingerprint_docblocks<H>(node: &impl HasSpan, hasher: &mut H, opts: &FingerprintOptions<'_>)
+where
+    H: Hasher,
+{
+    if let Some(trivia) = opts.trivia_context {
+        for docblock in
+            PrecedingDocblocks::new(trivia, node.start_offset()).important_only(opts.important_comment_patterns)
+        {
+            docblock.value.hash(hasher);
+        }
     }
 }
 

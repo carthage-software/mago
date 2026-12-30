@@ -20,6 +20,7 @@ final class StringType
         public readonly bool $nonEmpty,
         public readonly bool $callable,
         public readonly StringCasing $casing,
+        public readonly ?bool $decimalInteger = null,
     ) {
         if (($literalKind === StringLiteralKind::Value) !== ($literalValue !== null)) {
             throw new InvalidArgumentException('Only a literal string type may carry a value, and it must carry one.');

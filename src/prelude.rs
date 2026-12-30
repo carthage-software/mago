@@ -18,7 +18,7 @@ use zstd::zstd_safe::WriteBuf;
 
 include!(concat!(env!("OUT_DIR"), "/prelude_frames.rs"));
 
-static PRELUDE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/prelude.zst"));
+pub(crate) static PRELUDE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/prelude.zst"));
 
 include!(concat!(env!("OUT_DIR"), "/builtin_symbols.rs"));
 
@@ -154,20 +154,50 @@ pub struct BuiltinSymbols;
 
 impl SymbolTable for BuiltinSymbols {
     fn is_built_in(&self, name: &[u8]) -> bool {
+        BUILTIN_CLASS_LIKES.contains(name, name.len())
+            || self.is_built_in_function(name)
+            || self.is_built_in_constant(name)
+    }
+
+    fn is_built_in_function(&self, name: &[u8]) -> bool {
+        BUILTIN_FUNCTIONS.contains(name, name.len())
+    }
+
+    fn is_built_in_constant(&self, name: &[u8]) -> bool {
         let namespace_end = name.iter().rposition(|byte| *byte == b'\\').unwrap_or(0);
 
-        find(&BUILTIN_CLASS_LIKES, name, name.len()).is_ok()
-            || find(&BUILTIN_FUNCTIONS, name, name.len()).is_ok()
-            || find(&BUILTIN_CONSTANTS, name, namespace_end).is_ok()
+        BUILTIN_CONSTANTS.contains(name, namespace_end)
     }
 
     fn is_final_class(&self, name: &[u8]) -> Option<bool> {
-        CLASSES.binary_search_by(|(class, _)| compare(class, name, name.len())).ok().map(|index| CLASSES[index].1)
+        FINAL_CLASSES
+            .contains(name, name.len())
+            .then_some(true)
+            .or_else(|| OPEN_CLASSES.contains(name, name.len()).then_some(false))
     }
 }
 
-fn find(table: &[&[u8]], name: &[u8], lowercase: usize) -> Result<usize, usize> {
-    table.binary_search_by(|key| compare(key, name, lowercase))
+/// Sorted names, joined into one string so that they need no pointers in the binary.
+struct Names {
+    bytes: &'static [u8],
+    ends: &'static [u32],
+}
+
+impl Names {
+    fn contains(&self, name: &[u8], lowercase: usize) -> bool {
+        let (mut low, mut high) = (0, self.ends.len());
+        while low < high {
+            let middle = low.midpoint(high);
+            let start = middle.checked_sub(1).map_or(0, |previous| self.ends[previous]) as usize;
+            match compare(&self.bytes[start..self.ends[middle] as usize], name, lowercase) {
+                Comparison::Less => low = middle + 1,
+                Comparison::Greater => high = middle,
+                Comparison::Equal => return true,
+            }
+        }
+
+        false
+    }
 }
 
 /// Compare a table key with `name` lowercased in its first `lowercase` bytes, as the codebase keys names.
@@ -213,6 +243,8 @@ mod tests {
         for name in names {
             let name = name.as_bytes();
             assert_eq!(BuiltinSymbols.is_built_in(name), prelude.metadata.is_built_in(name), "{}", name.escape_ascii());
+            assert_eq!(BuiltinSymbols.is_built_in_function(name), prelude.metadata.is_built_in_function(name));
+            assert_eq!(BuiltinSymbols.is_built_in_constant(name), prelude.metadata.is_built_in_constant(name));
             assert_eq!(
                 BuiltinSymbols.is_final_class(name),
                 prelude.metadata.is_final_class(name),

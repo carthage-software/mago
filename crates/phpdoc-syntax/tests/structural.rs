@@ -1,3 +1,4 @@
+use mago_allocator::Arena;
 use mago_allocator::LocalArena;
 
 use mago_database::file::FileId;
@@ -15,6 +16,7 @@ use mago_phpdoc_syntax::cst::TextSegment;
 use mago_phpdoc_syntax::cst::WhereTagValueModifier;
 use mago_phpdoc_syntax::cst::r#type::Type;
 use mago_span::HasSpan;
+use mago_span::Span;
 
 fn parse<'arena>(arena: &'arena LocalArena, source: &'arena [u8]) -> Document<'arena> {
     PHPDocParser::parse(arena, FileId::zero(), source)
@@ -395,6 +397,21 @@ fn parses_type_alias() {
 }
 
 #[test]
+fn parses_generic_type_alias() {
+    let arena = LocalArena::new();
+    let document = parse(&arena, b"/** @phpstan-type Pair<A of int, B = A> array{A, B} */");
+    let TagValue::TypeAlias(alias) = &first_tag(&document).value else { panic!() };
+    let names: Vec<_> =
+        alias.templates.iter().flat_map(|list| list.entries.iter()).map(|entry| entry.template).collect();
+
+    assert_eq!(alias.alias.value, b"Pair");
+    assert_eq!(names.iter().map(|template| template.name.value).collect::<Vec<_>>(), [b"A", b"B"]);
+    assert!(names[0].bound.is_some());
+    assert!(names[1].default.is_some());
+    assert!(matches!(alias.r#type, Type::Shape(_)));
+}
+
+#[test]
 fn parses_prefixed_callable_alias_with_named_parameter_without_equals() {
     let arena = LocalArena::new();
     for source in [
@@ -755,4 +772,66 @@ fn callable_parameter_is_untyped_when_its_variable_ends_it() {
     assert_eq!(parameters.len(), 3);
     assert!(parameters.iter().all(|parameter| parameter.parameter_type.is_none() && parameter.variable.is_some()));
     assert!(parameters[1].is_optional());
+}
+
+#[test]
+fn parses_key_templates_in_array_types() {
+    let arena = LocalArena::new();
+    for source in [
+        "class-string-map<T of Foo, T>",
+        "class-string-map<T as Foo, list<T>>",
+        "class-string-map<T, T>",
+        "array<K of key-of<Config>, Config[K]>",
+        "non-empty-array<K of string, K>",
+        "associative-array<K of string, K>",
+        "array<of, as>",
+    ] {
+        let comment = format!("/** @var {source} $map */");
+        let document = parse(&arena, arena.alloc_slice_copy(comment.as_bytes()));
+        let TagValue::Var(var) = &first_tag(&document).value else { panic!("expected var for `{source}`") };
+
+        assert_eq!(var.r#type.to_string(), source);
+        assert_eq!(var.r#type.span().length() as usize, source.len());
+    }
+}
+
+#[test]
+fn parses_static_closures_and_callable_objects() {
+    let arena = LocalArena::new();
+    for source in [
+        "static-closure",
+        "static-closure(int): string",
+        "static-pure-closure(int): string",
+        "callable-object",
+        "callable-object(int): string",
+        "object&callable(int): string",
+    ] {
+        let comment = format!("/** @var {source} $callback */");
+        let document = parse(&arena, arena.alloc_slice_copy(comment.as_bytes()));
+        let TagValue::Var(var) = &first_tag(&document).value else { panic!("expected var for `{source}`") };
+
+        assert_eq!(var.r#type.span().length() as usize, source.len());
+    }
+}
+
+#[test]
+fn reports_type_arguments_that_a_type_does_not_accept() {
+    let arena = LocalArena::new();
+    for (source, kept, unused) in [
+        ("float<0, 1.5>", "float", Some("<0, 1.5>")),
+        ("non-empty-string<3>", "non-empty-string", Some("<3>")),
+        ("array<int, string, bool>", "array<int, string, bool>", Some("bool")),
+        ("list<int, string, bool>", "list<int, string, bool>", Some("string, bool")),
+        ("array<int, string>", "array<int, string>", None),
+        ("list<int>", "list<int>", None),
+        ("string<br>", "string", None),
+    ] {
+        let comment = format!("/** @var {source} $value */");
+        let document = parse(&arena, arena.alloc_slice_copy(comment.as_bytes()));
+        let TagValue::Var(var) = &first_tag(&document).value else { panic!("expected var for `{source}`") };
+        let text = |span: Span| &comment[span.start.offset as usize..span.end.offset as usize];
+
+        assert_eq!(text(var.r#type.span()), kept);
+        assert_eq!(document.errors.first().map(|error| text(error.span())), unused);
+    }
 }

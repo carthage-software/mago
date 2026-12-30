@@ -231,6 +231,11 @@ fn narrow_after_finishing_left_operand<'ctx, A>(
     };
 
     let (truths, active_truths) = find_satisfying_assignments(&clauses, None, &mut WordSet::default());
+    block_context.clauses = saturate_shared_clauses(
+        block_context.clauses.iter().cloned().chain(clauses.into_iter().map(Rc::new)),
+        &context.settings.algebra_thresholds(),
+    );
+
     if truths.is_empty() {
         return;
     }

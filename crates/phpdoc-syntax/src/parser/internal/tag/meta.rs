@@ -1,5 +1,6 @@
 use mago_allocator::Arena;
 
+use crate::cst::tag::AllowPrivateMutationTagValue;
 use crate::cst::tag::ApiTagValue;
 use crate::cst::tag::ConsistentConstructorTagValue;
 use crate::cst::tag::ConsistentTemplatesTagValue;
@@ -11,6 +12,7 @@ use crate::cst::tag::FinalTagValue;
 use crate::cst::tag::GenericTagValue;
 use crate::cst::tag::IgnoreFalsableReturnTagValue;
 use crate::cst::tag::IgnoreNullableReturnTagValue;
+use crate::cst::tag::ImmutableTagValue;
 use crate::cst::tag::ImpureTagValue;
 use crate::cst::tag::InheritDocTagValue;
 use crate::cst::tag::InternalTagValue;
@@ -22,6 +24,7 @@ use crate::cst::tag::NoSealPropertiesTagValue;
 use crate::cst::tag::NotDeprecatedTagValue;
 use crate::cst::tag::PureTagValue;
 use crate::cst::tag::PureUnlessCallableIsImpureTagValue;
+use crate::cst::tag::ReadonlyAllowPrivateMutationTagValue;
 use crate::cst::tag::ReadonlyTagValue;
 use crate::cst::tag::SealMethodsTagValue;
 use crate::cst::tag::SealPropertiesTagValue;
@@ -58,6 +61,9 @@ where
         parse_pure_tag_value => Pure(PureTagValue),
         parse_impure_tag_value => Impure(ImpureTagValue),
         parse_readonly_tag_value => Readonly(ReadonlyTagValue),
+        parse_immutable_tag_value => Immutable(ImmutableTagValue),
+        parse_allow_private_mutation_tag_value => AllowPrivateMutation(AllowPrivateMutationTagValue),
+        parse_readonly_allow_private_mutation_tag_value => ReadonlyAllowPrivateMutation(ReadonlyAllowPrivateMutationTagValue),
         parse_must_use_tag_value => MustUse(MustUseTagValue),
         parse_no_named_arguments_tag_value => NoNamedArguments(NoNamedArgumentsTagValue),
         parse_enum_interface_tag_value => EnumInterface(EnumInterfaceTagValue),

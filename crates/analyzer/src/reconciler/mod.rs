@@ -129,6 +129,10 @@ pub fn reconcile_keyed_types<'ctx, A>(
 
         block_context.locals.extend(old_locals);
         for (reference, referenced) in &block_context.references_in_scope {
+            if block_context.uncertain_references.contains_key(reference) {
+                continue;
+            }
+
             reference_graph.entry(*reference).or_default().insert(*referenced);
 
             for existing_referenced in
@@ -1554,6 +1558,21 @@ where
                     }
 
                     let mut new_base_type_candidate;
+                    let specialized;
+                    let existing_key_type_part = match existing_key_type_part {
+                        TAtomic::Array(TArray::Keyed(keyed_array)) if keyed_array.get_key_template().is_some() => {
+                            let index_type = match resolved_key {
+                                Some(key) => Some(Rc::new(key.to_union())),
+                                None => block_context.locals.get(&word(array_key)).map(Rc::clone),
+                            };
+                            specialized = TAtomic::Array(TArray::Keyed(
+                                keyed_array.specialize(index_type.as_deref(), context.codebase).into_owned(),
+                            ));
+
+                            &specialized
+                        }
+                        existing_key_type_part => existing_key_type_part,
+                    };
 
                     if let TAtomic::Array(TArray::Keyed(TKeyedArray { known_items, parameters, .. })) =
                         existing_key_type_part

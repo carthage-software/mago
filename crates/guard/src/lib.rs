@@ -24,6 +24,14 @@ pub trait SymbolTable: std::fmt::Debug {
     /// Whether `name` is a built-in class-like, function, or constant.
     fn is_built_in(&self, name: &[u8]) -> bool;
 
+    fn is_built_in_function(&self, name: &[u8]) -> bool {
+        self.is_built_in(name)
+    }
+
+    fn is_built_in_constant(&self, name: &[u8]) -> bool {
+        self.is_built_in(name)
+    }
+
     /// Whether the class `name` is final, or `None` if the class is unknown.
     fn is_final_class(&self, name: &[u8]) -> Option<bool>;
 }
@@ -35,6 +43,14 @@ impl SymbolTable for CodebaseMetadata {
             .or_else(|| self.get_function(name).map(|function| &function.flags))
             .or_else(|| self.get_constant(name).map(|constant| &constant.flags))
             .is_some_and(|flags| flags.is_built_in())
+    }
+
+    fn is_built_in_function(&self, name: &[u8]) -> bool {
+        self.get_function(name).is_some_and(|function| function.flags.is_built_in())
+    }
+
+    fn is_built_in_constant(&self, name: &[u8]) -> bool {
+        self.get_constant(name).is_some_and(|constant| constant.flags.is_built_in())
     }
 
     fn is_final_class(&self, name: &[u8]) -> Option<bool> {

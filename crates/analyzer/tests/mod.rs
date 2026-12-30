@@ -382,6 +382,7 @@ test_case!(docblock_param_basic);
 test_case!(docblock_return_basic);
 test_case!(docblock_throws_exception);
 test_case!(docblock_throws_unhandled);
+test_case!(unhandled_throw_expectations_in_source_order);
 test_case!(issue_2544_backed_enum_from_throws);
 test_case!(
     issue_2503_dead_catch,
@@ -1249,6 +1250,13 @@ test_case!(pipe_callable_no_implicit_types_warns, {
     s
 });
 test_case!(pipe_callable_implicit_types_outside_pipe_warns, {
+    let mut s = crate::framework::default_test_settings();
+    s.check_missing_type_hints = true;
+    s.check_arrow_function_missing_type_hints = true;
+    s.allow_implicit_pipe_callable_types = true;
+    s
+});
+test_case!(pipe_callable_implicit_types_input_warns, {
     let mut s = crate::framework::default_test_settings();
     s.check_missing_type_hints = true;
     s.check_arrow_function_missing_type_hints = true;
@@ -3308,12 +3316,15 @@ test_case!(method_call_forgets_offset_keyed_by_receiver_property);
 test_case!(intersection_throws_is_caught_as_a_whole);
 test_case!(array_key_exists_string_key_on_int_keyed_array);
 test_case!(unpacked_string_keys_into_no_named_arguments);
+test_case!(unpacked_string_keys_into_native_variadic);
+test_case!(array_column_without_index_key_returns_a_list);
 test_case!(phpstan_sealed_tag_limits_inheritors);
 test_case!(deprecated_enum_case_is_reported);
 test_case!(loop_growing_float_is_widened);
 test_case!(switch_without_default_narrows_after_exiting_cases);
 test_case!(negated_instanceof_static_keeps_open_class);
 test_case!(unset_property_forgets_memoized_method_result);
+test_case!(memoized_property_receiver_nullability);
 test_case!(new_without_constructor_keeps_template_bound);
 test_case!(array_access_write_pins_open_type_arguments);
 test_case!(conditional_on_closure_is_decided_for_non_closures);
@@ -3366,6 +3377,28 @@ test_case!(assert_applies_method_assertions_on_this);
 test_case!(inaccessible_property_goes_through_magic_methods);
 test_case!(generator_function_without_return_type);
 test_case!(decimal_int_string_types);
+test_case!(issue_1482);
+test_case!(string_union_absorbs_literals);
+test_case!(class_string_map);
+test_case!(nested_class_string_map);
+test_case!(joined_class_string_maps);
+test_case!(joined_array_overwrites_known_keys);
+test_case!(array_key_template);
+test_case!(issue_2548);
+test_case!(issue_1001);
+test_case!(issue_1389);
+test_case!(static_closure_and_callable_object_types);
+test_case!(wildcard_types_before_descriptions);
+test_case!(constant_name_patterns);
+test_case!(readonly_docblock_is_not_the_readonly_modifier);
+test_case!(immutable_docblocks);
+test_case!(immutable_docblocks_are_inherited);
+test_case!(closures_take_their_type_from_where_they_are_written);
+test_case!(issue_2197);
+test_case!(write_with_another_kind_of_key);
+test_case!(decimal_int_string_keys_in_reads);
+test_case!(joined_strings_with_text_are_not_decimal_ints);
+test_case!(unused_type_arguments, expected_issue_counts = [("malformed-docblock-comment", 2), ("invalid-docblock", 2)]);
 test_case!(inherited_trait_method_signature_reported_once);
 test_case!(isset_string_offset_keeps_string);
 test_case!(parent_in_trait);
@@ -3904,6 +3937,7 @@ test_case!(unpacked_array_keeps_its_string_keys);
 test_case!(clone_gives_an_object, expected_issue_counts = [("possibly-invalid-clone", 2), ("mixed-clone", 1)]);
 test_case!(method_exists_on_mixed_keeps_class_names);
 test_case!(method_tag_parameter_with_null_default_is_nullable);
+test_case!(clone_with_named_argument);
 test_case!(int_cast_of_an_int_template_keeps_it);
 test_case!(new_of_an_unbounded_class_string_template);
 test_case!(namespaced_constant_initializer_reads_a_global_constant);
@@ -4362,6 +4396,48 @@ test_case!(sprintf_positional_star_formats);
 test_case!(template_bound_beside_iterable_of_it);
 test_case!(self_bounded_class_template);
 test_case!(conditional_property_type_of_generic_instance);
+test_case!(iterable_intersected_with_object);
+test_case!(omitted_default_binds_template);
+test_case!(int_range_of_every_int);
+test_case!(division_of_small_int_ranges);
+test_case!(switch_true_keeps_negated_cases);
+test_case!(elseif_keeps_earlier_negations);
+test_case!(ternary_leaving_branch_keeps_condition);
+test_case!(or_throw_keeps_disjunction);
+test_case!(instanceof_branches_keep_property_narrowing);
+test_case!(switch_case_condition_assignment_reaches_later_cases);
+test_case!(ignored_false_beside_real_false);
+test_case!(self_combined_with_static_stays_self);
+test_case!(trait_parent_with_unresolved_required_parent);
+test_case!(cyclic_require_tags_do_not_recurse);
+test_case!(coalesce_that_never_returns_narrows_left_bases);
+test_case!(is_callable_guards_the_function_it_names);
+test_case!(do_while_false_runs_once);
+test_case!(issue_3219);
+test_case!(empty_generator_closure_yields_never);
+test_case!(array_write_casts_resource_and_drops_iterable_keys);
+test_case!(constructor_ending_in_never_call_leaves_before_end);
+test_case!(unset_under_int_index_keeps_string_keys);
+test_case!(array_filter_of_falsy_values_and_templates);
+test_case!(array_reverse_renumbers_int_keys);
+test_case!(array_column_skips_null_rows_and_reads_template_rows);
+test_case!(mb_internal_encoding_setter_returns_true);
+test_case!(rand_with_union_bounds);
+test_case!(array_filter_reads_its_mode_by_name);
+test_case!(sprintf_of_values_that_never_print_empty);
+test_case!(interface_has_the_mixins_of_its_parent_interfaces);
+test_case!(variadic_override_does_not_take_a_fixed_parent_parameter_type);
+test_case!(constructor_is_held_to_the_abstract_ancestor_only);
+test_case!(global_forgets_what_was_known_of_the_local);
+test_case!(reflection_class_constant_value_is_a_constant_value);
+test_case!(unary_operators_keep_docblock_origin);
+test_case!(variadic_takes_the_rest_of_an_unpacked_open_list);
+test_case!(private_method_of_the_calling_class_wins_on_subclass_objects);
+test_case!(unreadable_mixin_property_is_read_through_the_getter, {
+    let mut settings = default_test_settings();
+    settings.version = mago_php_version::PHPVersion::PHP84;
+    settings
+});
 test_case!(
     throws_intersected_nullable_alias,
     mago_analyzer::settings::Settings { check_throws: true, ..Default::default() }
@@ -4904,6 +4980,52 @@ test_case!(general_arrays_kept_apart_by_key_kind);
 test_case!(method_call_on_a_union_keeps_template_arguments_apart);
 test_case!(do_while_condition_keeps_the_outer_loop_state);
 test_case!(callable_argument_binds_templates_through_the_matching_callable);
+test_case!(array_append_in_read_context_analyzes_the_array);
+test_case!(array_shapes_of_getdate_ini_get_all_localeconv_password_get_info);
+test_case!(pipe_into_partial_application_keeps_generics);
+test_case!(pipe_into_by_reference_parameter);
+test_case!(writes_reach_variables_sharing_a_reference);
+test_case!(enum_and_bool_have_no_order_php84, {
+    let mut settings = default_test_settings();
+    settings.version = mago_php_version::PHPVersion::PHP84;
+    settings
+});
+test_case!(enum_and_bool_order_php85, {
+    let mut settings = default_test_settings();
+    settings.version = mago_php_version::PHPVersion::PHP85;
+    settings
+});
+test_case!(branch_merge_keeps_possibly_unset_variables);
+test_case!(repeated_assertion_tags_intersect);
+test_case!(assigned_condition_keeps_call_assertions);
+test_case!(union_receiver_assertions_keep_the_other_branch);
+test_case!(intersected_shapes_and_invokable_callable);
+test_case!(new_infers_template_through_several_parents);
+test_case!(new_takes_type_arguments_from_context);
+test_case!(issue_453);
+test_case!(generic_type_alias);
+test_case!(type_alias_on_function, expected_issue_counts = [("invalid-param-tag", 1)]);
+test_case!(issue_3237);
+test_case!(issue_3244);
+test_case!(string_length_of_impossible_string);
+test_case!(boolean_literal_operand_order);
+test_case!(inherited_static_method_keeps_type_arguments);
+test_case!(static_method_callable_binds_class_templates);
+test_case!(preg_match_is_pure, {
+    let mut settings = crate::framework::default_test_settings();
+    settings.allow_side_effects_in_conditions = false;
+    settings
+});
+test_case!(pipe_into_partial_application_records_throws, {
+    let mut settings = crate::framework::default_test_settings();
+    settings.check_throws = true;
+    settings
+});
+test_case!(partial_application_call_records_throws, {
+    let mut settings = crate::framework::default_test_settings();
+    settings.check_throws = true;
+    settings
+});
 
 #[test]
 #[cfg_attr(miri, ignore)]

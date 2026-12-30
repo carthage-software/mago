@@ -49,6 +49,8 @@ pub enum TypeKeyword {
     NonZeroInt,
     PositiveInt,
     PureClosure,
+    StaticClosure,
+    StaticPureClosure,
     TraitString,
     UnspecifiedLiteralFloat,
     FiniteFloat,
@@ -65,6 +67,9 @@ pub enum TypeKeyword {
     UnspecifiedLiteralString,
     NonEmptyList,
     NumericString,
+    ClassStringMap,
+    DecimalIntString,
+    NonDecimalIntString,
     ClosedResource,
     CallableString,
     NonEmptyArray,
@@ -110,10 +115,11 @@ pub fn lookup_keyword(bytes: &[u8]) -> Option<TypeKeyword> {
         15 => lookup_len15(bytes),
         16 => lookup_len16(bytes),
         17 => lookup_len17(bytes),
-        18 if eq(bytes, b"decimal-int-string") => Some(TypeKeyword::NumericString),
+        18 if eq(bytes, b"decimal-int-string") => Some(TypeKeyword::DecimalIntString),
+        19 if eq(bytes, b"static-pure-closure") => Some(TypeKeyword::StaticPureClosure),
         20 => lookup_len20(bytes),
         21 => lookup_len21(bytes),
-        22 if eq(bytes, b"non-decimal-int-string") => Some(TypeKeyword::String),
+        22 if eq(bytes, b"non-decimal-int-string") => Some(TypeKeyword::NonDecimalIntString),
         23 => lookup_len23(bytes),
         24 => lookup_len24(bytes),
         25 => lookup_len25(bytes),
@@ -353,6 +359,7 @@ fn lookup_len14(bytes: &[u8]) -> Option<TypeKeyword> {
             }
         }
         b'c' if eq(bytes, b"callable-array") => Some(TypeKeyword::CallableArray),
+        b's' if eq(bytes, b"static-closure") => Some(TypeKeyword::StaticClosure),
         b'i' if eq(bytes, b"infinite-float") => Some(TypeKeyword::InfiniteFloat),
         _ => None,
     }
@@ -388,6 +395,7 @@ fn lookup_len15(bytes: &[u8]) -> Option<TypeKeyword> {
 #[inline]
 fn lookup_len16(bytes: &[u8]) -> Option<TypeKeyword> {
     match bytes[0] | 0x20 {
+        b'c' if eq(bytes, b"class-string-map") => Some(TypeKeyword::ClassStringMap),
         b'i' if eq(bytes, b"interface-string") => Some(TypeKeyword::InterfaceString),
         b'l' if eq(bytes, b"lowercase-string") => Some(TypeKeyword::LowercaseString),
         b'u' if eq(bytes, b"uppercase-string") => Some(TypeKeyword::UppercaseString),

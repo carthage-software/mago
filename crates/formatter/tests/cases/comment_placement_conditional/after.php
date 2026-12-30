@@ -4,13 +4,17 @@
 $a = /* before condition */ $condition ? $then : $else;
 
 // Line comment trailing condition
-$b = $condition ? $then : $else; // trailing condition
+$b = $condition // trailing condition
+    ? $then
+    : $else;
 
 // Block comment between `?` and then
 $c = $condition ? /* block comment */ value_function('arg') : $else;
 
 // Line comment trailing then
-$d = $condition ? $then : $else; // trailing then
+$d = $condition
+    ? $then // trailing then
+    : $else;
 
 // Own-line line comment between `:` and else
 $e = $condition

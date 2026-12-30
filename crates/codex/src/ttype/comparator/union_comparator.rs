@@ -71,13 +71,13 @@ pub fn is_contained_by(
 
         if let TAtomic::Alias(alias) = input_type_part
             && container_type.types.len() > 1
-            && let Some(resolved) = alias.resolve(codebase)
+            && let Some(resolved) = alias.instantiate(codebase)
             && resolved.types.len() > 1
-            && !atomic_comparator::alias_names_itself(codebase, input_type_part, resolved, &mut Vec::new())
+            && !atomic_comparator::alias_names_itself(codebase, input_type_part, alias, &mut Vec::new())
         {
             all_matched &= is_contained_by(
                 codebase,
-                resolved,
+                &resolved,
                 container_type,
                 ignore_null,
                 ignore_false,
@@ -455,6 +455,8 @@ fn is_contained_by_atomic(
                     && !container_string.is_truthy
                     && (!container_string.is_numeric || input_string.is_numeric)
                     && (!container_string.is_callable || input_string.is_callable)
+                    && (container_string.is_decimal_int.is_none()
+                        || container_string.is_decimal_int == input_string.is_decimal_int)
                     && (container_string.casing.is_unspecified() || container_string.casing == input_string.casing))
         })
     {

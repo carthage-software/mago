@@ -38,31 +38,32 @@ impl FunctionReturnTypeProvider for RandProvider {
             return Some(get_int_range(Some(0), Some(i64::from(i32::MAX))));
         }
 
-        let min_argument = call.get_argument(0, &[b"min"])?;
-        let min_argument_type = ctx.get_expression_type(min_argument)?;
-        let min_argument_integer = min_argument_type.get_single_int()?;
+        let (min_lowest, min_highest) = int_bounds(ctx.get_expression_type(call.get_argument(0, &[b"min"])?)?)?;
+        let (max_lowest, max_highest) = int_bounds(ctx.get_expression_type(call.get_argument(1, &[b"max"])?)?)?;
 
-        let max_argument = call.get_argument(1, &[b"max"])?;
-        let max_argument_type = ctx.get_expression_type(max_argument)?;
-        let max_argument_integer = max_argument_type.get_single_int()?;
+        // `rand()` swaps bounds given in the wrong order; `mt_rand()` throws.
+        if call.function_name().eq_ignore_ascii_case("rand") {
+            let lowest = min_lowest.zip(max_lowest).map(|(min, max)| min.min(max));
+            let highest = min_highest.zip(max_highest).map(|(min, max)| min.max(max));
 
-        let minimum_value = min_argument_integer.get_minimum_value()?;
-        let maximum_value = max_argument_integer.get_maximum_value();
-
-        if let Some(maximum_value) = maximum_value
-            && maximum_value < minimum_value
-        {
-            // `rand()` swaps bounds given in the wrong order; `mt_rand()` throws.
-            if !call.function_name().eq_ignore_ascii_case("rand") {
-                return None;
-            }
-
-            let lowest = max_argument_integer.get_minimum_value()?;
-            let highest = min_argument_integer.get_maximum_value()?;
-
-            return Some(get_int_range(Some(lowest.min(minimum_value)), Some(highest.max(maximum_value))));
+            return Some(get_int_range(lowest, highest));
         }
 
-        Some(get_int_range(Some(minimum_value), maximum_value))
+        if let (Some(min_lowest), Some(max_highest)) = (min_lowest, max_highest)
+            && max_highest < min_lowest
+        {
+            return None;
+        }
+
+        Some(get_int_range(min_lowest, max_highest))
     }
+}
+
+/// The lowest and highest values of an int union, `None` for an open end; `None` if it holds anything but ints.
+pub(super) fn int_bounds(union: &TUnion) -> Option<(Option<i64>, Option<i64>)> {
+    if union.types.is_empty() || union.types.iter().any(|atomic| atomic.get_integer().is_none()) {
+        return None;
+    }
+
+    Some((union.get_minimum_int_value(), union.get_maximum_int_value()))
 }

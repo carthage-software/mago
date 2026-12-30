@@ -7,13 +7,13 @@ use foldhash::fast::RandomState;
 use indexmap::IndexSet;
 use mago_codex::ttype::union::TUnion;
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct VariableTypes {
     entries: Box<[Entry]>,
     types: Box<[TUnion]>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Entry {
     span: (u32, u32),
     type_index: u32,

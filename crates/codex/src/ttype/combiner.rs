@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::LazyLock;
 
 use foldhash::HashSet;
 
 use mago_word::Word;
-use mago_word::WordSet;
 use mago_word::word;
 
 static ATOM_FALSE: LazyLock<Word> = LazyLock::new(|| word("false"));
@@ -176,7 +176,7 @@ pub fn combine_preserving_array_shapes(
     combined_types
 }
 
-pub fn combine(types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: CombinerOptions) -> Vec<TAtomic> {
+pub fn combine(mut types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: CombinerOptions) -> Vec<TAtomic> {
     if types.is_empty() {
         debug_assert!(false, "combine() received an empty Vec; this is a caller bug");
 
@@ -187,7 +187,11 @@ pub fn combine(types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: Combin
         return types;
     }
 
-    if let Some(int_keyed_arrays) = split_int_keyed_arrays(&types) {
+    settle_key_templates(&mut types, codebase);
+
+    if !options.overwrite_empty_array
+        && let Some(int_keyed_arrays) = split_int_keyed_arrays(&types)
+    {
         let (int_keyed_arrays, other_types): (Vec<_>, Vec<_>) =
             types.into_iter().enumerate().partition(|(index, _)| int_keyed_arrays.contains(index));
 
@@ -494,6 +498,58 @@ fn absorb_empty_array(arrays: &mut [TAtomic], overwrite_empty_array: bool) -> bo
     }
 
     absorbed
+}
+
+fn settle_key_templates(types: &mut [TAtomic], codebase: &CodebaseMetadata) {
+    if !types
+        .iter()
+        .any(|atomic| matches!(atomic, TAtomic::Array(TArray::Keyed(array)) if array.get_key_template().is_some()))
+    {
+        return;
+    }
+
+    let arrays: Vec<_> = types
+        .iter()
+        .filter_map(|atomic| match atomic {
+            TAtomic::Array(array) => Some(array),
+            _ => None,
+        })
+        .collect();
+    let shared_parameters = TArray::get_shared_key_template(&arrays, false, codebase).map(|map| map.parameters.clone());
+
+    let shared_keys = types
+        .iter()
+        .filter_map(|atomic| match atomic {
+            TAtomic::Array(TArray::Keyed(array)) => {
+                Some(array.known_items.iter().flat_map(|items| items.keys().copied()).collect::<BTreeSet<_>>())
+            }
+            TAtomic::Array(_) => Some(BTreeSet::new()),
+            _ => None,
+        })
+        .reduce(|shared, keys| shared.intersection(&keys).copied().collect())
+        .unwrap_or_default();
+
+    for atomic in types {
+        let TAtomic::Array(TArray::Keyed(array)) = atomic else {
+            continue;
+        };
+
+        let Some(parameters) = &shared_parameters else {
+            *array = array.specialize(None, codebase).into_owned();
+            continue;
+        };
+
+        if array.parameters.is_none() && array.known_items.is_none() {
+            continue;
+        }
+
+        array.parameters.clone_from(parameters);
+        if let Some(mut known_items) = array.known_items.take() {
+            array.non_empty |= known_items.values().any(|(optional, _)| !optional);
+            Arc::make_mut(&mut known_items).retain(|key, _| shared_keys.contains(key));
+            array.known_items = (!known_items.is_empty()).then_some(known_items);
+        }
+    }
 }
 
 /// The positions of the open arrays with only integer keys, when the union also has open arrays with only string
@@ -1279,7 +1335,16 @@ fn scrape_type_properties(
             return;
         }
 
-        let Some(symbol_type) = codebase.symbols.get_kind(fq_class_name) else {
+        if intersection_types.is_some() {
+            let members = intersection_member_ids(named_object);
+            if combination.value_types.values().any(|existing| {
+                matches!(existing, TAtomic::Object(TObject::Named(existing)) if existing.has_intersection_types() && intersection_member_ids(existing) == members)
+            }) {
+                return;
+            }
+        }
+
+        let Some(symbol_type) = codebase.symbols.get_kind(fq_class_name.to_ascii_lowercase()) else {
             combination.value_types.insert(atomic.get_id(), atomic);
             return;
         };
@@ -1306,7 +1371,7 @@ fn scrape_type_properties(
                         false,
                         &mut ComparisonResult::new(),
                     ) {
-                        types_to_remove.push(existing_name);
+                        types_to_remove.push(*key);
                         continue;
                     }
 
@@ -1323,20 +1388,26 @@ fn scrape_type_properties(
                     continue;
                 }
 
-                let Some(existing_symbol_kind) = codebase.symbols.get_kind(existing_object.get_name()) else {
+                let Some(existing_symbol_kind) = codebase.symbols.get_kind(existing_name.to_ascii_lowercase()) else {
                     continue;
                 };
 
                 if matches!(existing_symbol_kind, SymbolKind::Class) {
                     // remove subclasses
-                    if codebase.is_instance_of(existing_name.as_bytes(), fq_class_name.as_bytes()) {
+                    if !named_object.is_static
+                        && codebase.is_instance_of(existing_name.as_bytes(), fq_class_name.as_bytes())
+                    {
                         types_to_remove.push(*key);
+                        continue;
+                    }
+
+                    if existing_object.is_static {
                         continue;
                     }
 
                     if is_class {
                         // if covered by a parent class
-                        if codebase.class_extends(fq_class_name.as_bytes(), existing_name.as_bytes()) {
+                        if codebase.is_instance_of(fq_class_name.as_bytes(), existing_name.as_bytes()) {
                             return;
                         }
                     } else if is_interface {
@@ -1346,12 +1417,15 @@ fn scrape_type_properties(
                         }
                     }
                 } else if matches!(existing_symbol_kind, SymbolKind::Interface) {
-                    if codebase.class_implements(existing_name.as_bytes(), fq_class_name.as_bytes()) {
-                        types_to_remove.push(existing_name);
+                    if !named_object.is_static
+                        && codebase.class_implements(existing_name.as_bytes(), fq_class_name.as_bytes())
+                    {
+                        types_to_remove.push(*key);
                         continue;
                     }
 
-                    if (is_class || is_interface)
+                    if !existing_object.is_static
+                        && (is_class || is_interface)
                         && codebase.class_implements(fq_class_name.as_bytes(), existing_name.as_bytes())
                     {
                         return;
@@ -1400,6 +1474,20 @@ fn scrape_type_properties(
         return;
     }
 
+    if let TAtomic::Scalar(TScalar::ClassLikeString(class_string)) = &atomic
+        && !class_string.is_literal()
+    {
+        if combination.value_types.values().any(|existing| {
+            matches!(existing, TAtomic::Scalar(TScalar::ClassLikeString(existing)) if existing.covers(class_string))
+        }) {
+            return;
+        }
+
+        combination.value_types.retain(|_, existing| {
+            !matches!(existing, TAtomic::Scalar(TScalar::ClassLikeString(existing)) if class_string.covers(existing))
+        });
+    }
+
     if let TAtomic::Scalar(TScalar::String(_) | TScalar::Integer(_)) = atomic
         && (combination.value_types.contains_key(&*ATOM_SCALAR)
             || combination.value_types.contains_key(&*ATOM_ARRAY_KEY))
@@ -1417,15 +1505,7 @@ fn scrape_type_properties(
         if let Some(existing_string_type) = combination.value_types.get_mut(&*ATOM_STRING) {
             if let TAtomic::Scalar(TScalar::String(existing_string_type)) = existing_string_type {
                 if let Some(lit_atom) = string_scalar.get_known_literal_atom() {
-                    let lit_value = lit_atom.as_bytes();
-                    let is_incompatible = existing_string_type.is_callable
-                        || (existing_string_type.is_numeric && !str_is_numeric(lit_value))
-                        || (existing_string_type.is_truthy && (lit_value.is_empty() || lit_value == b"0"))
-                        || (existing_string_type.is_non_empty && lit_value.is_empty())
-                        || (existing_string_type.is_lowercase() && lit_value.iter().any(u8::is_ascii_uppercase))
-                        || (existing_string_type.is_uppercase() && lit_value.iter().any(u8::is_ascii_lowercase));
-
-                    if is_incompatible {
+                    if !covers_literal(existing_string_type, lit_atom) {
                         // Check threshold before adding literal string
                         if combination.literal_strings.len() >= options.string_combination_threshold as usize {
                             // Exceeded threshold - just merge into the base string type
@@ -1438,6 +1518,7 @@ fn scrape_type_properties(
                     }
                 } else {
                     *existing_string_type = combine_string_scalars(existing_string_type, string_scalar);
+                    combination.literal_strings.retain(|literal| !covers_literal(existing_string_type, *literal));
                 }
             }
         } else if let Some(atom) = string_scalar.get_known_literal_atom() {
@@ -1452,24 +1533,8 @@ fn scrape_type_properties(
                 combination.literal_strings.insert(atom);
             }
         } else {
-            let mut literals_to_keep = WordSet::default();
-            for value in &combination.literal_strings {
-                let value_bytes = value.as_bytes();
-                // A literal may not name a function, so a `callable-string` does not take it in.
-                if string_scalar.is_callable
-                    || (string_scalar.is_numeric && !str_is_numeric(value_bytes))
-                    || (string_scalar.is_truthy && (value_bytes.is_empty() || value_bytes == b"0"))
-                    || (string_scalar.is_non_empty && value_bytes.is_empty())
-                    || (string_scalar.is_lowercase() && value_bytes.iter().any(u8::is_ascii_uppercase))
-                    || (string_scalar.is_uppercase() && value_bytes.iter().any(u8::is_ascii_lowercase))
-                {
-                    literals_to_keep.insert(*value);
-                }
-            }
-
+            combination.literal_strings.retain(|literal| !covers_literal(&string_scalar, *literal));
             combination.value_types.insert(*ATOM_STRING, TAtomic::Scalar(TScalar::String(string_scalar)));
-
-            std::mem::swap(&mut combination.literal_strings, &mut literals_to_keep);
         }
 
         return;
@@ -1539,6 +1604,7 @@ fn scrape_type_properties(
                 if let TAtomic::Callable(TCallable::Signature(previous_signature)) = previous
                     && same_callable_target_and_effects(previous_signature, signature)
                 {
+                    signature.has_pure_body &= previous_signature.has_pure_body;
                     merge_callable_parameter_names(signature, previous_signature);
                     *previous = atomic;
                     return;
@@ -1549,6 +1615,7 @@ fn scrape_type_properties(
             return;
         }
 
+        signature.has_pure_body &= previous.has_pure_body;
         merge_callable_parameter_names(signature, previous);
     }
 
@@ -1875,6 +1942,20 @@ fn get_combiner_key(name: Word, type_params: &[TUnion], codebase: &CodebaseMetad
     word(&result)
 }
 
+fn covers_literal(string: &TString, literal: Word) -> bool {
+    let value = literal.as_bytes();
+
+    !string.is_callable
+        && (!string.is_numeric || str_is_numeric(value))
+        && string.is_decimal_int.is_none_or(|is_decimal_int| {
+            is_decimal_int == matches!(ArrayKey::from_string(literal), ArrayKey::Integer(_))
+        })
+        && (!string.is_truthy || !(value.is_empty() || value == b"0"))
+        && (!string.is_non_empty || !value.is_empty())
+        && (!string.is_lowercase() || !value.iter().any(u8::is_ascii_uppercase))
+        && (!string.is_uppercase() || !value.iter().any(u8::is_ascii_lowercase))
+}
+
 fn combine_string_scalars(s1: &TString, s2: TString) -> TString {
     let casing_of = |string: &TString| match &string.literal {
         Some(TStringLiteral::Value(value)) if !value.as_bytes().iter().any(u8::is_ascii_alphabetic) => None,
@@ -1908,7 +1989,22 @@ fn combine_string_scalars(s1: &TString, s2: TString) -> TString {
         is_non_empty: s1.is_non_empty && s2.is_non_empty,
         is_callable: s1.is_callable && s2.is_callable,
         casing,
+        is_decimal_int: s1
+            .is_decimal_int
+            .or(s2.is_decimal_int)
+            .filter(|_| s1.get_decimal_int() == s2.get_decimal_int()),
     }
+}
+
+fn intersection_member_ids(object: &TNamedObject) -> Vec<Word> {
+    let mut head = object.clone();
+    head.intersection_types = None;
+
+    let mut members: Vec<Word> = std::iter::once(TAtomic::Object(TObject::Named(head)).get_id())
+        .chain(object.get_intersection_types().into_iter().flatten().map(TAtomic::get_id))
+        .collect();
+    members.sort_unstable();
+    members
 }
 
 #[cfg(test)]
@@ -1921,6 +2017,33 @@ mod tests {
     use crate::ttype::atomic::array::list::TList;
     use crate::ttype::atomic::callable::TCallableSignature;
     use crate::ttype::atomic::scalar::TScalar;
+
+    #[test]
+    fn intersections_in_another_order_combine() {
+        let codebase = CodebaseMetadata::default();
+        let intersection = |names: &[&str]| {
+            let mut head = TNamedObject::new(word(names[0]));
+            head.intersection_types = Some(Box::new(
+                names[1..].iter().map(|name| TAtomic::Object(TObject::Named(TNamedObject::new(word(name))))).collect(),
+            ));
+
+            TAtomic::Object(TObject::Named(head))
+        };
+
+        let combined = combine(
+            vec![intersection(&["A", "Data"]), intersection(&["Data", "A"])],
+            &codebase,
+            CombinerOptions::default(),
+        );
+        assert_eq!(combined, vec![intersection(&["A", "Data"])]);
+
+        let combined = combine(
+            vec![intersection(&["Data", "A", "B"]), intersection(&["Data", "B", "A"]), intersection(&["A", "B"])],
+            &codebase,
+            CombinerOptions::default(),
+        );
+        assert_eq!(combined.len(), 2);
+    }
 
     #[test]
     fn partial_callable_names_survive_union_equality_shortcuts() {

@@ -50,7 +50,7 @@ use clap::ColorChoice;
 use clap::Parser;
 use colored::Colorize;
 use mago_allocator::LocalArena;
-use mago_syntax::parser::parse_file_with_settings;
+use mago_orchestrator::local;
 use serde_json::json;
 use termtree::Tree;
 use unicode_width::UnicodeWidthStr;
@@ -59,7 +59,6 @@ use mago_database::Database;
 use mago_database::DatabaseConfiguration;
 use mago_database::file::File;
 use mago_database::file::FileType;
-use mago_names::resolver::NameResolver;
 use mago_reporting::Issue;
 use mago_reporting::IssueCollection;
 use mago_reporting::Level;
@@ -141,7 +140,7 @@ impl CstCommand {
             return self.print_tokens(configuration, color_choice, file);
         }
 
-        let program = parse_file_with_settings(&arena, &file, configuration.parser.to_settings());
+        let program = local::parse_content(&arena, file.id, &file.contents, configuration.parser.to_settings());
         let exit_code = if program.has_errors() {
             let issues = IssueCollection::from(program.errors.iter().map(Issue::from).collect::<Vec<_>>());
             let config = DatabaseConfiguration::new(Path::new("/"), vec![], vec![], vec![], vec![]).into_static();
@@ -254,8 +253,7 @@ fn print_cst_json(program: &Program) -> Result<(), Error> {
 
 /// Prints the list of resolved symbol names from the CST.
 fn print_names<'arena>(arena: &'arena LocalArena, program: &Program<'arena>) -> Result<(), Error> {
-    let resolver = NameResolver::new(arena);
-    let names = resolver.resolve(program);
+    let names = local::resolve_names(arena, program);
 
     println!();
     println!("  {}", "Resolved Names".bold().underline());

@@ -25,6 +25,7 @@ use mago_codex::ttype::atomic::scalar::float::php_float_to_int;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner;
+use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::get_int;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_mixed_maybe_from_loop;
@@ -664,6 +665,10 @@ fn numeric_string_literals_as_numbers(union: &TUnion) -> Option<TUnion> {
         .types
         .iter()
         .map(|atomic| {
+            if matches!(atomic, TAtomic::Scalar(TScalar::String(string)) if string.is_decimal_int == Some(true)) {
+                return Some(TAtomic::Scalar(TScalar::int()));
+            }
+
             let value = atomic.get_literal_string_value().filter(|value| str_is_numeric_bytes(value))?;
             let value = std::str::from_utf8(value).ok()?.trim_ascii();
 
@@ -820,6 +825,8 @@ fn determine_numeric_result(op: &BinaryOperator<'_>, left: &TAtomic, right: &TAt
                             (left_int.get_literal_value(), right_int.get_literal_value())
                         {
                             vec![TAtomic::Scalar(TScalar::literal_float(left as f64 / right as f64))]
+                        } else if let Some(quotients) = small_range_quotients(*left_int, *right_int) {
+                            quotients
                         } else {
                             vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::finite_float())]
                         }
@@ -1231,15 +1238,30 @@ fn compose_array_plus<A>(left: &TArray, right: &TArray, context: &Context<'_, '_
 where
     A: Arena,
 {
+    if let Some(map) = TArray::join_key_templates(&[right, left], false, context.codebase) {
+        return vec![TAtomic::Array(map)];
+    }
+
+    let (left, right) = (left.specialize(None, context.codebase), right.specialize(None, context.codebase));
+    let (left, right) = (left.as_ref(), right.as_ref());
+
     match (left, right) {
         (TArray::Keyed(left_keyed), TArray::Keyed(right_keyed)) => {
-            return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(left_keyed, right_keyed)))];
+            return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(left_keyed, right_keyed, context.codebase)))];
         }
         (TArray::Keyed(left_keyed), TArray::List(right_list)) => {
-            return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(left_keyed, &list_as_keyed(right_list))))];
+            return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(
+                left_keyed,
+                &list_as_keyed(right_list),
+                context.codebase,
+            )))];
         }
         (TArray::List(left_list), TArray::Keyed(right_keyed)) => {
-            return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(&list_as_keyed(left_list), right_keyed)))];
+            return vec![TAtomic::Array(TArray::Keyed(compose_keyed_plus(
+                &list_as_keyed(left_list),
+                right_keyed,
+                context.codebase,
+            )))];
         }
         (TArray::List(left_list), TArray::List(right_list))
             if left_list.element_type.is_never() && right_list.element_type.is_never() =>
@@ -1316,7 +1338,7 @@ fn list_as_keyed(list: &TList) -> TKeyedArray {
 }
 
 /// `+` composition for two keyed shapes.
-pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray) -> TKeyedArray {
+pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray, codebase: &CodebaseMetadata) -> TKeyedArray {
     use std::collections::BTreeMap;
 
     let left_known = left.known_items.as_deref();
@@ -1346,7 +1368,7 @@ pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray) -> TKe
             }
 
             if let Some((right_key_type, right_value_type)) = right.parameters.as_ref() {
-                let key_could_match = key_could_be_in_param(key, right_key_type);
+                let key_could_match = key_could_be_in_param(key, right_key_type, codebase);
                 if key_could_match {
                     let merged_value = mago_codex::ttype::combine_optional_union_types(
                         Some(left_value),
@@ -1373,7 +1395,7 @@ pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray) -> TKe
 
             if left_has_catch_all_for_string_keys
                 && let Some((left_key_type, left_value_type)) = left.parameters.as_ref()
-                && key_could_be_in_param(key, left_key_type)
+                && key_could_be_in_param(key, left_key_type, codebase)
             {
                 let merged_value = mago_codex::ttype::combine_optional_union_types(
                     Some(left_value_type),
@@ -1415,12 +1437,9 @@ pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray) -> TKe
     }
 }
 
-fn key_could_be_in_param(key: &ArrayKey, param: &TUnion) -> bool {
-    match key {
-        ArrayKey::Integer(_) => param.has_int(),
-        ArrayKey::String(_) => param.has_string() || param.has_array_key(),
-        ArrayKey::ClassLikeConstant { .. } => true,
-    }
+fn key_could_be_in_param(key: &ArrayKey, param: &TUnion, codebase: &CodebaseMetadata) -> bool {
+    matches!(key, ArrayKey::ClassLikeConstant { .. })
+        || union_comparator::can_be_identical(codebase, &key.to_union(), param)
 }
 
 fn bool_as_int(atomic: &TAtomic) -> &TAtomic {
@@ -1461,4 +1480,48 @@ fn definite_arithmetic_runtime_error(op: &BinaryOperator<'_>, right: &TAtomic) -
         }
         _ => None,
     }
+}
+
+fn small_range_quotients(left: TInteger, right: TInteger) -> Option<Vec<TAtomic>> {
+    const MAXIMUM_PAIRS: i128 = 64;
+
+    let (Some(left_minimum), Some(left_maximum)) = left.get_bounds() else {
+        return None;
+    };
+
+    let (Some(right_minimum), Some(right_maximum)) = right.get_bounds() else {
+        return None;
+    };
+
+    let (left_minimum, left_maximum) = (i128::from(left_minimum), i128::from(left_maximum));
+    let (right_minimum, right_maximum) = (i128::from(right_minimum), i128::from(right_maximum));
+    if (left_maximum - left_minimum + 1) * (right_maximum - right_minimum + 1) > MAXIMUM_PAIRS {
+        return None;
+    }
+
+    let mut bounds: Option<(i64, i64)> = None;
+    let mut has_float = false;
+    for dividend in left_minimum..=left_maximum {
+        for divisor in (right_minimum..=right_maximum).filter(|divisor| *divisor != 0) {
+            match i64::try_from(dividend / divisor) {
+                Ok(quotient) if dividend % divisor == 0 => {
+                    bounds = Some(bounds.map_or((quotient, quotient), |(minimum, maximum)| {
+                        (minimum.min(quotient), maximum.max(quotient))
+                    }));
+                }
+                _ => has_float = true,
+            }
+        }
+    }
+
+    let mut quotients = Vec::with_capacity(2);
+    if let Some((minimum, maximum)) = bounds {
+        quotients.push(TAtomic::Scalar(TScalar::Integer(TInteger::from_bounds(Some(minimum), Some(maximum)))));
+    }
+
+    if has_float {
+        quotients.push(TAtomic::Scalar(TScalar::finite_float()));
+    }
+
+    (!quotients.is_empty()).then_some(quotients)
 }

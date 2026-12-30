@@ -8,6 +8,8 @@ nav_section = "Recettes"
 
 Utiliser Mago comme formateur pour les fichiers PHP dans l'[éditeur Helix](https://helix-editor.com/).
 
+Cette recette ne couvre que le formatage. Pour les diagnostics, la complétion et la navigation, voir le [serveur de langage](/tools/language-server/), encore expérimental.
+
 ## Prérequis
 
 - Mago est installé. Voir le [guide d'installation](/guide/installation/) si ce n'est pas encore fait.

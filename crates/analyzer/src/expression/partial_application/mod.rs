@@ -353,6 +353,7 @@ where
     }
 
     let new_signature = TCallableSignature::new(callable_signature.is_pure(), true)
+        .with_pure_body(callable_signature.has_pure_body)
         .with_parameters(new_parameters)
         .with_return_type(return_type)
         .with_partial_source(callable_signature.invocation_target())

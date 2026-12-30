@@ -317,6 +317,17 @@ impl Scanner {
         context
     }
 
+    fn get_closure_type_resolution_context(&self) -> TypeResolutionContext {
+        let context = self.get_current_type_resolution_context();
+        let enclosing = self.function_like_stack.last().copied().flatten();
+        let enclosing = enclosing.and_then(|identifier| self.codebase.function_likes.get(&identifier));
+
+        match enclosing.and_then(|metadata| metadata.type_resolution_context.as_ref()) {
+            Some(enclosing) => context.with_type_aliases_of(enclosing),
+            None => context,
+        }
+    }
+
     fn apply_polyfill_flag_to_class_like(&mut self, id: Word) {
         if self.polyfill_depth == 0 {
             return;
@@ -520,7 +531,7 @@ where
         let synthetic = crate::build_synthetic_name("closure", context.file, span);
         let identifier = (empty_word(), synthetic);
 
-        let type_resolution_context = self.get_current_type_resolution_context();
+        let type_resolution_context = self.get_closure_type_resolution_context();
         let metadata = scan_closure(
             identifier,
             closure,
@@ -558,7 +569,7 @@ where
         let synthetic = crate::build_synthetic_name("closure", context.file, span);
         let identifier = (empty_word(), synthetic);
 
-        let type_resolution_context = self.get_current_type_resolution_context();
+        let type_resolution_context = self.get_closure_type_resolution_context();
 
         let metadata = scan_arrow_function(
             identifier,

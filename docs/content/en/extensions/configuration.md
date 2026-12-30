@@ -78,6 +78,25 @@ environment = {
 
 Environment isolation is not a security sandbox. The worker retains the permissions of the Mago process.
 
+## Cache directory
+
+Mago gives each host of a project its own cache directory, creates it before the first worker starts, and passes its full path to the workers in `MAGO_EXTENSION_CACHE_DIR`. An extension can keep its own files there. If `environment` sets this variable, that value reaches the workers instead, and Mago creates no directory.
+
+The directory is in `mago/extensions` under `$XDG_CACHE_HOME`, `%LOCALAPPDATA%` on Windows, or `~/.cache`. Without any of these, Mago does not set the variable. Mago never cleans the directory, and you can delete it at any time.
+
+PHP replaces `${NAME}` in a `-d` value with the environment variable, so OPcache can keep compiled files there between runs:
+
+```toml
+[extension-hosts.framework]
+command = [
+    "php",
+    "-d", "opcache.enable_cli=1",
+    "-d", "opcache.file_cache=${MAGO_EXTENSION_CACHE_DIR}",
+    "-d", "opcache.file_cache_only=1",
+    ".mago/framework-worker.php",
+]
+```
+
 ## Multiple hosts and extensions
 
 Each host has its own command, limits, environment, and worker pool. One worker command may register several logical extensions:

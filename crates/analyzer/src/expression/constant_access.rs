@@ -39,12 +39,19 @@ impl<'arena> Analyzable<'_, 'arena> for ConstantAccess<'arena> {
                     && block_context.known_constants.contains(&ascii_lowercase_constant_name_word(unqualified_name))
         };
 
+        let mut add_reference = |name: &[u8]| {
+            let name = ascii_lowercase_constant_name_word(name);
+            artifacts.symbol_references.add_reference_to_symbol(&block_context.scope, name, false);
+        };
+
+        add_reference(name_bytes);
         let constant_metadata =
             context.codebase.get_constant(name_bytes).map(|metadata| (metadata, name_bytes)).or_else(|| {
                 if !self.name.is_local() || context.resolved_names.is_imported(&self.name) {
                     return None;
                 }
 
+                add_reference(unqualified_name);
                 context.codebase.get_constant(unqualified_name).map(|metadata| (metadata, unqualified_name))
             });
 
@@ -79,8 +86,6 @@ impl<'arena> Analyzable<'_, 'arena> for ConstantAccess<'arena> {
 
             return Ok(());
         };
-
-        artifacts.symbol_references.add_reference_to_symbol(&block_context.scope, constant_metadata.name, false);
 
         let name = BytesDisplay(name_bytes);
 

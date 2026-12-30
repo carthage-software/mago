@@ -71,6 +71,7 @@ pub struct AnalysisArtifacts {
     pub(crate) short_circuit_assignment_types: HashMap<(u32, u32), ShortCircuitAssignmentTypes>,
     pub inferred_return_types: Vec<Rc<TUnion>>,
     pub has_bare_return: bool,
+    pub(crate) has_pure_body: bool,
     pub inferred_yield_key_types: Vec<TUnion>,
     pub inferred_yield_value_types: Vec<TUnion>,
     pub symbol_references: SymbolReferences,
@@ -81,6 +82,7 @@ pub struct AnalysisArtifacts {
     pub inferred_return_type: Option<TUnion>,
     /// Signature hints for closures in a branch of an argument (`$c ? fn($x) => … : …`), by closure span.
     pub closure_signature_hints: HashMap<Span, (HashMap<usize, TUnion>, Option<TUnion>)>,
+    pub(crate) analyzed_pipe_input: Option<Span>,
     pub expected_return_type: Option<TUnion>,
     pub method_initialized_properties: HashMap<(Word, Word), WordSet>,
     pub method_calls_this_methods: HashMap<(Word, Word), HashSet<Word>>,
@@ -89,6 +91,8 @@ pub struct AnalysisArtifacts {
     /// Early returns from a class's constructor, with the properties initialized and the `$this` methods called
     /// before each.
     pub constructor_returns: HashMap<(Word, Span), (WordSet, HashSet<Word>)>,
+    /// Classes whose own constructor never reaches its closing brace: every path returns or throws.
+    pub(crate) constructors_leaving_before_end: HashSet<Word>,
     pub closure_bind_scope: Option<ClosureBindScope>,
     pub resolved_method_calls: Vec<ResolvedMethodCall>,
     pub(crate) editor: Option<EditorArtifacts>,
@@ -115,6 +119,7 @@ impl AnalysisArtifacts {
             expression_types: HashMap::default(),
             inferred_return_types: Vec::new(),
             has_bare_return: false,
+            has_pure_body: false,
             inferred_yield_key_types: Vec::new(),
             inferred_yield_value_types: Vec::new(),
             if_true_assertions: HashMap::default(),
@@ -128,12 +133,14 @@ impl AnalysisArtifacts {
             inferred_parameter_types: None,
             inferred_return_type: None,
             closure_signature_hints: HashMap::default(),
+            analyzed_pipe_input: None,
             expected_return_type: None,
             method_initialized_properties: HashMap::default(),
             method_calls_this_methods: HashMap::default(),
             method_calls_parent_constructor: HashMap::default(),
             method_calls_parent_initializer: HashMap::default(),
             constructor_returns: HashMap::default(),
+            constructors_leaving_before_end: HashSet::default(),
             closure_bind_scope: None,
             resolved_method_calls: Vec::new(),
             editor: None,

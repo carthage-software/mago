@@ -1,8 +1,10 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use mago_allocator::Arena;
+use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::misc::GenericParent;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::add_union_type;
@@ -54,7 +56,9 @@ use crate::error::AnalysisError;
 use crate::expression::assignment::PropertyWriteKind;
 use crate::expression::assignment::property_assignment;
 use crate::expression::assignment::static_property_assignment;
+use crate::expression::assignment::write_through_references;
 use crate::expression::binary::arithmetic::report_fractional_float_operand;
+use crate::utils::expected_type::infer_written_item_type;
 use crate::utils::expression::array::ArrayTarget;
 use crate::utils::expression::array::get_array_target_type_given_index;
 use crate::utils::expression::get_block_expression_id;
@@ -67,6 +71,7 @@ pub(crate) fn analyze<'ctx, 'arena, A>(
     artifacts: &mut AnalysisArtifacts,
     array_target: ArrayTarget<'_, 'arena>,
     assign_value_type: &TUnion,
+    assigned_value: Option<&Expression<'arena>>,
 ) -> Result<(), AnalysisError>
 where
     A: Arena,
@@ -100,6 +105,10 @@ where
         root_array_type.types.iter().all(|atomic| atomic.extends_or_implements(context.codebase, b"ArrayAccess"));
     let root_is_array = root_array_type.types.iter().all(TAtomic::is_array);
 
+    let written_type = assigned_value.and_then(|value| {
+        infer_written_item_type(context, artifacts, value, &root_array_type, &array_target_expressions)
+    });
+    let assign_value_type = written_type.as_ref().unwrap_or(assign_value_type);
     let mut current_type = Rc::clone(&root_array_type);
 
     let root_var_id = get_block_expression_id(root_array_expression, context, block_context);
@@ -176,7 +185,7 @@ where
             artifacts,
             property_access,
             &root_array_type,
-            Some(root_array_expression.span()),
+            Some(root_array_expression),
             if root_is_array_access_object {
                 PropertyWriteKind::ArrayAccessMutation
             } else {
@@ -197,8 +206,9 @@ where
                 artifacts,
                 property_access,
                 &root_array_type,
+                None,
                 root_var_id,
-                true,
+                PropertyWriteKind::Mutation,
             )
         });
 
@@ -226,6 +236,14 @@ where
         block_context.locals.insert(*root_var_id, Rc::clone(&root_array_type));
         block_context.forget_in_array_facts(*root_var_id);
         block_context.assigned_variable_ids.insert(*root_var_id, array_target.span().start_offset());
+        write_through_references(
+            context,
+            block_context,
+            artifacts,
+            *root_var_id,
+            array_target.span().start_offset(),
+            true,
+        );
 
         if let Some(constraint) = block_context.by_reference_constraints.get(root_var_id)
             && let Some(constraint_type) = constraint.constraint_type.as_ref()
@@ -360,6 +378,18 @@ where
     let key_type = key_type.map(normalize_key_type);
     let key_type = key_type.as_ref();
 
+    if let Some(keyed_array) = get_key_template_array(&new_type) {
+        let written_key = match key_type {
+            Some(key_type) if key_values.is_empty() => Cow::Borrowed(key_type.as_ref()),
+            _ => Cow::Owned(TUnion::from_vec(key_values.clone())),
+        };
+
+        match write_into_key_template(keyed_array, &written_key, current_type, context.codebase) {
+            Ok(array) => return array,
+            Err(array) => new_type = array,
+        }
+    }
+
     new_type.types = new_type
         .types
         .into_owned()
@@ -392,6 +422,33 @@ where
     new_type
 }
 
+fn get_key_template_array(array: &TUnion) -> Option<&TKeyedArray> {
+    match array.types.as_ref() {
+        [TAtomic::Array(TArray::Keyed(keyed_array))] if keyed_array.get_key_template().is_some() => Some(keyed_array),
+        _ => None,
+    }
+}
+
+fn write_into_key_template(
+    keyed_array: &TKeyedArray,
+    key: &TUnion,
+    value: &TUnion,
+    codebase: &CodebaseMetadata,
+) -> Result<TUnion, TUnion> {
+    if !key.types.is_empty() && keyed_array.accepts_entry(key, value, codebase) {
+        let mut written_array = TKeyedArray { non_empty: true, ..keyed_array.clone() };
+        if let Some(key) = key.get_single_array_key() {
+            Arc::make_mut(written_array.known_items.get_or_insert_default()).insert(key, (false, value.clone()));
+        } else {
+            written_array.known_items = None;
+        }
+
+        Ok(TUnion::from_atomic(TAtomic::Array(TArray::Keyed(written_array))))
+    } else {
+        Err(TUnion::from_atomic(TAtomic::Array(TArray::Keyed(keyed_array.specialize(None, codebase).into_owned()))))
+    }
+}
+
 fn normalize_key_type(key_type: &Rc<TUnion>) -> Rc<TUnion> {
     if key_type.is_mixed() {
         return Rc::new(get_arraykey());
@@ -403,6 +460,8 @@ fn normalize_key_type(key_type: &Rc<TUnion>) -> Rc<TUnion> {
             TAtomic::Null
                 | TAtomic::Object(_)
                 | TAtomic::Array(_)
+                | TAtomic::Iterable(_)
+                | TAtomic::Resource(_)
                 | TAtomic::Scalar(TScalar::Bool(_) | TScalar::Float(_) | TScalar::Generic | TScalar::Numeric)
         )
     }) {
@@ -415,12 +474,15 @@ fn normalize_key_type(key_type: &Rc<TUnion>) -> Rc<TUnion> {
             TAtomic::Null => types.push(TAtomic::Scalar(TScalar::String(TString::known_literal(empty_word())))),
             TAtomic::Scalar(TScalar::Bool(boolean)) => {
                 types.push(TAtomic::Scalar(
-                    boolean.value.map_or_else(TScalar::int, |value| TScalar::literal_int(i64::from(value))),
+                    boolean.value.map_or(TScalar::Integer(TInteger::Range(0, 1)), |value| {
+                        TScalar::literal_int(i64::from(value))
+                    }),
                 ));
             }
+            TAtomic::Resource(_) => types.push(TAtomic::Scalar(TScalar::Integer(TInteger::From(1)))),
             TAtomic::Scalar(TScalar::Float(float)) => types.push(TAtomic::Scalar(TScalar::Integer(float.to_int()))),
             TAtomic::Scalar(TScalar::Generic | TScalar::Numeric) => types.push(TAtomic::Scalar(TScalar::ArrayKey)),
-            TAtomic::Object(_) | TAtomic::Array(_) => {}
+            TAtomic::Object(_) | TAtomic::Array(_) | TAtomic::Iterable(_) => {}
             _ => types.push(atomic.clone()),
         }
     }
@@ -790,6 +852,12 @@ where
 
     if let Some(key_type) = key_type {
         let key_type = normalize_key_type(key_type);
+        if let Some(keyed_array) = get_key_template_array(&root_type) {
+            match write_into_key_template(keyed_array, &key_type, value_type, context.codebase) {
+                Ok(array) => return array,
+                Err(array) => root_type = array,
+            }
+        }
 
         let breaks_list = breaks_list(&key_type);
 
@@ -915,6 +983,12 @@ where
             }
         }
     } else {
+        if let Some(keyed_array) = get_key_template_array(&root_type) {
+            root_type = TUnion::from_atomic(TAtomic::Array(TArray::Keyed(
+                keyed_array.specialize(None, context.codebase).into_owned(),
+            )));
+        }
+
         for original_type in root_type.types.as_ref() {
             match original_type {
                 TAtomic::Array(array) => match array {

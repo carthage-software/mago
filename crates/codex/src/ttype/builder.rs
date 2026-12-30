@@ -14,8 +14,10 @@ use crate::misc::VariableIdentifier;
 use crate::ttype::TType;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::alias::TAlias;
+use crate::ttype::atomic::alias::replace_alias_templates;
 use crate::ttype::atomic::array::TArray;
 use crate::ttype::atomic::array::key::ArrayKey;
+use crate::ttype::atomic::array::key_template::get_class_string_map_key;
 use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::array::list::TList;
 use crate::ttype::atomic::callable::TCallable;
@@ -157,11 +159,10 @@ pub fn get_union_from_type(
             TUnion::from_vec(combined_types)
         }
         Type::Intersection(intersection) => {
-            let object_and_callable = (matches!(intersection.left, Type::Object(_))
-                && matches!(intersection.right, Type::Callable(_)))
-                || (matches!(intersection.left, Type::Callable(_)) && matches!(intersection.right, Type::Object(_)));
-            if object_and_callable {
-                return Ok(wrap_atomic(TAtomic::Object(TObject::new_has_method(word("__invoke")))));
+            if let (Type::Object(_), Type::Callable(callable)) | (Type::Callable(callable), Type::Object(_)) =
+                (intersection.left, intersection.right)
+            {
+                return get_callable_object(callable, scope, type_context, classname);
             }
 
             if let (Type::Callable(callable), other) | (other, Type::Callable(callable)) =
@@ -209,31 +210,76 @@ pub fn get_union_from_type(
         Type::Slice(slice) => {
             wrap_atomic(get_array_type(None, Some(slice.inner), false, scope, type_context, classname)?)
         }
-        Type::Array(ArrayType { parameters, .. }) | Type::AssociativeArray(AssociativeArrayType { parameters, .. }) => {
-            let (key, value) = match parameters {
-                Some(parameters) => {
-                    let key = parameters.entries.first().map(|g| &g.inner);
-                    let value = parameters.entries.get(1).map(|g| &g.inner);
+        Type::Array(ArrayType { parameters, .. })
+        | Type::AssociativeArray(AssociativeArrayType { parameters, .. })
+        | Type::NonEmptyArray(NonEmptyArrayType { parameters, .. }) => {
+            let non_empty = matches!(ttype, Type::NonEmptyArray(_));
+            let entries = parameters.as_ref().map_or(&[][..], |parameters| parameters.entries.as_slice());
+            if let [GenericParameterEntry { template: Some(template), inner, .. }, value, ..] = entries {
+                let bound = get_union_from_type(inner, scope, type_context, classname)?;
+                let name = word(template.name.value);
 
-                    (key, value)
-                }
-                None => (None, None),
-            };
+                wrap_atomic(get_key_template_array(
+                    name,
+                    bound.clone(),
+                    wrap_atomic(TAtomic::GenericParameter(TGenericParameter::new(
+                        name,
+                        Arc::new(bound),
+                        GenericParent::ArrayKey,
+                    ))),
+                    &value.inner,
+                    non_empty,
+                    scope,
+                    type_context,
+                    classname,
+                )?)
+            } else {
+                let key = entries.first().map(|entry| &entry.inner);
+                let value = entries.get(1).map(|entry| &entry.inner);
 
-            wrap_atomic(get_array_type(key, value, false, scope, type_context, classname)?)
+                wrap_atomic(get_array_type(key, value, non_empty, scope, type_context, classname)?)
+            }
         }
-        Type::NonEmptyArray(non_empty_array) => {
-            let (key, value) = match &non_empty_array.parameters {
-                Some(parameters) => {
-                    let key = parameters.entries.first().map(|g| &g.inner);
-                    let value = parameters.entries.get(1).map(|g| &g.inner);
-
-                    (key, value)
-                }
-                None => (None, None),
+        Type::ClassStringMap(map) => {
+            let [parameter, value] =
+                map.parameters.as_ref().map_or(&[][..], |parameters| parameters.entries.as_slice())
+            else {
+                return Err(TypeError::InvalidType(
+                    ttype.to_string(),
+                    "`class-string-map` takes two arguments, as in `class-string-map<T of object, T>`.".to_string(),
+                    ttype.span(),
+                ));
             };
 
-            wrap_atomic(get_array_type(key, value, true, scope, type_context, classname)?)
+            let (name, bound) = match (&parameter.template, &parameter.inner) {
+                (Some(template), inner) => {
+                    (template.name.value, get_union_from_type(inner, scope, type_context, classname)?)
+                }
+                (None, Type::Reference(ReferenceType { kind: ReferenceKind::Identifier(name), parameters: None })) => {
+                    (name.value, get_object())
+                }
+                (None, inner) => {
+                    return Err(TypeError::InvalidType(
+                        ttype.to_string(),
+                        "The first argument of `class-string-map` must name a template, as in `T of object`."
+                            .to_string(),
+                        inner.span(),
+                    ));
+                }
+            };
+
+            let name = word(name);
+
+            wrap_atomic(get_key_template_array(
+                name,
+                bound.clone(),
+                get_class_string_map_key(name, bound),
+                &value.inner,
+                false,
+                scope,
+                type_context,
+                classname,
+            )?)
         }
         Type::List(list_type) => {
             let value = list_type.parameters.as_ref().and_then(|p| p.entries.first().map(|g| &g.inner));
@@ -308,6 +354,9 @@ pub fn get_union_from_type(
                 MemberReferenceSelector::Contains(_, identifier, _) => {
                     TReferenceMemberSelector::Contains(word(identifier.value))
                 }
+                MemberReferenceSelector::Pattern(identifier) => {
+                    TReferenceMemberSelector::Pattern(word(identifier.value))
+                }
             };
 
             wrap_atomic(TAtomic::Reference(TReference::Member { class_like_name, member_selector }))
@@ -343,6 +392,9 @@ pub fn get_union_from_type(
         }
         Type::Object(object_type) => wrap_atomic(get_object_from_type(object_type, scope, type_context, classname)?),
         Type::Shape(shape_type) => wrap_atomic(get_shape_from_type(shape_type, scope, type_context, classname)?),
+        Type::Callable(callable_type) if callable_type.kind == CallableTypeKind::CallableObject => {
+            get_callable_object(callable_type, scope, type_context, classname)?
+        }
         Type::Callable(callable_type) => {
             wrap_atomic(get_callable_from_type(callable_type, scope, type_context, classname)?)
         }
@@ -351,15 +403,45 @@ pub fn get_union_from_type(
                 && let ReferenceKind::Identifier(identifier) = &reference_type.kind
             {
                 let reference_name_atom = word(identifier.value);
+                let get_arguments = || {
+                    let entries = reference_type.parameters.iter().flat_map(|parameters| parameters.entries.iter());
+                    let arguments =
+                        entries.map(|entry| get_union_from_type(&entry.inner, scope, type_context, classname));
 
-                if let Some((source_class, original_name)) = type_context.get_imported_type_alias(reference_name_atom) {
-                    return Ok(wrap_atomic(TAtomic::Alias(TAlias::new(*source_class, *original_name))));
+                    reference_type.parameters.is_some().then(|| arguments.collect::<Result<Vec<_>, _>>()).transpose()
+                };
+
+                if let Some((templates, body)) = type_context.get_local_type_alias(reference_name_atom) {
+                    let arguments = get_arguments()?;
+                    let given = arguments.as_ref().map_or(0, Vec::len);
+                    let required = templates.values().filter(|template| template.default.is_none()).count();
+                    if given > templates.len() || given < required {
+                        return Err(TypeError::InvalidType(
+                            ttype.to_string(),
+                            format!(
+                                "Type alias `{reference_name_atom}` takes {required} type arguments, but got {given}."
+                            ),
+                            ttype.span(),
+                        ));
+                    }
+
+                    return Ok(if templates.is_empty() {
+                        body.clone()
+                    } else {
+                        replace_alias_templates(body, templates, arguments.as_deref(), &CodebaseMetadata::default())
+                    });
                 }
 
-                if type_context.has_type_alias(reference_name_atom)
-                    && let Some(class_name) = classname
-                {
-                    return Ok(wrap_atomic(TAtomic::Alias(TAlias::new(class_name, reference_name_atom))));
+                let alias = match type_context.get_imported_type_alias(reference_name_atom) {
+                    Some((source_class, original_name)) => Some(TAlias::new(*source_class, *original_name)),
+                    None if type_context.has_type_alias(reference_name_atom) => {
+                        classname.map(|class_name| TAlias::new(class_name, reference_name_atom))
+                    }
+                    None => None,
+                };
+
+                if let Some(alias) = alias {
+                    return Ok(wrap_atomic(TAtomic::Alias(alias.with_parameters(get_arguments()?))));
                 }
             }
 
@@ -409,6 +491,8 @@ pub fn get_union_from_type(
         Type::LowercaseCallableString(_) => get_string_with_props(false, false, false, true, TStringCasing::Lowercase),
         Type::UppercaseCallableString(_) => get_string_with_props(false, false, false, true, TStringCasing::Uppercase),
         Type::NumericString(_) => get_numeric_string(),
+        Type::DecimalIntString(_) => wrap_atomic(TAtomic::Scalar(TScalar::decimal_int_string())),
+        Type::NonDecimalIntString(_) => wrap_atomic(TAtomic::Scalar(TScalar::non_decimal_int_string())),
         Type::NonEmptyString(_) => get_non_empty_string(),
         Type::TruthyString(_) | Type::NonFalsyString(_) => get_truthy_string(),
         Type::UnspecifiedLiteralString(_) => get_unspecified_literal_string(),
@@ -665,21 +749,25 @@ fn intersect_unions(left: TUnion, right: TUnion, ttype: &Type<'_>) -> Result<TUn
     let left_types = left.types.into_owned();
     let right_types = right.types.into_owned();
     let mut intersection_types = vec![];
-    for left_type in left_types {
+    for left_type in &left_types {
         for right_type in &right_types {
+            let left_traversable = iterable_beside_object_as_traversable(left_type, right_type);
+            let left_type = left_traversable.as_ref().unwrap_or(left_type);
+            let right_traversable = iterable_beside_object_as_traversable(right_type, left_type);
+            let right_type = right_traversable.as_ref().unwrap_or(right_type);
             if let Some(string) = left_type.intersect_strings(right_type) {
                 intersection_types.push(string);
                 continue;
             }
 
-            if let Some(open_shape) = open_shape_from_intersection(&left_type, right_type) {
+            if let Some(open_shape) = open_shape_from_intersection(left_type, right_type) {
                 intersection_types.push(open_shape);
                 continue;
             }
 
             if let (TAtomic::Array(left_array), TAtomic::Array(right_array)) = (&left_type, right_type)
-                && !left_array.has_known_shape()
-                && !right_array.has_known_shape()
+                && (left_array.is_sealed_shape_like(right_array)
+                    || (!left_array.has_known_shape() && !right_array.has_known_shape()))
             {
                 let mut intersection = TDerivedIntersection::new(TUnion::from_atomic(left_type.clone()));
                 intersection.add_intersection_type(right_type.clone());
@@ -1030,8 +1118,23 @@ fn get_callable_from_type(
     Ok(TAtomic::Callable(TCallable::Signature(
         TCallableSignature::new(callable.kind.is_pure(), callable.kind.is_closure())
             .with_parameters(parameters)
-            .with_return_type(return_type.map(Arc::new)),
+            .with_return_type(return_type.map(Arc::new))
+            .with_static(callable.kind.is_static()),
     )))
+}
+
+fn get_callable_object(
+    callable: &CallableType<'_>,
+    scope: &NamespaceScope,
+    type_context: &TypeResolutionContext,
+    classname: Option<Word>,
+) -> Result<TUnion, TypeError> {
+    let mut invokable = TAtomic::Object(TObject::new_has_method(word("__invoke")));
+    if callable.specification.is_some() {
+        invokable.add_intersection_type(get_callable_from_type(callable, scope, type_context, classname)?);
+    }
+
+    Ok(wrap_atomic(invokable))
 }
 
 #[inline]
@@ -1191,24 +1294,23 @@ fn get_reference_from_kind(
     }
 }
 
-/// PHP stores a decimal integer string key such as `'123'` as the integer `123`.
-fn normalize_numeric_string_keys(key: TUnion) -> TUnion {
-    if !key.types.iter().any(|atomic| matches!(atomic.to_array_key(), Some(ArrayKey::Integer(_))) && atomic.is_string())
-    {
-        return key;
-    }
+fn get_key_template_array(
+    name: Word,
+    bound: TUnion,
+    key: TUnion,
+    value: &Type<'_>,
+    non_empty: bool,
+    scope: &NamespaceScope,
+    type_context: &TypeResolutionContext,
+    classname: Option<Word>,
+) -> Result<TAtomic, TypeError> {
+    let type_context =
+        type_context.clone().with_template_definition(name, vec![GenericTemplate::new(GenericParent::ArrayKey, bound)]);
+    let value = get_union_from_type(value, scope, &type_context, classname)?;
 
-    key.clone_with_types(
-        key.types
-            .iter()
-            .map(|atomic| match atomic.to_array_key() {
-                Some(ArrayKey::Integer(integer)) if atomic.is_string() => {
-                    TAtomic::Scalar(TScalar::literal_int(integer))
-                }
-                _ => atomic.clone(),
-            })
-            .collect(),
-    )
+    Ok(TAtomic::Array(TArray::Keyed(
+        TKeyedArray::new_with_parameters(Arc::new(key), Arc::new(value)).with_non_empty(non_empty),
+    )))
 }
 
 #[inline]
@@ -1229,7 +1331,8 @@ fn get_array_type<'src>(
             if matches!(k, Type::Mixed(_)) {
                 get_arraykey()
             } else {
-                normalize_numeric_string_keys(get_union_from_type(k, scope, type_context, classname)?)
+                let key = get_union_from_type(k, scope, type_context, classname)?;
+                integer_string_keys_as_int(&key).unwrap_or(key)
             }
         } else {
             get_arraykey()

@@ -7,6 +7,7 @@ use mago_syntax::cst::ConstantItem;
 
 use crate::FingerprintOptions;
 use crate::Fingerprintable;
+use crate::fingerprint_docblocks;
 
 impl Fingerprintable for Constant<'_> {
     #[inline]
@@ -14,6 +15,7 @@ impl Fingerprintable for Constant<'_> {
     where
         H: Hasher,
     {
+        fingerprint_docblocks(self, hasher, opts);
         "const_stmt".hash(hasher);
         for attr_list in &self.attribute_lists {
             attr_list.fingerprint_with_hasher(hasher, names, opts);

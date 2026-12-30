@@ -20,7 +20,6 @@ impl BlockContextFlags {
     pub const HAS_RETURNED: u32 = 1 << 14;
     pub const COLLECT_INITIALIZATIONS: u32 = 1 << 15;
     pub const CALLS_PARENT_CONSTRUCTOR: u32 = 1 << 16;
-    pub const INSIDE_PIPE_CALLABLE: u32 = 1 << 17;
     /// Set while analyzing the arguments of an attribute on a class-like declaration. The
     /// class-like is in scope for name resolution, but the arguments are evaluated outside
     /// its body.
@@ -152,11 +151,6 @@ impl BlockContextFlags {
     }
 
     #[inline(always)]
-    pub const fn inside_pipe_callable(&self) -> bool {
-        self.contains(Self::INSIDE_PIPE_CALLABLE)
-    }
-
-    #[inline(always)]
     pub const fn inside_class_like_attribute(&self) -> bool {
         self.contains(Self::INSIDE_CLASS_LIKE_ATTRIBUTE)
     }
@@ -259,11 +253,6 @@ impl BlockContextFlags {
     #[inline(always)]
     pub fn set_calls_parent_constructor(&mut self, value: bool) {
         self.set(Self::CALLS_PARENT_CONSTRUCTOR, value);
-    }
-
-    #[inline(always)]
-    pub fn set_inside_pipe_callable(&mut self, value: bool) {
-        self.set(Self::INSIDE_PIPE_CALLABLE, value);
     }
 
     #[inline(always)]

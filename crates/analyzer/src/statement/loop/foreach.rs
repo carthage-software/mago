@@ -111,6 +111,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
         value_type.set_by_reference(is_by_reference);
 
         if is_by_reference && let Expression::Variable(Variable::Direct(direct_variable)) = value_expression {
+            loop_block_context.detach_reference(Word::from(direct_variable.name));
             loop_block_context.references_to_external_scope.remove(&Word::from(direct_variable.name));
             loop_block_context.references_possibly_from_confusing_scope.remove(&Word::from(direct_variable.name));
         }

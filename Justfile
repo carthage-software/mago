@@ -16,6 +16,10 @@ regen-analyzer-issue-codes:
 regen-sdk-node-kinds:
     php scripts/regen-sdk-node-kinds.php
 
+# Regenerate the configuration schemas that `mago config --schema` prints.
+regen-schemas:
+    REGENERATE_SCHEMAS=1 cargo test --bin mago the_schemas_are_up_to_date
+
 # Builds the library in release mode.
 build:
     cargo build --release
@@ -129,6 +133,7 @@ publish $CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE="allow":
     cargo publish -p mago-twig-linter
     cargo publish -p mago-orchestrator
     cargo publish -p mago-wasm
+    cargo publish -p mago-server
     cargo publish
 
 # Cleans all build artifacts from the workspace.

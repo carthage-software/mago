@@ -13,11 +13,12 @@ where
 {
     pub(crate) fn parse_type_alias_tag_value(&mut self) -> Result<TagValue<'arena>, ParseError> {
         let alias = self.parse_identifier()?;
+        let templates = self.parse_method_templates()?;
         let equals = if self.stream.is_at(TokenKind::Equals) { Some(self.stream.consume_span()?) } else { None };
         let r#type = self.parse_type()?;
         let r#type = self.alloc(r#type);
 
-        Ok(TagValue::TypeAlias(TypeAliasTagValue { alias, equals, r#type }))
+        Ok(TagValue::TypeAlias(TypeAliasTagValue { alias, templates, equals, r#type }))
     }
 
     pub(crate) fn parse_type_alias_import_tag_value(&mut self) -> Result<TagValue<'arena>, ParseError> {

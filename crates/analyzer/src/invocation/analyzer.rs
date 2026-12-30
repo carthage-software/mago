@@ -18,6 +18,7 @@ use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
+use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::callable::TCallableSignature;
 use mago_codex::ttype::atomic::callable::parameter::TCallableParameter;
@@ -526,7 +527,7 @@ where
         };
 
         let parameter_type = if let Some(mut pt) = parameter_type {
-            filter_array_filter_callback_type(&invocation.target, &mut pt, &analyzed_argument_types);
+            filter_array_filter_callback_type(invocation, &mut pt, &analyzed_argument_types);
             if *argument_offset == 0 && !has_unpacked_arguments {
                 pad_array_map_callback_type(&invocation.target, &mut pt, &analyzed_argument_types);
             }
@@ -902,14 +903,12 @@ where
                 filter_array_map_callback_type(&invocation.target, &mut base_parameter_type, arg_count);
             }
 
-            if analyzed_argument_types.get(2).is_none_or(|mode| {
-                mode.as_ref().is_some_and(|(mode_type, _)| mode_type.get_single_literal_int_value().is_some())
-            }) {
-                filter_array_filter_callback_type(
-                    &invocation.target,
-                    &mut base_parameter_type,
-                    &analyzed_argument_types,
-                );
+            if is_array_filter(&invocation.target)
+                && analyzed_argument_types.get(array_filter_mode_offset(invocation)).is_none_or(|mode| {
+                    mode.as_ref().is_some_and(|(mode_type, _)| mode_type.get_single_literal_int_value().is_some())
+                })
+            {
+                filter_array_filter_callback_type(invocation, &mut base_parameter_type, &analyzed_argument_types);
             }
 
             let final_parameter_type = resolve_parameter_type_for_invocation(
@@ -928,6 +927,7 @@ where
             if !check_is_deferred_to_partial_invocation {
                 verify_argument_type(
                     context,
+                    Some(artifacts),
                     &argument_value_type,
                     &final_parameter_type,
                     *argument_offset,
@@ -977,6 +977,7 @@ where
 
                 verify_argument_type(
                     context,
+                    Some(artifacts),
                     &argument_value_type,
                     &final_parameter_type,
                     *argument_offset,
@@ -1095,7 +1096,13 @@ where
                     false,
                 );
 
-                infer_parameter_templates_from_default(context, &parameter_type, &default_type, template_result);
+                infer_parameter_templates_from_default(
+                    context,
+                    &parameter_type,
+                    &default_type,
+                    template_result,
+                    !unpacked_arguments.is_empty(),
+                );
             }
 
             let Some(parameter_name) = unused_parameter.get_name() else {
@@ -1262,16 +1269,65 @@ where
 
                     number_of_provided_parameters += minimum_unpacked_size.unwrap_or(0);
 
+                    if !has_keyed_array_with_named_args
+                        && invocation.target.get_function_like_metadata().is_some_and(|m| m.flags.is_built_in())
+                        && !forwards_named_arguments(&invocation.target)
+                    {
+                        let fills_fixed_parameters = invocation
+                            .arguments_source
+                            .iter_arguments()
+                            .take_while(|argument| {
+                                argument.value().is_none_or(|value| !std::ptr::eq(value, argument_expression))
+                            })
+                            .filter(|argument| !argument.is_unpacked() && argument.get_named_argument().is_none())
+                            .count()
+                            >= last_parameter_offset;
+
+                        report_unpacked_string_keys(
+                            context,
+                            &argument_value_type,
+                            argument_expression,
+                            &invocation.target,
+                            fills_fixed_parameters,
+                        );
+                    }
+
                     let is_last_argument =
                         invocation.arguments_source.iter_arguments().last().is_some_and(|last| {
                             last.value().is_some_and(|value| std::ptr::eq(value, argument_expression))
                         });
+                    let starting_parameter_position = invocation.arguments_source.iter_arguments().count() - 1;
+                    // An open list whose known elements fill every parameter before the variadic one gives the
+                    // variadic only its rest.
+                    let known_elements_reach_variadic = |list: &TList| {
+                        list.known_elements
+                            .as_ref()
+                            .is_some_and(|known| starting_parameter_position + known.len() >= last_parameter_offset)
+                    };
+
                     if is_last_argument
                         && (has_keyed_array_with_named_args
                             || argument_value_type.types.iter().all(|atomic| {
-                                matches!(atomic, TAtomic::Array(TArray::List(list)) if list.known_elements.is_some() && list.element_type.is_never())
+                                matches!(atomic, TAtomic::Array(TArray::List(list)) if list.known_elements.is_some() && (list.element_type.is_never() || known_elements_reach_variadic(list)))
                             }))
                     {
+                        for atomic in argument_value_type.types.iter() {
+                            if let TAtomic::Array(TArray::List(list)) = atomic
+                                && !list.element_type.is_never()
+                                && known_elements_reach_variadic(list)
+                            {
+                                verify_argument_type(
+                                    context,
+                                    None,
+                                    &list.element_type,
+                                    &final_variadic_parameter_type,
+                                    last_parameter_offset,
+                                    argument_expression,
+                                    &invocation.target,
+                                );
+                            }
+                        }
+
                         let target_name_str = invocation.target.guess_name(context);
 
                         validate_unpacked_argument_elements(
@@ -1285,7 +1341,7 @@ where
                             invocation,
                             template_result,
                             parameter_types,
-                            invocation.arguments_source.iter_arguments().count() - 1,
+                            starting_parameter_position,
                             target_kind_str,
                             &target_name_str,
                         );
@@ -1305,6 +1361,7 @@ where
 
                         verify_argument_type(
                             context,
+                            None,
                             &unpacked_element_type,
                             &final_variadic_parameter_type,
                             last_parameter_offset,
@@ -1448,6 +1505,7 @@ where
 
             verify_argument_type(
                 context,
+                None,
                 &input_type,
                 &parameter_type,
                 argument_offset,
@@ -2174,6 +2232,7 @@ fn validate_unpacked_argument_elements<'ctx, 'arena, A>(
 
                             verify_argument_type(
                                 context,
+                                None,
                                 element_type,
                                 &final_parameter_type,
                                 parameter_position,
@@ -2221,6 +2280,7 @@ fn validate_unpacked_argument_elements<'ctx, 'arena, A>(
                             {
                                 verify_argument_type(
                                     context,
+                                    None,
                                     element_type,
                                     &final_parameter_type,
                                     parameter_position,
@@ -2326,6 +2386,7 @@ fn validate_keyed_array_elements<'ctx, 'arena, A>(
 
             verify_argument_type(
                 context,
+                None,
                 element_type,
                 &final_parameter_type,
                 parameter_position,
@@ -2498,21 +2559,33 @@ fn extract_class_name_from_atomic(atomic: &TAtomic) -> Option<Word> {
 /// matching the `mode` argument, so closure parameters get the correct inferred type.
 ///
 /// mode 0 (default) → `callable(V): mixed`, mode 1 → `callable(V, K): mixed`, mode 2 → `callable(K): mixed`
+fn is_array_filter(target: &InvocationTarget<'_>) -> bool {
+    target.get_function_like_identifier().is_some_and(
+        |id| matches!(id, FunctionLikeIdentifier::Function(name) if name.as_bytes().eq_ignore_ascii_case(b"array_filter")),
+    )
+}
+
+/// The offset of `array_filter()`'s `$mode` argument: named `mode:`, or the third.
+fn array_filter_mode_offset(invocation: &Invocation<'_, '_, '_>) -> usize {
+    invocation
+        .arguments_source
+        .get_arguments()
+        .iter()
+        .position(|argument| argument.get_named_argument().is_some_and(|named| named.name.value == b"mode"))
+        .unwrap_or(2)
+}
+
 fn filter_array_filter_callback_type(
-    target: &InvocationTarget<'_>,
+    invocation: &Invocation<'_, '_, '_>,
     parameter_type: &mut TUnion,
     analyzed_argument_types: &[Option<(Rc<TUnion>, Span)>],
 ) {
-    let is_array_filter = target.get_function_like_identifier().is_some_and(
-        |id| matches!(id, FunctionLikeIdentifier::Function(name) if name.as_bytes().eq_ignore_ascii_case(b"array_filter")),
-    );
-
-    if !is_array_filter {
+    if !is_array_filter(&invocation.target) {
         return;
     }
 
     let mode = analyzed_argument_types
-        .get(2)
+        .get(array_filter_mode_offset(invocation))
         .and_then(Option::as_ref)
         .and_then(|(mode_type, _)| mode_type.get_single_literal_int_value())
         .unwrap_or(0);
@@ -2685,4 +2758,63 @@ fn forwards_named_arguments(target: &InvocationTarget<'_>) -> bool {
         }
         _ => false,
     }
+}
+
+/// Reports an unpacked array whose keys may be strings, passed to a native variadic that takes no unknown named arguments.
+fn report_unpacked_string_keys<A>(
+    context: &mut Context<'_, '_, A>,
+    argument_type: &TUnion,
+    argument_expression: &Expression<'_>,
+    target: &InvocationTarget<'_>,
+    fills_fixed_parameters: bool,
+) where
+    A: Arena,
+{
+    fn may_be_string(key: &TAtomic) -> bool {
+        match key {
+            TAtomic::GenericParameter(parameter) => parameter.constraint.types.iter().any(may_be_string),
+            _ => key.is_any_string() || key.is_array_key() || key.is_mixed(),
+        }
+    }
+
+    if argument_type.is_never() {
+        return;
+    }
+
+    let key_types = argument_type.types.iter().map(|atomic| match atomic {
+        TAtomic::Array(TArray::Keyed(keyed)) => keyed.get_generic_parameters().map(|(key_type, _)| key_type),
+        _ => None,
+    });
+
+    let all_strings = key_types.clone().all(|key_type| key_type.is_some_and(TUnion::is_any_string));
+    if all_strings && target.get_function_like_metadata().is_some_and(|m| m.flags.forbids_named_arguments()) {
+        return;
+    }
+
+    let (code, issue) = if fills_fixed_parameters && all_strings {
+        (IssueCode::InvalidNamedArgument, Issue::error("Unpacked array passes its string keys as named arguments."))
+    } else if key_types.flatten().any(|key_type| key_type.types.iter().any(may_be_string)) {
+        (
+            IssueCode::PossiblyInvalidNamedArgument,
+            Issue::warning("Unpacked array may pass string keys as named arguments."),
+        )
+    } else {
+        return;
+    };
+
+    let target_name = target.guess_name(context);
+    context.collector.report_with_code(
+        code,
+        issue
+            .with_annotation(
+                Annotation::primary(argument_expression.span()).with_message(format!(
+                    "This array has type `{}`",
+                    argument_type.get_id()
+                )),
+            )
+            .with_note(format!(
+                "PHP passes string keys of an unpacked array as named arguments, and `{target_name}` accepts none here: it throws an `ArgumentCountError` for any such key."
+            ))
+            .with_help("Unpack a list instead, for example `...array_values($array)`."),
+    );
 }

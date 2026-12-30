@@ -1,4 +1,5 @@
 use foldhash::HashSet;
+use mago_codex::metadata::flags::MetadataFlags;
 
 use mago_span::Span;
 use mago_syntax::cst::ArrowFunction;
@@ -147,9 +148,8 @@ pub(crate) fn is_readonly_property_chain(
     !base_type.types.is_empty()
         && base_type.types.iter().all(|atomic| match atomic {
             TAtomic::Object(TObject::Named(named)) => codebase
-                .get_declaring_property_class(named.name.as_bytes(), property_name.as_bytes())
-                .and_then(|class| codebase.get_property(class.as_bytes(), property_name.as_bytes()))
-                .is_some_and(|property| property.flags.is_readonly()),
+                .get_property_flags(named.name.as_bytes(), property_name.as_bytes())
+                .is_some_and(MetadataFlags::keeps_its_value),
             _ => false,
         })
 }

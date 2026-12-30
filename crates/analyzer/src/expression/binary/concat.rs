@@ -474,6 +474,10 @@ fn fold_concat_operands(operands: &[&Expression<'_>], artifacts: &AnalysisArtifa
         Some(t) => get_operand_strings(t),
         None => vec![TString::general()],
     };
+    let has_text = |strings: &[TString]| {
+        strings.iter().all(|string| string.get_known_literal_value().is_some_and(has_non_decimal_text))
+    };
+    let mut is_non_decimal = has_text(&current_strings);
 
     // Fold each subsequent operand
     for operand in &operands[1..] {
@@ -483,6 +487,7 @@ fn fold_concat_operands(operands: &[&Expression<'_>], artifacts: &AnalysisArtifa
             None => vec![TString::general()],
         };
 
+        is_non_decimal |= has_text(&operand_strings);
         current_strings = concat_string_lists(current_strings, &operand_strings, threshold);
     }
 
@@ -490,7 +495,7 @@ fn fold_concat_operands(operands: &[&Expression<'_>], artifacts: &AnalysisArtifa
         return get_string();
     }
 
-    if current_strings.iter().all(|s| !s.is_literal_origin()) {
+    let mut result = if current_strings.iter().all(|s| !s.is_literal_origin()) {
         let is_non_empty = current_strings.iter().all(|s| s.is_non_empty);
         let is_truthy = current_strings.iter().all(|s| s.is_truthy);
         let casing = if current_strings.iter().all(|s| s.is_lowercase()) {
@@ -505,10 +510,30 @@ fn fold_concat_operands(operands: &[&Expression<'_>], artifacts: &AnalysisArtifa
         let is_numeric = current_strings.iter().all(|s| s.is_numeric);
 
         // lose the callable flag on concat.
-        return get_string_with_props(is_numeric, is_truthy, is_non_empty, false, casing);
+        get_string_with_props(is_numeric, is_truthy, is_non_empty, false, casing)
+    } else {
+        TUnion::new(current_strings.into_iter().map(|string| TAtomic::Scalar(TScalar::String(string))).collect())
+    };
+
+    if is_non_decimal {
+        mark_non_decimal(&mut result);
     }
 
-    TUnion::new(current_strings.into_iter().map(|string| TAtomic::Scalar(TScalar::String(string))).collect())
+    result
+}
+
+pub(crate) fn has_non_decimal_text(text: &[u8]) -> bool {
+    text.iter().any(|byte| !byte.is_ascii_digit() && *byte != b'-')
+}
+
+pub(crate) fn mark_non_decimal(union: &mut TUnion) {
+    for atomic in union.types.to_mut() {
+        if let TAtomic::Scalar(TScalar::String(string)) = atomic
+            && string.get_known_literal_value().is_none()
+        {
+            string.is_decimal_int = Some(false);
+        }
+    }
 }
 
 /// Concatenates two lists of string types, producing all possible combinations.

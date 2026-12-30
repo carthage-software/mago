@@ -13,4 +13,5 @@ enum ClassLikeStringKind: string
     case Interface = 'interface-string';
     case Enum = 'enum-string';
     case Trait = 'trait-string';
+    case ClassOrEnum = 'class-or-enum-string';
 }

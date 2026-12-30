@@ -141,9 +141,18 @@ Mago and the bundled SDK share an internal binary protocol version and are distr
 
 Follow semantic-version constraints for the Mago package and run integration tests against the minimum and newest supported versions. An independently implemented non-PHP SDK must track Mago's versioned wire protocol; compatibility of the PHP authoring API alone does not guarantee frame compatibility.
 
-The analyzer protocol is **MANA 2.4**. Class constant references can now select constants whose name contains a substring, such as `Foo::*ERROR*`: selector `6` carries the substring. Global constant references can carry a namespace fallback: selector `5` contains the namespaced name followed by the global fallback name. Resolve the namespaced constant first; use the fallback only when it does not exist.
+The analyzer protocol is **MANA 2.5**. It adds these details to types:
 
-Workers built for an earlier MANA version must update before use with MANA 2.4. The bundled PHP SDK includes this change; keep its version in sync with the Mago binary.
+- string flags `16` and `32` mark a `decimal-int-string` and a `non-decimal-int-string`;
+- an alias carries its optional type arguments after its name;
+- a callable signature carries a static flag and a pure-body flag after its closure flag;
+- selector `7` of a class constant reference carries a pattern such as `A_*_B`;
+- generic parent `3` marks a template declared in an array key, and has no name;
+- class-like string kind `5` is a class or an enum.
+
+Selector `6` of a class constant reference carries a substring, as in `Foo::*ERROR*`. Global constant references can carry a namespace fallback: selector `5` contains the namespaced name followed by the global fallback name. Resolve the namespaced constant first; use the fallback only when it does not exist.
+
+Workers built for an earlier MANA version must update before use with MANA 2.5. The bundled PHP SDK includes these changes; keep its version in sync with the Mago binary.
 
 ## PHP and dependencies
 

@@ -58,6 +58,7 @@ use mago_span::Span;
 use mago_syntax::comments::docblock::PrecedingDocblocks;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::FunctionLikeParameterList;
+use mago_syntax::cst::Node;
 use mago_syntax::cst::Statement;
 use mago_text_edit::Safety;
 use mago_text_edit::TextEdit;
@@ -70,7 +71,8 @@ use crate::context::block::BlockContext;
 use crate::context::block::ReferenceConstraint;
 use crate::context::block::ReferenceConstraintSource;
 use crate::error::AnalysisError;
-use crate::invocation::arguments::closure_signature_hints;
+use crate::invocation::arguments::holds_closure;
+use crate::invocation::arguments::register_closure_hints;
 use crate::resolver::property::get_trait_user;
 use crate::resolver::property::localize_property_type;
 use crate::resolver::property::resolve_declared_property;
@@ -78,15 +80,18 @@ use crate::statement::analyze_statements;
 use crate::statement::attributes::AttributeTarget;
 use crate::statement::attributes::analyze_attributes;
 use crate::statement::class_like::property::analyze_property_hook;
+use crate::statement::function_like::purity::PurityChecker;
 use crate::statement::r#return::handle_return_value;
 use crate::statement::r#static::add_captured_types;
 use crate::statement::r#static::infer_static_local_types;
 use crate::utils::exception::get_throw_type_object_names;
+use crate::utils::expected_type::infer_for_expected_type;
 use crate::utils::expression::get_variable_id;
 use crate::utils::template::check_template_arguments;
 use crate::utils::template::check_template_definitions;
 
 pub mod function;
+mod purity;
 pub mod unused_parameter;
 
 #[derive(Debug, Clone, Copy)]
@@ -127,7 +132,8 @@ where
             static_class_type: scope.get_class_like_name().map_or(StaticClassType::None, StaticClassType::Name),
             ..Default::default()
         },
-    );
+    )
+    .with_pure_body(inner_artifacts.has_pure_body && !captures_by_reference);
 
     if function_metadata.template_types.is_empty()
         && !function_metadata
@@ -163,8 +169,8 @@ where
             let generator = TNamedObject::new_with_type_parameters(
                 word("Generator"),
                 Some(vec![
-                    key_type.unwrap_or_else(get_mixed),
-                    value_type.unwrap_or_else(get_mixed),
+                    key_type.unwrap_or_else(get_never),
+                    value_type.unwrap_or_else(get_never),
                     get_mixed(),
                     return_type.unwrap_or_else(get_void),
                 ]),
@@ -290,6 +296,9 @@ where
         }
     }
 
+    let is_anonymous = function_like_metadata.kind.is_closure() || function_like_metadata.kind.is_arrow_function();
+    let captured: Vec<Word> = if is_anonymous { block_context.locals.keys().copied().collect() } else { Vec::new() };
+
     add_parameter_types_to_context(
         context,
         block_context,
@@ -307,6 +316,7 @@ where
                 context,
                 class_like_metadata,
                 Some(function_like_metadata),
+                &mut Vec::new(),
             ))))
         });
     }
@@ -440,6 +450,20 @@ where
                     .with_help("Return a value on every path, or make the generator's return type nullable."),
             );
         }
+    }
+
+    if is_anonymous && !function_like_metadata.parameters.iter().any(|parameter| parameter.flags.is_by_reference()) {
+        let checker = PurityChecker {
+            context,
+            artifacts: &artifacts,
+            class_name: block_context.scope.get_class_like_name(),
+            captured: &captured,
+        };
+
+        artifacts.has_pure_body = checker.is_pure(match body {
+            FunctionLikeBody::Statements(statements, _) => statements.iter().map(Node::Statement).collect(),
+            FunctionLikeBody::Expression(expression) => vec![Node::Expression(expression)],
+        });
     }
 
     check_return_type_width(context, block_context, &mut artifacts, function_like_metadata);
@@ -975,7 +999,7 @@ where
         let expression_id = if property_metadata.flags.is_static() {
             concat_word!(class_like_metadata.name.as_bytes(), b"::$", raw_property_name)
         } else {
-            let this_type = get_this_type(context, class_like_metadata, function_like_metadata);
+            let this_type = get_this_type(context, class_like_metadata, function_like_metadata, &mut Vec::new());
 
             property_type = Cow::Owned(localize_property_type(
                 context,
@@ -1035,6 +1059,7 @@ pub fn get_this_type<A>(
     context: &Context<'_, '_, A>,
     class_like_metadata: &ClassLikeMetadata,
     function_like_metadata: Option<&FunctionLikeMetadata>,
+    requiring: &mut Vec<Word>,
 ) -> TObject
 where
     A: Arena,
@@ -1044,12 +1069,18 @@ where
     }
 
     let mut intersections = vec![];
+    requiring.push(class_like_metadata.name);
     for required_interface in &class_like_metadata.require_implements {
         let Some(interface_metadata) = context.codebase.get_interface(required_interface.as_bytes()) else {
             continue;
         };
 
-        let TObject::Named(mut interface_type) = get_this_type(context, interface_metadata, function_like_metadata)
+        if requiring.contains(&interface_metadata.name) {
+            continue;
+        }
+
+        let TObject::Named(mut interface_type) =
+            get_this_type(context, interface_metadata, function_like_metadata, requiring)
         else {
             continue;
         };
@@ -1069,7 +1100,12 @@ where
             continue;
         };
 
-        let TObject::Named(mut parent_type) = get_this_type(context, parent_class_metadata, function_like_metadata)
+        if requiring.contains(&parent_class_metadata.name) {
+            continue;
+        }
+
+        let TObject::Named(mut parent_type) =
+            get_this_type(context, parent_class_metadata, function_like_metadata, requiring)
         else {
             continue;
         };
@@ -1083,6 +1119,7 @@ where
             intersections.extend(*parent_intersections);
         }
     }
+    requiring.pop();
 
     let mut type_parameters = vec![];
     for (template_name, template) in &class_like_metadata.template_types {
@@ -1569,12 +1606,18 @@ fn report_unhandled_thrown_types<'ctx, A>(
     let function_name = scope.name();
     let function_kind = scope.kind();
 
-    for (thrown_type, mut thrown_spans) in unhandled_thrown_exceptions {
-        let mut issue = Issue::error(format!("Potentially unhandled exception `{thrown_type}` in `{function_name}`."));
-
-        // The spans come from a hash set, so sort them to report the throw sites
-        // in source order; pragmas are matched against the first primary annotation.
+    // The types and their spans come from hash tables, so sort them to report the throw sites in source
+    // order; pragmas are matched against the first primary annotation of each issue, in reporting order.
+    let mut unhandled_thrown_exceptions: Vec<_> = unhandled_thrown_exceptions.into_iter().collect();
+    for (_, thrown_spans) in &mut unhandled_thrown_exceptions {
         thrown_spans.sort_unstable();
+    }
+    unhandled_thrown_exceptions.sort_unstable_by(|(left, left_spans), (right, right_spans)| {
+        left_spans.first().cmp(&right_spans.first()).then_with(|| left.as_bytes().cmp(right.as_bytes()))
+    });
+
+    for (thrown_type, thrown_spans) in unhandled_thrown_exceptions {
+        let mut issue = Issue::error(format!("Potentially unhandled exception `{thrown_type}` in `{function_name}`."));
 
         for span in thrown_spans {
             issue = issue.with_annotation(Annotation::primary(span).with_message("Exception may be thrown here"));
@@ -1928,7 +1971,8 @@ fn check_parameter_default_value<'ctx, 'arena, A>(
         false,
         false,
         &mut comparison_result,
-    ) {
+    ) || infer_for_expected_type(context, artifacts, default_expression, declared_type).is_some()
+    {
         return;
     }
 
@@ -2085,7 +2129,9 @@ where
                     IssueCode::NonExistentClassConstant,
                     Issue::error(format!("No constant of `{}` matches `{}`.", class_like.original_name, match member_selector {
                         TReferenceMemberSelector::Wildcard => "*".to_string(),
-                        TReferenceMemberSelector::Identifier(name) => name.to_string(),
+                        TReferenceMemberSelector::Identifier(name) | TReferenceMemberSelector::Pattern(name) => {
+                            name.to_string()
+                        }
                         TReferenceMemberSelector::StartsWith(prefix) => format!("{prefix}*"),
                         TReferenceMemberSelector::EndsWith(suffix) => format!("*{suffix}"),
                         TReferenceMemberSelector::Contains(infix) => format!("*{infix}*"),
@@ -2135,21 +2181,26 @@ pub(crate) fn hint_returned_closure<A>(
 ) where
     A: Arena,
 {
-    if !matches!(value, Expression::Closure(_) | Expression::ArrowFunction(_)) {
+    if !holds_closure(value) {
         return;
     }
 
-    let Some(expected_type) = block_context
-        .scope
-        .get_function_like()
-        .and_then(|function_like| function_like.return_type_metadata.as_ref())
-        .map(|return_type| &return_type.type_union)
-        .or(artifacts.expected_return_type.as_ref())
-    else {
-        return;
+    let declared_type =
+        block_context.scope.get_function_like().and_then(|function_like| function_like.return_type_metadata.as_ref());
+    let expected_type = match declared_type {
+        Some(declared) if declared.from_docblock || artifacts.expected_return_type.is_none() => {
+            let mut declared_type = declared.type_union.clone();
+            expander::expand_union(
+                context.codebase,
+                &mut declared_type,
+                &TypeExpansionOptions { self_class: block_context.scope.get_class_like_name(), ..Default::default() },
+            );
+            Some(declared_type)
+        }
+        _ => artifacts.expected_return_type.clone(),
     };
 
-    let (parameter_types, return_type) = closure_signature_hints(context, expected_type);
-    artifacts.inferred_parameter_types = Some(parameter_types);
-    artifacts.inferred_return_type = return_type;
+    if let Some(expected_type) = expected_type {
+        register_closure_hints(context, artifacts, value, &expected_type, &mut Vec::new());
+    }
 }

@@ -17,12 +17,14 @@ use mago_codex::ttype::atomic::derived::TDerived;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::combine_union_types;
+use mago_codex::ttype::combine_union_types_rc;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::get_array_value_parameter;
 use mago_codex::ttype::get_literal_int;
 use mago_codex::ttype::get_mixed;
+use mago_codex::ttype::get_mixed_keyed_array;
 use mago_codex::ttype::get_never;
 use mago_codex::ttype::get_null;
 use mago_codex::ttype::store_ints_as_floats;
@@ -64,9 +66,14 @@ use crate::error::AnalysisError;
 use crate::expression::find_expression_logic_issues;
 use crate::formula::get_formula;
 use crate::formula::negate_or_synthesize;
+use crate::invocation::arguments::holds_closure;
+use crate::invocation::arguments::register_closure_hints;
 use crate::resolver::function::is_builtin_function_call;
 use crate::utils::docblock::check_docblock_type_incompatibility;
 use crate::utils::docblock::get_type_from_var_docblock;
+use crate::utils::expected_type::creates_object;
+use crate::utils::expected_type::get_written_type;
+use crate::utils::expected_type::infer_for_expected_type;
 use crate::utils::expression::array::get_array_target_type_given_index;
 use crate::utils::expression::expression_has_logic;
 use crate::utils::expression::get_access_base_expressions;
@@ -163,6 +170,15 @@ where
         analyze_assignment_target_indices(target_expression, context, block_context, artifacts)?;
     }
 
+    let mut hinted_closures = Vec::new();
+    if let Some(source_expression) = source_expression
+        && matches!(assignment_operator, None | Some(AssignmentOperator::Coalesce(_)))
+        && holds_closure(source_expression)
+        && let Some(written_type) = get_written_type(context, block_context, artifacts, target_expression)
+    {
+        register_closure_hints(context, artifacts, source_expression, &written_type, &mut hinted_closures);
+    }
+
     let mut assignment_operation_type = None;
     if let Some(source_expression) = source_expression {
         let was_inside_general_use = block_context.flags.inside_general_use();
@@ -223,6 +239,9 @@ where
         }
 
         block_context.flags.set_inside_general_use(was_inside_general_use);
+        for closure in &hinted_closures {
+            artifacts.closure_signature_hints.remove(closure);
+        }
     }
 
     let source_type: Rc<TUnion> = if let Some(source_type) = source_type {
@@ -398,6 +417,7 @@ where
         };
 
         let source_type = match stored_type {
+            Some(stored_type) if successful && source_expression.is_some_and(creates_object) => Rc::clone(stored_type),
             Some(stored_type) if successful && source_type.types.iter().any(TAtomic::is_int) => {
                 Rc::new(store_ints_as_floats(stored_type, (*source_type).clone()))
             }
@@ -491,17 +511,29 @@ where
     forget_stable_method_results(block_context, target_expression);
 
     match target_expression {
-        Expression::Variable(target_variable) if target_expression_id.is_some() => analyze_assignment_to_variable(
-            context,
-            block_context,
-            artifacts,
-            target_variable.span(),
-            source_expression,
-            source_type,
-            // SAFETY: `target_expression_id` is guaranteed to be `Some` here.
-            unsafe { *target_expression_id.as_ref().unwrap_unchecked() },
-            destructuring,
-        ),
+        Expression::Variable(target_variable) if let Some(variable_id) = target_expression_id => {
+            analyze_assignment_to_variable(
+                context,
+                block_context,
+                artifacts,
+                target_variable.span(),
+                source_expression,
+                source_type,
+                variable_id,
+                destructuring,
+            );
+
+            if !source_expression.is_some_and(Expression::is_reference) {
+                write_through_references(
+                    context,
+                    block_context,
+                    artifacts,
+                    variable_id,
+                    target_variable.start_offset(),
+                    false,
+                );
+            }
+        }
         Expression::Access(Access::Property(property_access)) => {
             if source_expression.is_none()
                 && let Some(target_expression_id) = target_expression_id
@@ -517,7 +549,7 @@ where
                 artifacts,
                 property_access,
                 &source_type,
-                source_expression.map(mago_span::HasSpan::span),
+                source_expression,
                 property_write_kind,
             )?
         }
@@ -527,14 +559,29 @@ where
             artifacts,
             property_access,
             &source_type,
+            source_expression,
             target_expression_id,
-            property_write_kind != PropertyWriteKind::Direct,
+            property_write_kind,
         )?,
         Expression::ArrayAccess(array_access) => {
-            array_assignment::analyze(context, block_context, artifacts, array_access.into(), &source_type)?;
+            array_assignment::analyze(
+                context,
+                block_context,
+                artifacts,
+                array_access.into(),
+                &source_type,
+                source_expression.filter(|_| property_write_kind == PropertyWriteKind::Direct),
+            )?;
         }
         Expression::ArrayAppend(array_append) => {
-            array_assignment::analyze(context, block_context, artifacts, array_append.into(), &source_type)?;
+            array_assignment::analyze(
+                context,
+                block_context,
+                artifacts,
+                array_append.into(),
+                &source_type,
+                source_expression.filter(|_| property_write_kind == PropertyWriteKind::Direct),
+            )?;
         }
         Expression::Array(array) => {
             analyze_destructuring(
@@ -570,6 +617,46 @@ where
     }
 
     Ok(true)
+}
+
+/// Gives the variables that share a reference with `variable_id` the type just written to it.
+pub(crate) fn write_through_references<'ctx, A>(
+    context: &mut Context<'ctx, '_, A>,
+    block_context: &mut BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+    variable_id: Word,
+    offset: u32,
+    writes_offset: bool,
+) where
+    A: Arena,
+{
+    for (alias, always) in block_context.get_reference_aliases(variable_id) {
+        let (Some(written_type), Some(existing_type)) =
+            (block_context.locals.get(&variable_id).cloned(), block_context.locals.get(&alias).cloned())
+        else {
+            continue;
+        };
+
+        let alias_type = if always {
+            written_type
+        } else if writes_offset && written_type.is_mixed() && existing_type.is_array() {
+            Rc::new(get_mixed_keyed_array())
+        } else {
+            combine_union_types_rc(&existing_type, &written_type, context.codebase, CombinerOptions::default())
+        };
+
+        artifacts.record_loop_assignment_target(alias);
+        block_context.possibly_assigned_variable_ids.insert(alias);
+        if always {
+            block_context.assigned_variable_ids.insert(alias, offset);
+        }
+
+        block_context.remove_descendants(context, alias, &existing_type, Some(&alias_type));
+        block_context.remove_variable_from_conflicting_clauses(context, alias, None);
+        block_context.forget_in_array_facts(alias);
+        block_context.derived_local_sources.remove(&alias);
+        block_context.locals.insert(alias, alias_type);
+    }
 }
 
 /// Reports a write PHP rejects on a string offset, such as `$s[0]++` or `$s[0] .= 'x'`, which throw an `Error`.
@@ -715,9 +802,7 @@ where
         );
     }
 
-    if block_context.references_in_scope.contains_key(&target_variable_id) {
-        block_context.decrement_reference_count(target_variable_id.as_bytes());
-    }
+    block_context.detach_reference(target_variable_id);
 
     block_context.references_possibly_from_confusing_scope.remove(&target_variable_id);
     block_context.references_to_external_scope.remove(&target_variable_id);
@@ -971,15 +1056,20 @@ pub fn analyze_assignment_to_variable<'ctx, 'arena, A>(
     if let Some((variable_type, variable_type_span)) =
         get_type_from_var_docblock(context, block_context, artifacts, Some(variable_id.as_bytes()), !destructuring)
     {
-        check_docblock_type_incompatibility(
-            context,
-            Some(variable_id.as_bytes()),
-            variable_span,
-            &assigned_type,
-            &variable_type,
-            variable_type_span,
-            source_expression,
-        );
+        if union_comparator::is_contained(context.codebase, &assigned_type, &variable_type)
+            || source_expression
+                .is_none_or(|source| infer_for_expected_type(context, artifacts, source, &variable_type).is_none())
+        {
+            check_docblock_type_incompatibility(
+                context,
+                Some(variable_id.as_bytes()),
+                variable_span,
+                &assigned_type,
+                &variable_type,
+                variable_type_span,
+                source_expression,
+            );
+        }
 
         let mut variable_type = variable_type;
         variable_type.set_from_docblock(true);
@@ -1016,9 +1106,12 @@ pub fn analyze_assignment_to_variable<'ctx, 'arena, A>(
     }
 
     if !from_docblock
-        && assigned_type.is_bool()
         && let Some(source_expression) = source_expression
-        && is_boolean_logic(source_expression, artifacts)
+        && if assigned_type.is_bool() {
+            is_boolean_logic(source_expression, artifacts)
+        } else {
+            is_asserting_call(source_expression, artifacts)
+        }
     {
         handle_assignment_with_boolean_logic(
             context,
@@ -1669,14 +1762,18 @@ fn is_boolean_logic(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) 
         Expression::Assignment(assignment) if matches!(assignment.operator, AssignmentOperator::Assign(_)) => {
             is_boolean_logic(assignment.rhs, artifacts)
         }
-        Expression::Call(call) => {
-            let span = call.span();
-            let range = (span.start.offset, span.end.offset);
-
-            artifacts.if_true_assertions.contains_key(&range) || artifacts.if_false_assertions.contains_key(&range)
-        }
-        _ => false,
+        _ => is_asserting_call(expression, artifacts),
     }
+}
+
+fn is_asserting_call(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> bool {
+    let Expression::Call(call) = unwrap_expression(expression) else {
+        return false;
+    };
+    let span = call.span();
+    let range = (span.start.offset, span.end.offset);
+
+    artifacts.if_true_assertions.contains_key(&range) || artifacts.if_false_assertions.contains_key(&range)
 }
 
 fn handle_assignment_with_boolean_logic<'ctx, 'arena, A>(
@@ -1689,11 +1786,20 @@ fn handle_assignment_with_boolean_logic<'ctx, 'arena, A>(
 ) where
     A: Arena,
 {
+    let mut source_expression = source_expression;
+    while let Expression::Assignment(Assignment { lhs, operator: AssignmentOperator::Assign(_), rhs }) =
+        unwrap_expression(source_expression)
+        && matches!(lhs, Expression::Variable(Variable::Direct(target)) if variable_id.as_bytes() == target.name)
+    {
+        source_expression = rhs;
+    }
+
+    let assertion_context = context.get_assertion_context_from_block(block_context);
     let Some(right_clauses) = get_formula(
         source_expression.span(),
         source_expression.span(),
         source_expression,
-        context.get_assertion_context_from_block(block_context),
+        assertion_context,
         artifacts,
         &context.settings.algebra_thresholds(),
         context.settings.formula_size_threshold,
@@ -1702,22 +1808,21 @@ fn handle_assignment_with_boolean_logic<'ctx, 'arena, A>(
         return;
     };
 
-    let right_clauses =
-        BlockContext::filter_clauses(context, variable_id, right_clauses.into_iter().map(Rc::new).collect(), None);
-
-    if right_clauses.is_empty() {
-        return;
-    }
-
-    let right_clauses = right_clauses.into_iter().map(Rc::unwrap_or_clone).collect::<Vec<_>>();
+    // Negate the whole condition first: `!($node->x && $y)` says nothing of `$y` once `$node` is overwritten.
     let negated_clauses = negate_or_synthesize(
         &right_clauses,
         source_expression,
-        context.get_assertion_context_from_block(block_context),
+        assertion_context,
         artifacts,
         &context.settings.algebra_thresholds(),
         context.settings.formula_size_threshold,
     );
+
+    let right_clauses =
+        BlockContext::filter_clauses(context, variable_id, right_clauses.into_iter().map(Rc::new).collect(), None)
+            .into_iter()
+            .map(Rc::unwrap_or_clone)
+            .collect::<Vec<_>>();
     let negated_clauses =
         BlockContext::filter_clauses(context, variable_id, negated_clauses.into_iter().map(Rc::new).collect(), None);
 

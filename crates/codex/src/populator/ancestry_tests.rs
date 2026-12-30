@@ -112,6 +112,27 @@ fn dynamic_properties_flags_follow_class_inheritance_and_updates() {
 }
 
 #[test]
+fn readonly_docblock_promises_follow_class_inheritance_and_updates() {
+    let rest = " class child extends base {} class leaf extends child implements value {} trait shared {} class user { use shared; }";
+    let promising = format!("<?php /** @immutable */ class base {{}} /** @immutable */ interface value {{}}{rest}");
+    let plain = format!("<?php class base {{}} interface value {{}}{rest}");
+    let promises = |codebase: &CodebaseMetadata| {
+        ["base", "child", "leaf", "user"]
+            .map(|name| codebase.class_likes[&word(name)].flags.promises_readonly_properties())
+    };
+
+    let mut codebase = scan(&promising);
+    populate_full(&mut codebase);
+    assert_eq!(promises(&codebase), [true, true, true, false]);
+
+    check_update(&mut codebase, &plain, &["base", "value"], &["child", "leaf"]);
+    assert_eq!(promises(&codebase), [false; 4]);
+
+    check_update(&mut codebase, &promising, &["base", "value"], &["child", "leaf"]);
+    assert_eq!(promises(&codebase), [true, true, true, false]);
+}
+
+#[test]
 fn targeted_population_rebuilds_ancestry_without_rescanning_descendants() {
     let roots = concat!(
         "interface oldcontract {} interface newcontract {} interface stringable {} ",

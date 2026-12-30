@@ -86,6 +86,10 @@ impl LintRule for NoRedundantElseRule {
             return;
         };
 
+        if else_declares_symbols(&if_stmt.body) {
+            return;
+        }
+
         match &if_stmt.body {
             IfBody::Statement(body) => {
                 let has_branches = !body.else_if_clauses.is_empty() || body.else_clause.is_some();
@@ -192,6 +196,36 @@ impl NoRedundantElseRule {
     }
 }
 
+fn else_declares_symbols(body: &IfBody<'_>) -> bool {
+    let statements = match body {
+        IfBody::Statement(body) if body.else_if_clauses.is_empty() => {
+            match body.else_clause.as_ref().map(|clause| clause.statement) {
+                Some(Statement::Block(block)) => block.statements.as_slice(),
+                _ => return false,
+            }
+        }
+        IfBody::ColonDelimited(body) if body.else_if_clauses.is_empty() => {
+            body.else_clause.as_ref().map_or(&[][..], |clause| clause.statements.as_slice())
+        }
+        _ => return false,
+    };
+
+    declares_symbols(statements)
+}
+
+/// PHP also declares early what stands in bare `{}` blocks, however deeply they are nested.
+fn declares_symbols(statements: &[Statement<'_>]) -> bool {
+    statements.iter().any(|statement| match statement {
+        Statement::Function(_)
+        | Statement::Class(_)
+        | Statement::Interface(_)
+        | Statement::Trait(_)
+        | Statement::Enum(_) => true,
+        Statement::Block(block) => declares_symbols(block.statements.as_slice()),
+        _ => false,
+    })
+}
+
 fn statement_always_terminates(stmt: &Statement<'_>) -> bool {
     match stmt {
         Statement::Return(_) | Statement::Continue(_) | Statement::Break(_) => true,
@@ -203,6 +237,24 @@ fn statement_always_terminates(stmt: &Statement<'_>) -> bool {
 
 fn statements_always_terminate(stmts: &[Statement<'_>]) -> bool {
     stmts.iter().rev().find(|s| !matches!(s, Statement::Noop(_))).is_some_and(statement_always_terminates)
+}
+
+fn is_short_circuited(call: &Call<'_>) -> bool {
+    let mut object = match call {
+        Call::NullSafeMethod(_) => return true,
+        Call::Method(call) => call.object,
+        Call::Function(_) | Call::StaticMethod(_) => return false,
+    };
+
+    loop {
+        object = match object {
+            Expression::Call(Call::NullSafeMethod(_)) | Expression::Access(Access::NullSafeProperty(_)) => return true,
+            Expression::Call(Call::Method(call)) => call.object,
+            Expression::Access(Access::Property(access)) => access.object,
+            Expression::ArrayAccess(access) => access.array,
+            _ => return false,
+        };
+    }
 }
 
 fn expression_always_terminates(expr: &Expression<'_>) -> bool {
@@ -221,11 +273,13 @@ fn expression_always_terminates(expr: &Expression<'_>) -> bool {
     }
 
     if let Expression::Assignment(assignment) = expr {
-        return expression_always_terminates(assignment.rhs);
+        return !matches!(assignment.operator, AssignmentOperator::Coalesce(_))
+            && expression_always_terminates(assignment.rhs);
     }
 
     if let Expression::Call(call) = expr {
-        return call.get_argument_list().arguments.iter().map(|arg| arg.value()).any(expression_always_terminates);
+        return !is_short_circuited(call)
+            && call.get_argument_list().arguments.iter().map(|arg| arg.value()).any(expression_always_terminates);
     }
 
     if let Expression::Conditional(conditional) = expr {
@@ -729,5 +783,93 @@ mod tests {
                 return;
             }
         "#}
+    }
+
+    test_lint_success! {
+        name = issue_3232,
+        rule = NoRedundantElseRule,
+        code = indoc! {r"
+            <?php
+
+            if (function_exists('str_contains')) {
+                return;
+            } else {
+                function str_contains(string $haystack, string $needle): bool
+                {
+                    return false !== strpos($haystack, $needle);
+                }
+            }
+
+            if (enum_exists('Suit')):
+                return;
+            else:
+                enum Suit {}
+            endif;
+
+            if (function_exists('array_first')) {
+                return;
+            } else {
+                { function array_first(array $array): mixed {} }
+            }
+
+            if (class_exists('Stringable')) {
+                return;
+            } else {
+                { { class Stringable {} } }
+            }
+
+            if (interface_exists('Countable')):
+                return;
+            else:
+                { interface Countable {} }
+            endif;
+
+            if (trait_exists('Macroable')) {
+                return;
+            } else {
+                echo 'declaring';
+                { trait Macroable {} }
+            }
+
+            if (enum_exists('Status')) {
+                return;
+            } else {
+                { enum Status {} }
+            }
+        "}
+    }
+
+    test_lint_success! {
+        name = issue_3236,
+        rule = NoRedundantElseRule,
+        code = indoc! {r"
+            <?php
+
+            if ($check) {
+                $v ??= throw new Exception();
+            } else {
+                echo 1;
+            }
+        "}
+    }
+
+    test_lint_success! {
+        name = null_safe_call_may_skip_its_arguments,
+        rule = NoRedundantElseRule,
+        code = indoc! {r"
+            <?php
+
+            if ($check) {
+                $logger?->log(throw new Exception());
+            } else {
+                echo 1;
+            }
+
+            if ($check) {
+                $app?->logger->log(throw new Exception());
+            } else {
+                echo 1;
+            }
+        "}
     }
 }

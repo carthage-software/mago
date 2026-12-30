@@ -29,6 +29,7 @@ pub enum TClassLikeStringKind {
     Enum,
     /// The string refers to a trait name (`trait-string`).
     Trait,
+    ClassOrEnum,
 }
 
 /// Represents a string that is specifically the name of a class, interface, or enum,
@@ -64,6 +65,7 @@ impl TClassLikeStringKind {
             TClassLikeStringKind::Interface => b"interface-string",
             TClassLikeStringKind::Enum => b"enum-string",
             TClassLikeStringKind::Trait => b"trait-string",
+            TClassLikeStringKind::ClassOrEnum => b"class-or-enum-string",
         }
     }
 }
@@ -74,12 +76,41 @@ impl TClassLikeStringKind {
     pub fn intersect(self, other: Self) -> Option<Self> {
         match (self, other) {
             (Self::Class, kind) | (kind, Self::Class) => Some(kind),
+            (Self::ClassOrEnum, Self::Enum) | (Self::Enum, Self::ClassOrEnum) => Some(Self::Enum),
             (left, right) => (left == right).then_some(left),
         }
     }
 }
 
 impl TClassLikeString {
+    #[must_use]
+    pub fn covers(&self, other: &Self) -> bool {
+        let (Some(kind), Some(other_kind)) = (self.kind(), other.kind()) else {
+            return false;
+        };
+
+        matches!(
+            (kind, other_kind),
+            (TClassLikeStringKind::Class, TClassLikeStringKind::ClassOrEnum)
+                | (TClassLikeStringKind::ClassOrEnum, TClassLikeStringKind::Enum)
+        ) && match (self, other) {
+            (Self::Any { .. }, Self::Any { .. }) => true,
+            (Self::OfType { constraint, .. }, Self::OfType { constraint: other_constraint, .. }) => {
+                constraint == other_constraint
+            }
+            (
+                Self::Generic { parameter_name, defining_entity, constraint, .. },
+                Self::Generic {
+                    parameter_name: other_name,
+                    defining_entity: other_entity,
+                    constraint: other_constraint,
+                    ..
+                },
+            ) => parameter_name == other_name && defining_entity == other_entity && constraint == other_constraint,
+            _ => false,
+        }
+    }
+
     /// The intersection of two class-like strings when at most one of them has a bound.
     #[must_use]
     pub fn intersect(&self, other: &Self) -> Option<Self> {

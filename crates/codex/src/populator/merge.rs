@@ -84,6 +84,17 @@ fn merge_interface_metadata(
     if inherit_constants && metadata.kind.is_interface() {
         metadata.require_extends.extend(parent_interface_metadata.require_extends.iter().copied());
         metadata.require_implements.extend(parent_interface_metadata.require_implements.iter().copied());
+
+        let inherited_mixins = parent_interface_metadata
+            .mixins
+            .iter()
+            .map(|mixin| {
+                let mut mixin = mixin.clone();
+                mixin.type_union = bind_inherited_templates(metadata, &mixin.type_union, codebase);
+                mixin
+            })
+            .collect::<Vec<_>>();
+        metadata.mixins.extend(inherited_mixins);
     }
 
     if inherit_constants {
@@ -96,6 +107,9 @@ fn merge_interface_metadata(
 
     metadata.all_parent_interfaces.extend(parent_interface_metadata.all_parent_interfaces.iter().copied());
     metadata.invalid_dependencies.extend(parent_interface_metadata.invalid_dependencies.iter().copied());
+    if parent_interface_metadata.flags.promises_readonly_properties() {
+        metadata.flags |= MetadataFlags::INHERITS_DOCBLOCK_READONLY;
+    }
 
     if let Some(inheritors) = &parent_interface_metadata.permitted_inheritors {
         metadata.permitted_inheritors.get_or_insert_default().extend(inheritors.iter().copied());
@@ -157,6 +171,10 @@ pub fn merge_metadata_from_parent_class_like(
         {
             metadata.constants.insert(*parent_constant_name, parent_constant_metadata.clone());
         }
+    }
+
+    if parent_metadata.flags.promises_readonly_properties() {
+        metadata.flags |= MetadataFlags::INHERITS_DOCBLOCK_READONLY;
     }
 
     if parent_metadata.flags.has_consistent_templates() {

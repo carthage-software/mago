@@ -97,18 +97,19 @@ where
     }
 
     pub(crate) fn is_heredoc_after_same_line_comment(&self, offset: u32) -> bool {
-        if !self.source_text[offset as usize..].starts_with(b"<<<") {
-            return false;
-        }
+        self.source_text[offset as usize..].starts_with(b"<<<")
+            && self
+                .line_comment_before(offset)
+                .is_some_and(|trivia| !self.has_newline(trivia.span.start.offset, /* backwards */ true))
+    }
 
+    fn line_comment_before(&self, offset: u32) -> Option<&'arena Trivia<'arena>> {
         let index = self.all_comments.partition_point(|trivia| trivia.span.end.offset <= offset);
-        let Some(trivia) = index.checked_sub(1).and_then(|index| self.all_comments.get(index)) else {
-            return false;
-        };
+        let trivia = self.all_comments.get(index.checked_sub(1)?)?;
 
-        !trivia.kind.is_block_comment()
-            && self.source_text[trivia.span.end.offset as usize..offset as usize].iter().all(u8::is_ascii_whitespace)
-            && !self.has_newline(trivia.span.start.offset, /* backwards */ true)
+        (!trivia.kind.is_block_comment()
+            && self.source_text[trivia.span.end.offset as usize..offset as usize].iter().all(u8::is_ascii_whitespace))
+        .then_some(trivia)
     }
 
     pub(crate) fn has_leading_own_line_comment(&self, range: Span) -> bool {
@@ -370,6 +371,17 @@ where
     ) -> Comment {
         let printed = self.print_comment(comment);
 
+        let follows_comment_and_semicolon =
+            self.next_comment_index.checked_sub(1).and_then(|index| self.all_comments.get(index)).is_some_and(
+                |trivia| self.source_text[trivia.span.end.offset as usize..comment.start as usize].trim_ascii() == b";",
+            );
+
+        if follows_comment_and_semicolon {
+            parts.push(Document::LineSuffix(vec_in![self.arena; Document::Line(Line::hard()), printed]));
+
+            return comment.with_line_suffix(true);
+        }
+
         if previous.is_some_and(|c| c.has_line_suffix && !c.is_inline_comment())
             || self.has_newline(comment.start, /* backwards */ true)
         {
@@ -446,6 +458,23 @@ where
         self.next_comment_index += consumed_count;
 
         comments
+    }
+
+    pub(crate) fn print_comments_before_terminator(&mut self, range: Span) -> Option<Document<'arena, A>> {
+        let comments = self.take_comments_while(|_, comment| comment.end <= range.start_offset());
+        let follows_line_comment = self.line_comment_before(comments.first()?.start).is_some();
+
+        let mut parts = vec_in![self.arena];
+        for comment in comments {
+            parts.push(if parts.is_empty() && !follows_line_comment {
+                Document::Space(Space::soft())
+            } else {
+                Document::Line(Line::hard())
+            });
+            parts.push(self.print_comment(comment));
+        }
+
+        Some(if follows_line_comment { Document::LineSuffix(parts) } else { Document::Array(parts) })
     }
 
     /// Include comments already printed beyond a node's syntactic end.
@@ -544,6 +573,33 @@ where
         } else {
             Document::Array(vec_in![self.arena; document, Document::Line(Line::hard())])
         })
+    }
+
+    pub(crate) fn first_comment_of_next_branch(&self, last_statement: Span, right_brace: Span) -> Option<u32> {
+        let next = self.source_text[right_brace.end_offset() as usize..].trim_ascii_start();
+        let keyword = next.iter().position(|byte| !byte.is_ascii_alphabetic()).unwrap_or(next.len());
+        if ![&b"else"[..], b"elseif"].iter().any(|branch| next[..keyword].eq_ignore_ascii_case(branch)) {
+            return None;
+        }
+
+        let brace_indent = self.line_indent(right_brace.start_offset())?;
+        if self.line_indent(last_statement.start_offset())?.len() <= brace_indent.len() {
+            return None;
+        }
+
+        self.all_comments[self.next_comment_index..]
+            .iter()
+            .map(|trivia| trivia.span)
+            .take_while(|comment| comment.end_offset() <= right_brace.start_offset())
+            .map(|comment| comment.start_offset())
+            .find(|start| *start > last_statement.start_offset() && self.line_indent(*start) == Some(brace_indent))
+    }
+
+    fn line_indent(&self, offset: u32) -> Option<&'arena [u8]> {
+        let line = self.file.lines[self.file.line_number(offset) as usize];
+        let indent = &self.source_text[line as usize..offset as usize];
+
+        indent.trim_ascii().is_empty().then_some(indent)
     }
 
     #[must_use]
@@ -728,6 +784,7 @@ where
 
         let lines = self.split_lines(content);
         let mut contents = Vec::with_capacity_in(lines.len() * 2, self.arena);
+        contents.push(Document::LineSuffixBreak);
 
         let should_add_asterisks = if content.starts_with(b"/**") {
             true
@@ -844,6 +901,7 @@ where
     #[must_use]
     pub(crate) fn take_placed_trailing(&mut self, span: Span) -> Option<Document<'arena, A>> {
         let mut parts = vec_in![self.arena];
+        let mut after_own_line_comment = false;
         for index in 0..self.placed_comments.get(span).len() {
             let placed = self.placed_comments.get(span)[index];
             if placed.placement != Placement::Trailing || self.placed_comments.is_consumed(placed.index) {
@@ -859,6 +917,12 @@ where
                 parts.push(Document::LineSuffix(vec_in![self.arena; Document::Space(Space::soft()), printed]));
                 parts.push(Document::BreakParent);
             } else if !trivia.kind.is_block_comment() {
+                parts.push(Document::BreakParent);
+                parts.push(Document::Line(Line::hard()));
+                parts.push(self.print_comment(comment));
+                after_own_line_comment = true;
+            } else if after_own_line_comment {
+                // On the same line, the block comment would become part of the `//` or `#` comment.
                 parts.push(Document::BreakParent);
                 parts.push(Document::Line(Line::hard()));
                 parts.push(self.print_comment(comment));

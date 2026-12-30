@@ -273,7 +273,14 @@ where
     /// (array literals, `match` arms, attribute lists) do not go through here.
     #[inline]
     pub(crate) fn trailing_comma_for(&self, feature: Feature) -> bool {
-        self.settings.trailing_comma && self.php_version.is_supported(feature)
+        let enabled = match feature {
+            Feature::TrailingCommaInFunctionCalls => {
+                self.settings.trailing_comma_in_arguments.unwrap_or(self.settings.trailing_comma)
+            }
+            _ => self.settings.trailing_comma,
+        };
+
+        enabled && self.php_version.is_supported(feature)
     }
 
     /// Get the current next comment index.

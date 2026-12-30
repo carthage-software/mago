@@ -257,8 +257,12 @@ where
                 .is_some_and(|id| self.running_else_context.locals.get(id).is_some_and(|t| t.is_never()))
             || {
                 let mut final_else_context = original_context.clone();
-                let final_else_clauses: Vec<_> =
-                    final_else_context.clauses.iter().map(|c| (**c).clone()).chain(self.negated_clauses).collect();
+                let final_else_clauses: Vec<_> = final_else_context
+                    .clauses
+                    .iter()
+                    .map(|c| (**c).clone())
+                    .chain(self.negated_clauses.iter().cloned())
+                    .collect();
 
                 let mut final_else_referenced_ids = WordSet::default();
                 let (reconcilable_types, _) = mago_algebra::find_satisfying_assignments(
@@ -293,6 +297,8 @@ where
                     self.block_context.locals.insert(*variable_id, Rc::clone(variable_type));
                 }
             }
+
+            self.block_context.clauses.extend(self.negated_clauses.into_iter().map(Rc::new));
         }
 
         let mut possibly_redefined_vars = self.possibly_redefined_variables.unwrap_or_default();
@@ -325,16 +331,6 @@ where
             }
         }
 
-        let unset_variables = self.unset_variables.unwrap_or_default();
-        for variable_id in self.possibly_unset_variables {
-            if is_exhaustive && unset_variables.contains(&variable_id) {
-                self.block_context.remove_variable(variable_id.as_bytes(), true, self.context);
-            } else if let Some(variable_type) = self.block_context.locals.get_mut(&variable_id) {
-                Rc::make_mut(variable_type).set_possibly_undefined(true, None);
-                self.block_context.possibly_undefined_variable_ids.insert(variable_id);
-            }
-        }
-
         for (var_id, var_type) in possibly_redefined_vars {
             if let Some(context_type) = self.block_context.locals.get(&var_id).cloned() {
                 self.block_context.locals.insert(
@@ -346,6 +342,16 @@ where
                 var_type.set_possibly_undefined(true, None);
                 self.block_context.locals.insert(var_id, Rc::new(var_type));
                 self.block_context.possibly_undefined_variable_ids.insert(var_id);
+            }
+        }
+
+        let unset_variables = self.unset_variables.unwrap_or_default();
+        for variable_id in self.possibly_unset_variables {
+            if is_exhaustive && unset_variables.contains(&variable_id) {
+                self.block_context.remove_variable(variable_id.as_bytes(), true, self.context);
+            } else if let Some(variable_type) = self.block_context.locals.get_mut(&variable_id) {
+                Rc::make_mut(variable_type).set_possibly_undefined(true, None);
+                self.block_context.possibly_undefined_variable_ids.insert(variable_id);
             }
         }
 
@@ -432,6 +438,7 @@ where
             has_ending_statements || (!case_actions.is_empty() && !case_actions.contains(ControlAction::None));
 
         let mut case_block_context = original_block_context.clone();
+        copy_condition_assignments(original_block_context, self.block_context, &mut case_block_context);
         let mut condition_assigned_variables = WordSet::default();
 
         let mut case_equality_expression = None;
@@ -532,6 +539,7 @@ where
                 case_condition.analyze(self.context, &mut condition_context, self.artifacts)?;
                 condition_assigned_variables =
                     copy_condition_assignments(original_block_context, &condition_context, &mut case_block_context);
+                copy_condition_assignments(original_block_context, &condition_context, self.block_context);
             } else {
                 case_condition.analyze(self.context, self.block_context, self.artifacts)?;
                 condition_assigned_variables =
@@ -708,6 +716,7 @@ where
                 &case_clauses,
                 case_condition.span(),
                 &self.context.settings.algebra_thresholds(),
+                false,
                 false,
             );
 
@@ -997,6 +1006,8 @@ where
             return;
         }
 
+        self.block_context.merge_references(case_block_context);
+
         let mut removed_var_ids = WordSet::default();
         let case_redefined_vars =
             case_block_context.get_redefined_locals(&original_block_context.locals, false, &mut removed_var_ids);
@@ -1005,7 +1016,12 @@ where
             !id.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':'))
                 && self.block_context.locals.contains_key(id)
         });
-        self.possibly_unset_variables.extend(removed_var_ids.iter().copied());
+        self.possibly_unset_variables.extend(
+            removed_var_ids
+                .iter()
+                .copied()
+                .chain(case_block_context.get_newly_possibly_undefined_variables(original_block_context)),
+        );
         match &mut self.unset_variables {
             Some(unset_variables) => unset_variables.retain(|id| removed_var_ids.contains(id)),
             None => self.unset_variables = Some(removed_var_ids),

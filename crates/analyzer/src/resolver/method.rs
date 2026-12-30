@@ -45,6 +45,7 @@ use crate::error::AnalysisError;
 use crate::resolver::class_name::report_non_existent_class_like;
 use crate::resolver::property::report_redundant_nullsafe;
 use crate::resolver::selector::resolve_member_selector;
+use crate::statement::class_like::type_contains_template_param;
 use crate::utils::names::display_class_like_name;
 use crate::utils::names::display_method_name;
 use crate::utils::symbol_existence::is_static_method_proven;
@@ -574,6 +575,24 @@ where
                 .push(GenericTemplate::new(GenericParent::ClassLike(metadata.name), parameter.clone()));
         }
 
+        let static_method = object
+            .get_type_parameters()
+            .and_then(|_| context.codebase.get_method_by_id(&declaring_method_id))
+            .filter(|method| method.method_metadata.as_ref().is_some_and(|method| method.is_static));
+
+        if let Some(static_method) = static_method
+            && declaring_class_metadata.name != metadata.name
+        {
+            bind_templates_of_static_method(
+                context.codebase,
+                &object,
+                metadata,
+                declaring_class_metadata,
+                static_method,
+                &mut template_result,
+            );
+        }
+
         let (static_class_type, declaring_object) = match receiver_object {
             Some(receiver) => {
                 let declaring_object = match object {
@@ -586,14 +605,7 @@ where
                 (StaticClassType::Object(receiver), declaring_object)
             }
             None => match object {
-                TObject::Named(named)
-                    if named.type_parameters.is_some()
-                        && context
-                            .codebase
-                            .get_method_by_id(&declaring_method_id)
-                            .and_then(|method| method.method_metadata.as_ref())
-                            .is_some_and(|method| method.is_static) =>
-                {
+                TObject::Named(named) if static_method.is_some() => {
                     (StaticClassType::Object(TObject::Named(named.with_type_parameters(None))), None)
                 }
                 object => (StaticClassType::Object(object), None),
@@ -612,6 +624,39 @@ where
     }
 
     resolved_methods
+}
+
+pub(super) fn bind_templates_of_static_method(
+    codebase: &CodebaseMetadata,
+    receiver: &TObject,
+    receiver_metadata: &ClassLikeMetadata,
+    declaring_class_metadata: &ClassLikeMetadata,
+    method: &FunctionLikeMetadata,
+    template_result: &mut TemplateResult,
+) {
+    for template_name in declaring_class_metadata.template_types.keys() {
+        let is_bound_by_arguments = method.parameters.iter().any(|parameter| {
+            parameter.type_metadata.as_ref().is_some_and(|metadata| {
+                type_contains_template_param(&metadata.type_union, *template_name, declaring_class_metadata.name)
+            })
+        });
+
+        if !is_bound_by_arguments
+            && let Some(template_type) = get_specialized_template_type(
+                codebase,
+                *template_name,
+                declaring_class_metadata.name,
+                receiver_metadata,
+                receiver.get_type_parameters(),
+            )
+        {
+            template_result.add_lower_bound(
+                *template_name,
+                GenericParent::ClassLike(declaring_class_metadata.name),
+                template_type,
+            );
+        }
+    }
 }
 
 pub fn get_method_candidates_from_object<'ctx, 'ast, 'arena, 'object, A>(
@@ -655,32 +700,31 @@ where
 
     let mut visibility_id = MethodIdentifier::new(class_metadata.original_name, method_name);
     let mut method_id = visibility_id;
-    let function_like_metadata = context
-        .codebase
-        .get_method_by_id(&method_id)
-        .or_else(|| {
-            method_id = context.codebase.get_declaring_method_identifier(&method_id);
-            context.codebase.get_method_by_id(&method_id)
-        })
-        .or_else(|| {
-            let scope_metadata =
-                private_member_scope(context.codebase, class_metadata.name, block_context.scope.get_class_like_name())?;
-            let scope_method_id = MethodIdentifier::new(scope_metadata.original_name, method_name);
-            let scope_method = context.codebase.get_method_by_id(&scope_method_id)?;
-            if !scope_method.method_metadata.as_ref().is_some_and(|metadata| metadata.visibility.is_private()) {
-                return None;
-            }
+    // From inside a class, a private method of that class wins over any method of the same name on a subclass object.
+    let function_like_metadata =
+        private_member_scope(context.codebase, class_metadata.name, block_context.scope.get_class_like_name())
+            .and_then(|scope_metadata| {
+                let scope_method_id = MethodIdentifier::new(scope_metadata.original_name, method_name);
+                let scope_method = context.codebase.get_method_by_id(&scope_method_id)?;
+                if !scope_method.method_metadata.as_ref().is_some_and(|metadata| metadata.visibility.is_private()) {
+                    return None;
+                }
 
-            method_id = scope_method_id;
-            visibility_id = scope_method_id;
+                method_id = scope_method_id;
+                visibility_id = scope_method_id;
 
-            Some(scope_method)
-        })
-        .filter(|metadata| {
-            !has_magic_call
-                || metadata.flags.is_magic_method()
-                || is_method_visible_by_id(context, block_context, &visibility_id)
-        });
+                Some(scope_method)
+            })
+            .or_else(|| context.codebase.get_method_by_id(&method_id))
+            .or_else(|| {
+                method_id = context.codebase.get_declaring_method_identifier(&method_id);
+                context.codebase.get_method_by_id(&method_id)
+            })
+            .filter(|metadata| {
+                !has_magic_call
+                    || metadata.flags.is_magic_method()
+                    || is_method_visible_by_id(context, block_context, &visibility_id)
+            });
 
     if let Some(function_like_metadata) = function_like_metadata {
         if (!has_magic_call || function_like_metadata.flags.is_magic_method())

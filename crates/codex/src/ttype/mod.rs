@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -10,8 +11,11 @@ use crate::metadata::class_like::ClassLikeMetadata;
 use crate::misc::GenericParent;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::array::TArray;
+use crate::ttype::atomic::array::key::ArrayKey;
 use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::array::list::TList;
+use crate::ttype::atomic::derived::TDerived;
+use crate::ttype::atomic::derived::intersection::TDerivedIntersection;
 use crate::ttype::atomic::generic::TGenericParameter;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::object::named::TNamedObject;
@@ -362,16 +366,49 @@ pub fn get_int() -> TUnion {
 /// non-literal `numeric-string` key may also be an `int`.
 #[must_use]
 pub fn widen_numeric_string_key(key: &TUnion) -> Option<TUnion> {
+    let integers = integer_string_keys_as_int(key);
+    let key = integers.as_ref().unwrap_or(key);
     let has_numeric_string = key.types.iter().any(|atomic| {
-        matches!(atomic, TAtomic::Scalar(TScalar::String(string)) if string.is_numeric && string.literal.is_none())
+        matches!(
+            atomic,
+            TAtomic::Scalar(TScalar::String(string))
+                if string.is_numeric && string.literal.is_none() && string.is_decimal_int.is_none()
+        )
     });
 
     if !has_numeric_string || key.types.contains(INT_ATOMIC) {
-        return None;
+        return integers;
     }
 
     let mut types = key.types.to_vec();
     types.push(INT_ATOMIC.clone());
+
+    Some(key.clone_with_types(types))
+}
+
+#[must_use]
+pub fn integer_string_keys_as_int(key: &TUnion) -> Option<TUnion> {
+    let as_int = |atomic: &TAtomic| match atomic {
+        TAtomic::Scalar(TScalar::String(string)) if string.get_decimal_int() == Some(true) => {
+            Some(match atomic.to_array_key() {
+                Some(ArrayKey::Integer(value)) => TAtomic::Scalar(TScalar::literal_int(value)),
+                _ => INT_ATOMIC.clone(),
+            })
+        }
+        _ => None,
+    };
+
+    if !key.types.iter().any(|atomic| as_int(atomic).is_some()) {
+        return None;
+    }
+
+    let mut types = Vec::with_capacity(key.types.len());
+    for atomic in key.types.iter() {
+        let atomic = as_int(atomic).unwrap_or_else(|| atomic.clone());
+        if !types.contains(&atomic) {
+            types.push(atomic);
+        }
+    }
 
     Some(key.clone_with_types(types))
 }
@@ -1078,6 +1115,12 @@ fn combine_unequal_union_types_cow(
     preserve_array_shapes: bool,
 ) -> TUnion {
     let flags_1 = type_1.flags;
+    let ignore_falsable_issues = keeps_ignore_flag(
+        flags_1.contains(UnionFlags::IGNORE_FALSABLE_ISSUES),
+        type_2.ignore_falsable_issues(),
+        || type_1.types.iter().any(TAtomic::is_falsable),
+        || type_2.types.iter().any(TAtomic::is_falsable),
+    );
     let mut combined_type = if type_1.is_never() || type_1.is_never_template() {
         type_2.clone()
     } else if type_2.is_never() || type_2.is_never_template() {
@@ -1126,7 +1169,7 @@ fn combine_unequal_union_types_cow(
         combined_type.set_possibly_undefined_from_try(true);
     }
 
-    if flags_1.contains(UnionFlags::IGNORE_FALSABLE_ISSUES) || type_2.ignore_falsable_issues() {
+    if ignore_falsable_issues {
         combined_type.set_ignore_falsable_issues(true);
     }
 
@@ -1181,6 +1224,18 @@ fn add_unequal_union_type_inner(
     preserve_array_shapes: bool,
 ) -> TUnion {
     let original_flags = base_type.flags;
+    let ignore_falsable_issues = keeps_ignore_flag(
+        original_flags.contains(UnionFlags::IGNORE_FALSABLE_ISSUES),
+        other_type.ignore_falsable_issues(),
+        || base_type.types.iter().any(TAtomic::is_falsable),
+        || other_type.types.iter().any(TAtomic::is_falsable),
+    );
+    let ignore_nullable_issues = keeps_ignore_flag(
+        original_flags.contains(UnionFlags::IGNORE_NULLABLE_ISSUES),
+        other_type.ignore_nullable_issues(),
+        || base_type.has_null(),
+        || other_type.has_null(),
+    );
     let mut base_type = if base_type.is_vanilla_mixed() && other_type.is_vanilla_mixed() {
         base_type
     } else {
@@ -1202,17 +1257,48 @@ fn add_unequal_union_type_inner(
     if other_type.possibly_undefined_from_try() {
         base_type.set_possibly_undefined_from_try(true);
     }
-    if other_type.ignore_falsable_issues() {
-        base_type.set_ignore_falsable_issues(true);
-    }
-    if other_type.ignore_nullable_issues() {
-        base_type.set_ignore_nullable_issues(true);
-    }
+    base_type.set_ignore_falsable_issues(ignore_falsable_issues);
+    base_type.set_ignore_nullable_issues(ignore_nullable_issues);
     if other_type.from_docblock() {
         base_type.set_from_docblock(true);
     }
 
     base_type
+}
+
+/// An ignored `false` or `null` stays ignored only while the other side has no real one.
+fn keeps_ignore_flag(
+    ignored_1: bool,
+    ignored_2: bool,
+    has_1: impl FnOnce() -> bool,
+    has_2: impl FnOnce() -> bool,
+) -> bool {
+    if ignored_1 { ignored_2 || !has_2() } else { ignored_2 && !has_1() }
+}
+
+/// An object rules out the array half of `iterable`, so `iterable<K, V>&A` is `Traversable<K, V>&A`.
+pub(crate) fn iterable_beside_object_as_traversable(atomic: &TAtomic, other: &TAtomic) -> Option<TAtomic> {
+    let TAtomic::Iterable(iterable) = atomic else {
+        return None;
+    };
+
+    let is_object =
+        |atomic: &TAtomic| matches!(atomic, TAtomic::Object(_) | TAtomic::Reference(TReference::Symbol { .. }));
+    let other_is_object = is_object(other)
+        || matches!(other, TAtomic::GenericParameter(parameter)
+            if !parameter.constraint.types.is_empty() && parameter.constraint.types.iter().all(is_object));
+
+    if !other_is_object {
+        return None;
+    }
+
+    let mut traversable = TNamedObject::new_with_type_parameters(
+        word("Traversable"),
+        Some(vec![(*iterable.key_type).clone(), (*iterable.value_type).clone()]),
+    );
+    traversable.intersection_types = iterable.intersection_types.clone().map(Box::new);
+
+    Some(TAtomic::Object(TObject::Named(traversable)))
 }
 
 #[must_use]
@@ -1364,6 +1450,39 @@ fn intersect_atomic_types(
     }
 
     if let (TAtomic::Array(left_array), TAtomic::Array(right_array)) = (type_1, type_2) {
+        if let (TArray::Keyed(left), TArray::Keyed(right)) = (left_array, right_array)
+            && left_array.is_sealed_shape_like(right_array)
+            && let (Some(left_items), Some(right_items)) = (&left.known_items, &right.known_items)
+        {
+            let mut items = BTreeMap::new();
+            for (key, (left_optional, left_type)) in left_items.iter() {
+                let (right_optional, right_type) = &right_items[key];
+                let optional = *left_optional && *right_optional;
+                let item_type = intersect_union_types(left_type, right_type, codebase).unwrap_or_else(|| {
+                    let mut intersection = TDerivedIntersection::new(left_type.clone());
+                    intersection.add_intersection_type(TAtomic::Derived(TDerived::Intersection(
+                        TDerivedIntersection::new(right_type.clone()),
+                    )));
+                    let mut item_type = TUnion::from_atomic(TAtomic::Derived(TDerived::Intersection(intersection)));
+                    expander::expand_union(codebase, &mut item_type, &TypeExpansionOptions::default());
+                    item_type
+                });
+
+                if !item_type.is_never() {
+                    items.insert(*key, (optional, item_type));
+                } else if !optional {
+                    return None;
+                }
+            }
+
+            *intersection_performed = true;
+            let mut shape = left.clone();
+            shape.non_empty |= right.non_empty;
+            shape.known_items = Some(Arc::new(items));
+
+            return Some(TAtomic::Array(TArray::Keyed(shape)));
+        }
+
         if left_array.has_known_shape() || right_array.has_known_shape() {
             return None;
         }
@@ -1407,11 +1526,16 @@ fn intersect_atomic_types(
             return None;
         }
 
+        if s1.get_decimal_int().zip(s2.get_decimal_int()).is_some_and(|(left, right)| left != right) {
+            return None;
+        }
+
         let combined = TAtomic::Scalar(TScalar::String(TString {
             is_numeric: s1.is_numeric || s2.is_numeric,
             is_truthy: s1.is_truthy || s2.is_truthy,
             is_non_empty: s1.is_non_empty || s2.is_non_empty,
             is_callable: false,
+            is_decimal_int: s1.is_decimal_int.or(s2.is_decimal_int),
             casing: match (s1.casing, s2.casing) {
                 (TStringCasing::Lowercase, TStringCasing::Lowercase) => TStringCasing::Lowercase,
                 (TStringCasing::Uppercase, TStringCasing::Uppercase) => TStringCasing::Uppercase,
@@ -1690,7 +1814,7 @@ fn prefer_iterator_method_type(codebase: &CodebaseMetadata, declared: TUnion, me
 
 #[must_use]
 pub fn get_array_parameters(array_type: &TArray, codebase: &CodebaseMetadata) -> (TUnion, TUnion) {
-    match array_type {
+    match array_type.specialize(None, codebase).as_ref() {
         TArray::Keyed(keyed_data) => {
             let mut key_types = vec![];
             let mut value_param;
@@ -1860,7 +1984,7 @@ fn get_primary_iterable_value_parameter(
 
 #[must_use]
 pub fn get_array_value_parameter(array_type: &TArray, codebase: &CodebaseMetadata) -> TUnion {
-    match array_type {
+    match array_type.specialize(None, codebase).as_ref() {
         TArray::Keyed(keyed_data) => {
             let mut value_param;
 

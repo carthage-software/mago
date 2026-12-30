@@ -10,6 +10,7 @@ use crate::cst::cst::Parenthesized;
 use crate::cst::cst::PartialApplication;
 use crate::cst::cst::PartialArgument;
 use crate::cst::cst::PartialArgumentList;
+use crate::cst::cst::PositionalArgument;
 use crate::cst::sequence::TokenSeparatedSequence;
 use crate::error::ParseError;
 use crate::parser::Parser;
@@ -81,7 +82,10 @@ where
             || partial_args.arguments.len() > 1
             || matches!(
                 partial_args.arguments.first(),
-                Some(PartialArgument::Positional(arg)) if arg.ellipsis.is_some()
+                Some(
+                    PartialArgument::Positional(PositionalArgument { ellipsis: Some(_), .. })
+                        | PartialArgument::Named(_)
+                )
             );
 
         if is_function_call {
@@ -97,13 +101,13 @@ where
         // At this point we know there's exactly one argument without ellipsis
         let cloned_expression = match partial_args.arguments.into_iter().next() {
             Some(PartialArgument::Positional(arg)) => arg.value,
-            Some(PartialArgument::Named(arg)) => arg.value,
             // The branches above are guaranteed by the `is_function_call` and `has_placeholders`
             // checks earlier in this function; if we ever land here it's a parser bug, so we
             // surface a generic unexpected-token error rather than panicking.
             None
             | Some(
-                PartialArgument::Placeholder(_)
+                PartialArgument::Named(_)
+                | PartialArgument::Placeholder(_)
                 | PartialArgument::NamedPlaceholder(_)
                 | PartialArgument::VariadicPlaceholder(_),
             ) => return Err(self.stream.unexpected(None, &[])),

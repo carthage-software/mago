@@ -120,6 +120,18 @@ impl TScalar {
         TScalar::String(TString::general_with_props(true, false, false, false, TStringCasing::Unspecified))
     }
 
+    #[inline]
+    #[must_use]
+    pub const fn decimal_int_string() -> Self {
+        TScalar::String(TString::decimal_int())
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn non_decimal_int_string() -> Self {
+        TScalar::String(TString::non_decimal_int())
+    }
+
     /// Creates the general `string` type.
     #[inline]
     #[must_use]

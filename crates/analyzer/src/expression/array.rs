@@ -133,6 +133,7 @@ struct ArrayCreationInfo {
     unkeyed_minimum_count: usize,
     unknown_key_values: Vec<(TUnion, TUnion)>,
     from_docblock: bool,
+    spreads_key_template: bool,
 }
 
 impl ArrayCreationInfo {
@@ -194,6 +195,7 @@ where
         unkeyed_minimum_count: 0,
         unknown_key_values: Vec::new(),
         from_docblock: false,
+        spreads_key_template: false,
     };
 
     for element in elements {
@@ -648,6 +650,14 @@ where
         }
     }
 
+    if array_creation_info.spreads_key_template
+        && let Some(map) = join_spread_key_templates(artifacts, elements, context.codebase)
+    {
+        artifacts.set_expression_type(&expression_span, TUnion::from_atomic(TAtomic::Array(map)));
+
+        return Ok(());
+    }
+
     let item_key_type = if array_creation_info.item_key_atomic_types.is_empty() {
         None
     } else {
@@ -739,6 +749,35 @@ where
     artifacts.set_expression_type(&expression_span, array_type);
 
     Ok(())
+}
+
+fn join_spread_key_templates(
+    artifacts: &AnalysisArtifacts,
+    elements: &[ArrayElement<'_>],
+    codebase: &CodebaseMetadata,
+) -> Option<TArray> {
+    let arrays = elements
+        .iter()
+        .map(|element| match element {
+            ArrayElement::Variadic(spread) => match artifacts.get_expression_type(&spread.value)?.types.as_ref() {
+                [TAtomic::Array(array)] => Some(Cow::Borrowed(array)),
+                _ => None,
+            },
+            ArrayElement::KeyValue(element) => {
+                let key_type = artifacts.get_expression_type(element.key)?;
+                let value_type = artifacts.get_expression_type(element.value)?.clone();
+                let array = match key_type.get_single_array_key() {
+                    Some(key) => TKeyedArray::new().with_known_items(BTreeMap::from([(key, (false, value_type))])),
+                    None => TKeyedArray::new_with_parameters(Arc::new(key_type.clone()), Arc::new(value_type)),
+                };
+
+                Some(Cow::Owned(TArray::Keyed(array.with_non_empty(true))))
+            }
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+
+    TArray::join_key_templates(&arrays.iter().map(Cow::as_ref).collect::<Vec<_>>(), true, codebase)
 }
 
 /// A union of shapes (or of list shapes) is spread as one shape: PHP spreads one member, so a key
@@ -925,9 +964,13 @@ fn handle_variadic_array_element<'arena, A>(
         }
 
         let mut rest_int_start = 0;
+        let specialized;
         let (key_type, value_type) = match atomic_type {
             TAtomic::Array(array_type) => match array_type {
                 TArray::Keyed(keyed_data) => {
+                    array_creation_info.spreads_key_template |= keyed_data.get_key_template().is_some();
+                    specialized = keyed_data.specialize(None, context.codebase);
+                    let keyed_data = specialized.as_ref();
                     if let Some(known_items) = &keyed_data.known_items {
                         let mut int_values =
                             known_items.iter().filter(|(key, _)| key.is_integer()).map(|(_, (_, value))| value);

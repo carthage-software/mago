@@ -16,6 +16,7 @@ use mago_algebra::saturate_clauses;
 use mago_codex::assertion::Assertion;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
+use mago_codex::metadata::flags::MetadataFlags;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::TypeRef;
 use mago_codex::ttype::add_union_type;
@@ -121,6 +122,13 @@ where
     forget_closure_captured_properties(block_context, artifacts, invoication);
     clear_object_property_narrowings(context, block_context, artifacts, invoication, this_variable);
     update_by_reference_argument_types(context, block_context, artifacts, invoication, template_result, parameters)?;
+
+    if (context.settings.check_throws || context.settings.find_overly_wide_throw_types)
+        && let InvocationTarget::Callable { signature, .. } = &invoication.target
+        && let Some(declaration) = signature.invocation_target()
+    {
+        record_callback_throw_types(context, block_context, declaration, invoication.span);
+    }
 
     let Some(identifier) = invoication.target.get_function_like_identifier() else {
         return Ok(());
@@ -1061,7 +1069,7 @@ where
                 continue;
             }
 
-            if !is_argument_referenceable(argument, &argument_type) {
+            if block_context.is_pipe_input(argument.span()) || !is_argument_referenceable(argument, &argument_type) {
                 continue;
             }
 
@@ -1958,8 +1966,8 @@ where
 {
     context
         .codebase
-        .get_declaring_property(class_name, concat_word!(b"$", property).as_bytes())
-        .is_some_and(|property| property.flags.is_readonly())
+        .get_property_flags(class_name, concat_word!(b"$", property).as_bytes())
+        .is_some_and(MetadataFlags::keeps_its_value)
 }
 
 /// A variable ID like `$_SESSION['user_id']` - an index access rooted at a PHP
@@ -1981,7 +1989,7 @@ fn is_superglobal_index_key(var_id: Word) -> bool {
     is_superglobal_name(&s[..bracket_pos])
 }
 
-fn is_superglobal_name(name: &[u8]) -> bool {
+pub(crate) fn is_superglobal_name(name: &[u8]) -> bool {
     matches!(
         name,
         b"$_SESSION"
@@ -2446,7 +2454,14 @@ where
                             add_and_assertion(&mut new_variable_possibilities, assertion);
                         }
                     } else {
-                        add_and_clause(&mut new_variable_possibilities, &resolved_or_clause);
+                        let (exclusions, alternatives): (Vec<_>, Vec<_>) =
+                            resolved_or_clause.into_iter().partition(|assertion| {
+                                matches!(assertion, Assertion::IsNotType(_) | Assertion::IsNotIdentical(_))
+                            });
+                        add_and_clause(&mut new_variable_possibilities, &alternatives);
+                        for exclusion in exclusions {
+                            add_and_assertion(&mut new_variable_possibilities, exclusion);
+                        }
                     }
                 }
 

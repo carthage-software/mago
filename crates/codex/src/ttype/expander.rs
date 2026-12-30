@@ -52,6 +52,7 @@ use crate::ttype::builder::open_shape_from_intersection;
 use crate::ttype::combiner;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
+use crate::ttype::comparator::union_comparator::can_expression_types_be_identical;
 use crate::ttype::template::TemplateResult;
 use crate::ttype::template::inferred_type_replacer;
 use crate::ttype::union::TUnion;
@@ -504,21 +505,25 @@ fn expand_derived_intersection(
         expand_union(codebase, &mut expanded_intersection, options);
 
         let mut next_results = Vec::with_capacity(results.len() * expanded_intersection.types.len());
-        for base in results {
+        for base in &results {
             for additional in expanded_intersection.types.as_ref() {
+                let base_traversable = crate::ttype::iterable_beside_object_as_traversable(base, additional);
+                let base = base_traversable.as_ref().unwrap_or(base);
+                let additional_traversable = crate::ttype::iterable_beside_object_as_traversable(additional, base);
+                let additional = additional_traversable.as_ref().unwrap_or(additional);
                 if let Some(string) = base.intersect_strings(additional) {
                     next_results.push(string);
                     continue;
                 }
 
-                if let Some(open_shape) = open_shape_from_intersection(&base, additional) {
+                if let Some(open_shape) = open_shape_from_intersection(base, additional) {
                     next_results.push(open_shape);
                     continue;
                 }
 
-                if let (TAtomic::Array(base_array), TAtomic::Array(additional_array)) = (&base, additional)
-                    && !base_array.has_known_shape()
-                    && !additional_array.has_known_shape()
+                if let (TAtomic::Array(base_array), TAtomic::Array(additional_array)) = (base, additional)
+                    && (base_array.is_sealed_shape_like(additional_array)
+                        || (!base_array.has_known_shape() && !additional_array.has_known_shape()))
                 {
                     match crate::ttype::intersect_union_types(
                         &TUnion::from_atomic(base.clone()),
@@ -535,7 +540,25 @@ fn expand_derived_intersection(
                 if !result.add_intersection_type(additional.clone()) {
                     result = additional.clone();
                     if !result.add_intersection_type(base.clone()) {
-                        return vec![TAtomic::Derived(TDerived::Intersection(intersection.clone()))];
+                        let Some(narrowed) = crate::ttype::intersect_union_types(
+                            &TUnion::from_atomic(base.clone()),
+                            &TUnion::from_atomic(additional.clone()),
+                            codebase,
+                        ) else {
+                            if !can_expression_types_be_identical(
+                                codebase,
+                                &TUnion::from_atomic(base.clone()),
+                                &TUnion::from_atomic(additional.clone()),
+                                false,
+                                false,
+                            ) {
+                                continue;
+                            }
+
+                            return vec![TAtomic::Derived(TDerived::Intersection(intersection.clone()))];
+                        };
+                        next_results.extend(narrowed.types.into_owned());
+                        continue;
                     }
                 }
 
@@ -545,7 +568,7 @@ fn expand_derived_intersection(
         results = next_results;
     }
 
-    results
+    if results.is_empty() { vec![TAtomic::Never] } else { results }
 }
 
 /// Resolves a `ClassLikeConstant` array key to its concrete `Integer` or `String` value.
@@ -1614,6 +1637,12 @@ fn expand_index_access(
     let mut index_type = return_type_index_access.get_index_type().clone();
     expand_union(codebase, &mut index_type, options);
 
+    if index_type.types.iter().any(|atomic| {
+        matches!(atomic, TAtomic::GenericParameter(TGenericParameter { defining_entity: GenericParent::ArrayKey, .. }))
+    }) {
+        return vec![TAtomic::Derived(TDerived::IndexAccess(TIndexAccess::new(target_type, index_type)))];
+    }
+
     let Some(new_return_types) =
         TIndexAccess::get_indexed_access_result(&target_type.types, &index_type.types, codebase, false)
     else {
@@ -1767,8 +1796,15 @@ fn expand_alias(alias: &TAlias, codebase: &CodebaseMetadata, options: &TypeExpan
         return vec![TAtomic::Alias(alias.clone())];
     }
 
-    let Some(mut expanded_union) = alias.resolve(codebase).cloned() else {
-        return vec![TAtomic::Alias(alias.clone())];
+    let mut alias = Cow::Borrowed(alias);
+    if alias.get_parameters().is_some() {
+        for parameter in alias.to_mut().get_parameters_mut().into_iter().flatten() {
+            expand_union(codebase, parameter, options);
+        }
+    }
+
+    let Some(mut expanded_union) = alias.instantiate(codebase).map(Cow::into_owned) else {
+        return vec![TAtomic::Alias(alias.into_owned())];
     };
 
     let _guard = AliasExpansionGuard::new(class_name, alias_name);

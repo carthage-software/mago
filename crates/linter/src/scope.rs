@@ -103,7 +103,11 @@ impl<'arena> Scope<'arena> {
 
                 Scope::ClassLike(ClassLikeScope::Trait(trait_name))
             }
-            Node::Enum(enum_node) => Scope::ClassLike(ClassLikeScope::Enum(enum_node.name.value)),
+            Node::Enum(enum_node) => {
+                let enum_name = ctx.lookup_name(&enum_node.name);
+
+                Scope::ClassLike(ClassLikeScope::Enum(enum_name))
+            }
             Node::AnonymousClass(anonymous_class) => {
                 let span = anonymous_class.span();
 
@@ -176,10 +180,14 @@ where
     /// Searches the stack and returns the innermost `ClassLikeScope`.
     #[must_use]
     pub fn get_class_like_scope(&self) -> Option<ClassLikeScope<'arena>> {
-        self.stack.iter().rev().find_map(|scope| match scope {
-            Scope::ClassLike(class_like) => Some(*class_like),
-            _ => None,
-        })
+        self.stack
+            .iter()
+            .rev()
+            .take_while(|scope| !matches!(scope, Scope::FunctionLike(FunctionLikeScope::Function(_, _))))
+            .find_map(|scope| match scope {
+                Scope::ClassLike(class_like) => Some(*class_like),
+                _ => None,
+            })
     }
 
     /// Searches the stack and returns the innermost `FunctionLikeScope`.

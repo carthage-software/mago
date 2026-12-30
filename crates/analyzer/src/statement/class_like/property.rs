@@ -282,7 +282,7 @@ where
     if let Some(class_like_metadata) = parent_block_context.scope.get_class_like() {
         hook_block_context.locals.insert(
             Word::from("$this"),
-            Rc::new(wrap_atomic(TAtomic::Object(get_this_type(context, class_like_metadata, None)))),
+            Rc::new(wrap_atomic(TAtomic::Object(get_this_type(context, class_like_metadata, None, &mut Vec::new())))),
         );
 
         add_properties_to_context(context, &mut hook_block_context, class_like_metadata, None)?;

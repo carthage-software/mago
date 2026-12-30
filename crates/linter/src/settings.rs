@@ -128,6 +128,7 @@ use crate::rule::NoShortOpeningTagConfig;
 use crate::rule::NoShorthandTernaryConfig;
 use crate::rule::NoSideEffectsWithDeclarationsConfig;
 use crate::rule::NoSprintfConcatConfig;
+use crate::rule::NoTernaryConfig;
 use crate::rule::NoTrailingSpaceConfig;
 use crate::rule::NoUnderscoreClassConfig;
 use crate::rule::NoUnescapedOutputConfig;
@@ -153,6 +154,7 @@ use crate::rule::PreferFakeHelperConfig;
 use crate::rule::PreferFirstClassCallableConfig;
 use crate::rule::PreferInterfaceConfig;
 use crate::rule::PreferNullCoalescingAssignmentConfig;
+use crate::rule::PreferPipeConfig;
 use crate::rule::PreferPreIncrementConfig;
 use crate::rule::PreferSelfConfig;
 use crate::rule::PreferSelfReturnTypeConfig;
@@ -220,7 +222,12 @@ pub struct Settings {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(
     feature = "serde",
-    serde(default, deny_unknown_fields, bound = "C: serde::Serialize + serde::de::DeserializeOwned")
+    serde(
+        remote = "Self",
+        default,
+        deny_unknown_fields,
+        bound(serialize = "C: serde::Serialize", deserialize = "C: serde::de::DeserializeOwned")
+    )
 )]
 #[schemars(bound = "C: JsonSchema")]
 pub struct RuleSettings<C: Config> {
@@ -248,8 +255,7 @@ pub struct ExternalRuleSettings {
 }
 
 #[derive(Debug, Clone, Default, JsonSchema)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(remote = "Self", default, rename_all = "kebab-case", deny_unknown_fields))]
+#[schemars(default, rename_all = "kebab-case", deny_unknown_fields)]
 #[cfg_attr(feature = "serde", schemars(transform = external_rules_schema))]
 pub struct RulesSettings {
     pub ambiguous_constant_access: RuleSettings<AmbiguousConstantAccessConfig>,
@@ -338,6 +344,7 @@ pub struct RulesSettings {
     pub no_multi_assignments: RuleSettings<NoMultiAssignmentsConfig>,
     pub no_negated_ternary: RuleSettings<NoNegatedTernaryConfig>,
     pub no_nested_ternary: RuleSettings<NoNestedTernaryConfig>,
+    pub no_ternary: RuleSettings<NoTernaryConfig>,
     pub no_hash_emoji: RuleSettings<NoHashEmojiConfig>,
     pub no_hash_comment: RuleSettings<NoHashCommentConfig>,
     pub no_variable_variable: RuleSettings<NoVariableVariableConfig>,
@@ -438,6 +445,7 @@ pub struct RulesSettings {
     pub prefer_self_return_type: RuleSettings<PreferSelfReturnTypeConfig>,
     pub prefer_self: RuleSettings<PreferSelfConfig>,
     pub prefer_null_coalescing_assignment: RuleSettings<PreferNullCoalescingAssignmentConfig>,
+    pub prefer_pipe: RuleSettings<PreferPipeConfig>,
     pub switch_continue_to_break: RuleSettings<SwitchContinueToBreakConfig>,
     pub no_null_property_init: RuleSettings<NoNullPropertyInitConfig>,
     pub use_wp_functions: RuleSettings<UseWpFunctionsConfig>,
@@ -448,9 +456,28 @@ pub struct RulesSettings {
     pub no_roles_as_capabilities: RuleSettings<NoRolesAsCapabilitiesConfig>,
     pub missing_docs: RuleSettings<MissingDocsConfig>,
     pub no_literal_namespace_string: RuleSettings<NoLiteralNamespaceStringConfig>,
-    #[cfg_attr(feature = "serde", serde(skip))]
     #[schemars(skip)]
     pub extensions: BTreeMap<String, ExternalRuleSettings>,
+}
+
+#[cfg(feature = "serde")]
+impl<'de, C: Config> serde::Deserialize<'de> for RuleSettings<C> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        C::parse_settings(serde_json::Value::deserialize(deserializer)?).map_err(serde::de::Error::custom)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<C: Config + serde::Serialize> serde::Serialize for RuleSettings<C> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        Self::serialize(self, serializer)
+    }
 }
 
 #[cfg(feature = "serde")]
@@ -475,7 +502,7 @@ impl<'de> serde::Deserialize<'de> for RulesSettings {
             extensions.insert(code, settings);
         }
 
-        let mut settings = Self::deserialize(serde_json::Value::Object(native)).map_err(D::Error::custom)?;
+        let mut settings = Self::from_table(native).map_err(D::Error::custom)?;
         settings.extensions = extensions;
 
         Ok(settings)
@@ -488,20 +515,9 @@ impl serde::Serialize for RulesSettings {
     where
         S: serde::Serializer,
     {
-        use serde::ser::Error;
+        let table = self.to_table(None).map_err(serde::ser::Error::custom)?;
 
-        if self.extensions.is_empty() {
-            return Self::serialize(self, serializer);
-        }
-
-        let mut value = Self::serialize(self, serde_json::value::Serializer).map_err(S::Error::custom)?;
-        if let serde_json::Value::Object(table) = &mut value {
-            for (code, settings) in &self.extensions {
-                table.insert(code.clone(), serde_json::to_value(settings).map_err(S::Error::custom)?);
-            }
-        }
-
-        serde::Serialize::serialize(&value, serializer)
+        serde::Serialize::serialize(&table, serializer)
     }
 }
 

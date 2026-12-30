@@ -1596,7 +1596,8 @@ generate_walker! {
             MemberReferenceSelector::Exact(name)
             | MemberReferenceSelector::StartsWith(name)
             | MemberReferenceSelector::EndsWith(name)
-            | MemberReferenceSelector::Contains(name) => walker.walk_name(name, context),
+            | MemberReferenceSelector::Contains(name)
+            | MemberReferenceSelector::Pattern(name) => walker.walk_name(name, context),
         }
     }
 

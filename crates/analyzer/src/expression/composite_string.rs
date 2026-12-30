@@ -24,6 +24,8 @@ use crate::common::construct::report_impure_construct;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::binary::concat::has_non_decimal_text;
+use crate::expression::binary::concat::mark_non_decimal;
 use crate::expression::unary::cast_type_to_string;
 use crate::utils::expression::get_block_expression_id;
 
@@ -69,6 +71,7 @@ where
     let mut uppercase = true;
     let mut resulting_strings: Option<Vec<String>> = Some(vec![String::new()]);
     let mut impossible = false;
+    let mut is_non_decimal = false;
 
     for part in string.parts().as_slice() {
         let (part_type, part_expression_id) = match part {
@@ -78,6 +81,7 @@ where
                 non_empty = non_empty || !literal.is_empty();
                 lowercase = lowercase && !literal.iter().any(u8::is_ascii_uppercase);
                 uppercase = uppercase && !literal.iter().any(u8::is_ascii_lowercase);
+                is_non_decimal = is_non_decimal || literal_string_part.value.is_some_and(has_non_decimal_text);
                 if let Some(strings) = resulting_strings.as_mut() {
                     if let Some(Ok(part_str)) = literal_string_part.value.map(str::from_utf8) {
                         for s in strings.iter_mut() {
@@ -193,6 +197,10 @@ where
         truthy = truthy || is_truthy_part || (non_empty && is_non_empty_part);
         non_empty = non_empty || is_non_empty_part;
         all_literals = all_literals && part_is_all_literals;
+        is_non_decimal = is_non_decimal
+            || part_is_all_literals
+                && !has_unspecified_literal
+                && part_literal_values.iter().all(|value| has_non_decimal_text(value.as_bytes()));
 
         if !part_is_all_literals || has_unspecified_literal {
             resulting_strings = None;
@@ -234,7 +242,7 @@ where
         }
     }
 
-    let resulting_type = if impossible {
+    let mut resulting_type = if impossible {
         get_never()
     } else if let Some(literal_strings) = resulting_strings {
         if literal_strings.len() == 1 {
@@ -271,6 +279,10 @@ where
     } else {
         get_string()
     };
+
+    if is_non_decimal {
+        mark_non_decimal(&mut resulting_type);
+    }
 
     artifacts.set_expression_type(string, resulting_type);
 

@@ -98,6 +98,13 @@ pub fn populate_template_result_from_invocation<'ctx, 'arena, A>(
 
         if declaring_class_metadata.name != calling_class_metadata.name {
             for (template_name, _) in &declaring_class_metadata.template_types {
+                if template_result
+                    .get_lower_bounds_for_class_like(*template_name, declaring_class_metadata.name)
+                    .is_some_and(|bounds| !bounds.is_empty())
+                {
+                    continue;
+                }
+
                 let template_type = get_specialized_template_type(
                     context.codebase,
                     *template_name,

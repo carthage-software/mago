@@ -96,6 +96,31 @@ pub enum Expression<'arena> {
 }
 
 impl<'arena> Expression<'arena> {
+    /// The expression that starts a chain of binary operations, pipes, calls and accesses, found without recursion.
+    pub(crate) fn left_edge(&self) -> &Expression<'arena> {
+        let mut expression = self;
+        loop {
+            expression = match expression {
+                Expression::Binary(binary) => binary.lhs,
+                Expression::Pipe(pipe) => pipe.input,
+                Expression::Call(Call::Function(call)) => call.function,
+                Expression::Call(Call::Method(call)) => call.object,
+                Expression::Call(Call::NullSafeMethod(call)) => call.object,
+                Expression::Call(Call::StaticMethod(call)) => call.class,
+                Expression::PartialApplication(PartialApplication::Function(application)) => application.function,
+                Expression::PartialApplication(PartialApplication::Method(application)) => application.object,
+                Expression::PartialApplication(PartialApplication::StaticMethod(application)) => application.class,
+                Expression::Access(Access::Property(access)) => access.object,
+                Expression::Access(Access::NullSafeProperty(access)) => access.object,
+                Expression::Access(Access::StaticProperty(access)) => access.class,
+                Expression::Access(Access::ClassConstant(access)) => access.class,
+                Expression::ArrayAccess(access) => access.array,
+                Expression::ArrayAppend(append) => append.array,
+                _ => return expression,
+            };
+        }
+    }
+
     #[must_use]
     pub fn is_constant(&self, version: &PHPVersion, initialization: bool) -> bool {
         match &self {

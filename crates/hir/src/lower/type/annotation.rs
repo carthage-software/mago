@@ -76,6 +76,7 @@ where
             Type::TrailingPipe(trailing) => self.lower_type_annotation_kind(trailing.inner),
             Type::Array(array) => self.array(false, array.parameters.as_ref(), ty.span()),
             Type::NonEmptyArray(array) => self.array(true, array.parameters.as_ref(), ty.span()),
+            Type::ClassStringMap(map) => self.array(false, map.parameters.as_ref(), ty.span()),
             Type::AssociativeArray(array) => self.array(false, array.parameters.as_ref(), ty.span()),
             Type::List(list) => TypeAnnotationKind::List(false, self.list_value(list.parameters.as_ref(), ty.span())),
             Type::NonEmptyList(list) => {
@@ -137,7 +138,10 @@ where
             Type::UppercaseCallableString(_) => {
                 self.string(ty.span(), Some(StringCasing::Uppercase), None, false, false, false, true)
             }
-            Type::NumericString(_) => self.string(ty.span(), None, None, false, true, false, false),
+            Type::NonDecimalIntString(_) => self.string(ty.span(), None, None, false, false, false, false),
+            Type::NumericString(_) | Type::DecimalIntString(_) => {
+                self.string(ty.span(), None, None, false, true, false, false)
+            }
             Type::NonEmptyString(_) => self.string(ty.span(), None, None, true, false, false, false),
             Type::NonEmptyLowercaseString(_) => {
                 self.string(ty.span(), Some(StringCasing::Lowercase), None, true, false, false, false)
@@ -610,6 +614,9 @@ where
             PHPDocCallableTypeKind::PureCallable => CallableTypeKind::PureCallable,
             PHPDocCallableTypeKind::Closure => CallableTypeKind::Closure,
             PHPDocCallableTypeKind::PureClosure => CallableTypeKind::PureClosure,
+            PHPDocCallableTypeKind::StaticClosure => CallableTypeKind::StaticClosure,
+            PHPDocCallableTypeKind::StaticPureClosure => CallableTypeKind::StaticPureClosure,
+            PHPDocCallableTypeKind::CallableObject => CallableTypeKind::CallableObject,
         };
 
         let parameters = callable.specification.as_ref().map(|specification| Delimited {
@@ -653,6 +660,9 @@ where
             }
             PHPDocMemberReferenceSelector::Contains(_, identifier, _) => {
                 MemberReferenceSelector::Contains(self.phpdoc_name(identifier))
+            }
+            PHPDocMemberReferenceSelector::Pattern(identifier) => {
+                MemberReferenceSelector::Pattern(self.phpdoc_name(identifier))
             }
         }
     }

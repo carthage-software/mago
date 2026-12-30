@@ -12,6 +12,8 @@ use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::mixed::truthiness::TMixedTruthiness;
 use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::get_int;
 use mago_codex::ttype::union::TUnion;
@@ -31,9 +33,12 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::assignment::forget_stable_method_results;
+use crate::readonly::DOCUMENTED_READONLY_NOTE;
+use crate::readonly::may_write_documented_property;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_root_expression_id;
 use crate::visibility::ProtectedMember;
+use crate::visibility::effective_write_visibility;
 use crate::visibility::is_member_visible_from_scope;
 use mago_word::concat_word;
 use mago_word::word;
@@ -308,7 +313,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                                 let required_count = known_items.values().filter(|(optional, _)| !optional).count();
                                 let mut known_items = Arc::unwrap_or_clone(known_items);
                                 for (key, item) in &mut known_items {
-                                    if candidate_keys.as_ref().is_none_or(|candidates| candidates.contains(key)) {
+                                    let may_be_unset = match &candidate_keys {
+                                        Some(candidates) => candidates.contains(key),
+                                        None => index_may_be_key(key_type, key),
+                                    };
+
+                                    if may_be_unset {
                                         item.0 = true;
                                     }
                                 }
@@ -533,11 +543,38 @@ fn check_property_unset<'ctx, 'arena, A>(
 
         let class_is_readonly =
             context.codebase.get_class_like(class_name.as_bytes()).is_some_and(|class| class.flags.is_readonly());
+        let flags = context
+            .codebase
+            .get_property_flags(class_name.as_bytes(), qualified_property_name.as_bytes())
+            .unwrap_or(property_metadata.flags);
+        let is_documented = flags.is_docblock_readonly();
+        let is_readonly = (flags.is_readonly() || class_is_readonly)
+            && !(is_documented
+                && context
+                    .codebase
+                    .get_declaring_property_class(class_name.as_bytes(), qualified_property_name.as_bytes())
+                    .is_some_and(|declaring_class| {
+                        is_member_visible_from_scope(
+                            context.codebase,
+                            effective_write_visibility(property_metadata, flags, context.settings.version),
+                            declaring_class.as_bytes(),
+                            ProtectedMember::Property(qualified_property_name),
+                            block_context.scope.get_class_like_name(),
+                        )
+                    })
+                && may_write_documented_property(
+                    context,
+                    block_context,
+                    flags,
+                    get_block_expression_id(property_access.object, context, block_context)
+                        .as_ref()
+                        .map(|id| id.as_bytes()),
+                ));
 
         let qualified = format!("{}::${}", BytesDisplay(class_name.as_bytes()), BytesDisplay(property_name.value));
 
         if unsets_item {
-            if (property_metadata.flags.is_readonly() || class_is_readonly)
+            if is_readonly
                 && artifacts
                     .get_expression_type(property)
                     .is_some_and(|property_type| property_type.types.iter().all(TAtomic::is_array))
@@ -549,9 +586,11 @@ fn check_property_unset<'ctx, 'arena, A>(
                             Annotation::primary(value.span()).with_message("This item belongs to a readonly property."),
                         )
                         .with_annotation(Annotation::secondary(unset_keyword_span).with_message("`unset` used here."))
-                        .with_note(
-                            "Unsetting an item modifies the readonly property, which throws an `Error` at runtime.",
-                        )
+                        .with_note(if is_documented {
+                            DOCUMENTED_READONLY_NOTE
+                        } else {
+                            "Unsetting an item modifies the readonly property, which throws an `Error` at runtime."
+                        })
                         .with_help("Build a new array without the item where the property is initialized."),
                 );
             }
@@ -559,8 +598,7 @@ fn check_property_unset<'ctx, 'arena, A>(
             return;
         }
 
-        if !property_metadata.flags.is_readonly()
-            && !class_is_readonly
+        if !is_readonly
             && property_metadata.write_visibility != property_metadata.read_visibility
             && let Some(declaring_class) =
                 context.codebase.get_declaring_property_class(class_name.as_bytes(), qualified_property_name.as_bytes())
@@ -588,7 +626,7 @@ fn check_property_unset<'ctx, 'arena, A>(
             return;
         }
 
-        if property_metadata.flags.is_readonly() || class_is_readonly {
+        if is_readonly {
             context.collector.report_with_code(
                 IssueCode::InvalidUnset,
                 Issue::error(format!("Cannot unset readonly property `{qualified}`."))
@@ -596,7 +634,11 @@ fn check_property_unset<'ctx, 'arena, A>(
                         Annotation::primary(value.span()).with_message("This readonly property cannot be unset."),
                     )
                     .with_annotation(Annotation::secondary(unset_keyword_span).with_message("`unset` used here."))
-                    .with_note("Unsetting a readonly property throws an `Error` at runtime.")
+                    .with_note(if is_documented {
+                        DOCUMENTED_READONLY_NOTE
+                    } else {
+                        "Unsetting a readonly property throws an `Error` at runtime."
+                    })
                     .with_help("Remove this property from the `unset` statement."),
             );
 
@@ -621,6 +663,17 @@ fn check_property_unset<'ctx, 'arena, A>(
 }
 
 /// The keys an index names when every part of it is a literal int or string.
+/// Whether an index of a non-literal type can name `key`: an `int` index never names a string key, nor an int key outside its range.
+fn index_may_be_key(index_type: &TUnion, key: &ArrayKey) -> bool {
+    !index_type.types.iter().all(|atomic| match (atomic, key) {
+        (TAtomic::Scalar(TScalar::Integer(_)), ArrayKey::String(_)) => true,
+        (TAtomic::Scalar(TScalar::Integer(integer)), ArrayKey::Integer(value)) => {
+            !integer.contains(TInteger::Literal(*value))
+        }
+        _ => false,
+    })
+}
+
 fn get_literal_array_keys(index_type: &TUnion) -> Option<Vec<ArrayKey>> {
     index_type
         .types

@@ -46,7 +46,7 @@ function mb_strtolower(string $string, ?string $encoding = null): string {}
 function mb_language(?string $language = null): string|bool {}
 
 /**
- * @return ($encoding is null ? string : bool)
+ * @return ($encoding is null ? string : true)
  */
 function mb_internal_encoding(?string $encoding = null): string|bool {}
 

@@ -30,6 +30,7 @@ use crate::artifacts::AnalysisArtifacts;
 use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
+use crate::invocation::arguments::holds_closure;
 use crate::utils::template::check_template_arguments;
 use mago_bytes::BytesDisplay;
 
@@ -476,7 +477,8 @@ pub fn check_docblock_type_incompatibility<A>(
         && !inferred_type.is_mixed()
         && !docblock_type.is_generic_parameter()
         && !inferred_type.is_generic_parameter()
-        && !inferred_type.contains_placeholder();
+        && !inferred_type.contains_placeholder()
+        && !source_expression.is_some_and(holds_closure);
 
     let is_impossible = !is_redundant
         && !is_super

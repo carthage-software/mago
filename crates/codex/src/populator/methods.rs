@@ -79,23 +79,20 @@ pub fn inherit_methods_from_parent(
     for (method_name_lc, declaring_method_id) in &parent_metadata.inheritable_method_ids {
         let inherit_original =
             !parent_is_trait || !metadata.excludes_trait_method(parent_metadata.name, *method_name_lc, codebase);
-        if inherit_original
-            && (*method_name_lc != constructor_name
-                || parent_metadata.flags.has_consistent_constructor()
-                || parent_metadata.kind.is_interface()
-                || parent_metadata.overridden_method_ids.contains_key(&constructor_name)
-                || codebase
-                    .function_likes
-                    .get(&(declaring_method_id.get_class_name(), *method_name_lc))
-                    .and_then(|meta| meta.method_metadata.as_ref())
-                    .is_some_and(|method| method.is_abstract))
-        {
-            let add_parent = !parent_is_trait
-                || codebase
-                    .function_likes
-                    .get(&(declaring_method_id.get_class_name(), *method_name_lc))
-                    .and_then(|meta| meta.method_metadata.as_ref())
-                    .is_some_and(|method| method.is_abstract);
+        let parent_method = codebase
+            .function_likes
+            .get(&(declaring_method_id.get_class_name(), *method_name_lc))
+            .and_then(|meta| meta.method_metadata.as_ref());
+        let parent_is_abstract = parent_method.is_some_and(|method| method.is_abstract);
+        // PHP holds a constructor only to an abstract, final, interface or consistent one; a plain parent
+        // constructor passes on the ones it overrides without adding itself.
+        let parent_binds = *method_name_lc != constructor_name
+            || parent_metadata.flags.has_consistent_constructor()
+            || parent_metadata.kind.is_interface()
+            || parent_is_abstract
+            || parent_method.is_some_and(|method| method.is_final);
+        if inherit_original && (parent_binds || parent_metadata.overridden_method_ids.contains_key(&constructor_name)) {
+            let add_parent = parent_binds && (!parent_is_trait || parent_is_abstract);
             let parent_overridden = parent_metadata.overridden_method_ids.get(method_name_lc);
             let existing_overridden = if add_parent {
                 match (metadata.overridden_method_ids.entry(*method_name_lc), parent_overridden) {
@@ -133,11 +130,16 @@ pub fn inherit_methods_from_parent(
                     }
                 }
             } else if let Some(parent_overridden) = parent_overridden {
-                metadata
-                    .overridden_method_ids
-                    .get_mut(method_name_lc)
-                    .filter(|existing| !Arc::ptr_eq(existing, parent_overridden))
-                    .map(Arc::make_mut)
+                match metadata.overridden_method_ids.entry(*method_name_lc) {
+                    Entry::Vacant(entry) if !parent_is_trait => {
+                        entry.insert(Arc::clone(parent_overridden));
+                        None
+                    }
+                    Entry::Occupied(entry) if !Arc::ptr_eq(entry.get(), parent_overridden) => {
+                        Some(Arc::make_mut(entry.into_mut()))
+                    }
+                    _ => None,
+                }
             } else {
                 None
             };

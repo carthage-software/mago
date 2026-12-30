@@ -14,6 +14,7 @@ use crate::expression::array::merge_spread_members;
 use crate::expression::binary::arithmetic::compose_keyed_plus;
 use crate::plugin::context::InvocationInfo;
 use crate::plugin::context::ProviderContext;
+use crate::plugin::libraries::stdlib::array::array_merge::join_key_templates;
 use crate::plugin::provider::Provider;
 use crate::plugin::provider::ProviderMeta;
 use crate::plugin::provider::function::FunctionReturnTypeProvider;
@@ -38,8 +39,8 @@ impl FunctionReturnTypeProvider for ArrayReplaceProvider {
     }
 
     fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
-        if let Some(list) = replace_lists(ctx, call) {
-            return Some(list);
+        if let Some(replaced) = replace_lists(ctx, call).or_else(|| join_key_templates(ctx, call, false)) {
+            return Some(replaced);
         }
 
         let mut replaced: Option<TKeyedArray> = None;
@@ -58,9 +59,10 @@ impl FunctionReturnTypeProvider for ArrayReplaceProvider {
                 return None;
             };
 
+            let keyed = keyed.specialize(None, ctx.codebase());
             replaced = Some(match replaced {
-                Some(replaced) => compose_keyed_plus(keyed, &replaced),
-                None => keyed.clone(),
+                Some(replaced) => compose_keyed_plus(&keyed, &replaced, ctx.codebase()),
+                None => keyed.into_owned(),
             });
         }
 

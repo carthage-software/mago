@@ -37,6 +37,9 @@ mago-allocator = { workspace = true }
 diffy = { workspace = true }
 memchr = { workspace = true }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+stacker = { workspace = true }
+
 [dev-dependencies]
 mago-prelude = { workspace = true, features = ["build"] }
 indoc = { workspace = true }

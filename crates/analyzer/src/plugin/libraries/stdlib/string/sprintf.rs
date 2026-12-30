@@ -133,6 +133,8 @@ fn argument_string_min_length(
     for atomic in arg_type.types.as_ref() {
         let atomic_min = match atomic {
             TAtomic::Scalar(TScalar::String(string)) if string.is_non_empty || string.is_numeric => 1,
+            TAtomic::Scalar(TScalar::ClassLikeString(_) | TScalar::Integer(_) | TScalar::Float(_)) => 1,
+            TAtomic::Scalar(TScalar::Bool(boolean)) if boolean.is_true() => 1,
             _ => 0,
         };
 

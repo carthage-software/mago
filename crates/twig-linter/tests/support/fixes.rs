@@ -62,7 +62,7 @@ pub fn assert_fixes_settle(source: &[u8]) -> Option<usize> {
 
         let mut editor = TextEditor::new(&current);
         for batches in issues.to_edit_batches().into_values() {
-            for (_, edits) in batches {
+            for (_, _, edits) in batches {
                 editor.apply_unique_batch(edits, None::<fn(&[u8]) -> bool>);
             }
         }

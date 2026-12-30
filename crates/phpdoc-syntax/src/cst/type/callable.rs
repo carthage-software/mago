@@ -16,6 +16,9 @@ pub enum CallableTypeKind {
     PureCallable,
     Closure,
     PureClosure,
+    StaticClosure,
+    StaticPureClosure,
+    CallableObject,
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, PartialOrd, Ord)]
@@ -65,13 +68,22 @@ impl CallableTypeKind {
     #[inline]
     #[must_use]
     pub fn is_pure(&self) -> bool {
-        matches!(self, CallableTypeKind::PureCallable | CallableTypeKind::PureClosure)
+        matches!(
+            self,
+            CallableTypeKind::PureCallable | CallableTypeKind::PureClosure | CallableTypeKind::StaticPureClosure
+        )
     }
 
     #[inline]
     #[must_use]
     pub fn is_closure(&self) -> bool {
-        matches!(self, CallableTypeKind::Closure | CallableTypeKind::PureClosure)
+        matches!(self, CallableTypeKind::Closure | CallableTypeKind::PureClosure) || self.is_static()
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn is_static(&self) -> bool {
+        matches!(self, CallableTypeKind::StaticClosure | CallableTypeKind::StaticPureClosure)
     }
 }
 

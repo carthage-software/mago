@@ -15,4 +15,5 @@ enum ReferenceSelectorKind
     case EndsWith;
     case Fallback;
     case Contains;
+    case Pattern;
 }

@@ -249,7 +249,7 @@ impl PropertyConflict {
 }
 
 /// Checks if a type union contains a reference to a specific template parameter.
-fn type_contains_template_param(type_union: &TUnion, param_name: Word, defining_class: Word) -> bool {
+pub(crate) fn type_contains_template_param(type_union: &TUnion, param_name: Word, defining_class: Word) -> bool {
     use mago_codex::ttype::TypeRef;
 
     type_union.types.iter().any(|atomic| {
@@ -1406,6 +1406,11 @@ fn check_class_like_extends<'ctx, 'arena, A>(
             if let Some(required_interface) =
                 class_like_metadata.get_missing_required_interface(extended_class_metadata)
             {
+                let required_interface = context
+                    .codebase
+                    .get_class_like_by_name(*required_interface)
+                    .map_or(*required_interface, |metadata| metadata.original_name);
+
                 context.collector.report_with_code(
                     IssueCode::MissingRequiredInterface,
                     Issue::error(format!("Class `{using_name}` must implement required interface `{required_interface}`"))
@@ -1696,6 +1701,11 @@ fn check_class_like_use<'ctx, 'arena, A>(
         }
 
         if let Some(required_interface) = class_like_metadata.get_missing_required_interface(used_trait_metadata) {
+            let required_interface = context
+                .codebase
+                .get_class_like_by_name(*required_interface)
+                .map_or(*required_interface, |metadata| metadata.original_name);
+
             context.collector.report_with_code(
                 IssueCode::MissingRequiredInterface,
                 Issue::error(format!("{using_kind_capitalized} `{using_name}` must implement required interface `{required_interface}`"))
@@ -1707,6 +1717,11 @@ fn check_class_like_use<'ctx, 'arena, A>(
         }
 
         if let Some(required_class) = class_like_metadata.get_missing_required_extends(used_trait_metadata) {
+            let required_class = context
+                .codebase
+                .get_class_like_by_name(*required_class)
+                .map_or(*required_class, |metadata| metadata.original_name);
+
             context.collector.report_with_code(
                 IssueCode::MissingRequiredParent,
                 Issue::error(format!(
@@ -2193,7 +2208,10 @@ fn check_template_variance_positions<'ctx, A>(
             let read_outside =
                 !matches!(property.read_visibility, Visibility::Private) && (!is_virtual || has_hook(b"get"));
             let written_outside = !matches!(property.write_visibility, Visibility::Private)
-                && !property.flags.is_readonly()
+                && !context
+                    .codebase
+                    .get_property_flags_on(class_like_metadata, class_like_metadata, property)
+                    .is_readonly()
                 && (!is_virtual || has_hook(b"set"));
 
             let polarity = match (read_outside, written_outside) {
@@ -3077,8 +3095,8 @@ fn check_property_compatibility(prop1: &PropertyMetadata, prop2: &PropertyMetada
         return Err(PropertyConflict::Static(prop1.flags.is_static(), prop2.flags.is_static()));
     }
 
-    if prop1.flags.is_readonly() != prop2.flags.is_readonly() {
-        return Err(PropertyConflict::Readonly(prop1.flags.is_readonly(), prop2.flags.is_readonly()));
+    if prop1.flags.is_native_readonly() != prop2.flags.is_native_readonly() {
+        return Err(PropertyConflict::Readonly(prop1.flags.is_native_readonly(), prop2.flags.is_native_readonly()));
     }
 
     let declared1 = prop1.type_declaration_metadata.as_ref().map(|t| normalize_property_type(&t.type_union));
@@ -4117,10 +4135,10 @@ fn check_class_like_properties<'ctx, A>(
             }
 
             // Check readonly modifier consistency
-            if property_metadata.flags.is_readonly() != parent_property.flags.is_readonly()
-                && !(parent_is_abstract_get_only && property_metadata.flags.is_readonly())
+            if property_metadata.flags.is_native_readonly() != parent_property.flags.is_native_readonly()
+                && !(parent_is_abstract_get_only && property_metadata.flags.is_native_readonly())
             {
-                let (child_modifier, parent_modifier) = if property_metadata.flags.is_readonly() {
+                let (child_modifier, parent_modifier) = if property_metadata.flags.is_native_readonly() {
                     ("readonly", "non-readonly")
                 } else {
                     ("non-readonly", "readonly")
@@ -4836,7 +4854,7 @@ fn check_readonly_class_trait_properties<'ctx, 'arena, A>(
                 };
 
                 for (property_name, property) in &trait_metadata.properties {
-                    if !property.flags.is_readonly() {
+                    if !property.flags.is_native_readonly() {
                         context.collector.report_with_code(
                             IssueCode::InvalidTraitUse,
                             Issue::error(format!(

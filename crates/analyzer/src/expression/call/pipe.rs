@@ -1,13 +1,18 @@
+use foldhash::HashMap;
 use mago_allocator::Arena;
 use mago_codex::ttype::template::TemplateResult;
 use mago_span::HasSpan;
+use mago_syntax::cst::Expression;
 use mago_syntax::cst::Pipe;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
+use crate::artifacts::get_expression_range;
+use crate::common::synthetic::new_synthetic_piped_call;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::call::analyze_invocation_arguments_source;
 use crate::expression::call::analyze_invocation_targets;
 use crate::expression::call::function_call::resolve_targets;
 use crate::invocation::InvocationArgumentsSource;
@@ -22,27 +27,52 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Pipe<'arena> {
     where
         A: Arena,
     {
+        let outer_pipe = block_context.pipe.replace((self.input.span(), self.callable.span()));
+        if let Expression::PartialApplication(partial) = self.callable.unparenthesized()
+            && let Some(call) = new_synthetic_piped_call(context.arena, self.input, partial)
+        {
+            let result = call.analyze(context, block_context, artifacts);
+            block_context.pipe = outer_pipe;
+            result?;
+
+            if let Some(call_type) = artifacts.get_rc_expression_type(&call).cloned() {
+                artifacts.remove_expression_type(&get_expression_range(&call));
+                artifacts.set_rc_expression_type(self, call_type);
+            }
+
+            return Ok(());
+        }
+
+        let arguments_source = InvocationArgumentsSource::PipeInput(self);
+        if let closure @ (Expression::Closure(_) | Expression::ArrowFunction(_)) = self.callable.unparenthesized() {
+            analyze_invocation_arguments_source(context, block_context, artifacts, &arguments_source)?;
+            artifacts.analyzed_pipe_input = Some(self.input.span());
+            if let Some(input_type) = artifacts.get_expression_type(self.input).cloned() {
+                artifacts.closure_signature_hints.insert(closure.span(), (HashMap::from_iter([(0, input_type)]), None));
+            }
+        }
+
         let mut template_result = TemplateResult::default();
+        let (invocation_targets, _) =
+            resolve_targets(context, block_context, artifacts, self.callable, &mut template_result)?;
 
-        let was_inside_pipe_callable = block_context.flags.inside_pipe_callable();
-        block_context.flags.set_inside_pipe_callable(true);
-        let result = resolve_targets(context, block_context, artifacts, self.callable, &mut template_result);
-        block_context.flags.set_inside_pipe_callable(was_inside_pipe_callable);
-        let (invocation_targets, _) = result?;
-
-        analyze_invocation_targets(
+        let result = analyze_invocation_targets(
             context,
             block_context,
             artifacts,
             vec![template_result; invocation_targets.len()],
             invocation_targets,
-            InvocationArgumentsSource::PipeInput(self),
+            arguments_source,
             self.span(),
             None,
             false,
             false,
             false, // object_has_nullsafe_null - not applicable for pipe expressions
-        )
+        );
+        block_context.pipe = outer_pipe;
+        artifacts.analyzed_pipe_input = None;
+
+        result
     }
 }
 

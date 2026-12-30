@@ -32,6 +32,24 @@ use crate::plugin::provider::function::FunctionReturnTypeProvider;
 use crate::plugin::provider::function::FunctionTarget;
 use crate::utils::template::with_template_bounds;
 
+pub(super) fn join_key_templates(
+    context: &ProviderContext<'_, '_, '_>,
+    invocation: &InvocationInfo<'_, '_, '_>,
+    renumbers: bool,
+) -> Option<TUnion> {
+    let arrays = invocation
+        .arguments()
+        .iter()
+        .map(|argument| match context.get_expression_type(argument.value()?)?.types.as_ref() {
+            [TAtomic::Array(array)] if !argument.is_unpacked() => Some(array),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+
+    TArray::join_key_templates(&arrays, renumbers, context.codebase())
+        .map(|map| TUnion::from_atomic(TAtomic::Array(map)))
+}
+
 static META: ProviderMeta =
     ProviderMeta::new("php::array::array_merge", "array_merge", "Returns merged array with combined types");
 
@@ -58,6 +76,10 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
         let arguments = call.arguments();
         if arguments.is_empty() {
             return None;
+        }
+
+        if let Some(map) = join_key_templates(ctx, call, true) {
+            return Some(map);
         }
 
         let codebase = ctx.codebase();
@@ -240,12 +262,12 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
                             }
                         }
 
-                        if let Some((key_type, value_type)) = &keyed.parameters {
+                        if let Some((key_type, value_type)) = &keyed.specialize(None, codebase).parameters {
                             if key_type.has_int() {
                                 next_int_key = None;
                             }
 
-                            if key_type.has_string() || key_type.is_array_key() {
+                            if !key_type.is_int() {
                                 for (key, (_, existing)) in merged_items.iter_mut() {
                                     if let ArrayKey::String(string_key) = key
                                         && can_expression_types_be_identical(

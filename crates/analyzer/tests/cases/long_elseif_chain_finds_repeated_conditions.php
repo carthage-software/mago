@@ -88,7 +88,7 @@ function repeated_value(string $s, bool $flag): int
         return 39;
     } elseif ($s === 'v7') { // @mago-expect analysis:paradoxical-condition
         return 100;
-    } elseif ($flag) { // @mago-expect analysis:redundant-condition(2)
+    } elseif ($flag) { // @mago-expect analysis:redundant-condition
         return 101;
     }
 

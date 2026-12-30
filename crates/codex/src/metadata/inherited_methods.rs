@@ -48,6 +48,7 @@ pub(super) fn reset_patch_methods(codebase: &mut CodebaseMetadata) {
         codebase.function_likes.remove(&(class, method));
         if let Some(class) = codebase.class_likes.get_mut(&class) {
             class.methods.remove(&method);
+            class.pseudo_methods.remove(&method);
             class.declaring_method_ids.remove(&method);
             class.appearing_method_ids.remove(&method);
             class.inheritable_method_ids.remove(&method);

@@ -56,6 +56,10 @@ impl MetadataFlags {
     pub const ALLOWS_DYNAMIC_PROPERTIES: MetadataFlags = MetadataFlags(1 << 45);
     pub const CALLS_PARENT_CONSTRUCTOR: MetadataFlags = MetadataFlags(1 << 46);
     pub const PUBLIC_SET: MetadataFlags = MetadataFlags(1 << 47);
+    pub const ONLY_ASSIGNS_PROPERTIES: MetadataFlags = MetadataFlags(1 << 48);
+    pub const DOCBLOCK_READONLY: MetadataFlags = MetadataFlags(1 << 49);
+    pub const ALLOWS_PRIVATE_MUTATION: MetadataFlags = MetadataFlags(1 << 50);
+    pub const INHERITS_DOCBLOCK_READONLY: MetadataFlags = MetadataFlags(1 << 51);
 }
 
 impl MetadataFlags {
@@ -108,6 +112,12 @@ impl MetadataFlags {
     #[must_use]
     pub const fn allows_dynamic_properties(self) -> bool {
         self.contains(Self::ALLOWS_DYNAMIC_PROPERTIES)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn only_assigns_properties(self) -> bool {
+        self.contains(Self::ONLY_ASSIGNS_PROPERTIES)
     }
 
     #[inline]
@@ -192,6 +202,36 @@ impl MetadataFlags {
     #[must_use]
     pub const fn is_readonly(self) -> bool {
         self.contains(Self::READONLY)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn is_docblock_readonly(self) -> bool {
+        self.contains(Self::DOCBLOCK_READONLY)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn promises_readonly_properties(self) -> bool {
+        self.contains(Self::DOCBLOCK_READONLY) || self.contains(Self::INHERITS_DOCBLOCK_READONLY)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn is_native_readonly(self) -> bool {
+        self.is_readonly() && !self.is_docblock_readonly()
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn allows_private_mutation(self) -> bool {
+        self.contains(Self::ALLOWS_PRIVATE_MUTATION)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn keeps_its_value(self) -> bool {
+        self.is_readonly() && !self.allows_private_mutation()
     }
 
     #[inline]

@@ -911,29 +911,21 @@ fn sort_by_sort_order<T, F>(items: &mut [T], order: SortOrder, key: F)
 where
     F: Fn(&T) -> &[u8],
 {
-    match order {
-        SortOrder::Preserve => {}
-        SortOrder::AlphanumericAscending => {
-            items.sort_by(|a, b| compare_case_insensitive_bytes(key(a), key(b)));
-        }
-        SortOrder::AlphanumericDescending => {
-            items.sort_by(|a, b| compare_case_insensitive_bytes(key(b), key(a)));
-        }
-        SortOrder::LengthAscending => {
-            items.sort_by(|a, b| {
-                let a_key = key(a);
-                let b_key = key(b);
-                a_key.len().cmp(&b_key.len()).then_with(|| compare_case_insensitive_bytes(a_key, b_key))
-            });
-        }
-        SortOrder::LengthDescending => {
-            items.sort_by(|a, b| {
-                let a_key = key(a);
-                let b_key = key(b);
-                b_key.len().cmp(&a_key.len()).then_with(|| compare_case_insensitive_bytes(a_key, b_key))
-            });
-        }
+    if matches!(order, SortOrder::Preserve) {
+        return;
     }
+
+    // One sort for every order, as each `sort_by` call compiles its own copy of the algorithm.
+    items.sort_by(|a, b| {
+        let (a, b) = (key(a), key(b));
+        let alphabetical = || compare_case_insensitive_bytes(a, b);
+        match order {
+            SortOrder::Preserve | SortOrder::AlphanumericAscending => alphabetical(),
+            SortOrder::AlphanumericDescending => alphabetical().reverse(),
+            SortOrder::LengthAscending => a.len().cmp(&b.len()).then_with(alphabetical),
+            SortOrder::LengthDescending => b.len().cmp(&a.len()).then_with(alphabetical),
+        }
+    });
 }
 
 pub(super) fn compare_case_insensitive_bytes(a: &[u8], b: &[u8]) -> Ordering {

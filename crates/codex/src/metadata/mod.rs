@@ -652,6 +652,52 @@ impl CodebaseMetadata {
         self.class_likes.get(declaring_class)?.properties.get(&property_name)
     }
 
+    #[must_use]
+    pub fn get_property_flags(&self, class: &[u8], property: &[u8]) -> Option<MetadataFlags> {
+        let class_metadata = self.get_class_like(class)?;
+        let property_name = word(property);
+        let declaring_metadata = self.class_likes.get(class_metadata.declaring_property_ids.get(&property_name)?)?;
+
+        Some(self.get_property_flags_on(
+            class_metadata,
+            declaring_metadata,
+            declaring_metadata.properties.get(&property_name)?,
+        ))
+    }
+
+    #[must_use]
+    pub fn get_property_flags_on(
+        &self,
+        class: &ClassLikeMetadata,
+        declaring_class: &ClassLikeMetadata,
+        property: &PropertyMetadata,
+    ) -> MetadataFlags {
+        if property.flags.is_readonly() || property.flags.is_static() || !property.hooks.is_empty() {
+            return property.flags;
+        }
+
+        if class.flags.promises_readonly_properties() || declaring_class.flags.promises_readonly_properties() {
+            return property.flags | MetadataFlags::READONLY | MetadataFlags::DOCBLOCK_READONLY;
+        }
+
+        if !class.overridden_property_ids.contains_key(&property.name.0) {
+            return property.flags;
+        }
+
+        class
+            .all_parent_classes
+            .iter()
+            .filter_map(|parent| self.class_likes.get(parent)?.properties.get(&property.name.0))
+            .filter(|overridden| overridden.flags.is_docblock_readonly() && !overridden.read_visibility.is_private())
+            .fold(property.flags, |flags, overridden| {
+                flags
+                    | (overridden.flags
+                        & (MetadataFlags::READONLY
+                            | MetadataFlags::DOCBLOCK_READONLY
+                            | MetadataFlags::ALLOWS_PRIVATE_MUTATION))
+            })
+    }
+
     /// Retrieves magic `@property*` metadata, potentially from an inherited tag.
     /// Class name is case-insensitive, property name is case-sensitive.
     #[inline]
@@ -1166,7 +1212,8 @@ impl CodebaseMetadata {
     ///
     /// The previous `FileSignature` if it existed.
     #[inline]
-    pub fn set_file_signature(&mut self, file_id: FileId, signature: FileSignature) -> Option<FileSignature> {
+    pub fn set_file_signature(&mut self, file_id: FileId, mut signature: FileSignature) -> Option<FileSignature> {
+        signature.add_constants(self.constants.values().filter(|constant| constant.span.file_id == file_id));
         self.file_signatures.insert(file_id, signature)
     }
 
@@ -1354,7 +1401,7 @@ impl CodebaseMetadata {
         for (k, v) in &other.function_likes {
             match self.function_likes.entry(*k) {
                 Entry::Occupied(mut entry) => {
-                    if should_replace_metadata(entry.get().flags, entry.get().span, v.flags, v.span) {
+                    if should_replace_function_like(entry.get(), v) {
                         let mut new = v.clone();
                         new.version_constraint.merge(entry.get().version_constraint.clone());
                         entry.insert(new);
@@ -1603,7 +1650,17 @@ impl CodebaseMetadata {
         }
 
         for key in func_keys {
-            if self.function_likes.contains_key(&key) || !key.0.is_empty() {
+            if self.function_likes.contains_key(&key) {
+                continue;
+            }
+            if !key.0.is_empty() {
+                if self.class_likes.get(&key.0).is_some_and(|class| class.pseudo_methods.contains(&key.1))
+                    && let Some(patch) = self.patch_function_likes.get(&key)
+                {
+                    let mut materialized = patch.clone();
+                    materialized.flags |= MetadataFlags::PATCH;
+                    self.function_likes.insert(key, materialized);
+                }
                 continue;
             }
             if let Some(patch) = self.patch_function_likes.get_mut(&key) {
@@ -1736,12 +1793,7 @@ impl CodebaseMetadata {
             issues.extend(meta.take_issues());
         }
 
-        for meta in self.function_likes.values_mut() {
-            if user_defined && !meta.flags.is_user_defined() {
-                continue;
-            }
-            issues.extend(meta.take_issues());
-        }
+        take_function_like_issues(&mut self.function_likes, user_defined, &mut issues);
 
         for meta in self.constants.values_mut() {
             if user_defined && !meta.flags.is_user_defined() {
@@ -1757,9 +1809,7 @@ impl CodebaseMetadata {
             issues.extend(meta.take_issues());
         }
 
-        for meta in self.patch_function_likes.values_mut() {
-            issues.extend(meta.take_issues());
-        }
+        take_function_like_issues(&mut self.patch_function_likes, false, &mut issues);
 
         for meta in self.patch_constants.values_mut() {
             issues.extend(meta.take_issues());
@@ -1849,6 +1899,28 @@ fn orphan_patch_constant_diagnostic(meta: &ConstantMetadata) -> Issue {
     )
 }
 
+fn take_function_like_issues(
+    function_likes: &mut HashMap<(Word, Word), Box<FunctionLikeMetadata>>,
+    user_defined: bool,
+    issues: &mut IssueCollection,
+) {
+    let mut reported: Vec<_> = function_likes
+        .iter_mut()
+        .filter(|(_, meta)| !meta.issues.is_empty() && (!user_defined || meta.flags.is_user_defined()))
+        .collect();
+
+    reported.sort_unstable_by_key(|(id, meta)| (meta.span, **id));
+
+    for (_, meta) in reported {
+        issues.extend(meta.take_issues());
+    }
+}
+
+/// A patch flag on `existing` marks an entry an earlier patch run added where nothing was declared.
+fn should_replace_function_like(existing: &FunctionLikeMetadata, new: &FunctionLikeMetadata) -> bool {
+    existing.flags.is_patch() || should_replace_metadata(existing.flags, existing.span, new.flags, new.span)
+}
+
 fn merge_function_likes(
     target: &mut HashMap<(Word, Word), Box<FunctionLikeMetadata>>,
     incoming: HashMap<(Word, Word), Box<FunctionLikeMetadata>>,
@@ -1856,7 +1928,7 @@ fn merge_function_likes(
     for (key, mut metadata) in incoming {
         match target.entry(key) {
             Entry::Occupied(mut entry) => {
-                if should_replace_metadata(entry.get().flags, entry.get().span, metadata.flags, metadata.span) {
+                if should_replace_function_like(entry.get(), &metadata) {
                     metadata.version_constraint.merge(entry.get().version_constraint.clone());
                     entry.insert(metadata);
                 } else {

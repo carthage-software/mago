@@ -1336,6 +1336,11 @@ where
 
             match &self.then {
                 Some(then) => {
+                    // Without a break, these comments would move past the rest of the expression.
+                    let has_inner_line_comment = f
+                        .has_placed_trailing_line_comment(unwrap_parenthesized(self.condition).span())
+                        || f.has_placed_trailing_line_comment(unwrap_parenthesized(then).span());
+
                     let inline_colon = !misc::has_new_line_in_range(
                         f.source_text,
                         then.span().end.offset,
@@ -1416,7 +1421,13 @@ where
                             Document::Group(Group::new(vec_in![f.arena; condition_doc]).with_id(condition_id)),
                             tail,
                         ])
-                        .with_break_mode(if preserve_break { BreakMode::Preserve } else { BreakMode::Auto })
+                        .with_break_mode(if has_inner_line_comment {
+                            BreakMode::Force
+                        } else if preserve_break {
+                            BreakMode::Preserve
+                        } else {
+                            BreakMode::Auto
+                        })
                         .with_id(conditional_id),
                     )
                 }

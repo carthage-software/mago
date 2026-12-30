@@ -662,7 +662,9 @@ where
 
     let mut pre_conditions_applied = false;
 
-    if assignment_depth == 0 || does_always_break {
+    let runs_once = is_do && loop_scope.condition_always_false;
+
+    if assignment_depth == 0 || does_always_break || runs_once {
         continue_context = loop_context.clone();
 
         artifacts.set_loop_scope(loop_scope.clone());
@@ -1774,7 +1776,22 @@ where
     }
 
     // Track references set in the loop to make sure they aren't reused later
-    loop_parent_context.update_references_possibly_from_confusing_scope(&continue_context);
+    let rebound_references: Vec<Word> = if always_enters_loop.get() && !does_sometimes_break && !does_sometimes_continue
+    {
+        loop_parent_context
+            .references_in_scope
+            .iter()
+            .filter(|(reference, target)| continue_context.references_in_scope.get(*reference) != Some(*target))
+            .map(|(reference, _)| *reference)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    loop_parent_context.mark_references_possibly_from_confusing_scope(continue_context.get_reference_ids());
+    for reference in rebound_references {
+        loop_parent_context.detach_reference(reference);
+    }
+    loop_parent_context.merge_references(&continue_context);
 
     // Checked again now that the body's calls to `never` functions are known.
     loop_scope.body_end_is_reached = body_end_is_reached

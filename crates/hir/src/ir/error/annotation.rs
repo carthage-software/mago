@@ -27,6 +27,7 @@ pub enum AnnotationErrorKind {
     MalformedCodeBlock,
     UnclosedLiteralString,
     RecursionLimitExceeded,
+    UnusedTypeArguments,
 }
 
 impl CopyInto for AnnotationError {
@@ -62,6 +63,7 @@ impl From<ParseError> for AnnotationError {
             ParseError::MalformedCodeBlock(_) => AnnotationErrorKind::MalformedCodeBlock,
             ParseError::UnclosedLiteralString(_) => AnnotationErrorKind::UnclosedLiteralString,
             ParseError::RecursionLimitExceeded(_) => AnnotationErrorKind::RecursionLimitExceeded,
+            ParseError::UnusedTypeArguments(_) => AnnotationErrorKind::UnusedTypeArguments,
         };
 
         AnnotationError { span: error.span(), kind }

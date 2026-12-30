@@ -99,6 +99,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Method<'arena> {
 
             let method_key = (class_like_metadata.name, lowercase_method_name);
 
+            if method_block_context.flags.has_returned() && lowercase_method_name.as_bytes() == b"__construct" {
+                artifacts.constructors_leaving_before_end.insert(class_like_metadata.name);
+            }
+
             artifacts
                 .method_initialized_properties
                 .insert(method_key, std::mem::take(&mut method_block_context.definitely_initialized_properties));

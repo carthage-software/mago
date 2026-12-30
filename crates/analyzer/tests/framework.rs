@@ -20,6 +20,7 @@ use mago_database::file::File;
 use mago_database::file::FileType;
 use mago_names::resolver::NameResolver;
 use mago_prelude::Prelude;
+use mago_reporting::Level;
 use mago_syntax::parser::parse_file;
 use mago_word::WordSet;
 use mago_word::ascii_lowercase_word;
@@ -222,6 +223,11 @@ fn verify_reported_issues(
         let Some(issue_code) = actual_issue.code.clone() else {
             panic!("Analyzer returned an issue with no code: {actual_issue:?}");
         };
+
+        // `Mago\confirm()` on the right type.
+        if issue_code == "type-confirmation" && actual_issue.level == Level::Help {
+            continue;
+        }
 
         *actual_issue_counts.entry(issue_code).or_insert(0) += 1;
     }

@@ -81,7 +81,7 @@ pub fn extract_function_constant_existence(
         {
             let func_name = ident.value().trim_prefix(b"\\").to_ascii_lowercase();
             match func_name.as_slice() {
-                b"function_exists" => {
+                b"function_exists" | b"is_callable" => {
                     if let Some(name) = get_first_literal_string_arg(argument_list, artifacts, false) {
                         block_context.known_functions.insert(name);
                     }

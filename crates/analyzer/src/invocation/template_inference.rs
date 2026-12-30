@@ -217,7 +217,7 @@ fn resolve_self_class(defining_entity: &GenericParent) -> Option<Word> {
     match defining_entity {
         GenericParent::ClassLike(name) => Some(*name),
         GenericParent::FunctionLike((class_name, method_name)) if !method_name.is_empty() => Some(*class_name),
-        GenericParent::FunctionLike(_) => None,
+        GenericParent::FunctionLike(_) | GenericParent::ArrayKey => None,
     }
 }
 
@@ -369,6 +369,11 @@ fn infer_templates_from_input_and_container_types<A>(
 
     let (generic_container_parts, concrete_container_parts) =
         container_type.types.iter().partition::<Vec<_>, _>(|t| match t {
+            TAtomic::GenericParameter(TGenericParameter { defining_entity: GenericParent::ArrayKey, .. })
+            | TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Generic {
+                defining_entity: GenericParent::ArrayKey,
+                ..
+            })) => false,
             TAtomic::GenericParameter(_)
             | TAtomic::Array(_)
             | TAtomic::Iterable(_)
@@ -488,7 +493,7 @@ fn infer_templates_from_input_and_container_types<A>(
             TAtomic::Array(container_array) => {
                 for input_atomic in residual_input_type.types.as_ref() {
                     if let TAtomic::Array(input_array) = input_atomic {
-                        match (container_array, input_array) {
+                        match (container_array, input_array.specialize(None, context.codebase).as_ref()) {
                             (TArray::List(container_list), TArray::List(input_list)) => {
                                 let mut inferred_input_elements = vec![];
                                 if let Some(container_elements) = &container_list.known_elements {
@@ -615,10 +620,17 @@ fn infer_templates_from_input_and_container_types<A>(
                                     }
 
                                     if let Some(input_key_type) = input_key_type {
+                                        let key_template = container_array
+                                            .get_key_template_bound_and_argument(&input_key_type, context.codebase);
+                                        let (container_key, input_key) = key_template.as_ref().map_or(
+                                            (container_parameter.0.as_ref(), input_key_type.as_ref()),
+                                            |(bound, argument)| (bound, argument),
+                                        );
+
                                         infer_templates_from_input_and_container_types(
                                             context,
-                                            &container_parameter.0,
-                                            &input_key_type,
+                                            container_key,
+                                            input_key,
                                             template_result,
                                             options,
                                             violations,
@@ -1057,6 +1069,7 @@ fn infer_templates_from_input_and_container_types<A>(
                                         input_parameter_type,
                                         &default_type.type_union,
                                         &mut own_bounds,
+                                        true,
                                     );
                                 }
                             }
@@ -1860,6 +1873,7 @@ pub fn infer_parameter_templates_from_default<A>(
     parameter_type: &TUnion,
     default_type: &TUnion,
     template_result: &mut TemplateResult,
+    infer_only_if_new: bool,
 ) where
     A: Arena,
 {
@@ -1868,7 +1882,7 @@ pub fn infer_parameter_templates_from_default<A>(
         parameter_type,
         default_type,
         template_result,
-        InferenceOptions { infer_only_if_new: true, ..Default::default() },
+        InferenceOptions { infer_only_if_new, ..Default::default() },
         &mut Vec::new(),
     );
 }
@@ -1920,7 +1934,9 @@ fn resolve_atomic_unbound_templates(atomic: &TAtomic) -> TAtomic {
                 }
                 TArray::Keyed(keyed) => {
                     let mut new_keyed = keyed.clone();
-                    if let Some(params) = &keyed.parameters {
+                    if keyed.get_key_template().is_none()
+                        && let Some(params) = &keyed.parameters
+                    {
                         new_keyed.parameters = Some((
                             Arc::new(resolve_unbound_templates_to_constraints(&params.0)),
                             Arc::new(resolve_unbound_templates_to_constraints(&params.1)),

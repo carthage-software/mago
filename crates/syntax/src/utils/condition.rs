@@ -1,3 +1,4 @@
+use crate::cst::ArrayElement;
 use crate::cst::BinaryOperator;
 use crate::cst::Expression;
 use crate::cst::Literal;
@@ -18,14 +19,17 @@ pub fn is_truthy(expression: &Expression<'_>) -> bool {
         Expression::AnonymousClass(_) => true,
         Expression::Closure(_) => true,
         Expression::ArrowFunction(_) => true,
-        Expression::Array(array) => !array.elements.is_empty(),
-        Expression::LegacyArray(array) => !array.elements.is_empty(),
+        Expression::Array(array) => array.elements.iter().any(is_element_always_present),
+        Expression::LegacyArray(array) => array.elements.iter().any(is_element_always_present),
         Expression::PartialApplication(_) => true,
         Expression::Binary(operation) => match operation.operator {
             BinaryOperator::Or(_) | BinaryOperator::LowOr(_) => is_truthy(operation.lhs) || is_truthy(operation.rhs),
             BinaryOperator::And(_) | BinaryOperator::LowAnd(_) => is_truthy(operation.lhs) && is_truthy(operation.rhs),
             BinaryOperator::NullCoalesce(_) => is_truthy(operation.lhs),
-            BinaryOperator::LowXor(_) => is_truthy(operation.lhs) ^ is_truthy(operation.rhs),
+            BinaryOperator::LowXor(_) => {
+                (is_truthy(operation.lhs) && is_falsy(operation.rhs))
+                    || (is_falsy(operation.lhs) && is_truthy(operation.rhs))
+            }
             _ => false,
         },
         Expression::UnaryPrefix(operation) => match operation.operator {
@@ -34,7 +38,7 @@ pub fn is_truthy(expression: &Expression<'_>) -> bool {
             UnaryPrefixOperator::Not(_) => is_falsy(operation.operand),
             _ => false,
         },
-        Expression::Assignment(assignment) => is_truthy(assignment.rhs),
+        Expression::Assignment(assignment) if assignment.operator.is_assign() => is_truthy(assignment.rhs),
         _ => false,
     }
 }
@@ -53,12 +57,15 @@ pub fn is_falsy(expression: &Expression<'_>) -> bool {
         Expression::Literal(Literal::False(_) | Literal::Null(_)) => true,
         Expression::Array(array) => array.elements.is_empty(),
         Expression::LegacyArray(array) => array.elements.is_empty(),
-        Expression::Assignment(assignment) => is_falsy(assignment.rhs),
+        Expression::Assignment(assignment) if assignment.operator.is_assign() => is_falsy(assignment.rhs),
         Expression::Binary(operation) => match operation.operator {
             BinaryOperator::Or(_) | BinaryOperator::LowOr(_) => is_falsy(operation.lhs) && is_falsy(operation.rhs),
             BinaryOperator::And(_) | BinaryOperator::LowAnd(_) => is_falsy(operation.lhs) || is_falsy(operation.rhs),
             BinaryOperator::NullCoalesce(_) => is_falsy(operation.lhs) && is_falsy(operation.rhs),
-            BinaryOperator::LowXor(_) => is_falsy(operation.lhs) ^ is_falsy(operation.rhs),
+            BinaryOperator::LowXor(_) => {
+                (is_truthy(operation.lhs) && is_truthy(operation.rhs))
+                    || (is_falsy(operation.lhs) && is_falsy(operation.rhs))
+            }
             _ => false,
         },
         Expression::UnaryPrefix(operation) => match operation.operator {
@@ -69,4 +76,9 @@ pub fn is_falsy(expression: &Expression<'_>) -> bool {
         },
         _ => false,
     }
+}
+
+#[inline]
+fn is_element_always_present(element: &ArrayElement<'_>) -> bool {
+    matches!(element, ArrayElement::KeyValue(_) | ArrayElement::Value(_))
 }

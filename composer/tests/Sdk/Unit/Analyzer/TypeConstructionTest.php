@@ -41,6 +41,8 @@ final class TypeConstructionTest extends TestCase
         $writer->writeU8(1);
         $writer->writeBoolean(false);
         $writer->writeBoolean(true);
+        $writer->writeBoolean(true);
+        $writer->writeBoolean(false);
         $writer->writeLength(1);
         $writer->writeBoolean(true);
         $writer->writeBytes('$callback');
@@ -64,6 +66,8 @@ final class TypeConstructionTest extends TestCase
         $callable = $decoded->atomicTypes[0];
         self::assertInstanceOf(CallableType::class, $callable);
         self::assertNotNull($callable->signature);
+        self::assertTrue($callable->signature->static);
+        self::assertFalse($callable->signature->pureBody);
         $parameter = $callable->signature->parameters[0];
         self::assertSame('ClosureCommand', (string) $parameter->closureThisType);
         self::assertSame('Result', (string) $parameter->outType);

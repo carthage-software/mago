@@ -39,6 +39,7 @@ use crate::error::AnalysisError;
 use crate::statement::function_like::hint_returned_closure;
 use crate::utils::docblock::check_docblock_type_incompatibility;
 use crate::utils::docblock::get_type_from_var_docblock;
+use crate::utils::expected_type::infer_for_expected_type;
 use crate::utils::get_type_diff;
 use crate::utils::misc::unwrap_expression;
 use crate::utils::names::display_function_like_identifier;
@@ -172,6 +173,7 @@ pub fn handle_return_value<'ctx, A>(
         handle_property_hook_return(
             context,
             block_context,
+            artifacts,
             return_value,
             inferred_return_type,
             property_name,
@@ -295,8 +297,15 @@ pub fn handle_return_value<'ctx, A>(
         }
     }
 
-    if return_value.is_some() {
-        artifacts.inferred_return_types.push(Rc::clone(&inferred_return_type));
+    if let Some(return_value) = return_value {
+        let expected_by_caller = artifacts
+            .expected_return_type
+            .as_ref()
+            .and_then(|expected| infer_for_expected_type(context, artifacts, return_value, expected));
+
+        artifacts
+            .inferred_return_types
+            .push(expected_by_caller.map_or_else(|| Rc::clone(&inferred_return_type), Rc::new));
     } else {
         artifacts.has_bare_return = true;
     }
@@ -375,7 +384,8 @@ pub fn handle_return_value<'ctx, A>(
             &mut union_comparison_result,
         );
 
-        if is_contained_by {
+        if is_contained_by || infer_for_expected_type(context, artifacts, return_value, &expected_return_type).is_some()
+        {
             return;
         }
 
@@ -561,6 +571,7 @@ fn returns_declared_parameter_variable(return_value: &Expression<'_>, expected_r
 fn handle_property_hook_return<'ctx, A>(
     context: &mut Context<'ctx, '_, A>,
     block_context: &BlockContext<'ctx>,
+    artifacts: &AnalysisArtifacts,
     return_value: Option<&Expression>,
     mut inferred_return_type: Rc<TUnion>,
     property_name: Word,
@@ -625,7 +636,8 @@ fn handle_property_hook_return<'ctx, A>(
         ignore_falsable,
         false,
         &mut comparison_result,
-    ) {
+    ) || infer_for_expected_type(context, artifacts, return_value, &expected_return_type).is_some()
+    {
         return;
     }
 

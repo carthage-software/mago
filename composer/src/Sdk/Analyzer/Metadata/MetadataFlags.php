@@ -36,6 +36,9 @@ final class MetadataFlags
     public const EXPERIMENTAL = 1 << 40;
     public const POLYFILL = 1 << 41;
     public const PATCH = 1 << 42;
+    public const DOCBLOCK_READONLY = 1 << 49;
+    public const ALLOWS_PRIVATE_MUTATION = 1 << 50;
+    public const INHERITS_DOCBLOCK_READONLY = 1 << 51;
 
     public function __construct(
         public readonly int $bits,

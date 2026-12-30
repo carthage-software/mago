@@ -142,6 +142,17 @@ impl ResolvedClassname {
         )
     }
 
+    pub const fn is_from_class_or_enum_string(&self) -> bool {
+        matches!(
+            &self.origin,
+            ResolutionOrigin::SpecificClassLikeString(class_string)
+                if matches!(
+                    class_string.kind(),
+                    Some(TClassLikeStringKind::Enum | TClassLikeStringKind::ClassOrEnum)
+                )
+        )
+    }
+
     /// Checks if the resolution is from a literal `class-string` (e.g., `MyClass::class`).
     pub const fn is_from_literal_class_string(&self) -> bool {
         matches!(self.origin, ResolutionOrigin::LiteralClassString)
@@ -260,7 +271,7 @@ where
                     self_class.kind.is_enum() || self_class.flags.is_final(),
                 );
 
-                class_name.intersections = get_intersections_from_metadata(context, self_class);
+                class_name.intersections = get_intersections_from_metadata(context, self_class, &mut Vec::new());
 
                 possible_types.push(class_name);
             } else {
@@ -281,7 +292,7 @@ where
                     origin,
                     self_class.kind.is_enum() || self_class.flags.is_final(),
                 );
-                classname.intersections = get_intersections_from_metadata(context, self_class);
+                classname.intersections = get_intersections_from_metadata(context, self_class, &mut Vec::new());
 
                 possible_types.push(classname);
             } else {
@@ -305,7 +316,7 @@ where
                 {
                     let origin = ResolutionOrigin::Named { is_parent: true, is_self: false };
                     let mut classname = ResolvedClassname::new(Some(parent_metadata.original_name), origin, false);
-                    classname.intersections = get_intersections_from_metadata(context, self_meta);
+                    classname.intersections = get_intersections_from_metadata(context, self_meta, &mut Vec::new());
 
                     possible_types.push(classname);
                     found_parent = true;
@@ -321,12 +332,12 @@ where
                 }
 
                 if !found_parent && self_meta.kind.is_trait() && !self_meta.require_extends.is_empty() {
-                    let mut intersections = get_intersections_from_metadata(context, self_meta);
-                    // SAFETY: we know that there is at least one intersection here.
-                    let mut parent_classname = unsafe { intersections.pop().unwrap_unchecked() };
-                    parent_classname.intersections = intersections;
-                    possible_types.push(parent_classname);
-                    found_parent = true;
+                    let mut intersections = get_intersections_from_metadata(context, self_meta, &mut Vec::new());
+                    if let Some(mut parent_classname) = intersections.pop() {
+                        parent_classname.intersections = intersections;
+                        possible_types.push(parent_classname);
+                        found_parent = true;
+                    }
                 }
 
                 if !found_parent && self_meta.kind.is_trait() {
@@ -629,6 +640,7 @@ pub fn get_class_name_from_atomic(codebase: &CodebaseMetadata, atomic: &TAtomic)
 fn get_intersections_from_metadata<A>(
     context: &Context<'_, '_, A>,
     metadata: &ClassLikeMetadata,
+    requiring: &mut Vec<Word>,
 ) -> Vec<ResolvedClassname>
 where
     A: Arena,
@@ -638,12 +650,17 @@ where
     }
 
     let mut intersections = vec![];
+    requiring.push(metadata.name);
     for required_interface in &metadata.require_implements {
         let Some(interface_metadata) = context.codebase.get_interface(required_interface.as_bytes()) else {
             continue;
         };
 
-        intersections.extend(get_intersections_from_metadata(context, interface_metadata));
+        if requiring.contains(&interface_metadata.name) {
+            continue;
+        }
+
+        intersections.extend(get_intersections_from_metadata(context, interface_metadata, requiring));
         intersections.push(ResolvedClassname::new(
             Some(interface_metadata.original_name),
             ResolutionOrigin::Named { is_parent: false, is_self: false },
@@ -656,13 +673,18 @@ where
             continue;
         };
 
-        intersections.extend(get_intersections_from_metadata(context, parent_class_metadata));
+        if requiring.contains(&parent_class_metadata.name) {
+            continue;
+        }
+
+        intersections.extend(get_intersections_from_metadata(context, parent_class_metadata, requiring));
         intersections.push(ResolvedClassname::new(
             Some(parent_class_metadata.original_name),
             ResolutionOrigin::Named { is_parent: true, is_self: false },
             false,
         ));
     }
+    requiring.pop();
 
     intersections
 }

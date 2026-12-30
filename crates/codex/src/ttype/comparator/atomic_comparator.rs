@@ -12,6 +12,7 @@ use crate::metadata::class_like::ClassLikeMetadata;
 use crate::misc::GenericParent;
 use crate::ttype::TType;
 use crate::ttype::atomic::TAtomic;
+use crate::ttype::atomic::alias::TAlias;
 use crate::ttype::atomic::array::TArray;
 use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::array::list::TList;
@@ -52,8 +53,16 @@ use crate::ttype::union::TUnion;
 
 use super::iterable_comparator;
 
+const MAX_COMPARED_GENERIC_ALIASES: usize = 32;
+
+struct ComparedAliases {
+    input: *const TAtomic,
+    container: *const TAtomic,
+    generic: Option<Box<(TAtomic, TAtomic)>>,
+}
+
 thread_local! {
-    static COMPARED_ALIASES: RefCell<Vec<(*const TAtomic, *const TAtomic)>> = const { RefCell::new(Vec::new()) };
+    static COMPARED_ALIASES: RefCell<Vec<ComparedAliases>> = const { RefCell::new(Vec::new()) };
 }
 
 struct AliasComparisonGuard;
@@ -62,13 +71,32 @@ impl AliasComparisonGuard {
     fn try_new(input_type_part: &TAtomic, container_type_part: &TAtomic) -> Option<Self> {
         COMPARED_ALIASES.with(|compared| {
             let mut compared = compared.borrow_mut();
-            if compared.iter().any(|&(input, container)| {
-                std::ptr::eq(input, input_type_part) && std::ptr::eq(container, container_type_part)
+            if compared.iter().any(|compared| {
+                std::ptr::eq(compared.input, input_type_part) && std::ptr::eq(compared.container, container_type_part)
+                    || compared
+                        .generic
+                        .as_ref()
+                        .is_some_and(|pair| pair.0 == *input_type_part && pair.1 == *container_type_part)
             }) {
                 return None;
             }
 
-            compared.push((std::ptr::from_ref(input_type_part), std::ptr::from_ref(container_type_part)));
+            let is_generic =
+                |atomic: &TAtomic| matches!(atomic, TAtomic::Alias(alias) if alias.get_parameters().is_some());
+            let generic = (is_generic(input_type_part) || is_generic(container_type_part))
+                .then(|| Box::new((input_type_part.clone(), container_type_part.clone())));
+
+            if generic.is_some()
+                && compared.iter().filter(|compared| compared.generic.is_some()).count() >= MAX_COMPARED_GENERIC_ALIASES
+            {
+                return None;
+            }
+
+            compared.push(ComparedAliases {
+                input: std::ptr::from_ref(input_type_part),
+                container: std::ptr::from_ref(container_type_part),
+                generic,
+            });
 
             Some(Self)
         })
@@ -115,12 +143,12 @@ pub fn is_contained_by(
 
     // Handle TAtomic::Alias - expand both input and container
     if let TAtomic::Alias(alias) = container_type_part {
-        let Some(container_union) = alias.resolve(codebase) else {
+        let Some(container_union) = alias.instantiate(codebase) else {
             return false;
         };
 
         let Some(_guard) = AliasComparisonGuard::try_new(input_type_part, container_type_part) else {
-            return !alias_names_itself(codebase, container_type_part, container_union, &mut Vec::new());
+            return !alias_names_itself(codebase, container_type_part, alias, &mut Vec::new());
         };
 
         for container_atomic in container_union.types.iter() {
@@ -138,7 +166,7 @@ pub fn is_contained_by(
     }
 
     if let TAtomic::Alias(alias) = input_type_part {
-        let Some(input_union) = alias.resolve(codebase) else {
+        let Some(input_union) = alias.instantiate(codebase) else {
             return false;
         };
 
@@ -399,6 +427,9 @@ pub fn is_contained_by(
             }
             TAtomic::Object(TObject::HasMethod(input_has_method)) => {
                 input_has_method.has_method(container_has_method.get_method().as_bytes())
+            }
+            TAtomic::Callable(callable) if callable.is_closure() => {
+                codebase.method_exists(b"Closure", container_has_method.get_method().as_bytes())
             }
             _ => false,
         };
@@ -812,25 +843,27 @@ pub(crate) fn specialize_property_type<'property>(
 /// as `A = B|int` with `B = A|string` does: such a cycle adds no values.
 pub(super) fn alias_names_itself<'codebase>(
     codebase: &'codebase CodebaseMetadata,
-    alias: &TAtomic,
-    body: &'codebase TUnion,
+    root: &TAtomic,
+    alias: &TAlias,
     visited: &mut Vec<&'codebase TAtomic>,
 ) -> bool {
-    body.types.iter().any(|atomic| {
-        let TAtomic::Alias(inner) = atomic else {
-            return false;
-        };
+    alias.resolve(codebase).is_some_and(|body| {
+        body.types.iter().any(|atomic| {
+            let TAtomic::Alias(inner) = atomic else {
+                return false;
+            };
 
-        if atomic == alias {
-            return true;
-        }
+            if atomic == root {
+                return true;
+            }
 
-        if visited.contains(&atomic) {
-            return false;
-        }
+            if visited.contains(&atomic) {
+                return false;
+            }
 
-        visited.push(atomic);
-        inner.resolve(codebase).is_some_and(|inner_body| alias_names_itself(codebase, alias, inner_body, visited))
+            visited.push(atomic);
+            alias_names_itself(codebase, root, inner, visited)
+        })
     })
 }
 

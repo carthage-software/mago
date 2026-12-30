@@ -37,6 +37,12 @@ where
     A: Arena,
 {
     if artifacts.editor.is_none() {
+        if let Some(ty) = get_block_expression_id(expression, context, block_context)
+            .and_then(|id| block_context.locals.get(&id).cloned())
+        {
+            artifacts.set_rc_expression_type(expression, ty);
+        }
+
         return Ok(());
     }
     match expression.unparenthesized() {

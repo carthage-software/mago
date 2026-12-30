@@ -24,6 +24,9 @@ where
         Ok(match &token.kind {
             T!["$variable"] => Variable::Direct(self.parse_direct_variable()?),
             T!["${"] => Variable::Indirect(self.parse_indirect_variable()?),
+            T!["$"] if matches!(self.stream.peek_kind(1)?, Some(T!["{"])) => {
+                Variable::Indirect(self.parse_indirect_variable()?)
+            }
             T!["$"] => Variable::Nested(self.parse_nested_variable()?),
             _ => return Err(self.stream.unexpected(Some(token), T!["$variable", "${", "$"])),
         })
@@ -36,7 +39,11 @@ where
     }
 
     pub(crate) fn parse_indirect_variable(&mut self) -> Result<IndirectVariable<'arena>, ParseError> {
-        let dollar_left_brace = self.stream.eat_span(T!["${"])?;
+        let dollar_left_brace = if matches!(self.stream.peek_kind(0)?, Some(T!["$"])) {
+            self.stream.eat_span(T!["$"])?.join(self.stream.eat_span(T!["{"])?)
+        } else {
+            self.stream.eat_span(T!["${"])?
+        };
 
         let expression = if matches!(self.stream.peek_kind(0)?, Some(T![StringVariableName])) {
             let label = self.stream.eat(T![StringVariableName])?;
@@ -69,7 +76,7 @@ where
     pub(crate) fn parse_nested_variable(&mut self) -> Result<NestedVariable<'arena>, ParseError> {
         Ok(NestedVariable {
             dollar: self.stream.eat_span(T!["$"])?,
-            variable: self.arena.alloc(self.parse_variable()?),
+            variable: self.arena.alloc(self.nested(Self::parse_variable)?),
         })
     }
 }

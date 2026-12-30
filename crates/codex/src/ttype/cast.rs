@@ -40,14 +40,37 @@ pub fn cast_atomic_to_callable<'atomic>(
     codebase: &CodebaseMetadata,
     mut template_result: Option<&mut TemplateResult>,
 ) -> Option<Cow<'atomic, TCallable>> {
-    if let Some(intersections) = atomic.get_intersection_types() {
-        for intersection in intersections {
-            if let Some(callable) = cast_atomic_to_callable(intersection, codebase, template_result.as_deref_mut()) {
-                return Some(callable);
-            }
-        }
-    }
+    let intersected = atomic
+        .get_intersection_types()
+        .into_iter()
+        .flatten()
+        .find_map(|intersection| cast_atomic_to_callable(intersection, codebase, template_result.as_deref_mut()));
 
+    // A bare `callable` beside a class says nothing the class's own `__invoke` does not.
+    match intersected.as_deref() {
+        Some(TCallable::Signature(signature)) if is_bare_callable(signature) => {
+            cast_own_atomic_to_callable(atomic, codebase, template_result).or(intersected)
+        }
+        Some(_) => intersected,
+        None => cast_own_atomic_to_callable(atomic, codebase, template_result),
+    }
+}
+
+fn is_bare_callable(signature: &TCallableSignature) -> bool {
+    !signature.is_pure
+        && !signature.is_closure
+        && signature.source.is_none()
+        && signature.get_return_type().is_none_or(TUnion::is_vanilla_mixed)
+        && signature.get_parameters().iter().all(|parameter| {
+            parameter.is_variadic() && parameter.get_type_signature().is_none_or(TUnion::is_vanilla_mixed)
+        })
+}
+
+fn cast_own_atomic_to_callable<'atomic>(
+    atomic: &'atomic TAtomic,
+    codebase: &CodebaseMetadata,
+    mut template_result: Option<&mut TemplateResult>,
+) -> Option<Cow<'atomic, TCallable>> {
     if let TAtomic::GenericParameter(generic_parameter) = atomic
         && generic_parameter.constraint.is_single()
     {

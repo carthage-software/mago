@@ -11,6 +11,7 @@ use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::combiner::combine;
@@ -169,6 +170,19 @@ fn bench_combiner(c: &mut Criterion) {
         b.iter(|| {
             let types: Vec<TAtomic> =
                 (0..5000).map(|i| TAtomic::Scalar(TScalar::Integer(TInteger::literal(i)))).collect();
+            std::hint::black_box(combine(types, &codebase, CombinerOptions::default()))
+        });
+    });
+
+    c.bench_function("literal_class_strings_5k", |b| {
+        b.iter(|| {
+            let types: Vec<TAtomic> = (0..5000)
+                .map(|i| {
+                    TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::literal(ascii_lowercase_word(
+                        format!("Class{i}").as_bytes(),
+                    ))))
+                })
+                .collect();
             std::hint::black_box(combine(types, &codebase, CombinerOptions::default()))
         });
     });

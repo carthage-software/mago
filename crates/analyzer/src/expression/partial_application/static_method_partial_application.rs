@@ -4,7 +4,6 @@ use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::expander::get_parameter_dependent_signature_of_function_like_identifier;
 use mago_codex::ttype::expander::get_signature_of_function_like_identifier;
-use mago_codex::ttype::template::TemplateResult;
 use mago_span::HasSpan;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::StaticMethodPartialApplication;
@@ -90,7 +89,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodPartialApplication<'
                         resolved_method.method_identifier.get_method_name(),
                     );
 
-                    let mut template_result = TemplateResult::default();
+                    let mut template_result = resolved_method.template_result.clone();
                     if let Some(metadata) = context.codebase.get_function_like(&declaring_identifier)
                         && let Some(class_like_metadata) =
                             context.codebase.get_class_like(resolved_method.classname.as_bytes())
@@ -168,7 +167,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodPartialApplication<'
                     self.span(),
                 );
 
-                let mut template_result = TemplateResult::default();
+                let mut template_result = resolved_method.template_result;
                 let mut parameter_types = WordMap::default();
 
                 analyze_invocation(

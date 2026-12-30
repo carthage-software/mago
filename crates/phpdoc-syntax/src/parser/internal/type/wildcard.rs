@@ -6,6 +6,7 @@ use crate::cst::r#type::WildcardKind;
 use crate::cst::r#type::WildcardType;
 use crate::error::ParseError;
 use crate::parser::PHPDocParser;
+use crate::token::TokenKind;
 use mago_allocator::Arena;
 
 impl<'arena, A> PHPDocParser<'arena, A>
@@ -17,7 +18,7 @@ where
         let file_id = self.file_id();
         let asterisk_span = token.span_for(file_id);
 
-        if self.is_at_member_identifier() {
+        if self.is_at_adjacent(TokenKind::Identifier) {
             let identifier = Identifier::from_token(self.eat_member_identifier()?, file_id);
 
             Ok(Type::GlobalWildcardReference(GlobalWildcardType {

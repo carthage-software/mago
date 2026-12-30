@@ -595,33 +595,35 @@ where
         let results: Vec<I> = measure!(
             trace_enabled,
             map_duration,
-            files
-                .into_par_iter()
-                .map_init(LocalArena::new, |arena, file| {
-                    let context = self.shared_context.clone();
+            rayon::scope(|_| {
+                files
+                    .into_par_iter()
+                    .map_init(LocalArena::new, |arena, file| {
+                        let context = self.shared_context.clone();
 
-                    #[cfg(not(target_arch = "wasm32"))]
-                    let file_for_record = trace_enabled.then(|| Arc::clone(&file));
-                    #[cfg(not(target_arch = "wasm32"))]
-                    let file_start = trace_enabled.then(Instant::now);
+                        #[cfg(not(target_arch = "wasm32"))]
+                        let file_for_record = trace_enabled.then(|| Arc::clone(&file));
+                        #[cfg(not(target_arch = "wasm32"))]
+                        let file_start = trace_enabled.then(Instant::now);
 
-                    let result = map_function(context, arena, file)?;
+                        let result = map_function(context, arena, file)?;
 
-                    #[cfg(not(target_arch = "wasm32"))]
-                    if let (Some(sink), Some(start), Some(recorded_file)) =
-                        (slowest_files_for_closure.as_ref(), file_start, file_for_record)
-                    {
-                        sink.record(start.elapsed(), recorded_file);
-                    }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if let (Some(sink), Some(start), Some(recorded_file)) =
+                            (slowest_files_for_closure.as_ref(), file_start, file_for_record)
+                        {
+                            sink.record(start.elapsed(), recorded_file);
+                        }
 
-                    arena.reset();
-                    if let Some(bar) = &progress_bar {
-                        bar.inc(1);
-                    }
+                        arena.reset();
+                        if let Some(bar) = &progress_bar {
+                            bar.inc(1);
+                        }
 
-                    Ok(result)
-                })
-                .collect::<Result<Vec<I>, OrchestratorError>>()?
+                        Ok(result)
+                    })
+                    .collect::<Result<Vec<I>, OrchestratorError>>()
+            })?
         );
 
         if let Some(bar) = progress_bar {
@@ -770,6 +772,8 @@ mod tests {
 
     use super::ParallelPipeline;
     use super::Reducer;
+    use super::StatelessParallelPipeline;
+    use super::StatelessReducer;
     use super::map_with_priority_queue;
     use crate::error::OrchestratorError;
 
@@ -877,6 +881,25 @@ mod tests {
     fn single_worker_runs_on_the_thread_pool() -> Result<(), std::convert::Infallible> {
         let on_pool = map_with_priority_queue(&[0], || (), |(), _| Ok(rayon::current_thread_index().is_some()))?;
         assert_eq!(on_pool, [true]);
+        Ok(())
+    }
+
+    #[derive(Debug)]
+    struct Collected;
+
+    impl StatelessReducer<bool, Vec<bool>> for Collected {
+        fn reduce(&self, results: Vec<bool>) -> Result<Vec<bool>, OrchestratorError> {
+            Ok(results)
+        }
+    }
+
+    #[test]
+    fn stateless_single_file_runs_on_the_thread_pool() -> Result<(), OrchestratorError> {
+        let mut database = Database::new(DatabaseConfiguration::new(Path::new("."), vec![], vec![], vec![], vec![]));
+        database.add(File::ephemeral(Cow::Borrowed(b"host.php"), Cow::Borrowed(b"<?php")));
+
+        let pipeline = StatelessParallelPipeline::new("test", database.read_only(), (), Box::new(Collected), false);
+        assert_eq!(pipeline.run(|(), _, _| Ok(rayon::current_thread_index().is_some()))?, [true]);
         Ok(())
     }
 

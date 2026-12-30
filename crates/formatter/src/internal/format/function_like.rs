@@ -29,11 +29,11 @@ use crate::document::group::GroupIdentifier;
 use crate::internal::FormatterState;
 use crate::internal::format::Format;
 use crate::internal::format::block::block_is_empty;
-use crate::internal::format::format_token;
 use crate::internal::format::misc::print_modifiers;
 use crate::internal::format::parameters::force_break_parameters;
 use crate::internal::format::parameters::preserve_break_parameters;
 use crate::internal::format::parameters::should_hug_the_only_parameter;
+use crate::internal::format::print_semicolon;
 use crate::settings::BraceStyle;
 use crate::wrap;
 
@@ -280,7 +280,7 @@ impl<'arena> FunctionLikeParts<'arena> {
         A: Arena,
     {
         match self.body {
-            FunctionLikeBody::Abstract(terminator) => format_token(f, terminator.span(), b";"),
+            FunctionLikeBody::Abstract(terminator) => print_semicolon(f, terminator.span()),
             FunctionLikeBody::Block(block) => {
                 let inlined_braces = self.should_use_inlined_braces(f, settings);
                 let spacing =

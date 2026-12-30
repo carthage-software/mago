@@ -8,10 +8,12 @@ use mago_span::HasSpan;
 use mago_syntax::cst::IfBody;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
+use mago_syntax::cst::Statement;
 use mago_syntax::utils::condition::is_falsy;
 use mago_syntax::utils::condition::is_truthy;
 use mago_syntax::utils::definition::statement_contains_only_definitions;
 use mago_syntax::utils::definition::statement_sequence_contains_only_definitions;
+use mago_syntax::utils::statement_has_yield;
 use mago_text_edit::TextEdit;
 
 use crate::category::Category;
@@ -83,6 +85,10 @@ impl LintRule for ConstantConditionRule {
         };
 
         if is_truthy(r#if.condition) {
+            if r#if.body.else_if_statements().into_iter().chain(r#if.body.else_statements()).any(has_yield) {
+                return;
+            }
+
             let issue = Issue::new(self.cfg.level, "Redundant `if` statement.")
                 .with_code(self.meta.code)
                 .with_annotation(
@@ -125,6 +131,10 @@ impl LintRule for ConstantConditionRule {
         }
 
         if is_falsy(r#if.condition) {
+            if has_yield(r#if.body.statements()) {
+                return;
+            }
+
             // Exclude `if (false)` blocks used for IDE stubs.
             match &r#if.body {
                 IfBody::Statement(body)
@@ -181,5 +191,62 @@ impl LintRule for ConstantConditionRule {
                 }
             });
         }
+    }
+}
+
+#[inline]
+fn has_yield(statements: &[Statement<'_>]) -> bool {
+    statements.iter().any(statement_has_yield)
+}
+
+#[cfg(test)]
+mod tests {
+    use indoc::indoc;
+
+    use super::ConstantConditionRule;
+    use crate::test_lint_failure;
+    use crate::test_lint_success;
+
+    test_lint_success! {
+        name = condition_is_not_constant,
+        rule = ConstantConditionRule,
+        code = indoc! {r"
+            <?php
+
+            if ($a xor true) {}
+            if (false xor $a) {}
+            if ($a ??= []) {}
+            if ($a ??= true) {}
+            if ($a |= false) {}
+            if ([...$a]) {}
+            if ([...$a, ...$b]) {}
+        "}
+    }
+
+    test_lint_success! {
+        name = yield_that_never_runs_makes_a_generator,
+        rule = ConstantConditionRule,
+        code = indoc! {r"
+            <?php
+
+            function a(): Generator { if (false) { yield; } }
+            function b(): Generator { if (false) yield 1; return 3; }
+            function c(): Generator { if (false): yield; endif; }
+            function d(): Generator { if (true) { return; } else { yield; } }
+            function e(): Generator { if (true) { return; } elseif ($a) { yield; } }
+        "}
+    }
+
+    test_lint_failure! {
+        name = yield_that_stays_or_belongs_to_a_closure,
+        rule = ConstantConditionRule,
+        count = 3,
+        code = indoc! {r"
+            <?php
+
+            function a(): Generator { if (true) { yield 1; } }
+            function b(): Generator { if (false) { a(); } else { yield 1; } }
+            function c(): void { if (false) { $a = function () { yield 1; }; } }
+        "}
     }
 }

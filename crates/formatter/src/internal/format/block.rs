@@ -1,6 +1,7 @@
 use mago_allocator::Arena;
 use mago_allocator::vec_in;
 use mago_span::HasSpan;
+use mago_span::Position;
 use mago_span::Span;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::Sequence;
@@ -145,7 +146,14 @@ where
         }
     };
 
-    if let Some(comments) = f.print_dangling_comments(left_brace.join(*right_brace), true) {
+    let next_branch_comments = stmts
+        .last()
+        .filter(|_| !has_inline_body)
+        .and_then(|last| f.first_comment_of_next_branch(last.span(), *right_brace));
+    let comments_end = next_branch_comments.map_or(right_brace.end, Position::new);
+    if let Some(comments) =
+        f.print_dangling_comments(Span::new(right_brace.file_id, left_brace.start, comments_end), true)
+    {
         if has_statements && f.settings.empty_line_before_dangling_comments {
             contents.push(Document::Line(Line::soft()));
         }
@@ -155,6 +163,14 @@ where
         contents.push(Document::space());
     } else if should_break {
         contents.push(Document::Line(Line::soft()));
+    }
+
+    if let Some(offset) = next_branch_comments {
+        if f.is_previous_line_empty(offset) {
+            contents.push(Document::Line(Line::hard()));
+        }
+
+        contents.extend(f.print_dangling_comments(left_brace.join(*right_brace), false));
     }
 
     contents.push(Document::String(b"}"));

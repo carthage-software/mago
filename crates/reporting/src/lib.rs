@@ -908,6 +908,10 @@ impl IssueCollection {
         self.issues.iter()
     }
 
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut Issue> {
+        self.issues.iter_mut()
+    }
+
     /// Converts the collection into a map of edit batches grouped by file.
     ///
     /// Each batch contains all edits from a single issue along with the rule code.

@@ -54,6 +54,24 @@ pub struct ReadonlyTagValue<'arena> {
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub struct ImmutableTagValue<'arena> {
+    pub description: Text<'arena>,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub struct AllowPrivateMutationTagValue<'arena> {
+    pub description: Text<'arena>,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub struct ReadonlyAllowPrivateMutationTagValue<'arena> {
+    pub description: Text<'arena>,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct MustUseTagValue<'arena> {
     pub description: Text<'arena>,
 }
@@ -189,6 +207,12 @@ mago_span::span_of_fields!(PureTagValue<'_>, description);
 mago_span::span_of_fields!(ImpureTagValue<'_>, description);
 
 mago_span::span_of_fields!(ReadonlyTagValue<'_>, description);
+
+mago_span::span_of_fields!(ImmutableTagValue<'_>, description);
+
+mago_span::span_of_fields!(AllowPrivateMutationTagValue<'_>, description);
+
+mago_span::span_of_fields!(ReadonlyAllowPrivateMutationTagValue<'_>, description);
 
 mago_span::span_of_fields!(MustUseTagValue<'_>, description);
 

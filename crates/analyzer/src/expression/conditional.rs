@@ -285,6 +285,8 @@ where
             block_context.locals.insert(*variable_id, Rc::clone(variable_type));
         }
 
+        block_context.clauses.clone_from(&continuing_context.clauses);
+
         block_context
             .assigned_variable_ids
             .extend(continuing_context.assigned_variable_ids.iter().map(|(k, v)| (*k, *v)));

@@ -1313,6 +1313,9 @@ mod parser {
     smoke_test!(binary_prefix_double_quoted_interpolated, "<?php echo b\"hello $name\";");
     smoke_test!(binary_prefix_heredoc, "<?php echo b<<<EOT\nhello\nEOT;");
     smoke_test!(binary_prefix_heredoc_double_quoted, "<?php echo b<<<\"EOT\"\nhello\nEOT;");
+    smoke_test!(non_ascii_heredoc_label, "<?php echo <<<É\nhello $é\nÉ;");
+    smoke_test!(non_ascii_double_quoted_heredoc_label, "<?php echo <<<\"É\"\nhello\nÉ;");
+    smoke_test!(non_ascii_nowdoc_label, "<?php echo <<<'É'\nhello\nÉ;");
     smoke_test!(binary_prefix_nowdoc, "<?php echo b<<<'EOT'\nhello\nEOT;");
     smoke_test!(binary_prefix_escape_sequences, "<?php echo b\"hello\\nworld\";");
     smoke_test!(binary_prefix_single_quoted_escape, "<?php echo b'hello\\'world';");
@@ -1335,6 +1338,7 @@ mod parser {
     test_expression!(clone_paren_then_add, "clone ($a) + 1", "((clone $a) + 1)");
     test_expression!(clone_bare_then_add, "clone $a + 1", "((clone $a) + 1)");
     test_expression!(clone_paren_only, "clone ($a)", "(clone $a)");
+    test_expression!(clone_named_argument, "clone(object: $a)", "(clone())");
 
     smoke_test!(clone_paren_property_smoke, "<?php clone (new Bar())->prop;");
     smoke_test!(clone_paren_array_access_smoke, "<?php clone ($a)[0];");
@@ -1918,5 +1922,43 @@ mod semantics {
             });
             assert_eq!(separator, expected, "incorrect span for separator {newline:?}");
         }
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    fn deep_access_chain_span_does_not_recurse() {
+        use mago_span::HasSpan;
+
+        let arena = LocalArena::new();
+        let code = format!("<?php $x{}->p[0];", "->foo()".repeat(100_000));
+        let file = File::ephemeral(Cow::Borrowed(b"deep_chain".as_slice()), Cow::Owned(code.into_bytes()));
+        let program = parse_file(&arena, &file);
+
+        assert!(program.errors.is_empty(), "{:?}", program.errors);
+        assert_eq!(program.statements.get(1).map(|statement| statement.span().start.offset), Some(6));
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    fn deep_type_hints_and_nested_variables_stop_at_the_recursion_limit() {
+        let spawned = std::thread::Builder::new().stack_size(128 * 1024 * 1024).spawn(|| {
+            for code in [
+                format!("<?php function f({}int{} $x) {{}}", "(".repeat(100_000), ")".repeat(100_000)),
+                format!("<?php function f({}int $x) {{}}", "?".repeat(100_000)),
+                format!("<?php echo {}x;", "$".repeat(100_000)),
+            ] {
+                let arena = LocalArena::new();
+                let file = File::ephemeral(Cow::Borrowed(b"deep_nesting".as_slice()), Cow::Owned(code.into_bytes()));
+                let program = parse_file(&arena, &file);
+
+                assert!(
+                    program.errors.iter().any(|error| matches!(error, ParseError::RecursionLimitExceeded(_))),
+                    "{:?}",
+                    program.errors
+                );
+            }
+        });
+
+        assert!(spawned.expect("failed to spawn parser thread").join().is_ok(), "parser thread failed");
     }
 }
