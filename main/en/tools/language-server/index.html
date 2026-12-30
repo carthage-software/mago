@@ -863,6 +863,19 @@
 <p>Install Mago first; see the <a href="../../../../main/en/guide/installation">installation guide</a>. The examples below expect <code>mago</code> on your <code>PATH</code>. To use the version your project pins, replace <code>mago</code> with <code>vendor/bin/mago</code>.</p>
 <h2 id="editor-setup">Editor setup</h2>
 <p>The editor starts the server and talks to it over standard input and output. The command takes no <code>--stdio</code> flag.</p>
+<h3 id="zed">Zed</h3>
+<p>Use the official <a href="https://github.com/carthage-software/mago-zed">Mago extension</a>, together with Zed's PHP extension. It needs Mago <code>1.70.0</code> or later, and runs <code>vendor/bin/mago</code>, or the <code>mago</code> on your <code>PATH</code> if the project has none.</p>
+<p>Once <a href="https://github.com/zed-industries/extensions/pull/8833">zed-industries/extensions#8833</a> is merged, you can install it from Zed: open <strong>Extensions</strong> and search for "Mago". Until then, install <a href="https://rustup.rs">Rust</a>, clone <a href="https://github.com/carthage-software/mago-zed">the repository</a>, run <code>zed: install dev extension</code> from the command palette, and choose that folder. The "PHP Mago" extension that Zed already lists is not ours.</p>
+<p>By default, Zed runs Phpactor for PHP as well. To use only Mago, add this to your Zed settings:</p>
+<pre><code class="language-json">{
+    "languages": {
+        "PHP": {
+            "language_servers": ["mago"]
+        }
+    }
+}
+</code></pre>
+<p>The extension's <a href="https://github.com/carthage-software/mago-zed#settings">README</a> lists its other settings.</p>
 <h3 id="neovim">Neovim</h3>
 <p>Neovim 0.11 or later. In your <code>init.lua</code>:</p>
 <pre><code class="language-lua">vim.lsp.config("mago", {
@@ -945,6 +958,10 @@ restart-on = ["composer.lock"]
     
     <li class="doc-toc__item doc-toc__item--lvl2">
       <a class="doc-toc__link" href="#editor-setup">Editor setup</a>
+    </li>
+    
+    <li class="doc-toc__item doc-toc__item--lvl3">
+      <a class="doc-toc__link" href="#zed">Zed</a>
     </li>
     
     <li class="doc-toc__item doc-toc__item--lvl3">

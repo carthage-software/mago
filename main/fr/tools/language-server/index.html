@@ -624,6 +624,19 @@
 <p>Installez d'abord Mago ; voir le <a href="../../../../main/fr/guide/installation">guide d'installation</a>. Les exemples ci-dessous supposent que <code>mago</code> est dans votre <code>PATH</code>. Pour utiliser la version figée par votre projet, remplacez <code>mago</code> par <code>vendor/bin/mago</code>.</p>
 <h2 id="editor-setup">Configurer votre éditeur</h2>
 <p>L'éditeur démarre le serveur et lui parle par l'entrée et la sortie standard. La commande n'accepte pas de drapeau <code>--stdio</code>.</p>
+<h3 id="zed">Zed</h3>
+<p>Utilisez l'<a href="https://github.com/carthage-software/mago-zed">extension Mago</a> officielle, avec l'extension PHP de Zed. Elle demande Mago <code>1.70.0</code> ou plus récent, et lance <code>vendor/bin/mago</code>, ou le <code>mago</code> de votre <code>PATH</code> si le projet n'en a pas.</p>
+<p>Une fois <a href="https://github.com/zed-industries/extensions/pull/8833">zed-industries/extensions#8833</a> fusionnée, vous pourrez l'installer depuis Zed : ouvrez <strong>Extensions</strong> et cherchez « Mago ». D'ici là, installez <a href="https://rustup.rs">Rust</a>, clonez <a href="https://github.com/carthage-software/mago-zed">le dépôt</a>, lancez <code>zed: install dev extension</code> depuis la palette de commandes, puis choisissez ce dossier. L'extension « PHP Mago » déjà présente dans Zed n'est pas la nôtre.</p>
+<p>Par défaut, Zed lance aussi Phpactor pour PHP. Pour n'utiliser que Mago, ajoutez ceci à vos réglages Zed :</p>
+<pre><code class="language-json">{
+    "languages": {
+        "PHP": {
+            "language_servers": ["mago"]
+        }
+    }
+}
+</code></pre>
+<p>Le <a href="https://github.com/carthage-software/mago-zed#settings">README</a> de l'extension décrit ses autres réglages.</p>
 <h3 id="neovim">Neovim</h3>
 <p>Neovim 0.11 ou plus récent. Dans votre <code>init.lua</code> :</p>
 <pre><code class="language-lua">vim.lsp.config("mago", {
@@ -706,6 +719,10 @@ restart-on = ["composer.lock"]
     
     <li class="doc-toc__item doc-toc__item--lvl2">
       <a class="doc-toc__link" href="#editor-setup">Configurer votre éditeur</a>
+    </li>
+    
+    <li class="doc-toc__item doc-toc__item--lvl3">
+      <a class="doc-toc__link" href="#zed">Zed</a>
     </li>
     
     <li class="doc-toc__item doc-toc__item--lvl3">

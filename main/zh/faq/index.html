@@ -653,9 +653,12 @@
 <p>有:运行 <a href="../../../main/zh/tools/language-server"><code>mago language-server</code></a>。它目前是实验性的,并不稳定。功能、参数和行为可能在任何版本中改变。它将在 <code>2.0</code> 中稳定。</p>
 <p><code>1.0.0</code> 为什么没有包含它,请见博客文章 <a href="https://carthage.software/en/blog/article/Why-Mago-1-0-0-Won-t-Ship-With-an-LSP">Why Mago 1.0.0 Won't Ship With an LSP</a>。</p>
 <h2 id="will-mago-offer-editor-extensions-vs-code-etc">Mago 会提供编辑器扩展(VS Code 等)吗?</h2>
-<p>不会。本项目将专注于实现 LSP 标准,不会维护编辑器特定的扩展。带有 LSP 客户端的编辑器(Helix、Neovim,或搭配通用客户端的 VS Code)都可以使用<a href="../../../main/zh/tools/language-server#editor-setup">语言服务器</a>。我们鼓励社区构建编辑器特定的封装,并乐于在网站上展示口碑良好的实现。</p>
+<p>只有 Zed 扩展:<a href="https://github.com/carthage-software/mago-zed"><code>mago-zed</code></a>。其他编辑器都没有官方扩展。</p>
+<p><a href="https://github.com/zed-industries/extensions/pull/8833">zed-industries/extensions#8833</a> 合并后,即可在 Zed 的 <strong>Extensions</strong> 中安装。在此之前,请<a href="../../../main/zh/tools/language-server#zed">手动安装</a>。</p>
+<p>其他带有 LSP 客户端的编辑器(Helix、Neovim,或搭配通用客户端的 VS Code)都可以使用<a href="../../../main/zh/tools/language-server#editor-setup">语言服务器</a>。我们鼓励社区构建编辑器特定的封装,并乐于在网站上展示口碑良好的实现。</p>
 <h2 id="will-mago-support-analyzer-plugins">Mago 会支持分析器插件吗?</h2>
-<p>会,但不会早于 <code>1.0.0</code>。计划是用 Rust 编写插件,编译为 WASM,在运行时由 Mago 加载。这项工作会在 <code>1.0.0</code> 发布之后进行。</p>
+<p>已经支持,通过<a href="../../../main/en/extensions/overview">扩展</a>实现。扩展可以添加分析器插件和 linter 规则。它是一个与 Mago 通信的独立程序,因此可以用任何语言编写。Mago 自带 PHP SDK。</p>
+<p>如需编写扩展,请参阅 <a href="../../../main/en/extensions/getting-started">Getting started</a>(英文)。</p>
 <h2 id="what-other-php-tools-does-mago-plan-to-replace">Mago 还计划替代哪些其他 PHP 工具?</h2>
 <p>更长远的愿景是让 Mago 成为一套完整的 PHP 质量保障与开发工具。格式化器、linter 和分析器是 <code>1.0.0</code> 的重点。在此之外,计划中的工具包括:</p>
 <ul>

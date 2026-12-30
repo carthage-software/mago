@@ -651,6 +651,19 @@
 <p>请先安装 Mago，参见<a href="../../../../main/zh/guide/installation">安装指南</a>。下面的示例假定 <code>mago</code> 在 <code>PATH</code> 中。如需使用项目固定的版本，请把 <code>mago</code> 换成 <code>vendor/bin/mago</code>。</p>
 <h2 id="editor-setup">编辑器设置</h2>
 <p>编辑器启动服务器，并通过标准输入和标准输出与它通信。该命令不接受 <code>--stdio</code> 参数。</p>
+<h3 id="zed">Zed</h3>
+<p>使用官方的 <a href="https://github.com/carthage-software/mago-zed">Mago 扩展</a>，并同时安装 Zed 的 PHP 扩展。它需要 Mago <code>1.70.0</code> 或更高版本，会运行 <code>vendor/bin/mago</code>；如果项目中没有，则运行 <code>PATH</code> 中的 <code>mago</code>。</p>
+<p><a href="https://github.com/zed-industries/extensions/pull/8833">zed-industries/extensions#8833</a> 合并后，即可在 Zed 中安装：打开 <strong>Extensions</strong> 并搜索 “Mago”。在此之前，请安装 <a href="https://rustup.rs">Rust</a>，克隆<a href="https://github.com/carthage-software/mago-zed">该仓库</a>，在命令面板中运行 <code>zed: install dev extension</code>，然后选择该文件夹。Zed 中已有的 “PHP Mago” 扩展不是我们的。</p>
+<p>默认情况下，Zed 还会为 PHP 运行 Phpactor。如果只想使用 Mago，请在 Zed 设置中加入：</p>
+<pre><code class="language-json">{
+    "languages": {
+        "PHP": {
+            "language_servers": ["mago"]
+        }
+    }
+}
+</code></pre>
+<p>其他设置请参阅该扩展的 <a href="https://github.com/carthage-software/mago-zed#settings">README</a>。</p>
 <h3 id="neovim">Neovim</h3>
 <p>需要 Neovim 0.11 或更高版本。在 <code>init.lua</code> 中：</p>
 <pre><code class="language-lua">vim.lsp.config("mago", {
@@ -733,6 +746,10 @@ restart-on = ["composer.lock"]
     
     <li class="doc-toc__item doc-toc__item--lvl2">
       <a class="doc-toc__link" href="#editor-setup">编辑器设置</a>
+    </li>
+    
+    <li class="doc-toc__item doc-toc__item--lvl3">
+      <a class="doc-toc__link" href="#zed">Zed</a>
     </li>
     
     <li class="doc-toc__item doc-toc__item--lvl3">
