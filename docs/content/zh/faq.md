@@ -26,7 +26,11 @@ nav_section = "参考"
 
 ## Mago 会提供编辑器扩展(VS Code 等)吗?
 
-不会。本项目将专注于实现 LSP 标准,不会维护编辑器特定的扩展。带有 LSP 客户端的编辑器(Helix、Neovim,或搭配通用客户端的 VS Code)都可以使用[语言服务器](/tools/language-server/#editor-setup)。我们鼓励社区构建编辑器特定的封装,并乐于在网站上展示口碑良好的实现。
+只有 Zed 扩展:[`mago-zed`](https://github.com/carthage-software/mago-zed)。其他编辑器都没有官方扩展。
+
+[zed-industries/extensions#8833](https://github.com/zed-industries/extensions/pull/8833) 合并后,即可在 Zed 的 **Extensions** 中安装。在此之前,请[手动安装](/tools/language-server/#zed)。
+
+其他带有 LSP 客户端的编辑器(Helix、Neovim,或搭配通用客户端的 VS Code)都可以使用[语言服务器](/tools/language-server/#editor-setup)。我们鼓励社区构建编辑器特定的封装,并乐于在网站上展示口碑良好的实现。
 
 ## Mago 会支持分析器插件吗?
 

@@ -18,6 +18,26 @@ nav_section = "工具"
 
 编辑器启动服务器，并通过标准输入和标准输出与它通信。该命令不接受 `--stdio` 参数。
 
+### Zed
+
+使用官方的 [Mago 扩展](https://github.com/carthage-software/mago-zed)，并同时安装 Zed 的 PHP 扩展。它需要 Mago `1.70.0` 或更高版本，会运行 `vendor/bin/mago`；如果项目中没有，则运行 `PATH` 中的 `mago`。
+
+[zed-industries/extensions#8833](https://github.com/zed-industries/extensions/pull/8833) 合并后，即可在 Zed 中安装：打开 **Extensions** 并搜索 “Mago”。在此之前，请安装 [Rust](https://rustup.rs)，克隆[该仓库](https://github.com/carthage-software/mago-zed)，在命令面板中运行 `zed: install dev extension`，然后选择该文件夹。Zed 中已有的 “PHP Mago” 扩展不是我们的。
+
+默认情况下，Zed 还会为 PHP 运行 Phpactor。如果只想使用 Mago，请在 Zed 设置中加入：
+
+```json
+{
+    "languages": {
+        "PHP": {
+            "language_servers": ["mago"]
+        }
+    }
+}
+```
+
+其他设置请参阅该扩展的 [README](https://github.com/carthage-software/mago-zed#settings)。
+
 ### Neovim
 
 需要 Neovim 0.11 或更高版本。在 `init.lua` 中：

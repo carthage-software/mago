@@ -8,6 +8,8 @@ nav_section = "Recettes"
 
 Brancher Mago dans [Zed](https://zed.dev) pour que les fichiers PHP soient formatés à la sauvegarde.
 
+Cette recette ne couvre que le formatage. Pour avoir aussi les diagnostics, la complétion et la navigation, utilisez l'[extension Zed](/tools/language-server/#zed).
+
 ## Prérequis
 
 - Mago est installé. Voir le [guide d'installation](/guide/installation/) si ce n'est pas encore fait.

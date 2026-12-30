@@ -26,7 +26,11 @@ Pour savoir pourquoi la `1.0.0` est sortie sans lui, voir le billet de blog [Why
 
 ## Mago proposera-t-il des extensions d'éditeur (VS Code, etc.) ?
 
-Non. Le projet se concentrera sur l'implémentation du standard LSP et ne maintiendra pas d'extensions spécifiques à un éditeur. Les éditeurs dotés d'un client LSP (Helix, Neovim, ou VS Code avec un client générique) fonctionnent avec le [serveur de langage](/tools/language-server/#editor-setup). Nous encourageons la communauté à construire des wrappers spécifiques à un éditeur et serons heureux de mettre en avant les plus appréciés sur le site.
+Seulement pour Zed : [`mago-zed`](https://github.com/carthage-software/mago-zed). Aucun autre éditeur n'a d'extension officielle.
+
+Une fois [zed-industries/extensions#8833](https://github.com/zed-industries/extensions/pull/8833) fusionnée, vous pourrez l'installer depuis Zed, dans **Extensions**. D'ici là, [installez-la à la main](/tools/language-server/#zed).
+
+Les autres éditeurs dotés d'un client LSP (Helix, Neovim, ou VS Code avec un client générique) fonctionnent avec le [serveur de langage](/tools/language-server/#editor-setup). Nous encourageons la communauté à construire des wrappers spécifiques à un éditeur et serons heureux de mettre en avant les plus appréciés sur le site.
 
 ## Mago prendra-t-il en charge des plugins d'analyseur ?
 

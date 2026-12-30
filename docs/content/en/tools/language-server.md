@@ -18,6 +18,26 @@ Install Mago first; see the [installation guide](/guide/installation/). The exam
 
 The editor starts the server and talks to it over standard input and output. The command takes no `--stdio` flag.
 
+### Zed
+
+Use the official [Mago extension](https://github.com/carthage-software/mago-zed), together with Zed's PHP extension. It needs Mago `1.70.0` or later, and runs `vendor/bin/mago`, or the `mago` on your `PATH` if the project has none.
+
+Once [zed-industries/extensions#8833](https://github.com/zed-industries/extensions/pull/8833) is merged, you can install it from Zed: open **Extensions** and search for "Mago". Until then, install [Rust](https://rustup.rs), clone [the repository](https://github.com/carthage-software/mago-zed), run `zed: install dev extension` from the command palette, and choose that folder. The "PHP Mago" extension that Zed already lists is not ours.
+
+By default, Zed runs Phpactor for PHP as well. To use only Mago, add this to your Zed settings:
+
+```json
+{
+    "languages": {
+        "PHP": {
+            "language_servers": ["mago"]
+        }
+    }
+}
+```
+
+The extension's [README](https://github.com/carthage-software/mago-zed#settings) lists its other settings.
+
 ### Neovim
 
 Neovim 0.11 or later. In your `init.lua`:

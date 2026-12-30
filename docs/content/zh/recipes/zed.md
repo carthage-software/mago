@@ -8,6 +8,8 @@ nav_section = "实用方案"
 
 把 Mago 接入 [Zed](https://zed.dev),让 PHP 文件在保存时被格式化。
 
+本方案只涉及格式化。如果还需要诊断、补全和导航,请使用 [Zed 扩展](/tools/language-server/#zed)。
+
 ## 前置条件
 
 - 已安装 Mago。如果还没有,请参阅 [安装指南](/guide/installation/)。

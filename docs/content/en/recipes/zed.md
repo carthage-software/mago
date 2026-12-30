@@ -8,6 +8,8 @@ nav_section = "Recipes"
 
 Wire Mago into [Zed](https://zed.dev) so PHP files are formatted on save.
 
+This recipe covers formatting only. For diagnostics, completion and navigation as well, use the [Zed extension](/tools/language-server/#zed).
+
 ## Prerequisites
 
 - Mago is installed. See the [installation guide](/guide/installation/) if you have not done that yet.
