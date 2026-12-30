@@ -34,7 +34,9 @@ nav_section = "参考"
 
 ## Mago 会支持分析器插件吗?
 
-会,但不会早于 `1.0.0`。计划是用 Rust 编写插件,编译为 WASM,在运行时由 Mago 加载。这项工作会在 `1.0.0` 发布之后进行。
+已经支持,通过[扩展](/en/extensions/overview/)实现。扩展可以添加分析器插件和 linter 规则。它是一个与 Mago 通信的独立程序,因此可以用任何语言编写。Mago 自带 PHP SDK。
+
+如需编写扩展,请参阅 [Getting started](/en/extensions/getting-started/)(英文)。
 
 ## Mago 还计划替代哪些其他 PHP 工具?
 

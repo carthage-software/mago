@@ -34,7 +34,9 @@ Les autres éditeurs dotés d'un client LSP (Helix, Neovim, ou VS Code avec un c
 
 ## Mago prendra-t-il en charge des plugins d'analyseur ?
 
-Oui, mais pas avant la `1.0.0`. Le plan est que les plugins soient écrits en Rust, compilés en WASM, et chargés par Mago à l'exécution. Ce travail aura lieu après la sortie de la `1.0.0`.
+C'est déjà le cas, grâce aux [extensions](/en/extensions/overview/). Une extension peut ajouter des plugins d'analyseur et des règles de linter. C'est un programme séparé avec lequel Mago communique : vous pouvez donc l'écrire dans n'importe quel langage. Mago est livré avec un SDK pour PHP.
+
+Pour en écrire une, voir [Getting started](/en/extensions/getting-started/) (en anglais).
 
 ## Quels autres outils PHP Mago prévoit-il de remplacer ?
 

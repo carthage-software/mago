@@ -34,7 +34,9 @@ Other editors with an LSP client (Helix, Neovim, or VS Code with a generic clien
 
 ## Will Mago support analyzer plugins?
 
-Yes, but not before `1.0.0`. The plan is for plugins to be written in Rust, compiled to WASM, and loaded by Mago at runtime. That work happens after `1.0.0` ships.
+It already does, through [extensions](/extensions/overview/). An extension can add analyzer plugins and linter rules. It runs as a separate program that Mago talks to, so you can write it in any language. Mago comes with an SDK for PHP.
+
+To write one, see [Getting started](/extensions/getting-started/).
 
 ## What other PHP tools does Mago plan to replace?
 
