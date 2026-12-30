@@ -84,6 +84,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
         let old_block_context_locals = block_context.locals.clone();
         let entry_clauses = self.finally_clause.is_some().then(|| block_context.clauses.clone());
         let loop_final_actions = artifacts.loop_scope.as_ref().map(snapshot_loop_final_actions);
+        let forget_log = Rc::new(RefCell::new(WordSet::default()));
+        block_context.forget_logs.push(Rc::clone(&forget_log));
         let mut try_block_context = block_context.clone();
 
         if self.finally_clause.is_some() {
@@ -302,10 +304,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
 
         let mut original_block_context = try_block_context.clone();
         // The try body may have thrown before it read a property or method result, so the catch does not know it.
+        let forgotten = forget_log.borrow().clone();
         original_block_context.locals.retain(|variable_id, _| {
             is_plain_variable_id(variable_id.as_bytes())
-                || old_block_context_locals.contains_key(variable_id)
-                || newly_assigned_variable_ids.contains_key(variable_id)
+                || !forgotten.contains(variable_id)
+                    && (old_block_context_locals.contains_key(variable_id)
+                        || newly_assigned_variable_ids.contains_key(variable_id))
         });
         let mut definitely_newly_assigned_var_ids = newly_assigned_variable_ids;
         let mut previously_caught_classes = WordSet::default();
@@ -653,6 +657,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             loop_scope.final_actions.insert(ControlAction::None);
         }
 
+        block_context.forget_logs.pop();
+
         let mut finally_has_returned = false;
         if let Some(finally_clause) = self.finally_clause.as_ref() {
             let finally_actions = ControlAction::from_statements(
@@ -686,6 +692,11 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             finally_block_context.possibly_assigned_variable_ids = WordSet::default();
             let finally_entry_locals = finally_scope.locals.clone();
             finally_block_context.locals = finally_scope.locals;
+            finally_block_context.locals.retain(|variable_id, _| {
+                is_plain_variable_id(variable_id.as_bytes()) || !forget_log.borrow().contains(variable_id)
+            });
+            let finally_forget_log = Rc::new(RefCell::new(WordSet::default()));
+            finally_block_context.forget_logs.push(Rc::clone(&finally_forget_log));
             finally_block_context.clauses = entry_clauses
                 .unwrap_or_default()
                 .into_iter()
@@ -802,10 +813,15 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                 .copied()
                 .collect();
 
-            let completion_locals = if finally_assigned_variable_ids.is_empty() || finally_has_returned {
+            let forgets_known_members =
+                forget_log.borrow().iter().any(|variable_id| block_context.locals.contains_key(variable_id));
+            let skips_completion =
+                finally_has_returned || (finally_assigned_variable_ids.is_empty() && !forgets_known_members);
+            let completion_locals = if skips_completion {
                 None
             } else {
                 let mut completion_context = block_context.clone();
+                completion_context.forget_logs.push(Rc::clone(&finally_forget_log));
                 if self.catch_clauses.is_empty() {
                     for variable_type in completion_context.locals.values_mut() {
                         if variable_type.possibly_undefined_from_try() {
@@ -837,8 +853,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                 Some(completion_context.locals)
             };
 
+            let forgotten_in_finally = finally_forget_log.take();
             for jump in finally_scope.jumps {
                 let mut jump_locals = jump.locals;
+                jump_locals.retain(|variable_id, _| !forgotten_in_finally.contains(variable_id));
                 for variable_id in &finally_assigned_variable_ids {
                     match finally_block_context.locals.get(variable_id) {
                         Some(variable_type) => jump_locals.insert(*variable_id, Rc::clone(variable_type)),
@@ -853,6 +871,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
 
             block_context.possibly_undefined_variable_ids.extend(finally_block_context.possibly_undefined_variable_ids);
 
+            block_context.forget_members(context, forgotten_in_finally);
             for variable_id in &finally_assigned_variable_ids {
                 block_context.remove_access_paths_of(*variable_id);
             }

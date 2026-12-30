@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MethodResultsAcrossBranches;
 
+use LogicException;
 use RuntimeException;
 
 final class Session
@@ -187,6 +188,57 @@ function through_foreach_no_continue(array $xs): int
     return $c;
 }
 
+function through_try_after(Session $s): int
+{
+    if ($s->isClosed()) { return 0; }
+    try { $s->exchange(); } catch (RuntimeException) { echo 1; }
+    return $s->isClosed() ? 1 : 2;
+}
+
+function through_catch_call_after(Session $s, callable $f): int
+{
+    if ($s->isClosed()) { return 0; }
+    try { echo 1; } catch (RuntimeException) { $s->close(); }
+    return $s->isClosed() ? 1 : 2;
+}
+
+/** @throws RuntimeException */
+function through_finally(Session $s): int
+{
+    if ($s->isClosed()) { return 0; }
+    $c = 0;
+    try { $s->exchange(); } finally { if ($s->isClosed()) { $c++; echo $c; } }
+    return $c;
+}
+
+function through_finally_after_catch(Session $s): int
+{
+    if ($s->isClosed()) { return 0; }
+    try { echo 1; } catch (RuntimeException) { $s->close(); } finally { if ($s->isClosed()) { echo 2; } }
+    return 1;
+}
+
+function through_after_finally(Session $s): int
+{
+    if ($s->isClosed()) { return 0; }
+    try { echo 1; } finally { $s->close(); }
+    return $s->isClosed() ? 1 : 2;
+}
+
+function through_try_reassigned(Session $s, Session $t): int
+{
+    if ($s->isClosed()) { return 0; }
+    try { $s = $t; $t->exchange(); } catch (RuntimeException) { return $s->isClosed() ? 1 : 2; }
+    return 3;
+}
+
+function through_try_leaving_branch(Session $s, bool $x): int
+{
+    if ($s->isClosed()) { return 0; }
+    try { if ($x) { $s->close(); throw new RuntimeException('x'); } } catch (RuntimeException) { return $s->isClosed() ? 1 : 2; }
+    return 3;
+}
+
 function through_condition_or(Session $s, bool $x): int
 {
     if ($s->isClosed()) { return 0; }
@@ -272,6 +324,29 @@ function through_while_true_break(Session $s, int $n): int
     return 3;
 }
 
+function through_finally_if(Session $s): int
+{
+    if ($s->isClosed()) { return 0; }
+    try { echo 1; } finally { $s->close(); }
+    if ($s->isClosed()) { return 1; }
+    return 3;
+}
+
+function through_catch_if(Session $s): int
+{
+    if ($s->isClosed()) { return 0; }
+    try { $s->exchange(); } catch (RuntimeException) { if ($s->isClosed()) { return 1; } }
+    return 3;
+}
+
+function through_after_try_if(Session $s): int
+{
+    if ($s->isClosed()) { return 0; }
+    try { echo 1; } catch (RuntimeException) { $s->close(); }
+    if ($s->isClosed()) { return 1; }
+    return 3;
+}
+
 function through_for_post(Session $s, int $n): int
 {
     if ($s->isClosed()) { return 0; }
@@ -314,6 +389,14 @@ function through_nested_break_two(Session $s, array $xs): int
 }
 
 /** @param list<int> $xs */
+function through_try_break_finally(Session $s, array $xs): int
+{
+    if ($s->isClosed()) { return 0; }
+    foreach ($xs as $x) { try { if ($x === 1) { $s->close(); break; } } finally { echo 1; } }
+    return $s->isClosed() ? 1 : 2;
+}
+
+/** @param list<int> $xs */
 function through_break_in_switch(Session $s, array $xs): int
 {
     if ($s->isClosed()) { return 0; }
@@ -321,10 +404,38 @@ function through_break_in_switch(Session $s, array $xs): int
     return $s->isClosed() ? 1 : 2;
 }
 
+function through_nested_try_throw(Session $s, bool $x): int
+{
+    if ($s->isClosed()) { return 0; }
+    try { try { if ($x) { $s->close(); throw new LogicException('x'); } } catch (RuntimeException) { return 9; } } catch (LogicException) { return $s->isClosed() ? 1 : 2; }
+    return 3;
+}
+
+function through_return_then_finally(Session $s, bool $x): int
+{
+    if ($s->isClosed()) { return 0; }
+    try { if ($x) { $s->close(); return 4; } } finally { if ($s->isClosed()) { echo 1; } }
+    return 3;
+}
+
 function through_do_while_condition(Session $s): int
 {
     if ($s->isClosed()) { return 0; }
     do { $s->close(); } while (!$s->isClosed());
+    return 3;
+}
+
+function through_call_in_leaving_branch(Session $s, bool $x): int
+{
+    if ($s->isClosed()) { return 0; }
+    try { if ($x) { return $s->exchange(); } } catch (RuntimeException) { return $s->isClosed() ? 1 : 2; }
+    return 3;
+}
+
+function through_match_arm_leaves(Session $s, int $x): int
+{
+    if ($s->isClosed()) { return 0; }
+    try { match ($x) { 1 => $s->exchange(), default => 0 }; } catch (RuntimeException) { return $s->isClosed() ? 1 : 2; }
     return 3;
 }
 
@@ -391,6 +502,43 @@ function through_reassign_break(Session $s, array $ts): int
     if ($s->isClosed()) { return 0; }
     foreach ($ts as $t) { if ($t !== $s) { $s = $t; break; } }
     if ($s->isClosed()) { return 1; }
+    return 3;
+}
+
+function through_reassign_throw(Session $s, Session $t, bool $x): int
+{
+    if ($s->isClosed()) { return 0; }
+    try { if ($x) { $s = $t; throw new LogicException('x'); } } catch (LogicException) { if ($s->isClosed()) { return 1; } }
+    return 3;
+}
+
+function through_reassign_finally(Session $s, Session $t): int
+{
+    if ($s->isClosed()) { return 0; }
+    try { echo 1; } finally { $s = $t; }
+    if ($s->isClosed()) { return 1; }
+    return 3;
+}
+
+function through_finally_after_return_branch(Session $s, bool $x): int
+{
+    if ($s->isClosed()) { return 0; }
+    try { if ($x) { $s->close(); return 5; } } finally { $s->close(); }
+    if ($s->isClosed()) { return 1; }
+    return 3;
+}
+
+function through_nested_finally(Session $s, bool $x): int
+{
+    if ($s->isClosed()) { return 0; }
+    try { try { echo 1; } finally { if ($x) { $s->close(); throw new LogicException('x'); } } } catch (LogicException) { if ($s->isClosed()) { return 1; } }
+    return 3;
+}
+
+function through_throw_in_catch(Session $s, bool $x): int
+{
+    if ($s->isClosed()) { return 0; }
+    try { try { if ($x) { throw new RuntimeException('x'); } } catch (RuntimeException) { $s->close(); throw new LogicException('x'); } } catch (LogicException) { if ($s->isClosed()) { return 1; } }
     return 3;
 }
 

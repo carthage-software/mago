@@ -196,6 +196,7 @@ where
         && artifacts.variable_definedness_targets().is_none()
         && block_context.finally_scope.is_none()
         && block_context.catch_scope.is_none()
+        && block_context.forget_logs.is_empty()
         && block_context.if_body_context.is_none()
         && block_context.logical_and_true_context.is_none()
         && block_context.logical_or_false_context.is_none()

@@ -70,6 +70,32 @@ function through_leaving_case(Box $box, int $number): Item
     return $box->get();
 }
 
+/** @throws RuntimeException */
+function through_leaving_arm(Box $box, int $number): Item
+{
+    if ($box->get() === null) { return new Item(); }
+    $result = match ($number) { 1 => $box->fail(), default => 2 };
+    echo $result;
+    return $box->get();
+}
+
+/** @throws RuntimeException */
+function through_leaving_ternary(Box $box, bool $flag): Item
+{
+    if ($box->get() === null) { return new Item(); }
+    $result = $flag ? $box->fail() : 2;
+    echo $result;
+    return $box->get();
+}
+
+/** @throws RuntimeException */
+function through_leaving_operand(Box $box, bool $flag): Item
+{
+    if ($box->get() === null) { return new Item(); }
+    $flag || $box->fail();
+    return $box->get();
+}
+
 /** @param list<int> $numbers */
 function through_quiet_loop(Box $box, array $numbers): Item
 {
@@ -94,6 +120,27 @@ function through_returning_loop(Box $box, array $numbers): Item
 {
     if ($box->get() === null) { return new Item(); }
     foreach ($numbers as $number) { if ($number === 1) { $box->reset(); return new Item(); } }
+    return $box->get();
+}
+
+function through_quiet_try(Box $box): Item
+{
+    if ($box->get() === null) { return new Item(); }
+    try { echo 1; } catch (RuntimeException) { echo 2; } finally { echo 3; }
+    return $box->get();
+}
+
+function through_leaving_try(Box $box, bool $flag): Item
+{
+    if ($box->get() === null) { return new Item(); }
+    try { if ($flag) { $box->reset(); return new Item(); } echo 1; } finally { echo 3; }
+    return $box->get();
+}
+
+function through_leaving_catch(Box $box): Item
+{
+    if ($box->get() === null) { return new Item(); }
+    try { echo 1; } catch (RuntimeException) { $box->reset(); return new Item(); }
     return $box->get();
 }
 
