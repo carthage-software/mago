@@ -150,6 +150,13 @@ where
     }
 
     let target_variable_id = get_block_expression_id(target_expression, context, block_context);
+    if block_context.flags.inside_try()
+        && matches!(target_expression, Expression::Access(_))
+        && let Some(target_variable_id) = target_variable_id
+    {
+        block_context.record_type_before_overwrite(context, target_variable_id, false);
+    }
+
     let mut existing_target_type = None;
     if let Some(target_variable_id) = &target_variable_id {
         block_context.conditionally_referenced_variable_ids.remove(target_variable_id);

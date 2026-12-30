@@ -4421,6 +4421,7 @@ test_case!(method_results_across_branches);
 test_case!(method_results_kept_across_branches);
 test_case!(member_narrowing_across_branches);
 test_case!(member_narrowing_kept_across_branches);
+test_case!(property_written_before_throw);
 test_case!(empty_generator_closure_yields_never);
 test_case!(array_write_casts_resource_and_drops_iterable_keys);
 test_case!(constructor_ending_in_never_call_leaves_before_end);

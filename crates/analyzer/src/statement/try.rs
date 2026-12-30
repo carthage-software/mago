@@ -346,6 +346,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                             context.codebase,
                             CombinerOptions::default(),
                         ),
+                        None if !is_plain_variable_id(variable_id.as_bytes()) => continue,
                         None => {
                             let mut possibly_undefined_type = (**thrown_type).clone();
                             possibly_undefined_type.set_possibly_undefined(true, Some(true));

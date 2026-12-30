@@ -61,11 +61,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Throw<'arena> {
             let mut catch_scope = scope.borrow_mut();
 
             for (variable, variable_type) in &block_context.locals {
-                if variable.as_bytes().iter().any(|byte| matches!(byte, b'[' | b'-' | b':')) {
-                    continue;
-                }
-
                 let resulting_type = match catch_scope.locals.get(variable) {
+                    Some(existing_type) if existing_type == variable_type => continue,
                     Some(existing_type) => Rc::new(combine_union_types(
                         existing_type.as_ref(),
                         variable_type.as_ref(),
