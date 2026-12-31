@@ -791,6 +791,38 @@ fn preserves_non_utf8_identifiers() {
 }
 
 #[test]
+fn nested_calls_with_a_closure_as_first_argument() {
+    const DEPTH: usize = 24;
+
+    let mut code = b"<?php\n\n".to_vec();
+    let mut expected = code.clone();
+    for level in 0..DEPTH {
+        code.extend_from_slice(b"f(function ($a) {\n");
+        expected.extend_from_slice("    ".repeat(level).as_bytes());
+        expected.extend_from_slice(b"f(function ($a) {\n");
+    }
+
+    code.extend_from_slice(b"echo 1;\n");
+    expected.extend_from_slice("    ".repeat(DEPTH).as_bytes());
+    expected.extend_from_slice(b"echo 1;\n");
+    for level in (0..DEPTH).rev() {
+        code.extend_from_slice(b"}, 300);\n");
+        expected.extend_from_slice("    ".repeat(level).as_bytes());
+        expected.extend_from_slice(b"}, 300);\n");
+    }
+
+    let format = move || {
+        let arena = LocalArena::new();
+        let formatter = Formatter::new(&arena, PHPVersion::PHP84, FormatSettings::default());
+        let output = formatter.format_code(Cow::Borrowed(b"code.php"), Cow::Owned(code)).unwrap();
+        assert_code_eq(&expected, output, "Formatted code does not match expected");
+    };
+
+    let thread = std::thread::Builder::new().stack_size(64 * 1024 * 1024).spawn(format).unwrap();
+    thread.join().unwrap();
+}
+
+#[test]
 #[cfg_attr(miri, ignore)]
 fn test_all_test_cases_are_ran() {
     let test_case_file = include_str!("mod.rs");

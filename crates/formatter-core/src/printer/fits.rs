@@ -117,6 +117,7 @@ impl<'arena, A: Arena> Printer<'arena, A> {
                 | Document::Array(contents) => {
                     stack.push(mode, contents);
                 }
+                Document::Shared(document) => stack.push(mode, std::slice::from_ref(document)),
                 Document::Group(group) => {
                     let group_break_mode = *group.break_mode.borrow();
                     if group_break_mode == BreakMode::Preserve && mode.is_flat() {

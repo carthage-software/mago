@@ -187,6 +187,7 @@ where
             check_array(&group.contents)
         }
         Document::IfBreak(d) => will_break(d.flat_content) || will_break(d.break_contents),
+        Document::Shared(document) => will_break(document),
         Document::Array(contents)
         | Document::Indent(contents)
         | Document::LineSuffix(contents)

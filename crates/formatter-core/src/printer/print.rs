@@ -42,6 +42,7 @@ impl<'arena, A: Arena> Printer<'arena, A> {
                             self.marks.push(Mark::new(*column, self.out.len(), self.position));
                         }
                         Document::Array(docs) => self.push_docs(indentation, mode, docs),
+                        Document::Shared(document) => self.commands.push(Command::new(indentation, mode, document)),
                         Document::Indent(docs) => self.push_docs(indentation.indented(), mode, docs),
                         Document::Align(align) => {
                             self.push_docs(Indentation::aligned(align.alignment), mode, &align.contents)
