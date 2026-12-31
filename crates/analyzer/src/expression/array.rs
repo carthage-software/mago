@@ -130,7 +130,8 @@ struct ArrayCreationInfo {
     known_non_list: bool,
     can_be_empty: bool,
     known_int_offset: bool,
-    unkeyed_minimum_count: usize,
+    unkeyed_known_elements: Vec<Vec<TAtomic>>,
+    unkeyed_carry_atomics: Vec<TAtomic>,
     unknown_key_values: Vec<(TUnion, TUnion)>,
     from_docblock: bool,
     spreads_key_template: bool,
@@ -139,13 +140,36 @@ struct ArrayCreationInfo {
 impl ArrayCreationInfo {
     /// Records an item whose integer key the literal cannot pin down.
     fn push_unkeyed_int(&mut self, value_type: &TUnion, optional: bool) {
-        self.known_int_offset = false;
         self.can_create_objectlike = false;
         self.item_key_atomic_types.push(TAtomic::Scalar(TScalar::int()));
         self.item_value_atomic_types.extend(value_type.types.iter().cloned());
-        if !optional {
-            self.unkeyed_minimum_count += 1;
+        if optional {
+            self.push_optional_unkeyed(value_type.types.iter().cloned());
+        } else {
+            self.push_guaranteed_unkeyed(value_type.types.iter().cloned());
         }
+    }
+
+    /// Records a guaranteed unkeyed item once the exact integer offset is no longer fixed.
+    fn push_guaranteed_unkeyed<I>(&mut self, atomics: I)
+    where
+        I: IntoIterator<Item = TAtomic>,
+    {
+        self.known_int_offset = false;
+        let item_atomics: Vec<TAtomic> = atomics.into_iter().collect();
+        let mut position_atomics = self.unkeyed_carry_atomics.clone();
+        position_atomics.extend(item_atomics.iter().cloned());
+        self.unkeyed_known_elements.push(position_atomics);
+        self.unkeyed_carry_atomics.extend(item_atomics);
+    }
+
+    /// Records a possibly-empty unkeyed spread or optional item that may shift later items right.
+    fn push_optional_unkeyed<I>(&mut self, atomics: I)
+    where
+        I: IntoIterator<Item = TAtomic>,
+    {
+        self.known_int_offset = false;
+        self.unkeyed_carry_atomics.extend(atomics);
     }
 }
 
@@ -192,7 +216,8 @@ where
         known_non_list: false,
         can_be_empty: true,
         known_int_offset: true,
-        unkeyed_minimum_count: 0,
+        unkeyed_known_elements: Vec::new(),
+        unkeyed_carry_atomics: Vec::new(),
         unknown_key_values: Vec::new(),
         from_docblock: false,
         spreads_key_template: false,
@@ -357,8 +382,6 @@ where
                         value_array_element.value,
                     )
                 } else {
-                    array_creation_info.unkeyed_minimum_count += 1;
-
                     (None, get_int(), true, value_array_element.value)
                 }
             }
@@ -378,6 +401,7 @@ where
                     );
                 } else {
                     array_creation_info.can_create_objectlike = false;
+                    array_creation_info.push_optional_unkeyed(std::iter::once(TAtomic::Mixed(TMixed::new())));
                     array_creation_info.item_key_atomic_types.push(TAtomic::Scalar(TScalar::ArrayKey));
                     array_creation_info.item_value_atomic_types.push(TAtomic::Mixed(TMixed::new()));
                 }
@@ -529,6 +553,10 @@ where
                         }
                     }
 
+                    if item_is_list_item {
+                        array_creation_info.push_guaranteed_unkeyed(value_type.types.iter().cloned());
+                    }
+
                     array_creation_info.can_create_objectlike = false;
                     array_creation_info.unknown_key_values.push((key_type.clone(), value_type.clone()));
                     array_creation_info.item_key_atomic_types.extend(key_type.types.into_owned());
@@ -539,6 +567,10 @@ where
                 if let Some(item_key_value) = item_key_value {
                     array_creation_info.property_types.insert(item_key_value, (false, get_mixed()));
                 } else {
+                    if item_is_list_item {
+                        array_creation_info.push_guaranteed_unkeyed(std::iter::once(TAtomic::Mixed(TMixed::new())));
+                    }
+
                     array_creation_info.can_create_objectlike = false;
                     array_creation_info.item_key_atomic_types.extend(key_type.types.into_owned());
                     array_creation_info.item_value_atomic_types.push(TAtomic::Mixed(TMixed::new()));
@@ -678,10 +710,21 @@ where
         )))
     };
 
-    let unkeyed_minimum_count = array_creation_info.unkeyed_minimum_count;
-    let with_unkeyed_minimum = |mut elements: BTreeMap<usize, (bool, TUnion)>, element_type: &TUnion| {
+    let unkeyed_known_elements = array_creation_info.unkeyed_known_elements;
+    let has_unkeyed_known_elements = !unkeyed_known_elements.is_empty();
+    let combiner_options = context.settings.combiner_options();
+    let codebase = context.codebase;
+    let with_unkeyed_minimum = |mut elements: BTreeMap<usize, (bool, TUnion)>| {
         let known = elements.len();
-        elements.extend((known..known + unkeyed_minimum_count).map(|index| (index, (false, element_type.clone()))));
+        elements.extend(unkeyed_known_elements.into_iter().enumerate().map(|(offset, atomics)| {
+            let position_type = if atomics.is_empty() {
+                get_mixed()
+            } else {
+                TUnion::from_vec(combine(atomics, codebase, combiner_options))
+            };
+
+            (known + offset, (false, position_type))
+        }));
         elements
     };
 
@@ -698,7 +741,7 @@ where
 
             TUnion::from_vec(vec![TAtomic::Array(TArray::List(TList {
                 known_count: if array_creation_info.known_int_offset { Some(known_elements.len()) } else { None },
-                known_elements: Some(with_unkeyed_minimum(known_elements, &element_type).into()),
+                known_elements: Some(with_unkeyed_minimum(known_elements).into()),
                 element_type: Arc::new(element_type),
                 non_empty: true,
             }))])
@@ -725,8 +768,7 @@ where
         let element_type = item_value_type.unwrap_or_else(get_mixed);
 
         TUnion::from_vec(vec![TAtomic::Array(TArray::List(TList {
-            known_elements: (unkeyed_minimum_count > 0)
-                .then(|| with_unkeyed_minimum(BTreeMap::new(), &element_type).into()),
+            known_elements: has_unkeyed_known_elements.then(|| with_unkeyed_minimum(BTreeMap::new()).into()),
             element_type: Arc::new(element_type),
             known_count: None,
             non_empty: !array_creation_info.can_be_empty,
@@ -930,20 +972,6 @@ fn handle_variadic_array_element<'arena, A>(
     let mut all_non_empty = true;
     array_creation_info.from_docblock |= variadic_array_element_type.from_docblock();
 
-    if let [TAtomic::Array(spread)] = variadic_array_element_type.types.as_ref()
-        && spread.is_non_empty()
-        && !match spread {
-            TArray::List(list) => {
-                list.known_elements.as_ref().is_some_and(|elements| elements.values().any(|(optional, _)| !optional))
-            }
-            TArray::Keyed(keyed) => {
-                keyed.known_items.as_ref().is_some_and(|items| items.values().any(|(optional, _)| !optional))
-            }
-        }
-    {
-        array_creation_info.unkeyed_minimum_count += 1;
-    }
-
     let merged_members =
         merge_spread_members(variadic_array_element_type, context.codebase, context.settings.combiner_options());
     let variadic_array_element_type = merged_members.as_ref().unwrap_or(variadic_array_element_type);
@@ -971,7 +999,18 @@ fn handle_variadic_array_element<'arena, A>(
                     array_creation_info.spreads_key_template |= keyed_data.get_key_template().is_some();
                     specialized = keyed_data.specialize(None, context.codebase);
                     let keyed_data = specialized.as_ref();
+                    let has_required_known_item = keyed_data
+                        .known_items
+                        .as_ref()
+                        .is_some_and(|items| items.values().any(|(optional, _)| !optional));
+                    let rest_has_int_keys = keyed_data.parameters.as_ref().is_some_and(|(key_type, _)| {
+                        key_type.has_int() || key_type.has_array_key() || key_type.is_mixed()
+                    });
                     if let Some(known_items) = &keyed_data.known_items {
+                        if rest_has_int_keys && let Some((_, parameter_value)) = &keyed_data.parameters {
+                            array_creation_info.push_optional_unkeyed(parameter_value.types.iter().cloned());
+                        }
+
                         let mut int_values =
                             known_items.iter().filter(|(key, _)| key.is_integer()).map(|(_, (_, value))| value);
                         let unordered_int_value = match (int_values.next(), int_values.next()) {
@@ -993,10 +1032,6 @@ fn handle_variadic_array_element<'arena, A>(
                             )),
                             _ => None,
                         };
-
-                        let rest_has_int_keys = keyed_data.parameters.as_ref().is_some_and(|(key_type, _)| {
-                            key_type.has_int() || key_type.has_array_key() || key_type.is_mixed()
-                        });
 
                         for (key, (possibly_undefined, value_type)) in known_items.iter() {
                             let possibly_undefined = &(*possibly_undefined || is_alternative);
@@ -1092,8 +1127,12 @@ fn handle_variadic_array_element<'arena, A>(
                             rest_int_start = array_creation_info.int_offset.saturating_add(1);
                         }
 
-                        if parameter_key.has_int() || parameter_key.has_array_key() || parameter_key.is_mixed() {
-                            array_creation_info.known_int_offset = false;
+                        if rest_has_int_keys {
+                            if !is_alternative && keyed_data.non_empty && !has_required_known_item {
+                                array_creation_info.push_guaranteed_unkeyed(parameter_value.types.iter().cloned());
+                            } else {
+                                array_creation_info.push_optional_unkeyed(parameter_value.types.iter().cloned());
+                            }
                         }
 
                         let key_bound = TUnion::from_vec(
@@ -1146,6 +1185,11 @@ fn handle_variadic_array_element<'arena, A>(
                     }
                 }
                 TArray::List(list_data) => {
+                    let has_required_known_element = list_data
+                        .known_elements
+                        .as_ref()
+                        .is_some_and(|elements| elements.values().any(|(optional, _)| !optional));
+
                     if let Some(known_elements) = &list_data.known_elements {
                         for (possibly_undefined, value_type) in known_elements.values() {
                             let possibly_undefined = &(*possibly_undefined || is_alternative);
@@ -1172,7 +1216,14 @@ fn handle_variadic_array_element<'arena, A>(
                     }
 
                     if list_data.known_count.is_none() {
-                        array_creation_info.known_int_offset = false;
+                        let element_type = list_data.get_element_type();
+                        if !is_alternative && list_data.non_empty && !has_required_known_element {
+                            array_creation_info.push_guaranteed_unkeyed(element_type.types.iter().cloned());
+                        } else if !element_type.is_never() {
+                            array_creation_info.push_optional_unkeyed(element_type.types.iter().cloned());
+                        } else {
+                            array_creation_info.known_int_offset = false;
+                        }
                     }
 
                     if !list_data.non_empty {
@@ -1188,7 +1239,7 @@ fn handle_variadic_array_element<'arena, A>(
                 let Some((iterable_key, iterable_value)) = get_iterable_parameters(atomic, context.codebase) else {
                     array_creation_info.can_create_objectlike = false;
                     array_creation_info.is_list = false;
-                    array_creation_info.known_int_offset = false;
+                    array_creation_info.push_optional_unkeyed(std::iter::once(TAtomic::Mixed(TMixed::new())));
                     array_creation_info.item_key_atomic_types.push(TAtomic::Scalar(TScalar::ArrayKey));
                     array_creation_info.item_value_atomic_types.push(TAtomic::Mixed(TMixed::new()));
 
@@ -1220,7 +1271,7 @@ fn handle_variadic_array_element<'arena, A>(
                     rest_int_start = array_creation_info.int_offset.saturating_add(1);
                 }
 
-                array_creation_info.known_int_offset = false;
+                array_creation_info.push_optional_unkeyed(iterable_value.types.iter().cloned());
 
                 (Some(Cow::Owned(iterable_key)), Cow::Owned(iterable_value))
             }
