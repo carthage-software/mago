@@ -264,9 +264,20 @@ pub fn inherit_method_docblocks(
 ) {
     let thrown_contracts =
         collect_method_work(codebase, safe_symbols, dirty_classes, parallel, collect_merged_thrown_contracts);
-    for (method_id, thrown_type) in thrown_contracts {
-        if let Some(method) = codebase.function_likes.get_mut(&method_id) {
-            method.thrown_types = vec![thrown_type];
+    for (class_name, member_name, hook_name, thrown_type) in thrown_contracts {
+        let thrown_types = if let Some(hook_name) = hook_name {
+            codebase
+                .class_likes
+                .get_mut(&class_name)
+                .and_then(|class| class.properties.get_mut(&member_name))
+                .and_then(|property| property.hooks.get_mut(&hook_name))
+                .map(|hook| &mut hook.thrown_types)
+        } else {
+            codebase.function_likes.get_mut(&(class_name, member_name)).map(|method| &mut method.thrown_types)
+        };
+
+        if let Some(thrown_types) = thrown_types {
+            *thrown_types = vec![thrown_type];
         }
     }
 
@@ -326,73 +337,106 @@ fn collect_merged_thrown_contracts(
     class_name: Word,
     class_metadata: &crate::metadata::class_like::ClassLikeMetadata,
     codebase: &CodebaseMetadata,
-    work: &mut Vec<((Word, Word), TypeMetadata)>,
+    work: &mut Vec<(Word, Word, Option<Word>, TypeMetadata)>,
 ) {
     for (method_name, method_ids) in &class_metadata.overridden_method_ids {
         if method_ids.len() < 2
             || codebase
                 .function_likes
                 .get(&(class_name, *method_name))
-                .is_none_or(|method| own_thrown_types(method).next().is_some())
+                .is_none_or(|method| has_own_thrown_types(&method.thrown_types))
         {
             continue;
         }
 
-        let documented: Vec<(Word, &Box<FunctionLikeMetadata>)> = method_ids
-            .iter()
-            .filter(|(parent, _)| **parent != class_name)
-            .filter_map(|(parent, method_id)| {
-                let method = codebase.function_likes.get(&(method_id.get_class_name(), method_id.get_method_name()))?;
+        let inherited = method_ids.iter().filter(|(parent, _)| **parent != class_name).filter_map(|(parent, id)| {
+            let method = codebase.function_likes.get(&(id.get_class_name(), id.get_method_name()))?;
 
-                own_thrown_types(method).next().is_some().then_some((*parent, method))
-            })
-            .collect();
+            Some((*parent, method.thrown_types.as_slice()))
+        });
 
-        if documented.len() < 2 {
+        if let Some(merged) = merge_thrown_contracts(codebase, class_metadata, inherited) {
+            work.push((class_name, *method_name, None, merged));
+        }
+    }
+
+    for (property_name, parents) in &class_metadata.overridden_property_ids {
+        if parents.len() < 2 {
             continue;
         }
 
-        let contracts: Option<Vec<TypeMetadata>> = documented
-            .iter()
-            .filter(|(parent, _)| {
-                !documented
-                    .iter()
-                    .any(|(other, _)| other != parent && codebase.is_instance_of(other.as_bytes(), parent.as_bytes()))
-            })
-            .map(|(parent, method)| merge_own_thrown_types(codebase, class_metadata, *parent, method))
-            .collect();
-
-        let Some(mut merged) = contracts.filter(|contracts| contracts.len() > 1).and_then(|contracts| {
-            contracts.into_iter().reduce(|mut merged, contract| {
-                merged.type_union =
-                    intersect_union_types(&merged.type_union, &contract.type_union, codebase).unwrap_or_else(get_never);
-                merged
-            })
-        }) else {
+        let Some(property) = class_metadata.properties.get(property_name) else {
             continue;
         };
 
-        if merged.type_union.is_never() {
-            merged.type_union = get_void();
-        }
+        for (hook_name, hook) in &property.hooks {
+            if has_own_thrown_types(&hook.thrown_types) {
+                continue;
+            }
 
-        work.push(((class_name, *method_name), merged));
+            let inherited = parents.iter().filter(|parent| **parent != class_name).filter_map(|parent| {
+                let hook = codebase.class_likes.get(parent)?.properties.get(property_name)?.hooks.get(hook_name)?;
+
+                Some((*parent, hook.thrown_types.as_slice()))
+            });
+
+            if let Some(merged) = merge_thrown_contracts(codebase, class_metadata, inherited) {
+                work.push((class_name, *property_name, Some(*hook_name), merged));
+            }
+        }
     }
 }
 
-fn own_thrown_types(method: &FunctionLikeMetadata) -> impl Iterator<Item = &TypeMetadata> {
-    method.thrown_types.iter().filter(|thrown_type| !thrown_type.inferred)
+fn has_own_thrown_types(thrown_types: &[TypeMetadata]) -> bool {
+    thrown_types.iter().any(|thrown_type| !thrown_type.inferred)
+}
+
+fn merge_thrown_contracts<'meta>(
+    codebase: &CodebaseMetadata,
+    class_metadata: &crate::metadata::class_like::ClassLikeMetadata,
+    inherited: impl Iterator<Item = (Word, &'meta [TypeMetadata])>,
+) -> Option<TypeMetadata> {
+    let documented: Vec<_> = inherited.filter(|(_, thrown_types)| has_own_thrown_types(thrown_types)).collect();
+    if documented.len() < 2 {
+        return None;
+    }
+
+    let contracts: Option<Vec<TypeMetadata>> = documented
+        .iter()
+        .filter(|(parent, _)| {
+            !documented
+                .iter()
+                .any(|(other, _)| other != parent && codebase.is_instance_of(other.as_bytes(), parent.as_bytes()))
+        })
+        .map(|(parent, thrown_types)| merge_own_thrown_types(codebase, class_metadata, *parent, thrown_types))
+        .collect();
+
+    let mut merged =
+        contracts.filter(|contracts| contracts.len() > 1)?.into_iter().reduce(|mut merged, contract| {
+            merged.type_union =
+                intersect_union_types(&merged.type_union, &contract.type_union, codebase).unwrap_or_else(get_never);
+            merged
+        })?;
+
+    if merged.type_union.is_never() {
+        merged.type_union = get_void();
+    }
+
+    Some(merged)
 }
 
 fn merge_own_thrown_types(
     codebase: &CodebaseMetadata,
     class_metadata: &crate::metadata::class_like::ClassLikeMetadata,
     parent: Word,
-    method: &FunctionLikeMetadata,
+    thrown_types: &[TypeMetadata],
 ) -> Option<TypeMetadata> {
     let template_result = class_template_result(class_metadata, parent);
+    let mut span = None;
     let mut atomics = Vec::new();
-    for thrown_type in own_thrown_types(method) {
+    for thrown_type in thrown_types.iter().filter(|thrown_type| !thrown_type.inferred) {
+        span.get_or_insert(thrown_type.span);
+
         let mut type_union = localize(&thrown_type.type_union, template_result.as_ref(), codebase).into_owned();
         if type_union.has_template_types() {
             return None;
@@ -419,12 +463,7 @@ fn merge_own_thrown_types(
         TUnion::from_vec(combiner::combine(atomics, codebase, CombinerOptions::default()))
     };
 
-    own_thrown_types(method).next().map(|first| TypeMetadata {
-        type_union,
-        span: first.span,
-        from_docblock: true,
-        inferred: true,
-    })
+    Some(TypeMetadata { type_union, span: span?, from_docblock: true, inferred: true })
 }
 
 fn collect_parallel_inheritance_work<T>(

@@ -422,6 +422,10 @@ impl ClassLikeMetadata {
         self.mixins.truncate(declared_mixins);
         self.properties
             .retain(|name, _| self.declaring_property_ids.get(name).is_none_or(|declaring| *declaring == self.name));
+        for hook in self.properties.values_mut().flat_map(|property| property.hooks.values_mut()) {
+            hook.thrown_types.retain(|thrown| !thrown.inferred);
+        }
+
         self.inheritable_method_ids.retain(|_, method| method.get_class_name() == self.name);
         self.inheritable_property_ids.clear();
         self.inheritable_property_ids.extend(

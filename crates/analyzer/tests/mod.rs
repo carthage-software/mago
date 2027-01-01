@@ -5023,6 +5023,7 @@ test_case!(issue_3274);
 test_case!(fractional_bound_of_float);
 test_case!(throws_of_every_overridden_method);
 test_case!(hook_throws_an_intersection);
+test_case!(throws_of_every_overridden_hook);
 test_case!(spread_keeps_possible_string_keys);
 test_case!(preg_match_is_pure, {
     let mut settings = crate::framework::default_test_settings();
