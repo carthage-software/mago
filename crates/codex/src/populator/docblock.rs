@@ -28,12 +28,16 @@ use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::callable::TCallable;
 use crate::ttype::atomic::generic::TGenericParameter;
 use crate::ttype::atomic::object::TObject;
+use crate::ttype::combiner;
+use crate::ttype::combiner::CombinerOptions;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
 use crate::ttype::expander;
 use crate::ttype::expander::StaticClassType;
 use crate::ttype::expander::TypeExpansionOptions;
 use crate::ttype::get_arraykey;
+use crate::ttype::get_never;
+use crate::ttype::get_void;
 use crate::ttype::intersect_union_types;
 use crate::ttype::template::TemplateResult;
 use crate::ttype::template::inferred_type_replacer;
@@ -258,7 +262,31 @@ pub fn inherit_method_docblocks(
     dirty_classes: Option<&WordSet>,
     parallel: bool,
 ) {
-    let mut inheritance_work: Vec<(usize, Word, Word, Word, Word)> = Vec::new();
+    let thrown_contracts =
+        collect_method_work(codebase, safe_symbols, dirty_classes, parallel, collect_merged_thrown_contracts);
+    for (method_id, thrown_type) in thrown_contracts {
+        if let Some(method) = codebase.function_likes.get_mut(&method_id) {
+            method.thrown_types = vec![thrown_type];
+        }
+    }
+
+    let inheritance_work =
+        collect_method_work(codebase, safe_symbols, dirty_classes, parallel, collect_inheritance_work);
+
+    apply_inheritance_work(codebase, inheritance_work, parallel);
+}
+
+fn collect_method_work<T>(
+    codebase: &CodebaseMetadata,
+    safe_symbols: &WordSet,
+    dirty_classes: Option<&WordSet>,
+    parallel: bool,
+    collect: impl Fn(Word, &crate::metadata::class_like::ClassLikeMetadata, &CodebaseMetadata, &mut Vec<T>) + Sync,
+) -> Vec<T>
+where
+    T: Send,
+{
+    let mut work = Vec::new();
 
     // When dirty_classes is provided, expand to include descendants,
     // then use targeted lookups instead of iterating all class_likes.
@@ -275,23 +303,128 @@ pub fn inherit_method_docblocks(
                 continue;
             }
             if let Some(class_metadata) = codebase.class_likes.get(class_name) {
-                collect_inheritance_work(*class_name, class_metadata, codebase, &mut inheritance_work);
+                collect(*class_name, class_metadata, codebase, &mut work);
             }
         }
     } else if parallel && codebase.class_likes.len() >= 1024 && rayon::current_num_threads() > 1 {
-        inheritance_work = collect_parallel_inheritance_work(codebase, safe_symbols, |name, metadata, work| {
-            collect_inheritance_work(name, metadata, codebase, work);
+        work = collect_parallel_inheritance_work(codebase, safe_symbols, |name, metadata, work| {
+            collect(name, metadata, codebase, work);
         });
     } else {
         for (class_name, class_metadata) in &codebase.class_likes {
             if !safe_symbols.is_empty() && safe_symbols.contains(class_name) {
                 continue;
             }
-            collect_inheritance_work(*class_name, class_metadata, codebase, &mut inheritance_work);
+            collect(*class_name, class_metadata, codebase, &mut work);
         }
     }
 
-    apply_inheritance_work(codebase, inheritance_work, parallel);
+    work
+}
+
+fn collect_merged_thrown_contracts(
+    class_name: Word,
+    class_metadata: &crate::metadata::class_like::ClassLikeMetadata,
+    codebase: &CodebaseMetadata,
+    work: &mut Vec<((Word, Word), TypeMetadata)>,
+) {
+    for (method_name, method_ids) in &class_metadata.overridden_method_ids {
+        if method_ids.len() < 2
+            || codebase
+                .function_likes
+                .get(&(class_name, *method_name))
+                .is_none_or(|method| own_thrown_types(method).next().is_some())
+        {
+            continue;
+        }
+
+        let documented: Vec<(Word, &Box<FunctionLikeMetadata>)> = method_ids
+            .iter()
+            .filter(|(parent, _)| **parent != class_name)
+            .filter_map(|(parent, method_id)| {
+                let method = codebase.function_likes.get(&(method_id.get_class_name(), method_id.get_method_name()))?;
+
+                own_thrown_types(method).next().is_some().then_some((*parent, method))
+            })
+            .collect();
+
+        if documented.len() < 2 {
+            continue;
+        }
+
+        let contracts: Option<Vec<TypeMetadata>> = documented
+            .iter()
+            .filter(|(parent, _)| {
+                !documented
+                    .iter()
+                    .any(|(other, _)| other != parent && codebase.is_instance_of(other.as_bytes(), parent.as_bytes()))
+            })
+            .map(|(parent, method)| merge_own_thrown_types(codebase, class_metadata, *parent, method))
+            .collect();
+
+        let Some(mut merged) = contracts.filter(|contracts| contracts.len() > 1).and_then(|contracts| {
+            contracts.into_iter().reduce(|mut merged, contract| {
+                merged.type_union =
+                    intersect_union_types(&merged.type_union, &contract.type_union, codebase).unwrap_or_else(get_never);
+                merged
+            })
+        }) else {
+            continue;
+        };
+
+        if merged.type_union.is_never() {
+            merged.type_union = get_void();
+        }
+
+        work.push(((class_name, *method_name), merged));
+    }
+}
+
+fn own_thrown_types(method: &FunctionLikeMetadata) -> impl Iterator<Item = &TypeMetadata> {
+    method.thrown_types.iter().filter(|thrown_type| !thrown_type.inferred)
+}
+
+fn merge_own_thrown_types(
+    codebase: &CodebaseMetadata,
+    class_metadata: &crate::metadata::class_like::ClassLikeMetadata,
+    parent: Word,
+    method: &FunctionLikeMetadata,
+) -> Option<TypeMetadata> {
+    let template_result = class_template_result(class_metadata, parent);
+    let mut atomics = Vec::new();
+    for thrown_type in own_thrown_types(method) {
+        let mut type_union = localize(&thrown_type.type_union, template_result.as_ref(), codebase).into_owned();
+        if type_union.has_template_types() {
+            return None;
+        }
+
+        if type_union.is_expandable() {
+            expander::expand_union(
+                codebase,
+                &mut type_union,
+                &TypeExpansionOptions {
+                    self_class: Some(parent),
+                    static_class_type: StaticClassType::Name(class_metadata.name),
+                    ..TypeExpansionOptions::default()
+                },
+            );
+        }
+
+        atomics.extend(type_union.types.into_owned().into_iter().filter(|atomic| !atomic.is_void()));
+    }
+
+    let type_union = if atomics.is_empty() {
+        get_never()
+    } else {
+        TUnion::from_vec(combiner::combine(atomics, codebase, CombinerOptions::default()))
+    };
+
+    own_thrown_types(method).next().map(|first| TypeMetadata {
+        type_union,
+        span: first.span,
+        from_docblock: true,
+        inferred: true,
+    })
 }
 
 fn collect_parallel_inheritance_work<T>(
@@ -454,25 +587,25 @@ fn has_docblock_types(method: &FunctionLikeMetadata) -> bool {
         .any(|metadata| metadata.from_docblock)
 }
 
+fn class_template_result(
+    class_metadata: &crate::metadata::class_like::ClassLikeMetadata,
+    owner: Word,
+) -> Option<TemplateResult> {
+    let parameters = class_metadata.template_extended_parameters.get(&owner).filter(|types| !types.is_empty())?;
+    let mut result = TemplateResult::default();
+    for (name, concrete_type) in parameters {
+        result.add_lower_bound(*name, GenericParent::ClassLike(owner), concrete_type.clone());
+    }
+
+    Some(result)
+}
+
 fn documents_same_signature(
     codebase: &CodebaseMetadata,
     class_metadata: &crate::metadata::class_like::ClassLikeMetadata,
     (first_class, first): (Word, &FunctionLikeMetadata),
     (second_class, second): (Word, &FunctionLikeMetadata),
 ) -> bool {
-    let template_result = |owner: Word| {
-        class_metadata.template_extended_parameters.get(&owner).filter(|parameters| !parameters.is_empty()).map(
-            |parameters| {
-                let mut result = TemplateResult::default();
-                for (name, concrete_type) in parameters {
-                    result.add_lower_bound(*name, GenericParent::ClassLike(owner), concrete_type.clone());
-                }
-
-                result
-            },
-        )
-    };
-
     let expand = |mut union: TUnion| {
         let static_class_type = StaticClassType::Name(class_metadata.name);
         expander::expand_union(
@@ -484,8 +617,8 @@ fn documents_same_signature(
         union
     };
 
-    let first_result = template_result(first_class);
-    let second_result = template_result(second_class);
+    let first_result = class_template_result(class_metadata, first_class);
+    let second_result = class_template_result(class_metadata, second_class);
     let same = |first_type: Option<&TypeMetadata>, second_type: Option<&TypeMetadata>| match (first_type, second_type) {
         (Some(first_type), Some(second_type)) => {
             let first_type = localize(&first_type.type_union, first_result.as_ref(), codebase);
