@@ -5025,6 +5025,7 @@ test_case!(throws_of_every_overridden_method);
 test_case!(hook_throws_an_intersection);
 test_case!(throws_of_every_overridden_hook);
 test_case!(spread_keeps_possible_string_keys);
+test_case!(issue_3275);
 test_case!(preg_match_is_pure, {
     let mut settings = crate::framework::default_test_settings();
     settings.allow_side_effects_in_conditions = false;
