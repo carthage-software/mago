@@ -28,6 +28,7 @@ use Mago\Sdk\Analyzer\Type\TypeFlags;
 use Mago\Sdk\Exception\InvalidArgumentException;
 use Mago\Sdk\Internal\Analyzer\TypeCodec;
 
+use function array_values;
 use function count;
 use function implode;
 use function is_bool;
@@ -245,7 +246,7 @@ final class Type
         return new self(
             $payload,
             $description,
-            [new NamedObjectType($class, [...$parameters], null, false, false, null, false)],
+            [new NamedObjectType($class, array_values($parameters), null, false, false, null, false)],
             new TypeFlags(),
         );
     }
@@ -294,7 +295,7 @@ final class Type
 
     public static function fromAtomics(AtomicType $first, AtomicType ...$additional): self
     {
-        $atomicTypes = [$first, ...$additional];
+        $atomicTypes = [$first, ...array_values($additional)];
 
         return new self('', self::describeAtomics($atomicTypes), $atomicTypes, new TypeFlags());
     }
