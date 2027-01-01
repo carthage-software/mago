@@ -1240,7 +1240,7 @@ fn handle_variadic_array_element<'arena, A>(
             let is_array_key_key =
                 is_string_key || union_comparator::is_contained(context.codebase, &key_type, &get_arraykey());
 
-            if is_string_key {
+            if !union_comparator::is_contained(context.codebase, &key_type, &get_int()) {
                 array_creation_info.is_list = false;
             }
 

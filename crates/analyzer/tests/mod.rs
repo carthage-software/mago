@@ -5022,6 +5022,7 @@ test_case!(static_method_callable_binds_class_templates);
 test_case!(issue_3274);
 test_case!(fractional_bound_of_float);
 test_case!(throws_of_every_overridden_method);
+test_case!(spread_keeps_possible_string_keys);
 test_case!(preg_match_is_pure, {
     let mut settings = crate::framework::default_test_settings();
     settings.allow_side_effects_in_conditions = false;
