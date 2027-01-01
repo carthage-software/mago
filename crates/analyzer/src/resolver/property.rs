@@ -48,12 +48,15 @@ use crate::artifacts::editor::MemberReference;
 use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
+use crate::context::block::PossiblyThrownGenericException;
 use crate::error::AnalysisError;
 use crate::external::PropertyAccessKind;
 use crate::resolver::class_name::report_non_existent_class_like;
 use crate::resolver::method::collect_mixin_types;
 use crate::resolver::method::has_incomplete_hierarchy;
 use crate::resolver::selector::resolve_member_selector;
+use crate::utils::exception::get_throw_type_object_names;
+use crate::utils::exception::is_structural_throw_type;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::names::display_class_like_name;
 use crate::utils::symbol_existence::is_static_property_proven;
@@ -718,8 +721,21 @@ pub(crate) fn add_property_hook_thrown_exceptions(
     }
 
     for thrown_type in codebase.get_property_hook_thrown_types(declaring_class, prop_name, hook) {
-        for exception in thrown_type.type_union.types.iter().flat_map(TAtomic::get_all_object_names) {
-            block_context.possibly_thrown_exceptions.entry(exception).or_default().insert(span);
+        for atomic in thrown_type.type_union.types.iter() {
+            if !atomic.is_generic_parameter()
+                && is_structural_throw_type(atomic)
+                && atomic.extends_or_implements(codebase, b"Throwable")
+            {
+                block_context.possibly_thrown_generic_exceptions.insert(PossiblyThrownGenericException {
+                    object_names: get_throw_type_object_names(codebase, atomic),
+                    atomic_type: atomic.clone(),
+                    span,
+                });
+            } else {
+                for exception in atomic.get_all_object_names() {
+                    block_context.possibly_thrown_exceptions.entry(exception).or_default().insert(span);
+                }
+            }
         }
     }
 }
