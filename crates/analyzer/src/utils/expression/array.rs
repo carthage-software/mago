@@ -866,6 +866,14 @@ fn with_integer_string_keys(index_type: &TUnion) -> Cow<'_, TUnion> {
     integer_string_keys_as_int(index_type).map_or(Cow::Borrowed(index_type), Cow::Owned)
 }
 
+fn may_be_integer_string(atomic: &TAtomic) -> bool {
+    match atomic {
+        TAtomic::Scalar(TScalar::String(string)) => string.get_decimal_int().is_none(),
+        TAtomic::GenericParameter(parameter) => parameter.constraint.types.iter().any(may_be_integer_string),
+        _ => false,
+    }
+}
+
 fn is_key_type_reachable_by_index<A>(context: &Context<'_, '_, A>, key_type: &TUnion, index_type: &TUnion) -> bool
 where
     A: Arena,
@@ -1343,7 +1351,8 @@ where
     let expected_contained_by_index = !index_type_contained_by_expected
         && !key_parameter.is_never()
         && !can_throw_as_offset(index_type)
-        && is_key_type_reachable_by_index(context, &key_parameter, &without_late_static_class_strings(index_type));
+        && (key_parameter.has_int() && index_type.types.iter().any(may_be_integer_string)
+            || is_key_type_reachable_by_index(context, &key_parameter, &without_late_static_class_strings(index_type)));
 
     if index_type_contained_by_expected || expected_contained_by_index {
         *has_valid_expected_index = true;
