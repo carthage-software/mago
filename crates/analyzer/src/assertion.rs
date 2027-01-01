@@ -2191,6 +2191,15 @@ where
     vec![if_types]
 }
 
+fn may_be_nan(artifacts: &AnalysisArtifacts, expression: &Expression) -> bool {
+    artifacts.get_expression_type(expression).is_some_and(|expression_type| {
+        expression_type
+            .types
+            .iter()
+            .any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Float(TFloat::Float | TFloat::Nan))))
+    })
+}
+
 /// `NAN` fails `<`, `<=`, `>` and `>=`, so a float side bounded by an int literal is not `NAN` either. It goes in
 /// its own clause, so the negated branch reads "not below the bound, or `NAN`".
 fn add_not_nan_assertions<A>(
@@ -2201,12 +2210,7 @@ fn add_not_nan_assertions<A>(
     assertions: &mut [WordMap<AssertionSet>],
 ) {
     for side in [left, right] {
-        if !artifacts.get_expression_type(side).is_some_and(|side_type| {
-            side_type
-                .types
-                .iter()
-                .any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Float(TFloat::Float | TFloat::Nan))))
-        }) {
+        if !may_be_nan(artifacts, side) {
             continue;
         }
 
@@ -2390,6 +2394,8 @@ where
     if let (Some(left_var_id), Some(right_var_id)) = (left_id, right_id)
         && !left_integer.as_ref().is_some_and(TInteger::is_literal)
         && !right_integer.as_ref().is_some_and(TInteger::is_literal)
+        && !may_be_nan(artifacts, left)
+        && !may_be_nan(artifacts, right)
     {
         let relation = if matches!(operator, BinaryOperator::LessThanOrEqual(_)) {
             Assertion::IsLessThanOrEqualVariable(right_var_id)
@@ -2600,6 +2606,8 @@ where
     if let (Some(left_var_id), Some(right_var_id)) = (left_id, right_id)
         && !left_integer.as_ref().is_some_and(TInteger::is_literal)
         && !right_integer.as_ref().is_some_and(TInteger::is_literal)
+        && !may_be_nan(artifacts, left)
+        && !may_be_nan(artifacts, right)
     {
         let relation = if matches!(operator, BinaryOperator::GreaterThanOrEqual(_)) {
             Assertion::IsGreaterThanOrEqualVariable(right_var_id)
@@ -2902,7 +2910,8 @@ fn get_comparison_literal_operand<A>(
                     artifacts,
                     expression,
                     variable,
-                    variable_is_greater != or_equal,
+                    variable_is_greater,
+                    or_equal,
                     assertion_context.loop_condition,
                 )
             })
@@ -2920,7 +2929,8 @@ fn get_float_bound(
     artifacts: &AnalysisArtifacts,
     expression: &Expression,
     variable: &Expression,
-    round_down: bool,
+    variable_is_greater: bool,
+    or_equal: bool,
     loop_condition: bool,
 ) -> Option<TInteger> {
     let value = match unwrap_expression(expression) {
@@ -2943,7 +2953,7 @@ fn get_float_bound(
         return None;
     }
 
-    let bound = if round_down { value.floor() } else { value.ceil() };
+    let bound = if variable_is_greater != or_equal { value.floor() } else { value.ceil() };
     if bound != value
         && ((-1.0 < value && value < 0.0)
             || artifacts.get_expression_type(variable).is_none_or(|variable_type| {
@@ -2957,7 +2967,20 @@ fn get_float_bound(
     }
 
     let two_pow_63 = 2f64.powi(63);
-    (-two_pow_63..two_pow_63).contains(&bound).then_some(TInteger::Literal(bound as i64))
+    if !(-two_pow_63..two_pow_63).contains(&bound) {
+        return None;
+    }
+
+    let compares_as_int =
+        |atomic: &TAtomic| matches!(atomic, TAtomic::Scalar(TScalar::Integer(_) | TScalar::Bool(_)) | TAtomic::Null);
+
+    Some(if bound == value || artifacts.get_expression_type(variable)?.types.iter().all(compares_as_int) {
+        TInteger::Literal(bound as i64)
+    } else if variable_is_greater {
+        TInteger::From(bound as i64)
+    } else {
+        TInteger::To(bound as i64)
+    })
 }
 
 fn get_expression_integer_value(artifacts: &AnalysisArtifacts, expression: &Expression) -> Option<TInteger> {
