@@ -36,6 +36,8 @@ use mago_syntax::cst::Match;
 use mago_syntax::cst::MatchArm;
 use mago_syntax::cst::MatchDefaultArm;
 use mago_syntax::cst::MatchExpressionArm;
+use mago_syntax::cst::UnaryPrefix;
+use mago_syntax::cst::UnaryPrefixOperator;
 use mago_syntax::cst::Variable;
 use mago_word::Word;
 use mago_word::WordSet;
@@ -58,6 +60,7 @@ use crate::formula::get_formula;
 use crate::formula::negate_or_synthesize;
 use crate::reconciler::reconcile_keyed_types;
 use crate::resolver::function::get_builtin_get_class_or_gettype_call;
+use crate::utils::expression::expression_has_observable_side_effect;
 use crate::utils::expression::get_cleared_members;
 use crate::utils::expression::get_expression_id;
 use crate::utils::expression::get_literal_array_key;
@@ -354,12 +357,13 @@ where
         };
         let narrows_assignment_target =
             assignment_target.is_some_and(|target| self.assignment_target_holds_subject(target, &subject_type));
-        let subject_queries_type = get_builtin_get_class_or_gettype_call(
-            self.stmt.expression,
-            self.context.resolved_names,
-            self.context.codebase,
-        )
-        .is_some();
+        let subject_queries_type = matches!(unwrap_expression(self.stmt.expression), Expression::Call(_))
+            || get_builtin_get_class_or_gettype_call(
+                self.stmt.expression,
+                self.context.resolved_names,
+                self.context.codebase,
+            )
+            .is_some();
         // An arm of `match ($a['k'] ?? $d)` that its fallback cannot match reads `$a['k']`.
         let subject_is_coalesce = matches!(
             unwrap_expression(self.stmt.expression),
@@ -525,7 +529,11 @@ where
     fn get_condition_subject(&self) -> Option<(Word, &'ast Expression<'arena>)> {
         let subject = match unwrap_expression(self.stmt.expression) {
             Expression::Assignment(assignment) if matches!(assignment.lhs, Expression::Variable(_)) => assignment.lhs,
-            Expression::Assignment(_) => return None,
+            Expression::UnaryPrefix(UnaryPrefix {
+                operator: UnaryPrefixOperator::PreIncrement(_) | UnaryPrefixOperator::PreDecrement(_),
+                operand: operand @ Expression::Variable(_),
+            }) => operand,
+            expression if expression_has_observable_side_effect(expression) => return None,
             _ => self.stmt.expression,
         };
 
