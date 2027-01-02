@@ -1521,9 +1521,13 @@ where
                                 Annotation::primary(span)
                                     .with_message(format!("Key {array_key} does not exist."))
                             )
-                            .with_note(format!(
-                                "Attempting to access a non-existent {key_kind} key will raise a warning/notice at runtime."
-                            ))
+                            .with_note(if block_context.flags.inside_unset() {
+                                "Unsetting a key that does not exist has no effect.".to_string()
+                            } else {
+                                format!(
+                                    "Attempting to access a non-existent {key_kind} key will raise a warning/notice at runtime."
+                                )
+                            })
                             .with_help(
                                 format!(
                                     "Ensure the key {array_key} exists before accessing it, or use `isset()` or the null coalesce operator (`??`) to handle potential missing keys."
