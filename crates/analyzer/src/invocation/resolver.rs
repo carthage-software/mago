@@ -741,7 +741,7 @@ where
         );
 
         // `NAN` is identical to nothing, yet it is a float: a contained subject is never disjoint.
-        if subject_is_contained {
+        if subject_is_contained && !may_name_no_class(context, &subject, &target) {
             return if negated { otherwise_type.types.into_owned() } else { then_type.types.into_owned() };
         }
 
@@ -850,6 +850,17 @@ where
     }
 
     add_union_type(then_type, &otherwise_type, context.codebase, CombinerOptions::default()).types.into_owned()
+}
+
+fn may_name_no_class<A>(context: &Context<'_, '_, A>, subject: &TUnion, target: &TUnion) -> bool
+where
+    A: Arena,
+{
+    target.types.iter().all(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::ClassLikeString(_))))
+        && subject.types.iter().any(|atomic| {
+            matches!(atomic, TAtomic::Scalar(TScalar::String(string))
+                if string.get_known_literal_value().is_some_and(|name| !context.codebase.class_like_exists(name)))
+        })
 }
 
 /// A call that returns was given an argument its parameter accepts. Only a native type of arrays,
