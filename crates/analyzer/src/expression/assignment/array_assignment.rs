@@ -1603,15 +1603,20 @@ fn write_string_offset(string_type: TUnion, offset_type: Option<&TUnion>, value_
                 return TAtomic::Scalar(TScalar::String(TString::known_literal(word(&bytes))));
             }
 
+            let keeps_case = |has_case: fn(&TString) -> bool| {
+                value_type
+                    .types
+                    .iter()
+                    .all(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::String(value)) if has_case(value)))
+            };
+            let casing = match string.casing {
+                TStringCasing::Lowercase if keeps_case(TString::is_lowercase) => TStringCasing::Lowercase,
+                TStringCasing::Uppercase if keeps_case(TString::is_uppercase) => TStringCasing::Uppercase,
+                _ => TStringCasing::Unspecified,
+            };
+
             let literal = (string.literal.is_some() && value_is_literal).then_some(TStringLiteral::Unspecified);
-            TAtomic::Scalar(TScalar::String(TString::new(
-                literal,
-                false,
-                false,
-                true,
-                false,
-                TStringCasing::Unspecified,
-            )))
+            TAtomic::Scalar(TScalar::String(TString::new(literal, false, false, true, false, casing)))
         })
         .collect();
 
