@@ -5059,6 +5059,11 @@ test_case!(class_named_like_a_builtin_one);
 test_case!(arithmetic_on_a_string_gives_a_number);
 test_case!(isset_of_a_private_property);
 test_case!(shape_without_the_checked_key);
+test_case!(item_read_after_a_failed_check, {
+    let mut s = crate::framework::default_test_settings();
+    s.allow_possibly_undefined_array_keys = true;
+    s
+});
 test_case!(template_inside_an_intersection);
 test_case!(class_name_of_a_mixed_value);
 test_case!(enum_cases_have_no_order);

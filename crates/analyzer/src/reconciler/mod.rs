@@ -419,6 +419,7 @@ pub fn reconcile_keyed_types<'ctx, A>(
                         changed_var_ids,
                         &result_type,
                         context.codebase,
+                        false,
                         new_type_parts.iter().all(|part| part.iter().any(may_hold_for_null)),
                     );
                 }
@@ -440,6 +441,7 @@ pub fn reconcile_keyed_types<'ctx, A>(
                         changed_var_ids,
                         &entry_type,
                         context.codebase,
+                        true,
                         true,
                     ),
                     Some(None) => {}
@@ -790,6 +792,7 @@ fn adjust_array_type(
     result_type: &TUnion,
     codebase: &CodebaseMetadata,
     optional: bool,
+    null_passes: bool,
 ) {
     key_parts.pop();
     let Some(array_key) = key_parts.pop() else {
@@ -837,7 +840,7 @@ fn adjust_array_type(
                     && !result_type.possibly_undefined()
                     && known_items.as_ref().is_none_or(|known_items| !known_items.contains_key(&dictkey))
                 {
-                    if optional {
+                    if null_passes {
                         compatible_types.push(base_atomic_type);
                     }
 
@@ -904,7 +907,7 @@ fn adjust_array_type(
                 }));
             }
             _ => {
-                if optional
+                if null_passes
                     || base_atomic_type.is_object_type()
                     || base_atomic_type.is_string()
                     || base_atomic_type.is_generic_parameter()
@@ -930,6 +933,7 @@ fn adjust_array_type(
                 &wrap_atomic(base_atomic_type.clone()),
                 codebase,
                 optional,
+                null_passes,
             );
         }
 
@@ -1028,6 +1032,7 @@ fn adjust_array_type_for_missing_key(
                 changed_var_ids,
                 &wrap_atomic(base_atomic_type.clone()),
                 codebase,
+                preserve_null || base_possibly_undefined,
                 preserve_null || base_possibly_undefined,
             );
         }
