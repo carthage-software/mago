@@ -2180,13 +2180,15 @@ where
 
                         if !any_possible
                             && let Some(asserted_type) = &asserted_type
-                            && (can_expression_types_be_identical(
-                                context.codebase,
-                                asserted_type,
-                                &resolved_assertion_type,
-                                false,
-                                false,
-                            ) || generic_keyed_array_can_be_list(asserted_type, &resolved_assertion_type))
+                            && ([false, true].into_iter().any(|inside_assertion| {
+                                can_expression_types_be_identical(
+                                    context.codebase,
+                                    asserted_type,
+                                    &resolved_assertion_type,
+                                    inside_assertion,
+                                    false,
+                                )
+                            }) || generic_keyed_array_can_be_list(asserted_type, &resolved_assertion_type))
                         {
                             any_possible = true;
                         }

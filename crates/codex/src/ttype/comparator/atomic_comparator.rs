@@ -1293,8 +1293,9 @@ pub(crate) fn can_be_identical(
                 return true;
             };
 
-            let may_add_members =
-                class.flags.allows_dynamic_properties() || class.declaring_method_ids.contains_key(&word("__get"));
+            let may_add_members = class.flags.allows_dynamic_properties()
+                || class.declaring_method_ids.contains_key(&word("__get"))
+                || (inside_assertion && !class.flags.is_final());
 
             if shape.sealed
                 && class.declaring_property_ids.keys().any(|property_name| {
