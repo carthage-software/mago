@@ -5022,21 +5022,21 @@ function array_unshift(array &$array, mixed ...$values): int {}
  *       $replacement is non-empty-array<ReplacementKey, ReplacementValue> ? non-empty-list<InputValue|ReplacementValue> : list<InputValue|ReplacementValue>
  *     ) : (
  *       $replacement is non-empty-array<ReplacementKey, ReplacementValue> ? (
- *         non-empty-array<InputKey|non-negative-int, InputValue|ReplacementValue>
+ *         non-empty-array<(InputKey is int ? int<0, max> : InputKey)|int<0, max>, InputValue|ReplacementValue>
  *       ) : (
- *         array<InputKey, InputValue>
+ *         array<(InputKey is int ? int<0, max> : InputKey), InputValue>
  *       )
  *     )
  *   ) : (
  *     $replacement is list<never>|array{} ? (
- *       $array is array<int, InputValue> ? list<InputValue> : array<InputKey, InputValue>
+ *       $array is array<int, InputValue> ? list<InputValue> : array<(InputKey is int ? int<0, max> : InputKey), InputValue>
  *     ) : (
- *       $array is array<int, InputValue> ? non-empty-list<InputValue|ReplacementScalar> : non-empty-array<InputKey|int, InputValue|ReplacementScalar>
+ *       $array is array<int, InputValue> ? non-empty-list<InputValue|ReplacementScalar> : non-empty-array<(InputKey is int ? int<0, max> : InputKey)|int<0, max>, InputValue|ReplacementScalar>
  *     )
  *   )
  * ) $array
  *
- * @return ($array is array<int, InputValue> ? list<InputValue> : array<InputKey, InputValue>)
+ * @return ($array is array<int, InputValue> ? list<InputValue> : array<(InputKey is int ? int<0, max> : InputKey), InputValue>)
  *
  * @pure
  */
