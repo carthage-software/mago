@@ -385,6 +385,23 @@ fn distribute_intersections(
     Some(results)
 }
 
+fn replace_intersection_members(
+    members: &[TAtomic],
+    template_result: &TemplateResult,
+    codebase: &CodebaseMetadata,
+    polarity: Variance,
+) -> Vec<TAtomic> {
+    members
+        .iter()
+        .flat_map(|member| {
+            replace_with_polarity(&TUnion::from_atomic(member.clone()), template_result, codebase, polarity)
+                .types
+                .into_owned()
+        })
+        .filter(|member| !matches!(member, TAtomic::Mixed(_) | TAtomic::Object(TObject::Any)))
+        .collect()
+}
+
 fn replace_atomic(
     mut atomic: TAtomic,
     template_result: &TemplateResult,
@@ -438,12 +455,8 @@ fn replace_atomic(
             *value_type = replace_with_polarity(value_type, template_result, codebase, polarity);
 
             if let Some(intersection_types) = iterable.get_intersection_types_mut() {
-                let old_intersection_types = TUnion::from_vec(intersection_types.clone());
-
                 *intersection_types =
-                    replace_with_polarity(&old_intersection_types, template_result, codebase, polarity)
-                        .types
-                        .into_owned();
+                    replace_intersection_members(intersection_types, template_result, codebase, polarity);
             }
         }
         TAtomic::Reference(TReference::Symbol { parameters: Some(parameters), .. }) => {
@@ -507,12 +520,12 @@ fn replace_atomic(
             }
 
             if let Some(intersection_types) = named_object.get_intersection_types_mut() {
-                let old_intersection_types = TUnion::from_vec(intersection_types.clone());
-
                 *intersection_types =
-                    replace_with_polarity(&old_intersection_types, template_result, codebase, polarity)
-                        .types
-                        .into_owned();
+                    replace_intersection_members(intersection_types, template_result, codebase, polarity);
+
+                if intersection_types.is_empty() {
+                    named_object.intersection_types = None;
+                }
             }
         }
         TAtomic::Callable(TCallable::Signature(signature)) => {
