@@ -132,6 +132,14 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Static<'arena> {
                     .unwrap_or_else(|| Rc::new(if initial_value.is_some() { get_mixed() } else { get_null() })),
             };
 
+            let variable_type = if variable_type.possibly_undefined_from_try() {
+                let mut defined_type = Rc::unwrap_or_clone(variable_type);
+                defined_type.set_possibly_undefined(false, Some(false));
+                Rc::new(defined_type)
+            } else {
+                variable_type
+            };
+
             block_context.detach_reference(variable_name_atom);
             block_context.locals.insert(variable_name_atom, variable_type);
             block_context.assigned_variable_ids.insert(variable_name_atom, item.span().start.offset);

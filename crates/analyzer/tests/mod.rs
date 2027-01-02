@@ -5171,6 +5171,7 @@ test_case!(catch_of_an_exception_thrown_by_a_logical_operand, {
     settings.check_dead_catch = true;
     settings
 });
+test_case!(static_variable_declared_in_a_try);
 test_case!(callable_names_an_instance_method_before_php_8, {
     let mut settings = default_test_settings();
     settings.version = mago_php_version::PHPVersion::PHP74;
