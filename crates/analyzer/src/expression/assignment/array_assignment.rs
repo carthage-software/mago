@@ -64,6 +64,7 @@ use crate::utils::expected_type::infer_written_item_type;
 use crate::utils::expression::array::ArrayTarget;
 use crate::utils::expression::array::drop_ignored_parts;
 use crate::utils::expression::array::get_array_target_type_given_index;
+use crate::utils::expression::array::may_be_integer_string;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_index_id;
 use crate::utils::expression::get_root_expression_id;
@@ -892,6 +893,7 @@ where
         }
 
         let breaks_list = breaks_list(&key_type);
+        let may_be_int_key = key_type.types.iter().any(may_be_integer_string);
 
         for original_type in root_type.types.as_ref() {
             match original_type {
@@ -900,7 +902,20 @@ where
                         let known_items = list.known_elements.as_deref().map(|known_elements| {
                             known_elements
                                 .iter()
-                                .map(|(index, entry)| (ArrayKey::Integer(*index as i64), entry.clone()))
+                                .map(|(index, (optional, entry))| {
+                                    let entry = if may_be_int_key {
+                                        combine_union_types(
+                                            entry,
+                                            value_type,
+                                            context.codebase,
+                                            CombinerOptions::default(),
+                                        )
+                                    } else {
+                                        entry.clone()
+                                    };
+
+                                    (ArrayKey::Integer(*index as i64), (*optional, entry))
+                                })
                                 .collect::<BTreeMap<_, _>>()
                                 .into()
                         });
@@ -983,7 +998,9 @@ where
                                 }
 
                                 let item_key_type = TUnion::from_atomic(item_key.to_atomic());
-                                if union_comparator::can_be_identical(context.codebase, &item_key_type, &key_type) {
+                                if may_be_int_key && item_key.is_integer()
+                                    || union_comparator::can_be_identical(context.codebase, &item_key_type, &key_type)
+                                {
                                     *entry = combine_union_types(
                                         entry,
                                         value_type,

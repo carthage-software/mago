@@ -901,7 +901,7 @@ fn with_integer_string_keys(index_type: &TUnion) -> Cow<'_, TUnion> {
     integer_string_keys_as_int(index_type).map_or(Cow::Borrowed(index_type), Cow::Owned)
 }
 
-fn may_be_integer_string(atomic: &TAtomic) -> bool {
+pub(crate) fn may_be_integer_string(atomic: &TAtomic) -> bool {
     match atomic {
         TAtomic::Scalar(TScalar::String(string)) => string.get_decimal_int().is_none(),
         TAtomic::GenericParameter(parameter) => parameter.constraint.types.iter().any(may_be_integer_string),
