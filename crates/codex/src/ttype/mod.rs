@@ -1121,6 +1121,12 @@ fn combine_unequal_union_types_cow(
         || type_1.types.iter().any(TAtomic::is_falsable),
         || type_2.types.iter().any(TAtomic::is_falsable),
     );
+    let ignore_nullable_issues = keeps_ignore_flag(
+        flags_1.contains(UnionFlags::IGNORE_NULLABLE_ISSUES),
+        type_2.ignore_nullable_issues(),
+        || type_1.has_null(),
+        || type_2.has_null(),
+    );
     let mut combined_type = if type_1.is_never() || type_1.is_never_template() {
         type_2.clone()
     } else if type_2.is_never() || type_2.is_never_template() {
@@ -1171,6 +1177,10 @@ fn combine_unequal_union_types_cow(
 
     if ignore_falsable_issues {
         combined_type.set_ignore_falsable_issues(true);
+    }
+
+    if ignore_nullable_issues {
+        combined_type.set_ignore_nullable_issues(true);
     }
 
     if flags_1.contains(UnionFlags::FROM_DOCBLOCK) || type_2.from_docblock() {
