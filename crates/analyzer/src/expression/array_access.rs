@@ -28,7 +28,9 @@ use crate::expression::nullsafe::has_effects;
 use crate::expression::nullsafe::has_null_receiver;
 use crate::expression::nullsafe::is_short_circuited;
 use crate::expression::nullsafe::leave_nullsafe_operands;
+use crate::utils::expression::array::as_possibly_undefined;
 use crate::utils::expression::array::get_array_target_type_given_index;
+use crate::utils::expression::array::may_lack_checked_item;
 use crate::utils::expression::expression_has_observable_side_effect;
 use crate::utils::expression::expression_is_nullsafe;
 use crate::utils::expression::get_block_expression_id;
@@ -153,7 +155,15 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
         {
             let is_variable_key = memchr::memmem::find(keyed_array_var_id.as_bytes(), b"[$").is_some();
             if is_variable_key || !array_access_type.possibly_undefined() {
-                artifacts.set_rc_expression_type(self, Rc::clone(&array_access_type));
+                let is_unproven = !is_variable_key
+                    && index_type.get_single_array_key().is_some_and(|key| {
+                        artifacts
+                            .get_expression_type(self.array)
+                            .is_some_and(|container| may_lack_checked_item(container, &key))
+                    });
+                let array_access_type =
+                    if is_unproven { Rc::new(as_possibly_undefined(&array_access_type)) } else { array_access_type };
+                artifacts.set_rc_expression_type(self, array_access_type);
 
                 return Ok(());
             }

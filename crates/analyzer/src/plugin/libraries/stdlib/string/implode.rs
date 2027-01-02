@@ -2,6 +2,7 @@
 
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::get_non_empty_string;
 use mago_codex::ttype::union::TUnion;
 
@@ -51,12 +52,16 @@ impl FunctionReturnTypeProvider for ImplodeProvider {
                 .known_elements
                 .as_ref()?
                 .values()
-                .filter(|(optional, _)| !optional)
+                .filter(|piece| is_certain_item(piece))
                 .map(|(_, piece)| piece)
                 .collect(),
-            TArray::Keyed(keyed) => {
-                keyed.known_items.as_ref()?.values().filter(|(optional, _)| !optional).map(|(_, piece)| piece).collect()
-            }
+            TArray::Keyed(keyed) => keyed
+                .known_items
+                .as_ref()?
+                .values()
+                .filter(|piece| is_certain_item(piece))
+                .map(|(_, piece)| piece)
+                .collect(),
         };
 
         let is_non_empty = |piece: &TUnion| get_operand_strings(piece).iter().all(|string| string.is_non_empty());

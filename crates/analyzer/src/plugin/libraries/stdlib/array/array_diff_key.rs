@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::scalar::TScalar;
@@ -95,7 +96,7 @@ impl FunctionReturnTypeProvider for ArrayDiffKeyProvider {
                     true
                 });
 
-                remaining.non_empty = items.values().any(|(optional, _)| !optional);
+                remaining.non_empty = items.values().any(is_certain_item);
 
                 Some(TUnion::from_atomic(TAtomic::Array(TArray::Keyed(remaining))))
             }
@@ -107,12 +108,10 @@ impl FunctionReturnTypeProvider for ArrayDiffKeyProvider {
 fn surely_holds_key(array: &TArray, key: &ArrayKey) -> bool {
     match (array, key) {
         (TArray::Keyed(keyed), _) => {
-            keyed.known_items.as_ref().is_some_and(|items| items.get(key).is_some_and(|(optional, _)| !optional))
+            keyed.known_items.as_ref().is_some_and(|items| items.get(key).is_some_and(is_certain_item))
         }
         (TArray::List(list), ArrayKey::Integer(index)) => usize::try_from(*index).is_ok_and(|index| {
-            list.known_elements
-                .as_ref()
-                .is_some_and(|elements| elements.get(&index).is_some_and(|(optional, _)| !optional))
+            list.known_elements.as_ref().is_some_and(|elements| elements.get(&index).is_some_and(is_certain_item))
         }),
         _ => false,
     }

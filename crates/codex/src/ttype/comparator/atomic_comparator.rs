@@ -14,6 +14,7 @@ use crate::ttype::TType;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::alias::TAlias;
 use crate::ttype::atomic::array::TArray;
+use crate::ttype::atomic::array::is_certain_item;
 use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::array::list::TList;
 use crate::ttype::atomic::callable::TCallable;
@@ -1041,11 +1042,8 @@ pub(crate) fn can_be_identical(
         }
 
         if let Some(known_items) = &keyed_array.known_items {
-            for (key, (optional, _)) in known_items.iter() {
-                if *optional {
-                    continue;
-                }
-                if key.is_string() {
+            for (key, item) in known_items.iter() {
+                if key.is_string() && is_certain_item(item) {
                     return false;
                 }
             }
@@ -1527,7 +1525,7 @@ fn entry_can_match_parameters(
             inside_assertion,
             false,
         ),
-        None => entry.0,
+        None => !is_certain_item(entry),
     }
 }
 
@@ -1561,8 +1559,7 @@ fn is_surely_non_empty(array: &TArray) -> bool {
     match array {
         TArray::List(list) => list.non_empty,
         TArray::Keyed(keyed) => {
-            keyed.non_empty
-                || keyed.known_items.as_ref().is_some_and(|items| items.values().any(|(optional, _)| !optional))
+            keyed.non_empty || keyed.known_items.as_ref().is_some_and(|items| items.values().any(is_certain_item))
         }
     }
 }
@@ -1584,7 +1581,7 @@ fn list_values_can_match(codebase: &CodebaseMetadata, list: &TList, other: &TLis
     list.known_elements
         .iter()
         .flat_map(|elements| elements.values())
-        .all(|(optional, element_type)| *optional || can_match(element_type))
+        .all(|element| !is_certain_item(element) || can_match(&element.1))
         && (list.element_type.is_never() || can_match(&list.element_type))
 }
 
@@ -1681,18 +1678,18 @@ fn shared_items_can_be_identical(
 ) -> bool {
     let items_can_match = |array: &TKeyedArray, other: &TKeyedArray| {
         array.known_items.as_ref().is_none_or(|items| {
-            items.iter().all(|(key, (optional, item_type))| {
+            items.iter().all(|(key, item)| {
                 let other_type = match other.known_items.as_ref().and_then(|other_items| other_items.get(key)) {
-                    Some((other_optional, _)) if *optional && *other_optional => return true,
+                    Some(other_item) if !is_certain_item(item) && !is_certain_item(other_item) => return true,
                     Some((_, other_type)) => other_type,
-                    None if *optional => return true,
+                    None if !is_certain_item(item) => return true,
                     None => match &other.parameters {
                         Some((_, value_type)) => value_type,
                         None => return true,
                     },
                 };
 
-                union_comparator::can_expression_types_be_identical(codebase, item_type, other_type, true, false)
+                union_comparator::can_expression_types_be_identical(codebase, &item.1, other_type, true, false)
             })
         })
     };

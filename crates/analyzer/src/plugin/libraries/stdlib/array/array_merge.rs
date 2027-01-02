@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
@@ -183,20 +184,21 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
                                 .filter(|(key, _)| matches!(key, ArrayKey::Integer(_)))
                                 .map(|(_, item)| item)
                                 .collect();
-                            let unordered_int_value =
-                                (int_items.len() > 1 && int_items.iter().all(|(optional, _)| !optional)).then(|| {
-                                    int_items.iter().skip(1).fold(int_items[0].1.clone(), |combined, (_, value)| {
-                                        combine_union_types(&combined, value, codebase, CombinerOptions::default())
-                                    })
-                                });
+                            let unordered_int_value = (int_items.len() > 1
+                                && int_items.iter().all(|item| is_certain_item(item)))
+                            .then(|| {
+                                int_items.iter().skip(1).fold(int_items[0].1.clone(), |combined, (_, value)| {
+                                    combine_union_types(&combined, value, codebase, CombinerOptions::default())
+                                })
+                            });
                             let int_keys_have_offsets =
                                 keyed.parameters.as_ref().is_none_or(|(key_type, _)| !key_type.has_int())
                                     && (int_items.len() < 2 || unordered_int_value.is_some());
 
-                            for (key, (optional, value)) in items {
+                            for (key, item @ (optional, value)) in items {
                                 if let ArrayKey::Integer(_) = key {
                                     match next_int_key {
-                                        Some(index) if !optional && int_keys_have_offsets => {
+                                        Some(index) if is_certain_item(item) && int_keys_have_offsets => {
                                             merged_items.insert(
                                                 ArrayKey::Integer(index),
                                                 (false, unordered_int_value.as_ref().unwrap_or(value).clone()),
@@ -332,8 +334,7 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
 
                         next_int_key = match (next_int_key, list.known_elements.as_deref()) {
                             (Some(index), Some(known_elements))
-                                if list.element_type.is_never()
-                                    && known_elements.values().all(|(optional, _)| !optional) =>
+                                if list.element_type.is_never() && known_elements.values().all(is_certain_item) =>
                             {
                                 Some(index + known_elements.len() as i64)
                             }
@@ -350,10 +351,12 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
                         // element is only placed when nothing follows it.
                         let mut placed_every_element = true;
                         if let Some(known_elements) = list.known_elements.as_deref() {
-                            for (idx, (optional, element_type)) in known_elements {
+                            for (idx, element) in known_elements {
                                 match next_list_index {
-                                    Some(start) if !*optional || argument_index == last_argument_index => {
-                                        merged_list_elements.insert(start + idx, (*optional, element_type.clone()));
+                                    Some(start)
+                                        if is_certain_item(element) || argument_index == last_argument_index =>
+                                    {
+                                        merged_list_elements.insert(start + idx, element.clone());
                                     }
                                     _ => placed_every_element = false,
                                 }
@@ -367,7 +370,7 @@ impl FunctionReturnTypeProvider for ArrayMergeProvider {
 
                         next_list_index = match (next_list_index, list.known_elements.as_deref()) {
                             (Some(start), Some(known_elements))
-                                if is_list_closed && known_elements.values().all(|(optional, _)| !optional) =>
+                                if is_list_closed && known_elements.values().all(is_certain_item) =>
                             {
                                 Some(start + known_elements.len())
                             }

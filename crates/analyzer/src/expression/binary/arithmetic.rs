@@ -16,6 +16,7 @@ use mago_codex::operator_overloading::get_operation_handler;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
@@ -1294,33 +1295,26 @@ where
         {
             let left_elements = left_list.known_elements.as_deref().cloned().unwrap_or_default();
             let mut elements = left_elements.clone();
-            for (index, (right_optional, right_value)) in
-                right_list.known_elements.iter().flat_map(|elements| elements.iter())
-            {
+            for (index, right_element) in right_list.known_elements.iter().flat_map(|elements| elements.iter()) {
                 match left_elements.get(index) {
-                    Some((false, _)) => {}
-                    Some((true, left_value)) => {
-                        elements.insert(
-                            *index,
-                            (
-                                *right_optional,
-                                combine_union_types(
-                                    left_value,
-                                    right_value,
-                                    context.codebase,
-                                    context.settings.combiner_options(),
-                                ),
-                            ),
+                    Some(left_element) if is_certain_item(left_element) => {}
+                    Some(left_element) => {
+                        let value = combine_union_types(
+                            &left_element.1,
+                            &right_element.1,
+                            context.codebase,
+                            context.settings.combiner_options(),
                         );
+                        elements.insert(*index, item_or_fallback(left_element, right_element, value));
                     }
                     None => {
-                        elements.insert(*index, (*right_optional, right_value.clone()));
+                        elements.insert(*index, right_element.clone());
                     }
                 }
             }
 
             let mut list = TList::new(Arc::new(get_never()));
-            list.non_empty = elements.values().any(|(optional, _)| !optional);
+            list.non_empty = elements.values().any(is_certain_item);
             list.known_elements = (!elements.is_empty()).then(|| elements.into());
 
             return vec![TAtomic::Array(TArray::List(list))];
@@ -1373,23 +1367,19 @@ pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray, codeba
     let mut composed_known: BTreeMap<_, _> = BTreeMap::new();
 
     if let Some(left_known) = left_known {
-        for (key, (left_optional, left_value)) in left_known {
-            if !*left_optional {
-                composed_known.insert(*key, (false, left_value.clone()));
+        for (key, left_item @ (left_optional, left_value)) in left_known {
+            if is_certain_item(left_item) {
+                composed_known.insert(*key, left_item.clone());
                 continue;
             }
 
-            if let Some(right_known) = right_known
-                && let Some((right_optional, right_value)) = right_known.get(key)
-            {
-                let merged_value = left_value.clone();
+            if let Some(right_item) = right_known.and_then(|right_known| right_known.get(key)) {
                 let merged_value = mago_codex::ttype::combine_optional_union_types(
-                    Some(&merged_value),
-                    Some(right_value),
+                    Some(left_value),
+                    Some(&right_item.1),
                     &CodebaseMetadata::default(),
                 );
-                let new_optional = *left_optional && *right_optional;
-                composed_known.insert(*key, (new_optional, merged_value));
+                composed_known.insert(*key, item_or_fallback(left_item, right_item, merged_value));
                 continue;
             }
 
@@ -1401,12 +1391,12 @@ pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray, codeba
                         Some(right_value_type),
                         &CodebaseMetadata::default(),
                     );
-                    composed_known.insert(*key, (true, merged_value));
+                    composed_known.insert(*key, (*left_optional, merged_value));
                     continue;
                 }
             }
 
-            composed_known.insert(*key, (true, left_value.clone()));
+            composed_known.insert(*key, left_item.clone());
         }
     }
 
@@ -1448,8 +1438,7 @@ pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray, codeba
         (None, None) => None,
     };
 
-    let non_empty =
-        left.is_non_empty() || right.is_non_empty() || composed_known.values().any(|(optional, _)| !*optional);
+    let non_empty = left.is_non_empty() || right.is_non_empty() || composed_known.values().any(is_certain_item);
 
     TKeyedArray {
         known_items: Some(composed_known).filter(|m| !m.is_empty()).map(Into::into),
@@ -1461,6 +1450,13 @@ pub(crate) fn compose_keyed_plus(left: &TKeyedArray, right: &TKeyedArray, codeba
                 && left.known_items.as_deref().is_none_or(BTreeMap::is_empty)
                 && right.known_non_list),
     }
+}
+
+fn item_or_fallback(item: &(bool, TUnion), fallback: &(bool, TUnion), mut value: TUnion) -> (bool, TUnion) {
+    let optional = item.0 && fallback.0;
+    value.set_unproven_item(!optional && !is_certain_item(fallback));
+
+    (optional, value)
 }
 
 fn key_could_be_in_param(key: &ArrayKey, param: &TUnion, codebase: &CodebaseMetadata) -> bool {

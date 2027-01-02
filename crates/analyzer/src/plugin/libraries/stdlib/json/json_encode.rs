@@ -4,6 +4,7 @@ use foldhash::HashSet;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::bool::TBool;
@@ -210,14 +211,14 @@ fn encoding_outcome(value_type: &TUnion, depth: i64, any_key: bool) -> Outcome {
             Outcome::Fails
         }
         TAtomic::Array(TArray::Keyed(keyed)) => items_outcome(
-            keyed.known_items.iter().flat_map(|items| items.values().map(|(optional, item)| (*optional, item))),
+            keyed.known_items.iter().flat_map(|items| items.values()),
             keyed.parameters.is_none()
                 && (any_key || keyed.known_items.iter().flat_map(|items| items.keys()).all(key_encodes)),
             depth,
             any_key,
         ),
         TAtomic::Array(TArray::List(list)) => items_outcome(
-            list.known_elements.iter().flat_map(|elements| elements.values().map(|(optional, item)| (*optional, item))),
+            list.known_elements.iter().flat_map(|elements| elements.values()),
             list.element_type.is_never(),
             depth,
             any_key,
@@ -231,15 +232,15 @@ fn encoding_outcome(value_type: &TUnion, depth: i64, any_key: bool) -> Outcome {
 /// An array fails when an item it always holds fails, and succeeds when it holds nothing else, fits in the depth
 /// and every item succeeds.
 fn items_outcome<'item>(
-    items: impl Iterator<Item = (bool, &'item TUnion)>,
+    items: impl Iterator<Item = &'item (bool, TUnion)>,
     sealed: bool,
     depth: i64,
     any_key: bool,
 ) -> Outcome {
     let mut all_succeed = sealed && depth > 0;
-    for (optional, item) in items {
-        match encoding_outcome(item, depth - 1, any_key) {
-            Outcome::Fails if !optional => return Outcome::Fails,
+    for item in items {
+        match encoding_outcome(&item.1, depth - 1, any_key) {
+            Outcome::Fails if is_certain_item(item) => return Outcome::Fails,
             Outcome::Succeeds => {}
             _ => all_succeed = false,
         }

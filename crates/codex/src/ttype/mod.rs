@@ -1175,6 +1175,10 @@ fn combine_unequal_union_types_cow(
         combined_type.set_possibly_undefined_from_try(true);
     }
 
+    if flags_1.contains(UnionFlags::UNPROVEN_ITEM) || type_2.unproven_item() {
+        combined_type.set_unproven_item(true);
+    }
+
     if ignore_falsable_issues {
         combined_type.set_ignore_falsable_issues(true);
     }
@@ -1266,6 +1270,9 @@ fn add_unequal_union_type_inner(
     }
     if other_type.possibly_undefined_from_try() {
         base_type.set_possibly_undefined_from_try(true);
+    }
+    if other_type.unproven_item() {
+        base_type.set_unproven_item(true);
     }
     base_type.set_ignore_falsable_issues(ignore_falsable_issues);
     base_type.set_ignore_nullable_issues(ignore_nullable_issues);
@@ -1366,6 +1373,7 @@ pub fn intersect_union_types(type_1: &TUnion, type_2: &TUnion, codebase: &Codeba
             type_1.possibly_undefined() && type_2.possibly_undefined(),
             Some(type_1.possibly_undefined_from_try() && type_2.possibly_undefined_from_try()),
         );
+        final_type.set_unproven_item(type_1.unproven_item() && type_2.unproven_item());
         final_type.set_ignore_falsable_issues(type_1.ignore_falsable_issues() && type_2.ignore_falsable_issues());
         final_type.set_ignore_nullable_issues(type_1.ignore_nullable_issues() && type_2.ignore_nullable_issues());
 
@@ -1852,6 +1860,8 @@ pub fn get_array_parameters(array_type: &TArray, codebase: &CodebaseMetadata) ->
             let combined_key_types = combiner::combine(key_types, codebase, combiner::CombinerOptions::default());
             let key_param_union = TUnion::from_vec(combined_key_types);
 
+            value_param.set_unproven_item(false);
+
             (key_param_union, value_param)
         }
         TArray::List(list_data) => {
@@ -1877,6 +1887,8 @@ pub fn get_array_parameters(array_type: &TArray, codebase: &CodebaseMetadata) ->
 
             let key_type =
                 TUnion::from_vec(combiner::combine(key_types, codebase, combiner::CombinerOptions::default()));
+
+            value_type.set_unproven_item(false);
 
             (key_type, value_type)
         }
@@ -2011,6 +2023,8 @@ pub fn get_array_value_parameter(array_type: &TArray, codebase: &CodebaseMetadat
                 }
             }
 
+            value_param.set_unproven_item(false);
+
             value_param
         }
         TArray::List(list_data) => {
@@ -2022,6 +2036,8 @@ pub fn get_array_value_parameter(array_type: &TArray, codebase: &CodebaseMetadat
                         combine_union_types(element_type, &value_param, codebase, combiner::CombinerOptions::default());
                 }
             }
+
+            value_param.set_unproven_item(false);
 
             value_param
         }
@@ -2310,7 +2326,8 @@ mod tests {
                     .union(UnionFlags::IGNORE_NULLABLE_ISSUES)
                     .union(UnionFlags::IGNORE_FALSABLE_ISSUES)
                     .union(UnionFlags::FROM_TEMPLATE_DEFAULT)
-                    .union(UnionFlags::FROM_UNSPECIFIED_TEMPLATE);
+                    .union(UnionFlags::FROM_UNSPECIFIED_TEMPLATE)
+                    .union(UnionFlags::UNPROVEN_ITEM);
                 first.flags = first_flags.union(shared_flags);
                 let mut second = first.clone();
                 second.flags = second_flags.union(shared_flags);
@@ -2383,6 +2400,7 @@ mod tests {
             UnionFlags::IGNORE_FALSABLE_ISSUES,
             UnionFlags::FROM_TEMPLATE_DEFAULT,
             UnionFlags::FROM_UNSPECIFIED_TEMPLATE,
+            UnionFlags::UNPROVEN_ITEM,
         ] {
             for mut second in [get_int(), get_string()] {
                 second.flags = flag.union(UnionFlags::POPULATED);

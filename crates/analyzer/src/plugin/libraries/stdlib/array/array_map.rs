@@ -142,14 +142,19 @@ impl FunctionReturnTypeProvider for ArrayMapProvider {
             )
         };
 
+        let map_item = |(optional, value): &(bool, TUnion)| {
+            let mut mapped = resolve_for(value)?;
+            mapped.set_unproven_item(value.unproven_item());
+
+            Some((*optional, mapped))
+        };
+
         let map_array = |array: &TArray| match array {
             _ if array.is_empty() => Some(TAtomic::Array(array.clone())),
             TArray::Keyed(keyed) if keyed.has_known_items() => {
                 let known_items = keyed.get_known_items()?;
-                let new_items: BTreeMap<_, _> = known_items
-                    .iter()
-                    .map(|(key, (optional, value))| Some((*key, (*optional, resolve_for(value)?))))
-                    .collect::<Option<_>>()?;
+                let new_items: BTreeMap<_, _> =
+                    known_items.iter().map(|(key, item)| Some((*key, map_item(item)?))).collect::<Option<_>>()?;
 
                 let mut result = TKeyedArray::new().with_known_items(new_items).with_non_empty(keyed.is_non_empty());
 
@@ -163,7 +168,7 @@ impl FunctionReturnTypeProvider for ArrayMapProvider {
                 let known_elements = list.known_elements.as_deref()?;
                 let new_elements: BTreeMap<_, _> = known_elements
                     .iter()
-                    .map(|(idx, (optional, value))| Some((*idx, (*optional, resolve_for(value)?))))
+                    .map(|(idx, element)| Some((*idx, map_item(element)?)))
                     .collect::<Option<_>>()?;
 
                 let result = TList {

@@ -3,6 +3,7 @@
 
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::get_array_value_parameter;
 use mago_codex::ttype::union::TUnion;
@@ -86,12 +87,12 @@ fn constant_int_sum(array_type: &TUnion) -> Option<i64> {
         return None;
     };
 
-    let add = |sum: i64, (optional, value): &(bool, TUnion)| {
-        if *optional {
+    let add = |sum: i64, item: &(bool, TUnion)| {
+        if !is_certain_item(item) {
             return None;
         }
 
-        let addend = match value.types.as_ref() {
+        let addend = match item.1.types.as_ref() {
             [TAtomic::Scalar(TScalar::Integer(integer))] => integer.get_literal_value()?,
             [TAtomic::Scalar(TScalar::Bool(boolean))] if boolean.is_true() => 1,
             [TAtomic::Scalar(TScalar::Bool(boolean))] if boolean.is_false() => 0,

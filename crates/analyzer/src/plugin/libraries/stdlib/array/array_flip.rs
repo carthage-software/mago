@@ -13,6 +13,7 @@ use mago_codex::metadata::CodebaseMetadata;
 
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
@@ -74,9 +75,9 @@ fn flip_keyed_array(keyed: &TKeyedArray, codebase: &CodebaseMetadata) -> Option<
     let mut new_known_items: BTreeMap<ArrayKey, (bool, TUnion)> = BTreeMap::new();
 
     if let Some(items) = &keyed.known_items {
-        for (key, (optional, value_type)) in items.iter() {
+        for (key, item @ (_, value_type)) in items.iter() {
             let new_key = value_type.get_single_array_key()?;
-            insert_flipped(&mut new_known_items, new_key, *optional, key.to_union(), false, codebase);
+            insert_flipped(&mut new_known_items, new_key, !is_certain_item(item), key.to_union(), false, codebase);
         }
     }
 
@@ -111,10 +112,10 @@ fn flip_list(list: &TList, codebase: &CodebaseMetadata) -> Option<TUnion> {
     let mut new_known_items: BTreeMap<ArrayKey, (bool, TUnion)> = BTreeMap::new();
 
     if let Some(elements) = &list.known_elements {
-        for (idx, (optional, value_type)) in elements.iter() {
+        for (idx, element @ (_, value_type)) in elements.iter() {
             let new_key = value_type.get_single_array_key()?;
             let index = ArrayKey::Integer(*idx as i64).to_union();
-            insert_flipped(&mut new_known_items, new_key, *optional, index, true, codebase);
+            insert_flipped(&mut new_known_items, new_key, !is_certain_item(element), index, true, codebase);
         }
     }
 

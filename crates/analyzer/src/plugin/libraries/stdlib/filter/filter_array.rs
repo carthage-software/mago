@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::scalar::TScalar;
@@ -97,8 +98,7 @@ impl FunctionReturnTypeProvider for FilterArrayProvider {
             let (present, value_type) = match input {
                 None => (None, None),
                 Some(TArray::Keyed(input)) => match input.get_known_items().and_then(|known| known.get(key)) {
-                    Some((false, value_type)) => (Some(true), Some(value_type)),
-                    Some((true, value_type)) => (None, Some(value_type)),
+                    Some(item) => (is_certain_item(item).then_some(true), Some(&item.1)),
                     None => match input.get_generic_parameters() {
                         Some((_, value_type)) => (None, Some(value_type)),
                         None => (Some(false), None),
@@ -124,7 +124,7 @@ impl FunctionReturnTypeProvider for FilterArrayProvider {
             items.insert(*key, item);
         }
 
-        let non_empty = items.values().any(|(optional, _)| !optional);
+        let non_empty = items.values().any(is_certain_item);
         let mut result = TUnion::from_atomic(TAtomic::Array(TArray::Keyed(
             TKeyedArray::new().with_known_items(items).with_non_empty(non_empty),
         )));

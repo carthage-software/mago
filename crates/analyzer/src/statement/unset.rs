@@ -7,6 +7,7 @@ use mago_bytes::BytesDisplay;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
@@ -182,7 +183,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                             let Some(ArrayKey::Integer(target_index)) = &array_key else {
                                 if array_key.is_none() {
                                     let required_count =
-                                        known_elements.values().filter(|(optional, _)| !optional).count();
+                                        known_elements.values().filter(|element| is_certain_item(element)).count();
                                     atomics.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
                                         known_items: Some(
                                             // We don't know the key value, so we can't unset it.
@@ -247,7 +248,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
 
                             if !element_removed && *target_index >= 0 && !is_fixed_list {
                                 atomics.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
-                                    non_empty: known_elements.values().any(|(optional, _)| !optional),
+                                    non_empty: known_elements.values().any(is_certain_item),
                                     known_items: Some(
                                         known_elements
                                             .into_iter()
@@ -273,10 +274,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                                 continue;
                             }
 
-                            let non_empty = known_elements.values().any(|(optional, _)| !optional);
+                            let non_empty = known_elements.values().any(is_certain_item);
                             let known_non_list = known_elements
                                 .iter()
-                                .any(|(index, (optional, _))| !optional && *index as i64 > *target_index);
+                                .any(|(index, element)| is_certain_item(element) && *index as i64 > *target_index);
                             let known_count = Some(known_elements.len());
                             let known_elements = if known_elements.is_empty() {
                                 // Completely empty now.
@@ -331,7 +332,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                             };
 
                             let Some(array_key) = &array_key else {
-                                let required_count = known_items.values().filter(|(optional, _)| !optional).count();
+                                let required_count = known_items.values().filter(|item| is_certain_item(item)).count();
                                 let mut known_items = Arc::unwrap_or_clone(known_items);
                                 for (key, item) in &mut known_items {
                                     let may_be_unset = match &candidate_keys {
@@ -344,7 +345,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                                     }
                                 }
 
-                                let still_required = known_items.values().any(|(optional, _)| !optional);
+                                let still_required = known_items.values().any(is_certain_item);
                                 atomics.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
                                     known_items: Some(known_items.into()),
                                     parameters,
@@ -356,7 +357,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                             };
 
                             let Some(_) = Arc::make_mut(&mut known_items).remove(array_key) else {
-                                let required = known_items.values().any(|(optional, _)| !optional);
+                                let required = known_items.values().any(is_certain_item);
                                 atomics.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
                                     known_items: Some(known_items),
                                     non_empty: non_empty && (required || parameters.is_none()),
@@ -377,7 +378,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                                 // Completely empty now.
                                 (None, false)
                             } else {
-                                let still_required = known_items.values().any(|(optional, _)| !optional);
+                                let still_required = known_items.values().any(is_certain_item);
 
                                 (Some(known_items), still_required)
                             };

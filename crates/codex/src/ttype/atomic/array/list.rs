@@ -7,6 +7,8 @@ use mago_word::word;
 
 use crate::ttype::TType;
 use crate::ttype::TypeRef;
+use crate::ttype::atomic::array::is_certain_item;
+use crate::ttype::atomic::array::make_item_certain;
 use crate::ttype::get_never;
 use crate::ttype::union::TUnion;
 
@@ -56,10 +58,10 @@ impl TList {
         self.non_empty = true;
 
         if let Some(known_elements) = self.known_elements.as_mut()
-            && known_elements.get(&0).is_some_and(|(optional, _)| *optional)
+            && known_elements.get(&0).is_some_and(|first| !is_certain_item(first))
             && let Some(first) = Arc::make_mut(known_elements).get_mut(&0)
         {
-            first.0 = false;
+            make_item_certain(first);
         }
     }
 
@@ -87,12 +89,8 @@ impl TList {
     pub fn from_known_elements(known_elements: BTreeMap<usize, (bool, TUnion)>) -> Self {
         Self {
             element_type: Arc::new(get_never()),
-            known_count: if known_elements.values().all(|(optional, _)| !*optional) {
-                Some(known_elements.len())
-            } else {
-                None
-            },
-            non_empty: known_elements.values().any(|(optional, _)| !*optional),
+            known_count: if known_elements.values().all(is_certain_item) { Some(known_elements.len()) } else { None },
+            non_empty: known_elements.values().any(is_certain_item),
             known_elements: Some(Arc::new(known_elements)),
         }
     }

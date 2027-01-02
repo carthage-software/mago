@@ -73,6 +73,7 @@ use crate::invocation::arguments::holds_closure;
 use crate::invocation::arguments::register_closure_hints;
 use crate::invocation::post_process::forget_method_call_results;
 use crate::invocation::post_process::references_method_call_key;
+use crate::reconciler::is_unproven_item;
 use crate::resolver::function::is_builtin_function_call;
 use crate::utils::docblock::check_docblock_type_incompatibility;
 use crate::utils::docblock::get_type_from_var_docblock;
@@ -80,6 +81,7 @@ use crate::utils::expected_type::creates_object;
 use crate::utils::expected_type::get_written_type;
 use crate::utils::expected_type::infer_for_expected_type;
 use crate::utils::expression::array::get_array_target_type_given_index;
+use crate::utils::expression::array::has_unproven_items;
 use crate::utils::expression::expression_has_logic;
 use crate::utils::expression::get_access_base_expressions;
 use crate::utils::expression::get_block_expression_id;
@@ -530,6 +532,9 @@ where
         _ => None,
     } {
         artifacts.record_loop_assignment_target(written_id);
+        if matches!(target_expression, Expression::ArrayAppend(_)) {
+            forget_unproven_items(context, block_context, written_id);
+        }
     }
 
     if let Some(source_expression) = source_expression {
@@ -653,6 +658,29 @@ where
     }
 
     Ok(true)
+}
+
+fn forget_unproven_items<'ctx, A>(
+    context: &mut Context<'ctx, '_, A>,
+    block_context: &mut BlockContext<'ctx>,
+    container_id: Word,
+) where
+    A: Arena,
+{
+    if !block_context.locals.get(&container_id).is_some_and(|container| has_unproven_items(container)) {
+        return;
+    }
+
+    let unproven_items = block_context
+        .locals
+        .keys()
+        .copied()
+        .filter(|id| {
+            *id != container_id && var_has_root(*id, container_id) && is_unproven_item(block_context, id.as_bytes())
+        })
+        .collect::<Vec<_>>();
+
+    block_context.forget_members(context, unproven_items);
 }
 
 fn get_dynamic_variable_id(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> Option<Word> {

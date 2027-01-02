@@ -29,6 +29,7 @@ use crate::symbol::SymbolKind;
 use crate::ttype::TType;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::array::TArray;
+use crate::ttype::atomic::array::is_certain_item;
 use crate::ttype::atomic::array::key::ArrayKey;
 use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::array::list::TList;
@@ -355,7 +356,9 @@ pub fn combine(mut types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: Co
             } else {
                 Some(combination.keyed_array_entries.into())
             },
-            parameters: if let Some((k, v)) = combination.keyed_array_parameters {
+            parameters: if let Some((k, mut v)) = combination.keyed_array_parameters {
+                v.set_unproven_item(false);
+
                 Some((Arc::new(k), Arc::new(v)))
             } else {
                 None
@@ -365,7 +368,8 @@ pub fn combine(mut types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: Co
         })));
     }
 
-    if let Some(list_parameter) = combination.list_array_parameter {
+    if let Some(mut list_parameter) = combination.list_array_parameter {
+        list_parameter.set_unproven_item(false);
         new_types.push(TAtomic::Array(TArray::List(TList {
             known_elements: if combination.list_array_entries.is_empty() {
                 None
@@ -553,7 +557,7 @@ fn settle_key_templates(types: &mut [TAtomic], codebase: &CodebaseMetadata) {
 
         array.parameters.clone_from(parameters);
         if let Some(mut known_items) = array.known_items.take() {
-            array.non_empty |= known_items.values().any(|(optional, _)| !optional);
+            array.non_empty |= known_items.values().any(is_certain_item);
             Arc::make_mut(&mut known_items).retain(|key, _| shared_keys.contains(key));
             array.known_items = (!known_items.is_empty()).then_some(known_items);
         }
@@ -1138,14 +1142,14 @@ fn scrape_type_properties(
 
                         let mut has_defined_keys = false;
                         let known_items = if !has_existing_entries && combination.keyed_array_parameters.is_none() {
-                            has_defined_keys = known_items.values().any(|(optional, _)| !optional);
+                            has_defined_keys = known_items.values().any(is_certain_item);
                             std::mem::replace(&mut combination.keyed_array_entries, known_items)
                         } else {
                             known_items
                         };
 
                         for (candidate_item_name, (cu, candidate_item_type)) in known_items {
-                            if !cu {
+                            if !cu && !candidate_item_type.unproven_item() {
                                 has_defined_keys = true;
                             }
 

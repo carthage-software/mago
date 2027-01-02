@@ -6,6 +6,7 @@
 
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::get_int_range;
 use mago_codex::ttype::get_literal_int;
 use mago_codex::ttype::union::TUnion;
@@ -79,8 +80,8 @@ fn count_bounds(atomic: &TAtomic) -> Option<(usize, Option<usize>)> {
     })
 }
 
-fn possible_item((optional, value): &(bool, TUnion)) -> Option<bool> {
-    (!*optional || !value.is_never()).then_some(*optional)
+fn possible_item(item: &(bool, TUnion)) -> Option<bool> {
+    (!item.0 || !item.1.is_never()).then_some(!is_certain_item(item))
 }
 
 fn bounds(optional_items: impl Iterator<Item = bool>, non_empty: bool, sealed: bool) -> (usize, Option<usize>) {

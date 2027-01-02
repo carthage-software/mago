@@ -1,4 +1,5 @@
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner::CombinerOptions;
@@ -60,9 +61,9 @@ impl FunctionReturnTypeProvider for ArrayShiftProvider {
     }
 
     fn get_return_type(&self, ctx: &ProviderContext<'_, '_, '_>, call: &InvocationInfo<'_, '_, '_>) -> Option<TUnion> {
-        let (optional, first) = list_argument(ctx, call)?.known_elements.as_ref()?.get(&0)?;
+        let first = list_argument(ctx, call)?.known_elements.as_ref()?.get(&0)?;
 
-        (!optional).then(|| first.clone())
+        is_certain_item(first).then(|| first.1.clone())
     }
 }
 
@@ -78,7 +79,7 @@ impl FunctionReturnTypeProvider for ArrayPopProvider {
         }
 
         let elements = list.known_elements.as_ref()?;
-        let (&last_required, _) = elements.iter().rev().find(|(_, (optional, _))| !optional)?;
+        let (&last_required, _) = elements.iter().rev().find(|(_, item)| is_certain_item(item))?;
 
         elements.range(last_required..).map(|(_, (_, item))| item).fold(None, |result, item| {
             Some(match result {

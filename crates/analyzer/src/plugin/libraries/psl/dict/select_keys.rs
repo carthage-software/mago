@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::combine_union_types;
@@ -119,7 +120,7 @@ impl FunctionReturnTypeProvider for SelectKeysProvider {
 
         let mut result = TKeyedArray::new();
         result.known_items = Some(result_items.into());
-        result.non_empty = known_items.values().any(|(optional, _)| !optional);
+        result.non_empty = known_items.values().any(is_certain_item);
 
         Some(TUnion::from_atomic(TAtomic::Array(TArray::Keyed(result))))
     }

@@ -22,6 +22,7 @@ use mago_codex::ttype::TypeRef;
 use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
@@ -1273,7 +1274,7 @@ fn remaining_array_after_shift_or_pop(array: &TArray, shifts: bool) -> Option<TA
 
     Some(TAtomic::Array(TArray::List(TList {
         element_type: Arc::clone(&list.element_type),
-        non_empty: !remaining.is_empty(),
+        non_empty: remaining.values().any(is_certain_item),
         known_elements: (!remaining.is_empty()).then(|| Arc::new(remaining)),
         known_count: None,
     })))
@@ -2165,9 +2166,14 @@ where
                     .get(&assertion_variable)
                     .filter(|_| !assertion_variable.as_bytes().ends_with(b"()"));
                 let asserted_type = match known_type {
-                    Some(local) if local.possibly_undefined() => assertion_expression
-                        .and_then(|expression| artifacts.get_expression_type(expression))
-                        .or(Some(local)),
+                    Some(local)
+                        if local.possibly_undefined()
+                            || reconciler::is_unproven_item(block_context, assertion_variable.as_bytes()) =>
+                    {
+                        assertion_expression
+                            .and_then(|expression| artifacts.get_expression_type(expression))
+                            .or(Some(local))
+                    }
                     Some(local) => Some(local.as_ref()),
                     None => non_nullsafe_assertion_variable
                         .and(assertion_expression)

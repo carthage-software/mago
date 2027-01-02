@@ -20,6 +20,7 @@ use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
+use mago_codex::ttype::atomic::array::make_item_certain;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
@@ -60,7 +61,9 @@ use crate::resolver::class_name::get_class_name_from_atomic;
 use crate::resolver::property::localize_property_type;
 use crate::resolver::property::resolve_declared_property;
 use crate::utils::docblock::docblock_variant;
+use crate::utils::expression::array::as_possibly_undefined;
 use crate::utils::expression::array::get_primary_array_access_parameters;
+use crate::utils::expression::array::may_lack_checked_item;
 
 pub mod assertion_reconciler;
 pub mod negated_assertion_reconciler;
@@ -290,6 +293,15 @@ pub fn reconcile_keyed_types<'ctx, A>(
             before_adjustment => before_adjustment,
         };
 
+        let is_unproven_item = did_type_exist
+            && before_adjustment.as_deref().is_some_and(|existing| !existing.possibly_undefined())
+            && is_unproven_item(block_context, key_str);
+        let before_adjustment = if is_unproven_item {
+            before_adjustment.map(|existing| Rc::new(as_possibly_undefined(&existing)))
+        } else {
+            before_adjustment
+        };
+
         let mut result_type = before_adjustment.as_deref().map(Cow::Borrowed);
         for (i, new_type_part_parts) in new_type_parts.iter().enumerate() {
             let mut orred_type: Option<TUnion> = None;
@@ -309,12 +321,17 @@ pub fn reconcile_keyed_types<'ctx, A>(
                         .as_ref()
                         .and_then(|types| types.get(key).map(Rc::as_ref))
                         .or(before_adjustment.as_deref())
-                    && result_type.as_deref().is_some_and(|current| current != original)
+                    && let original = if is_unproven_item {
+                        Cow::Owned(as_possibly_undefined(original))
+                    } else {
+                        Cow::Borrowed(original)
+                    }
+                    && result_type.as_deref().is_some_and(|current| *current != *original)
                 {
                     let probe_on_original = assertion_reconciler::reconcile(
                         context,
                         assertion,
-                        Some(original),
+                        Some(&original),
                         Some(key_str),
                         inside_loop,
                         Some(span),
@@ -322,7 +339,7 @@ pub fn reconcile_keyed_types<'ctx, A>(
                         negated,
                     );
 
-                    if &probe_on_original != original {
+                    if probe_on_original != *original {
                         report_this_assertion = false;
                     }
                 }
@@ -376,6 +393,23 @@ pub fn reconcile_keyed_types<'ctx, A>(
             result_type.set_possibly_undefined(result_type.has_null() || result_type.has_nullable_mixed(), None);
         }
 
+        let null_passes = new_type_parts.iter().all(|part| part.iter().any(may_hold_for_null));
+        if is_unproven_item {
+            if result_type.has_null() && before_adjustment.as_deref().is_some_and(|item| !item.can_be_null()) {
+                result_type = result_type.to_non_nullable();
+            }
+
+            if result_type.is_never()
+                && (has_inverted_isset || has_inverted_key_exists || is_checked_for_null(&new_types, *key))
+            {
+                changed_var_ids.insert(*key);
+
+                continue;
+            }
+
+            result_type.set_possibly_undefined(null_passes, None);
+        }
+
         if !did_type_exist && result_type.is_never() {
             // Even when the type doesn't exist and result is never, we still need to
             // update parent array types for negated isset/key_exists to remove the key
@@ -406,6 +440,10 @@ pub fn reconcile_keyed_types<'ctx, A>(
             true
         };
 
+        if is_unproven_item {
+            result_type.set_possibly_undefined(false, None);
+        }
+
         if type_changed {
             changed_var_ids.insert(*key);
             let only_null_when_missing = result_type.is_null()
@@ -420,7 +458,7 @@ pub fn reconcile_keyed_types<'ctx, A>(
                         &result_type,
                         context.codebase,
                         false,
-                        new_type_parts.iter().all(|part| part.iter().any(may_hold_for_null)),
+                        null_passes,
                     );
                 }
             } else if key_str.ends_with(b"]") && (has_inverted_isset || has_inverted_key_exists) {
@@ -760,6 +798,21 @@ pub(crate) fn resolve_literal_array_key(array_key: &[u8]) -> Option<ArrayKey> {
     std::str::from_utf8(array_key).ok()?.parse().ok().map(ArrayKey::Integer)
 }
 
+pub(crate) fn is_unproven_item(block_context: &BlockContext<'_>, item_id: &[u8]) -> bool {
+    if !item_id.ends_with(b"]") {
+        return false;
+    }
+
+    let mut key_parts = borrow_path_parts(item_id);
+    key_parts.pop();
+    let Some(key) = key_parts.pop().and_then(resolve_literal_array_key) else {
+        return false;
+    };
+    key_parts.pop();
+
+    block_context.locals.get(&word(key_parts.concat())).is_some_and(|container| may_lack_checked_item(container, &key))
+}
+
 fn may_hold_for_null(assertion: &Assertion) -> bool {
     match assertion {
         Assertion::Any
@@ -831,6 +884,13 @@ fn adjust_array_type(
 
     let atomic_types = std::mem::take(existing_type.types.to_mut());
     let mut compatible_types = Vec::with_capacity(atomic_types.len());
+    let is_proven = !optional && !null_passes;
+    let new_item = |optional: bool| {
+        let mut item_type = result_type.clone();
+        item_type.set_unproven_item(!optional && !is_proven);
+
+        (optional, item_type)
+    };
 
     for mut base_atomic_type in atomic_types {
         match &mut base_atomic_type {
@@ -851,7 +911,8 @@ fn adjust_array_type(
                     let known_items = Arc::make_mut(known_items);
                     if let Some((existing_optional, existing_item_type)) = known_items.get(&dictkey) {
                         match intersect_union_types(result_type, existing_item_type, codebase) {
-                            Some(intersected) if !intersected.is_never() => {
+                            Some(mut intersected) if !intersected.is_never() => {
+                                intersected.set_unproven_item(existing_item_type.unproven_item() && !is_proven);
                                 known_items.insert(dictkey, (*existing_optional, intersected));
                             }
                             _ => {
@@ -860,15 +921,14 @@ fn adjust_array_type(
                         }
                     } else {
                         // A missing key reads as `null`, so a value that may be `null` may stand for no key.
-                        known_items.insert(dictkey, (optional || result_type.has_null(), result_type.clone()));
+                        known_items.insert(dictkey, new_item(optional || result_type.has_null()));
                     }
                 } else {
-                    *known_items = Some(
-                        BTreeMap::from([(dictkey, (optional || result_type.has_null(), result_type.clone()))]).into(),
-                    );
+                    *known_items =
+                        Some(BTreeMap::from([(dictkey, new_item(optional || result_type.has_null()))]).into());
                 }
             }
-            TAtomic::Array(TArray::List(TList { known_elements, element_type, .. })) => {
+            TAtomic::Array(TArray::List(TList { known_elements, element_type, non_empty, .. })) => {
                 if let ArrayKey::Integer(arraykey_value) = dictkey
                     && let Ok(arraykey_offset) = usize::try_from(arraykey_value)
                 {
@@ -887,8 +947,10 @@ fn adjust_array_type(
                     if let Some(known_elements) = known_elements.as_mut().map(Arc::make_mut) {
                         if let Some((existing_optional, existing_item_type)) = known_elements.get(&arraykey_offset) {
                             match intersect_union_types(result_type, existing_item_type, codebase) {
-                                Some(intersected) if !intersected.is_never() => {
+                                Some(mut intersected) if !intersected.is_never() => {
                                     let optional = *existing_optional && intersected.has_null();
+                                    let may_be_missing = *existing_optional || existing_item_type.unproven_item();
+                                    intersected.set_unproven_item(!optional && may_be_missing && !is_proven);
                                     known_elements.insert(arraykey_offset, (optional, intersected));
                                 }
                                 _ => {
@@ -896,19 +958,25 @@ fn adjust_array_type(
                                 }
                             }
                         } else {
-                            known_elements.insert(arraykey_offset, (optional, result_type.clone()));
+                            known_elements.insert(arraykey_offset, new_item(optional));
                         }
                     } else {
-                        *known_elements =
-                            Some(BTreeMap::from([(arraykey_offset, (optional, result_type.clone()))]).into());
+                        *known_elements = Some(BTreeMap::from([(arraykey_offset, new_item(optional))]).into());
+                    }
+
+                    if *non_empty
+                        && arraykey_offset == 0
+                        && let Some(first) = known_elements.as_mut().and_then(|items| Arc::make_mut(items).get_mut(&0))
+                    {
+                        make_item_certain(first);
                     }
                 }
             }
-            TAtomic::Mixed(_) => {
+            TAtomic::Mixed(mixed) => {
                 base_atomic_type = TAtomic::Array(TArray::Keyed(TKeyedArray {
-                    known_items: Some(BTreeMap::from([(dictkey, (optional, result_type.clone()))]).into()),
+                    known_items: Some(BTreeMap::from([(dictkey, new_item(optional))]).into()),
                     parameters: Some((Arc::new(get_arraykey()), Arc::new(get_mixed()))),
-                    non_empty: !optional,
+                    non_empty: is_proven || mixed.is_truthy(),
                     known_non_list: false,
                 }));
             }
@@ -988,7 +1056,9 @@ fn adjust_array_type_for_missing_key(
                 if let Some(known_items) = known_items {
                     let known_items = Arc::make_mut(known_items);
                     if let Some((optional, item_type)) = known_items.get_mut(&dictkey) {
-                        if preserve_null && item_type.can_be_null() {
+                        if item_type.unproven_item() {
+                            return true;
+                        } else if preserve_null && item_type.can_be_null() {
                             *item_type = get_null();
                         } else if *optional && parameters.is_some() {
                             *item_type = get_never();
@@ -1011,7 +1081,9 @@ fn adjust_array_type_for_missing_key(
                 {
                     let known_elements = Arc::make_mut(known_elements);
                     if let Some((optional, item_type)) = known_elements.get_mut(&arraykey_offset) {
-                        if preserve_null && item_type.can_be_null() {
+                        if item_type.unproven_item() {
+                            return true;
+                        } else if preserve_null && item_type.can_be_null() {
                             *item_type = get_null();
                         } else if *optional {
                             known_elements.retain(|offset, _| *offset < arraykey_offset);
@@ -1577,6 +1649,12 @@ where
         e.insert(class_constant);
     }
 
+    let is_checked_for_presence = |item_id: &Word| {
+        has_inverted_isset
+            || ((has_isset || has_inverted_key_exists) && new_assertions.contains_key(item_id))
+            || (*item_id == key && is_checked_for_null(new_assertions, key))
+    };
+
     let mut base_key_atom = word(&base_key);
     while let Some(divider) = key_parts.pop() {
         let base_key_type = Rc::clone(block_context.locals.get(&base_key_atom)?);
@@ -1662,10 +1740,11 @@ where
                                 )
                             });
 
-                        if let Some(known_item) = known_item {
-                            new_base_type_candidate = known_item.1.clone();
+                        if let Some((optional, item_type)) = known_item {
+                            new_base_type_candidate = item_type.clone();
+                            new_base_type_candidate.set_unproven_item(false);
 
-                            if known_item.0 {
+                            if *optional || (item_type.unproven_item() && is_checked_for_presence(&new_base_key_atom)) {
                                 new_base_type_candidate.set_possibly_undefined(true, None);
                             }
                         } else if let Some(mut variable_key_items) = variable_key_items {
@@ -1725,10 +1804,11 @@ where
                             None
                         };
 
-                        if let Some(known_item) = known_item {
-                            new_base_type_candidate = known_item.1.clone();
+                        if let Some((optional, item_type)) = known_item {
+                            new_base_type_candidate = item_type.clone();
+                            new_base_type_candidate.set_unproven_item(false);
 
-                            if known_item.0 {
+                            if *optional || (item_type.unproven_item() && is_checked_for_presence(&new_base_key_atom)) {
                                 new_base_type_candidate.set_possibly_undefined(true, None);
                             }
                         } else {

@@ -10,6 +10,7 @@ use mago_codex::metadata::function_like::FunctionLikeMetadata;
 use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::object::TObject;
@@ -1029,20 +1030,12 @@ fn get_in_array_assertions(haystack: &TUnion, codebase: &CodebaseMetadata) -> Op
         match array {
             TArray::Keyed(keyed) => {
                 if let Some(items) = keyed.get_known_items() {
-                    for (optional, value_type) in items.values() {
-                        if !optional {
-                            add_required_value(value_type);
-                        }
-                    }
+                    items.values().filter(|item| is_certain_item(item)).for_each(|item| add_required_value(&item.1));
                 }
             }
             TArray::List(list) => {
                 if let Some(items) = list.get_known_elements() {
-                    for (optional, value_type) in items.values() {
-                        if !optional {
-                            add_required_value(value_type);
-                        }
-                    }
+                    items.values().filter(|item| is_certain_item(item)).for_each(|item| add_required_value(&item.1));
                 }
             }
         }

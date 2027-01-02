@@ -37,6 +37,7 @@ use mago_word::empty_word;
 use crate::context::Context;
 use crate::invocation::Invocation;
 use crate::invocation::template_inference::infer_templates_from_condition;
+use crate::utils::expression::array::make_unproven_items_optional;
 
 /// Resolves a type resulting from an invocation.
 pub fn resolve_invocation_type<'ctx, 'arena, A>(
@@ -656,6 +657,7 @@ where
 
     let mut subject = inferred_type_replacer::replace(&subject, template_result, context.codebase);
     let target = inferred_type_replacer::replace(&target, template_result, context.codebase);
+    make_unproven_items_optional(&mut subject);
 
     if let [TAtomic::Variable(parameter_name)] = conditional.subject.types.as_ref() {
         drop_rejected_arguments(context, invocation, *parameter_name, &mut subject);

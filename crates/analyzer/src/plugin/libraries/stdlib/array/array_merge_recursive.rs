@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::combine_union_types;
@@ -121,11 +122,7 @@ impl FunctionReturnTypeProvider for ArrayMergeRecursiveProvider {
                     let always_shared = arrays
                         .iter()
                         .filter(|array| {
-                            array
-                                .known_items
-                                .as_ref()
-                                .and_then(|items| items.get(key))
-                                .is_some_and(|(optional, _)| !optional)
+                            array.known_items.as_ref().and_then(|items| items.get(key)).is_some_and(is_certain_item)
                         })
                         .count()
                         > 1;

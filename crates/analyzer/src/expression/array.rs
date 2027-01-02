@@ -10,6 +10,7 @@ use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
@@ -843,7 +844,7 @@ pub(crate) fn merge_spread_members(
         }
 
         let mut keyed = TKeyedArray::new();
-        keyed.non_empty = merged.values().any(|(optional, _)| !optional);
+        keyed.non_empty = merged.values().any(is_certain_item);
         keyed.known_items = (!merged.is_empty()).then(|| merged.into());
 
         return Some(TUnion::from_atomic(TAtomic::Array(TArray::Keyed(keyed))));
@@ -875,7 +876,7 @@ pub(crate) fn merge_spread_members(
         }
 
         let mut list = TList::new(Arc::new(get_never()));
-        list.non_empty = merged.values().any(|(optional, _)| !optional);
+        list.non_empty = merged.values().any(is_certain_item);
         list.known_elements = (!merged.is_empty()).then(|| merged.into());
 
         return Some(TUnion::from_atomic(TAtomic::Array(TArray::List(list))));
@@ -964,11 +965,10 @@ fn handle_variadic_array_element<'arena, A>(
     let is_alternative = spread_atomics.len() > 1;
     let has_unplaced_item = match spread_atomics.as_slice() {
         [TAtomic::Array(TArray::List(list))] => {
-            list.non_empty
-                && !list.known_elements.iter().flat_map(|items| items.values()).any(|(optional, _)| !optional)
+            list.non_empty && !list.known_elements.iter().flat_map(|items| items.values()).any(is_certain_item)
         }
         [TAtomic::Array(TArray::Keyed(keyed))] => {
-            keyed.non_empty && !keyed.known_items.iter().flat_map(|items| items.values()).any(|(optional, _)| !optional)
+            keyed.non_empty && !keyed.known_items.iter().flat_map(|items| items.values()).any(is_certain_item)
         }
         _ => false,
     };
@@ -1020,8 +1020,9 @@ fn handle_variadic_array_element<'arena, A>(
                             array_creation_info.item_value_atomic_types.extend(rest_value.types.iter().cloned());
                         }
 
-                        for (key, (possibly_undefined, value_type)) in known_items.iter() {
-                            let possibly_undefined = &(*possibly_undefined || is_alternative);
+                        for (key, item @ (optional, value_type)) in known_items.iter() {
+                            let possibly_undefined =
+                                &(*optional || is_alternative || (key.is_integer() && !is_certain_item(item)));
                             let value_type = match &unordered_int_value {
                                 Some(int_value) if key.is_integer() => int_value,
                                 _ => value_type,
@@ -1067,13 +1068,15 @@ fn handle_variadic_array_element<'arena, A>(
                             };
 
                             match array_creation_info.property_types.get_mut(&new_offset_key) {
-                                Some((_, existing)) if *possibly_undefined => {
+                                Some((_, existing)) if *possibly_undefined || value_type.unproven_item() => {
+                                    let is_unproven = existing.unproven_item();
                                     *existing = combine_union_types(
                                         existing,
                                         value_type,
                                         context.codebase,
                                         context.settings.combiner_options(),
                                     );
+                                    existing.set_unproven_item(is_unproven);
                                 }
                                 _ => {
                                     let mut value_type = value_type.clone();
@@ -1169,8 +1172,8 @@ fn handle_variadic_array_element<'arena, A>(
                 }
                 TArray::List(list_data) => {
                     if let Some(known_elements) = &list_data.known_elements {
-                        for (possibly_undefined, value_type) in known_elements.values() {
-                            let possibly_undefined = &(*possibly_undefined || is_alternative);
+                        for element @ (_, value_type) in known_elements.values() {
+                            let possibly_undefined = &(!is_certain_item(element) || is_alternative);
                             if *possibly_undefined || !array_creation_info.known_int_offset {
                                 array_creation_info.push_unkeyed_int(value_type, *possibly_undefined);
 

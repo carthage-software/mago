@@ -15,6 +15,7 @@ use crate::misc::GenericParent;
 use crate::ttype::TType;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::array::TArray;
+use crate::ttype::atomic::array::is_certain_item;
 use crate::ttype::atomic::array::key::ArrayKey;
 use crate::ttype::atomic::array::keyed::TKeyedArray;
 use crate::ttype::atomic::array::list::TList;
@@ -301,7 +302,7 @@ fn can_array_be_callable(array: &TArray) -> bool {
                 || list
                     .known_elements
                     .as_ref()
-                    .is_some_and(|elements| elements.range(2..).any(|(_, (optional, _))| !optional))
+                    .is_some_and(|elements| elements.range(2..).any(|(_, item)| is_certain_item(item)))
             {
                 return false;
             }
@@ -318,7 +319,7 @@ fn can_array_be_callable(array: &TArray) -> bool {
         }
         TArray::Keyed(keyed) => {
             if keyed.known_items.as_ref().is_some_and(|items| {
-                items.iter().any(|(key, (optional, _))| !optional && !matches!(key, ArrayKey::Integer(0 | 1)))
+                items.iter().any(|(key, item)| is_certain_item(item) && !matches!(key, ArrayKey::Integer(0 | 1)))
             }) {
                 return false;
             }

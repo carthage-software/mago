@@ -31,6 +31,7 @@ impl UnionFlags {
     pub const FROM_UNSPECIFIED_TEMPLATE: UnionFlags = UnionFlags(1 << 10);
     /// Indicates the type, or a type it was derived from, was declared in a docblock.
     pub const FROM_DOCBLOCK: UnionFlags = UnionFlags(1 << 11);
+    pub const UNPROVEN_ITEM: UnionFlags = UnionFlags(1 << 12);
 }
 
 impl UnionFlags {

@@ -8,9 +8,11 @@ use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
+use mago_codex::ttype::atomic::array::make_item_certain;
 use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::derived::TDerived;
 use mago_codex::ttype::atomic::derived::intersection::TDerivedIntersection;
@@ -860,11 +862,8 @@ where
                 }
 
                 if let Some(known_items) = known_items {
-                    for (k, (optional, _)) in known_items.iter() {
-                        if *optional {
-                            continue;
-                        }
-                        if !k.is_integer() {
+                    for (k, item) in known_items.iter() {
+                        if !k.is_integer() && is_certain_item(item) {
                             did_remove_type = true;
                             continue 'outer;
                         }
@@ -897,7 +896,7 @@ where
                 if is_non_empty && !list.non_empty {
                     did_remove_type = true;
                     let mut list = list.clone();
-                    list.non_empty = true;
+                    list.make_non_empty();
                     acceptable_types.push(TAtomic::Array(TArray::List(list)));
                 } else {
                     acceptable_types.push(atomic.clone());
@@ -952,9 +951,10 @@ pub(crate) fn list_of_sealed_shape(
     let mut elements: BTreeMap<usize, (bool, TUnion)> = BTreeMap::new();
     let mut last_required_key: Option<usize> = non_empty.then_some(0);
 
-    for (key, (optional, value)) in known_items {
+    for (key, item) in known_items {
+        let is_certain = is_certain_item(item);
         let ArrayKey::Integer(index) = key else {
-            if *optional {
+            if !is_certain {
                 continue;
             }
 
@@ -962,18 +962,18 @@ pub(crate) fn list_of_sealed_shape(
         };
 
         if usize::try_from(*index).ok() != Some(elements.len()) {
-            if *optional {
+            if !is_certain {
                 continue;
             }
 
             return None;
         }
 
-        if !*optional {
+        if is_certain {
             last_required_key = Some(elements.len());
         }
 
-        elements.insert(elements.len(), (*optional, value.clone()));
+        elements.insert(elements.len(), item.clone());
     }
 
     if last_required_key.is_some_and(|last_required_key| last_required_key >= elements.len()) {
@@ -985,11 +985,7 @@ pub(crate) fn list_of_sealed_shape(
     }
 
     if let Some(last_required_key) = last_required_key {
-        for (index, (optional, _)) in &mut elements {
-            if *index < last_required_key {
-                *optional = false;
-            }
-        }
+        elements.range_mut(..last_required_key).for_each(|(_, element)| make_item_certain(element));
     }
 
     Some(TAtomic::Array(TArray::List(TList {
@@ -1964,22 +1960,24 @@ where
                 existing_var_type.remove_type(atomic);
                 let new_known_count = if exact { Some(count) } else { known_count.map(|_| count) };
                 if !element_type.is_never() {
-                    existing_var_type.types.to_mut().push(TAtomic::Array(TArray::List(TList {
+                    let mut list = TList {
                         element_type: Arc::clone(element_type),
                         known_elements: known_elements.clone(),
                         known_count: new_known_count,
                         non_empty: true,
-                    })));
+                    };
+                    list.make_non_empty();
+                    existing_var_type.types.to_mut().push(TAtomic::Array(TArray::List(list)));
                 } else if let Some(known_elements) = known_elements
                     && known_count.is_none()
                     && count <= known_elements.len()
-                    && (!exact || known_elements.values().filter(|(optional, _)| !optional).count() <= count)
+                    && (!exact || known_elements.values().filter(|element| is_certain_item(element)).count() <= count)
                 {
-                    let known_elements = known_elements
-                        .iter()
-                        .filter(|(index, _)| !exact || **index < count)
-                        .map(|(index, (optional, value))| (*index, (*optional && *index >= count, value.clone())))
-                        .collect();
+                    let mut known_elements = known_elements.as_ref().clone();
+                    known_elements.range_mut(..count).for_each(|(_, element)| make_item_certain(element));
+                    if exact {
+                        known_elements.split_off(&count);
+                    }
 
                     existing_var_type.types.to_mut().push(TAtomic::Array(TArray::List(TList {
                         element_type: Arc::clone(element_type),
@@ -2002,23 +2000,27 @@ where
 
             if parameters.is_none()
                 && let Some(items) = known_items
-                && (items.len() < count || (exact && items.values().filter(|(optional, _)| !optional).count() > count))
+                && (items.len() < count
+                    || (exact && items.values().filter(|item| is_certain_item(item)).count() > count))
             {
                 existing_var_type.remove_type(atomic);
                 continue;
             }
 
             let counted_items = known_items.as_ref().filter(|_| exact && parameters.is_none()).and_then(|items| {
-                let required = items.values().filter(|(optional, _)| !optional).count();
+                let required = items.values().filter(|item| is_certain_item(item)).count();
                 if required == items.len() {
                     None
                 } else if count == items.len() {
-                    Some(items.iter().map(|(key, (_, value))| (*key, (false, value.clone()))).collect())
+                    let mut items = items.as_ref().clone();
+                    items.values_mut().for_each(make_item_certain);
+
+                    Some(items)
                 } else if count == required {
                     Some(
                         items
                             .iter()
-                            .filter(|(_, (optional, _))| !optional)
+                            .filter(|(_, item)| is_certain_item(item))
                             .map(|(key, item)| (*key, item.clone()))
                             .collect(),
                     )
@@ -2410,9 +2412,9 @@ where
                 if let Some(known_items) = known_items {
                     let known_items = Arc::make_mut(known_items);
                     if let Some(known_item) = known_items.get_mut(&key_name) {
-                        if known_item.0 {
+                        if !is_certain_item(known_item) {
                             *non_empty = true;
-                            *known_item = (false, known_item.1.clone());
+                            make_item_certain(known_item);
                         }
                     } else if let Some((_, value_param)) = parameters {
                         *non_empty = true;
@@ -2442,9 +2444,9 @@ where
                 if let ArrayKey::Integer(i) = key_name {
                     if let Some(known_elements) = known_elements.as_mut().map(Arc::make_mut) {
                         if let Some(known_element) = known_elements.get_mut(&(i as usize)) {
-                            if known_element.0 {
+                            if !is_certain_item(known_element) {
                                 *non_empty = true;
-                                *known_element = (false, known_element.1.clone());
+                                make_item_certain(known_element);
                             }
                         } else if !element_type.is_never() {
                             *non_empty = true;
@@ -2524,9 +2526,7 @@ where
 }
 
 fn require_list_elements_before(known_elements: &mut BTreeMap<usize, (bool, TUnion)>, index: usize) {
-    for (_, (optional, _)) in known_elements.range_mut(..index) {
-        *optional = false;
-    }
+    known_elements.range_mut(..index).for_each(|(_, element)| make_item_certain(element));
 }
 
 fn reconcile_has_nonnull_entry_for_key<A>(
@@ -2564,13 +2564,8 @@ where
                 if let Some(known_items) = known_items {
                     let known_items = Arc::make_mut(known_items);
                     if let Some(known_item) = known_items.get_mut(&key_name) {
-                        let nonnull = subtract_null(context, assertion, &known_item.1, None, negated, None);
-
-                        if known_item.0 {
-                            *known_item = (false, nonnull);
-                        } else if known_item.1 != nonnull {
-                            known_item.1 = nonnull;
-                        }
+                        known_item.1 = subtract_null(context, assertion, &known_item.1, None, negated, None);
+                        make_item_certain(known_item);
                     } else if let Some((_, value_param)) = parameters {
                         let nonnull = subtract_null(context, assertion, value_param, None, negated, None);
                         known_items.insert(key_name, (false, nonnull));
@@ -2597,13 +2592,8 @@ where
 
                 if let Some(known_elements) = known_elements.as_mut().map(Arc::make_mut) {
                     if let Some(known_element) = known_elements.get_mut(&(i as usize)) {
-                        let nonnull = subtract_null(context, assertion, &known_element.1, None, negated, None);
-
-                        if known_element.0 {
-                            *known_element = (false, nonnull);
-                        } else if known_element.1 != nonnull {
-                            known_element.1 = nonnull;
-                        }
+                        known_element.1 = subtract_null(context, assertion, &known_element.1, None, negated, None);
+                        make_item_certain(known_element);
                     } else if !element_type.is_never() {
                         let nonnull = subtract_null(context, assertion, element_type, None, negated, None);
                         known_elements.insert(i as usize, (false, nonnull));

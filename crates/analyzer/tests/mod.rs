@@ -5065,6 +5065,11 @@ test_case!(item_read_after_a_failed_check, {
     s
 });
 test_case!(list_item_read_after_a_null_check);
+test_case!(presence_check_after_a_failed_item_check, {
+    let mut s = crate::framework::default_test_settings();
+    s.allow_possibly_undefined_array_keys = true;
+    s
+});
 test_case!(template_inside_an_intersection);
 test_case!(class_name_of_a_mixed_value);
 test_case!(enum_cases_have_no_order);

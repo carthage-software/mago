@@ -17,6 +17,7 @@ pub use rounding::RoundingProvider;
 
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::int::TInteger;
 use mago_codex::ttype::union::TUnion;
@@ -94,13 +95,13 @@ fn get_known_element_integers(ty: &TUnion) -> Option<Vec<TInteger>> {
             .known_elements
             .as_deref()?
             .values()
-            .map(|(optional, element)| (!optional).then_some(element))
+            .map(|element| is_certain_item(element).then_some(&element.1))
             .collect::<Option<_>>()?,
         TArray::Keyed(keyed) if keyed.parameters.is_none() => keyed
             .known_items
             .as_deref()?
             .values()
-            .map(|(optional, item)| (!optional).then_some(item))
+            .map(|item| is_certain_item(item).then_some(&item.1))
             .collect::<Option<_>>()?,
         _ => return None,
     };

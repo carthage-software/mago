@@ -9,6 +9,7 @@ use mago_codex::ttype::TType;
 use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
@@ -279,8 +280,7 @@ fn try_resolve_from_keyed_array(
     }
 
     let every_row_has_column = column_key_type.is_null()
-        || literal_array_key(column_key_type)
-            .is_some_and(|key| known_items.get(&key).is_some_and(|(optional, _)| !optional));
+        || literal_array_key(column_key_type).is_some_and(|key| known_items.get(&key).is_some_and(is_certain_item));
 
     let column_type = if column_key_type.is_null() {
         element_type.clone()

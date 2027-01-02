@@ -4,6 +4,7 @@ use std::sync::Arc;
 use mago_allocator::Arena;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::comparator::union_comparator;
@@ -373,10 +374,10 @@ fn visits_every_value(iterator: &Expression<'_>, iterator_type: Option<&TUnion>)
 
     match array {
         TArray::List(list) if list.element_type.is_never() => {
-            list.known_elements.as_deref().is_some_and(|elements| elements.values().all(|(optional, _)| !optional))
+            list.known_elements.as_deref().is_some_and(|elements| elements.values().all(is_certain_item))
         }
         TArray::Keyed(keyed) if keyed.parameters.is_none() => {
-            keyed.known_items.as_deref().is_some_and(|items| items.values().all(|(optional, _)| !optional))
+            keyed.known_items.as_deref().is_some_and(|items| items.values().all(is_certain_item))
         }
         TArray::List(list) => {
             matches!(iterator, Expression::Call(Call::StaticMethod(call))

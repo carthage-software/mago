@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
@@ -48,7 +49,7 @@ impl FunctionReturnTypeProvider for ArraySliceProvider {
         };
 
         let elements = list.known_elements.as_ref()?;
-        if !list.element_type.is_never() || elements.values().any(|(optional, _)| *optional) {
+        if !list.element_type.is_never() || !elements.values().all(is_certain_item) {
             return None;
         }
 

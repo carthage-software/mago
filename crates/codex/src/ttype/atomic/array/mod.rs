@@ -28,6 +28,18 @@ pub enum TArray {
     Keyed(TKeyedArray),
 }
 
+#[inline]
+#[must_use]
+pub fn is_certain_item((optional, value): &(bool, TUnion)) -> bool {
+    !*optional && !value.unproven_item()
+}
+
+#[inline]
+pub fn make_item_certain((optional, value): &mut (bool, TUnion)) {
+    *optional = false;
+    value.set_unproven_item(false);
+}
+
 impl PartialEq for TArray {
     #[inline]
     fn eq(&self, other: &Self) -> bool {
@@ -166,11 +178,7 @@ impl TArray {
         match &self {
             Self::Keyed(keyed_array) => {
                 if let Some(known_items) = keyed_array.known_items.as_deref() {
-                    for (optional, _) in known_items.values() {
-                        if !optional {
-                            size += 1;
-                        }
-                    }
+                    size = known_items.values().filter(|item| is_certain_item(item)).count();
                 } else if keyed_array.non_empty {
                     size = 1;
                 }
@@ -179,11 +187,7 @@ impl TArray {
                 if let Some(count) = list.known_count {
                     size = count;
                 } else if let Some(known_elements) = list.known_elements.as_deref() {
-                    for (optional, _) in known_elements.values() {
-                        if !optional {
-                            size += 1;
-                        }
-                    }
+                    size = known_elements.values().filter(|item| is_certain_item(item)).count();
                 } else if list.non_empty {
                     size = 1;
                 }
@@ -229,34 +233,12 @@ impl TArray {
     pub fn is_truthy(&self) -> bool {
         match &self {
             Self::Keyed(keyed_array) => {
-                if keyed_array.non_empty {
-                    return true;
-                }
-
-                if let Some(known_items) = keyed_array.get_known_items() {
-                    for (optional, _) in known_items.values() {
-                        if !optional {
-                            return true;
-                        }
-                    }
-                }
-
-                false
+                keyed_array.non_empty
+                    || keyed_array.get_known_items().is_some_and(|items| items.values().any(is_certain_item))
             }
             Self::List(list) => {
-                if list.non_empty {
-                    return true;
-                }
-
-                if let Some(known_elements) = list.get_known_elements() {
-                    for (optional, _) in known_elements.values() {
-                        if !optional {
-                            return true;
-                        }
-                    }
-                }
-
-                false
+                list.non_empty
+                    || list.get_known_elements().is_some_and(|elements| elements.values().any(is_certain_item))
             }
         }
     }

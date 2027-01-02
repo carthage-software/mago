@@ -18,6 +18,7 @@ use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::add_union_type_preserving_array_shapes;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
@@ -949,6 +950,72 @@ fn may_hold_key(atomic: &TAtomic, key: &ArrayKey) -> bool {
     }
 }
 
+pub(crate) fn may_lack_checked_item(container: &TUnion, key: &ArrayKey) -> bool {
+    let is_unproven = |(_, value): &(bool, TUnion)| value.unproven_item();
+
+    container.types.iter().any(|atomic| match atomic {
+        TAtomic::Array(TArray::Keyed(array)) => {
+            array.known_items.as_ref().and_then(|items| items.get(key)).is_none_or(is_unproven)
+        }
+        TAtomic::Array(TArray::List(list)) => {
+            let Some(index) = key.get_integer().and_then(|index| usize::try_from(index).ok()) else {
+                return true;
+            };
+
+            let elements = list.known_elements.as_ref();
+            let is_proven = (index == 0 && list.non_empty)
+                || list.known_count.is_some_and(|count| index < count)
+                || elements
+                    .is_some_and(|elements| elements.range(index..).any(|(_, element)| is_certain_item(element)));
+
+            !is_proven && elements.and_then(|elements| elements.get(&index)).is_none_or(is_unproven)
+        }
+        _ => false,
+    })
+}
+
+pub(crate) fn has_unproven_items(container: &TUnion) -> bool {
+    container.types.iter().any(|atomic| match atomic {
+        TAtomic::Array(TArray::Keyed(array)) => {
+            array.known_items.iter().flat_map(|items| items.values()).any(|(_, value)| value.unproven_item())
+        }
+        TAtomic::Array(TArray::List(list)) => {
+            list.known_elements.iter().flat_map(|elements| elements.values()).any(|(_, value)| value.unproven_item())
+        }
+        _ => false,
+    })
+}
+
+pub(crate) fn make_unproven_items_optional(container: &mut TUnion) {
+    if !has_unproven_items(container) {
+        return;
+    }
+
+    let make_optional = |(optional, value): &mut (bool, TUnion)| {
+        *optional |= value.unproven_item();
+        value.set_unproven_item(false);
+    };
+
+    for atomic in container.types.to_mut() {
+        match atomic {
+            TAtomic::Array(TArray::Keyed(TKeyedArray { known_items: Some(items), .. })) => {
+                Arc::make_mut(items).values_mut().for_each(make_optional);
+            }
+            TAtomic::Array(TArray::List(TList { known_elements: Some(elements), .. })) => {
+                Arc::make_mut(elements).values_mut().for_each(make_optional);
+            }
+            _ => {}
+        }
+    }
+}
+
+pub(crate) fn as_possibly_undefined(value: &TUnion) -> TUnion {
+    let mut value = value.clone();
+    value.set_possibly_undefined(true, None);
+
+    value
+}
+
 fn report_impossible_isset<A>(context: &mut Context<'_, '_, A>, span: Span, key: &ArrayKey, array_id: Word)
 where
     A: Arena,
@@ -1033,6 +1100,11 @@ where
                 *has_valid_expected_index = true;
 
                 let mut resulting_type = actual_value.clone();
+                if actual_value.unproven_item() {
+                    resulting_type.set_unproven_item(false);
+                    resulting_type.set_possibly_undefined(true, None);
+                }
+
                 if *actual_possibly_undefined {
                     resulting_type.set_possibly_undefined(true, None);
 
@@ -1408,6 +1480,9 @@ where
                 expression_type.set_possibly_undefined(true, None);
             }
         }
+
+        *has_possibly_undefined |= expression_type.unproven_item();
+        expression_type.set_unproven_item(false);
 
         return expression_type;
     }

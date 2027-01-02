@@ -206,6 +206,17 @@ impl TUnion {
 
     #[inline]
     #[must_use]
+    pub const fn unproven_item(&self) -> bool {
+        self.flags.contains(UnionFlags::UNPROVEN_ITEM)
+    }
+
+    #[inline]
+    pub fn set_unproven_item(&mut self, value: bool) {
+        self.flags.set(UnionFlags::UNPROVEN_ITEM, value);
+    }
+
+    #[inline]
+    #[must_use]
     pub const fn ignore_nullable_issues(&self) -> bool {
         self.flags.contains(UnionFlags::IGNORE_NULLABLE_ISSUES)
     }
@@ -1338,7 +1349,8 @@ impl PartialEq for TUnion {
             .union(UnionFlags::IGNORE_NULLABLE_ISSUES)
             .union(UnionFlags::IGNORE_FALSABLE_ISSUES)
             .union(UnionFlags::FROM_TEMPLATE_DEFAULT)
-            .union(UnionFlags::FROM_UNSPECIFIED_TEMPLATE);
+            .union(UnionFlags::FROM_UNSPECIFIED_TEMPLATE)
+            .union(UnionFlags::UNPROVEN_ITEM);
 
         if self.flags.intersection(SEMANTIC_FLAGS) != other.flags.intersection(SEMANTIC_FLAGS) {
             return false;

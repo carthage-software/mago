@@ -6,9 +6,11 @@ use mago_codex::assertion::Assertion;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
+use mago_codex::ttype::atomic::array::make_item_certain;
 use mago_codex::ttype::atomic::derived::TDerived;
 use mago_codex::ttype::atomic::derived::intersection::TDerivedIntersection;
 use mago_codex::ttype::atomic::mixed::truthiness::TMixedTruthiness;
@@ -1668,11 +1670,11 @@ where
             // A list whose required items number `count` has one more when its count is not `count`.
             if let TAtomic::Array(TArray::List(list)) = &mut atomic
                 && let Some(known_elements) = list.known_elements.as_mut()
-                && known_elements.values().take_while(|(optional, _)| !optional).count() == count
+                && known_elements.values().take_while(|element| is_certain_item(element)).count() == count
             {
                 match Arc::make_mut(known_elements).get_mut(&count) {
-                    Some((optional, _)) => {
-                        *optional = false;
+                    Some(element) => {
+                        make_item_certain(element);
                         list.non_empty = true;
                     }
                     None if list.element_type.is_never() => continue,
@@ -1812,7 +1814,9 @@ where
                         } else {
                             did_remove_type = true;
 
-                            continue;
+                            if !known_item.1.unproven_item() {
+                                continue;
+                            }
                         }
                     } else if let Some((key_parameter, _)) = parameters
                         && union_comparator::can_be_identical(
@@ -1838,6 +1842,8 @@ where
                             if known_element.0 {
                                 Arc::make_mut(known_elements).retain(|index, _| *index < *i as usize);
                                 *element_type = Arc::new(get_never());
+                                did_remove_type = true;
+                            } else if known_element.1.unproven_item() {
                                 did_remove_type = true;
                             }
                         } else if !element_type.is_never() {
@@ -1895,7 +1901,9 @@ fn reconcile_no_nonnull_entry_for_key(existing_var_type: &TUnion, key_name: &Arr
     for atomic in existing_var_type.types.to_mut() {
         if let TAtomic::Array(TArray::Keyed(TKeyedArray { known_items, .. })) = atomic {
             let mut all_known_items_removed = false;
-            if let Some(known_items_inner) = known_items {
+            if let Some(known_items_inner) = known_items
+                && known_items_inner.get(key_name).is_none_or(|(_, value)| !value.unproven_item())
+            {
                 if let Some(known_item) = Arc::make_mut(known_items_inner).remove(key_name) {
                     if !known_item.0 {
                         // impossible to not have this key

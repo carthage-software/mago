@@ -11,6 +11,7 @@ use mago_codex::assertion::Assertion;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
+use mago_codex::ttype::atomic::array::make_item_certain;
 use mago_codex::ttype::get_bool;
 use mago_codex::ttype::union::TUnion;
 use mago_word::word;
@@ -86,9 +87,7 @@ impl FunctionAssertionProvider for ArrayIsListAssertionProvider {
                 && let Some(items) = keyed.known_items.as_mut()
                 && items.len() == 1
             {
-                for (optional, _) in Arc::make_mut(items).values_mut() {
-                    *optional = false;
-                }
+                Arc::make_mut(items).values_mut().for_each(make_item_certain);
             }
 
             narrowed.push(Assertion::IsIdentical(TAtomic::Array(TArray::Keyed(keyed))));

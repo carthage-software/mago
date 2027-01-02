@@ -10,6 +10,7 @@ use std::sync::Arc;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::combiner;
@@ -79,7 +80,7 @@ fn get_known_keys(array_type: &TUnion, codebase: &CodebaseMetadata) -> Option<TU
     }
 
     let items = keyed.known_items.as_deref()?;
-    if items.is_empty() || items.values().any(|(optional, _)| *optional) {
+    if items.is_empty() || !items.values().all(is_certain_item) {
         return None;
     }
 

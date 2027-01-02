@@ -10,6 +10,7 @@ use mago_codex::ttype::TType;
 use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::array::is_certain_item;
 use mago_codex::ttype::atomic::array::key::ArrayKey;
 use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
@@ -1152,7 +1153,7 @@ where
                         let all_known_elements_set = list
                             .known_elements
                             .as_deref()
-                            .is_none_or(|elements| elements.values().all(|(optional, _)| !optional));
+                            .is_none_or(|elements| elements.values().all(is_certain_item));
 
                         if !block_context.flags.inside_loop()
                             && list.element_type.is_never()
