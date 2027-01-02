@@ -63,6 +63,8 @@ use crate::context::block::ReferenceConstraintSource;
 use crate::context::scope::var_has_root;
 use crate::context::scope::var_references_dynamic;
 use crate::error::AnalysisError;
+use crate::expression::array_access::is_delayed_fetch;
+use crate::expression::binary::is_read_after;
 use crate::expression::find_expression_logic_issues;
 use crate::formula::get_formula;
 use crate::formula::negate_or_synthesize;
@@ -175,8 +177,10 @@ where
         block_context.locals.insert(*target_variable_id, Rc::new(preliminary_type));
     }
 
-    if assignment_operator.is_none() && source_expression.is_some() {
-        analyze_assignment_target_indices(target_expression, context, block_context, artifacts)?;
+    if assignment_operator.is_none()
+        && let Some(source_expression) = source_expression
+    {
+        analyze_assignment_target_indices(target_expression, source_expression, context, block_context, artifacts)?;
     }
 
     let mut hinted_closures = Vec::new();
@@ -224,6 +228,10 @@ where
                     rhs: context.arena.alloc(source_expression.clone()),
                 });
 
+                block_context.flags.set_reads_left_operand_last(
+                    !matches!(assignment_operator, AssignmentOperator::Coalesce(_))
+                        && is_delayed_fetch(target_expression),
+                );
                 if let Err(error) = binary_expression.analyze(context, block_context, artifacts) {
                     artifacts.finish_expression_type_checkpoint(CheckpointAction::Keep);
                     return Err(error);
@@ -1736,6 +1744,7 @@ where
 
 fn analyze_assignment_target_indices<'ctx, 'arena, A>(
     expression: &Expression<'arena>,
+    source_expression: &Expression<'arena>,
     context: &mut Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,
     artifacts: &mut AnalysisArtifacts,
@@ -1747,9 +1756,11 @@ where
         return Ok(());
     };
 
-    analyze_assignment_target_indices(array_access.array, context, block_context, artifacts)?;
+    analyze_assignment_target_indices(array_access.array, source_expression, context, block_context, artifacts)?;
 
-    if artifacts.get_expression_type(array_access.index).is_none() {
+    if artifacts.get_expression_type(array_access.index).is_none()
+        && !is_read_after(array_access.index, source_expression)
+    {
         let was_inside_general_use = block_context.flags.inside_general_use();
         block_context.flags.set_inside_general_use(true);
         array_access.index.analyze(context, block_context, artifacts)?;

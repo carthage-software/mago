@@ -32,6 +32,7 @@ impl BlockContextFlags {
     pub const QUIET_VARIABLE_NAME: u32 = 1 << 22;
     /// Set while writing back the result of `op=`, `++` or `--`, whose target operands were already evaluated by the read.
     pub const TARGET_OPERANDS_ANALYZED: u32 = 1 << 23;
+    pub const READS_LEFT_OPERAND_LAST: u32 = 1 << 24;
 
     #[inline]
     pub const fn new() -> Self {
@@ -208,6 +209,18 @@ impl BlockContextFlags {
     #[inline(always)]
     pub fn set_target_operands_analyzed(&mut self, value: bool) {
         self.set(Self::TARGET_OPERANDS_ANALYZED, value);
+    }
+
+    #[inline(always)]
+    pub fn set_reads_left_operand_last(&mut self, value: bool) {
+        self.set(Self::READS_LEFT_OPERAND_LAST, value);
+    }
+
+    #[inline]
+    pub fn take_reads_left_operand_last(&mut self) -> bool {
+        let value = self.contains(Self::READS_LEFT_OPERAND_LAST);
+        self.remove(Self::READS_LEFT_OPERAND_LAST);
+        value
     }
 
     #[inline(always)]

@@ -40,6 +40,7 @@ use crate::context::utils::inherit_too_wide_thrown_exceptions;
 use crate::context::utils::merge_older_assignments;
 use crate::context::utils::merge_older_ids;
 use crate::error::AnalysisError;
+use crate::expression::binary::analyze_operands;
 use crate::formula::get_formula;
 use crate::formula::negate_or_synthesize;
 use crate::reconciler;
@@ -1279,8 +1280,7 @@ pub fn analyze_logical_xor_operation<'ctx, 'arena, A>(
 where
     A: Arena,
 {
-    binary.lhs.analyze(context, block_context, artifacts)?;
-    binary.rhs.analyze(context, block_context, artifacts)?;
+    analyze_operands(binary, context, block_context, artifacts)?;
 
     let fallback_type = Rc::new(get_mixed());
     let lhs_type = artifacts.get_rc_expression_type(&binary.lhs).unwrap_or(&fallback_type);

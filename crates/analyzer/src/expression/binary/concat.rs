@@ -31,6 +31,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::access::property_access::is_isset_from_loop_mixed;
+use crate::expression::binary::is_read_after;
 
 /// Iteratively collects all operands in a string concatenation chain.
 ///
@@ -74,7 +75,17 @@ where
 {
     let operands = collect_concat_operands(binary);
 
-    for operand in &operands {
+    let (target, sources) = operands.split_at(usize::from(block_context.flags.take_reads_left_operand_last()));
+    let ordered = match sources {
+        [first, second, ..] if is_read_after(first, second) => {
+            second.analyze(context, block_context, artifacts)?;
+            first.analyze(context, block_context, artifacts)?;
+            2
+        }
+        _ => 0,
+    };
+
+    for operand in sources.iter().skip(ordered).chain(target) {
         operand.analyze(context, block_context, artifacts)?;
     }
 

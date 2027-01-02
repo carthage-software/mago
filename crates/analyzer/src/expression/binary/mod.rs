@@ -15,6 +15,7 @@ use mago_span::HasSpan;
 use mago_syntax::cst::Binary;
 use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Expression;
+use mago_syntax::cst::Variable;
 use mago_word::word;
 
 use crate::analyzable::Analyzable;
@@ -23,6 +24,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::resolver::class_name::report_non_existent_class_like;
+use crate::utils::expression::variable::may_reassign_variable;
 
 pub mod utils;
 
@@ -120,6 +122,28 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Binary<'arena> {
             }
         }
     }
+}
+
+fn analyze_operands<'ctx, 'arena, A>(
+    binary: &Binary<'arena>,
+    context: &mut Context<'ctx, 'arena, A>,
+    block_context: &mut BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+) -> Result<(), AnalysisError>
+where
+    A: Arena,
+{
+    if block_context.flags.take_reads_left_operand_last() || is_read_after(binary.lhs, binary.rhs) {
+        binary.rhs.analyze(context, block_context, artifacts)?;
+        binary.lhs.analyze(context, block_context, artifacts)
+    } else {
+        binary.lhs.analyze(context, block_context, artifacts)?;
+        binary.rhs.analyze(context, block_context, artifacts)
+    }
+}
+
+pub(crate) fn is_read_after(lhs: &Expression<'_>, rhs: &Expression<'_>) -> bool {
+    matches!(lhs.unparenthesized(), Expression::Variable(Variable::Direct(variable)) if may_reassign_variable(rhs, variable.name))
 }
 
 fn compute_instanceof_type<A>(

@@ -14,12 +14,12 @@ use mago_span::HasSpan;
 use mago_syntax::cst::Binary;
 use mago_syntax::cst::Expression;
 
-use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
 use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::binary::analyze_operands;
 use crate::expression::binary::comparison::report_operands_rejected_by_comparison_handler;
 use crate::expression::binary::utils::compares_unordered_enum_and_bool;
 use crate::expression::binary::utils::is_always_greater_than;
@@ -42,8 +42,7 @@ pub fn analyze_spaceship_operation<'ctx, 'arena, A>(
 where
     A: Arena,
 {
-    binary.lhs.analyze(context, block_context, artifacts)?;
-    binary.rhs.analyze(context, block_context, artifacts)?;
+    analyze_operands(binary, context, block_context, artifacts)?;
 
     let fallback_type = Rc::new(get_mixed());
     let lhs_type = artifacts.get_rc_expression_type(&binary.lhs).unwrap_or(&fallback_type);

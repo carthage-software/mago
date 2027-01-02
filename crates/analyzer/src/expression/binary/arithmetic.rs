@@ -44,12 +44,12 @@ use mago_span::Span;
 use mago_syntax::cst::Binary;
 use mago_syntax::cst::BinaryOperator;
 
-use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
 use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::binary::analyze_operands;
 use crate::expression::operator_overloading::report_disabled_operator_overloading;
 
 #[inline]
@@ -64,8 +64,7 @@ where
 {
     let was_inside_general_use = block_context.flags.inside_general_use();
     block_context.flags.set_inside_general_use(true);
-    binary.lhs.analyze(context, block_context, artifacts)?;
-    binary.rhs.analyze(context, block_context, artifacts)?;
+    analyze_operands(binary, context, block_context, artifacts)?;
     block_context.flags.set_inside_general_use(was_inside_general_use);
 
     let fallback = Rc::new(get_mixed());

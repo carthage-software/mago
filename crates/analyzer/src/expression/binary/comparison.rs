@@ -24,12 +24,12 @@ use mago_syntax::cst::Variable;
 use mago_text_edit::TextEdit;
 use mago_word::word;
 
-use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
 use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::binary::analyze_operands;
 use crate::expression::binary::utils::are_definitely_loosely_equal;
 use crate::expression::binary::utils::are_definitely_not_identical;
 use crate::expression::binary::utils::are_definitely_not_loosely_equal;
@@ -66,8 +66,7 @@ where
 {
     let was_inside_general_use = block_context.flags.inside_general_use();
     block_context.flags.set_inside_general_use(true);
-    binary.lhs.analyze(context, block_context, artifacts)?;
-    binary.rhs.analyze(context, block_context, artifacts)?;
+    analyze_operands(binary, context, block_context, artifacts)?;
     block_context.flags.set_inside_general_use(was_inside_general_use);
 
     let fallback_type = Rc::new(get_mixed());
