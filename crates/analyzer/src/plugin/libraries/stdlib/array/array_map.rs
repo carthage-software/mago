@@ -24,7 +24,6 @@ use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::callable_comparator::get_own_template_bounds;
 use mago_codex::ttype::comparator::union_comparator;
-use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_null;
 use mago_codex::ttype::template::inferred_type_replacer;
@@ -35,7 +34,9 @@ use mago_syntax::cst::Variable;
 use mago_word::Word;
 
 use crate::invocation::analyzer::get_array_values;
+use crate::invocation::analyzer::get_maximum_array_size;
 use crate::invocation::analyzer::pad_values_of_shorter_arrays;
+use crate::invocation::arguments::minimum_unpacked_count;
 use crate::plugin::context::InvocationInfo;
 use crate::plugin::context::ProviderContext;
 use crate::plugin::provider::Provider;
@@ -362,77 +363,55 @@ fn zip_input_arrays(
     argument_count: usize,
 ) -> Option<TUnion> {
     let codebase = context.codebase();
-    let mut tuple_items: BTreeMap<usize, (bool, TUnion)> = BTreeMap::new();
+    let mut values: Vec<(TUnion, usize, Option<usize>)> = Vec::with_capacity(argument_count - 1);
     let mut any_input_non_empty = false;
     let (mut first_variable, mut same_variable) = (None, true);
-    let (mut first_size, mut same_size) = (None, true);
 
-    for offset in 0..argument_count - 1 {
-        let argument = invocation.get_argument(offset + 1, &[])?;
+    for offset in 1..argument_count {
+        let argument = invocation.get_argument(offset, &[])?;
         let array_type = context.get_expression_type(argument)?;
 
         let variable = match argument {
             Expression::Variable(Variable::Direct(variable)) => Some(variable.name),
             _ => None,
         };
-        let size = exact_size(array_type);
-        if offset == 0 {
-            (first_variable, first_size) = (variable, size);
+        if offset == 1 {
+            first_variable = variable;
         }
         same_variable &= variable.is_some() && variable == first_variable;
-        same_size &= size.is_some() && size == first_size;
 
-        let mut value_type: Option<TUnion> = None;
-        let mut input_non_empty = true;
-        for atomic in array_type.types.as_ref() {
-            let TAtomic::Array(array) = atomic else {
-                return None;
+        any_input_non_empty |=
+            array_type.types.iter().all(|atomic| matches!(atomic, TAtomic::Array(array) if array.is_truthy()));
+        values.push((
+            get_array_values(array_type, codebase)?,
+            minimum_unpacked_count(array_type),
+            get_maximum_array_size(array_type),
+        ));
+    }
+
+    let elements: BTreeMap<_, _> = values
+        .iter()
+        .enumerate()
+        .map(|(offset, (value, minimum, _))| {
+            let is_never_shorter = same_variable
+                || values.iter().enumerate().all(|(other, (_, _, maximum))| {
+                    other == offset || maximum.is_some_and(|maximum| maximum <= *minimum)
+                });
+
+            let value = match value {
+                value if is_never_shorter => value.clone(),
+                value if value.is_never() => get_null(),
+                value => value.clone().as_nullable(),
             };
 
-            let value = get_array_parameters(array, codebase).1;
-            value_type = Some(match value_type {
-                Some(existing) => add_union_type(existing, &value, codebase, CombinerOptions::default()),
-                None => value,
-            });
-            input_non_empty &= array.is_truthy();
-        }
-
-        any_input_non_empty |= input_non_empty;
-        tuple_items.insert(offset, (false, value_type?));
-    }
-
-    if !same_variable && !same_size {
-        tuple_items = tuple_items
-            .into_iter()
-            .map(|(offset, (optional, value_type))| (offset, (optional, value_type.as_nullable())))
-            .collect();
-    }
+            (offset, (false, value))
+        })
+        .collect();
 
     Some(wrap_atomic(TAtomic::Array(TArray::List(TList {
-        element_type: Arc::new(wrap_atomic(TAtomic::Array(TArray::List(TList::from_known_elements(tuple_items))))),
+        element_type: Arc::new(wrap_atomic(TAtomic::Array(TArray::List(TList::from_known_elements(elements))))),
         known_elements: None,
         known_count: None,
         non_empty: any_input_non_empty,
     }))))
-}
-
-fn exact_size(array_type: &TUnion) -> Option<usize> {
-    let [TAtomic::Array(array)] = array_type.types.as_ref() else {
-        return None;
-    };
-
-    match array {
-        _ if array.is_empty() => Some(0),
-        TArray::List(list) if list.element_type.is_never() => list
-            .known_elements
-            .as_ref()
-            .filter(|elements| elements.values().all(|(optional, _)| !optional))
-            .map(|elements| elements.len()),
-        TArray::Keyed(keyed) if keyed.parameters.is_none() => keyed
-            .known_items
-            .as_ref()
-            .filter(|items| items.values().all(|(optional, _)| !optional))
-            .map(|items| items.len()),
-        _ => None,
-    }
 }

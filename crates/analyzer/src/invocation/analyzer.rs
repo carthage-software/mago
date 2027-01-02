@@ -2815,7 +2815,7 @@ pub(crate) fn get_array_values(array_type: &TUnion, codebase: &CodebaseMetadata)
     })?
 }
 
-fn get_maximum_array_size(array_type: &TUnion) -> Option<usize> {
+pub(crate) fn get_maximum_array_size(array_type: &TUnion) -> Option<usize> {
     array_type.types.iter().try_fold(0, |longest, atomic| {
         let TAtomic::Array(array) = atomic else {
             return None;
