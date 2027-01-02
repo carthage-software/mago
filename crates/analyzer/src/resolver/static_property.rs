@@ -11,8 +11,7 @@ use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::get_mixed;
-use mago_codex::ttype::template::TemplateResult;
-use mago_codex::ttype::template::inferred_type_replacer;
+use mago_codex::ttype::resolve_unbound_generic_parameters;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -421,18 +420,11 @@ where
 fn bound_class_templates(
     codebase: &CodebaseMetadata,
     class_metadata: &ClassLikeMetadata,
-    property_type: TUnion,
+    mut property_type: TUnion,
 ) -> TUnion {
-    if class_metadata.template_types.is_empty() || !property_type.has_template_types() {
-        return property_type;
-    }
+    resolve_unbound_generic_parameters(codebase, class_metadata, None, &mut property_type);
 
-    let mut bounds = TemplateResult::default();
-    for (name, template) in &class_metadata.template_types {
-        bounds.add_lower_bound(*name, template.defining_entity, template.constraint.clone());
-    }
-
-    inferred_type_replacer::replace(&property_type, &bounds, codebase)
+    property_type
 }
 
 fn report_non_existent_property<A>(

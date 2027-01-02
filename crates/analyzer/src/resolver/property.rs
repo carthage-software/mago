@@ -26,6 +26,7 @@ use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_null;
+use mago_codex::ttype::resolve_unbound_generic_parameters;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
@@ -1755,11 +1756,19 @@ where
         property_declaring_class_metadata,
     );
 
-    inferred_type_replacer::replace(
+    let mut property_type = inferred_type_replacer::replace(
         class_property_type,
         &TemplateResult::new(IndexMap::default(), template_types),
         context.codebase,
-    )
+    );
+    resolve_unbound_generic_parameters(
+        context.codebase,
+        property_class_metadata,
+        Some(object_type_parameters),
+        &mut property_type,
+    );
+
+    property_type
 }
 
 fn update_template_types<A>(

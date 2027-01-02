@@ -12,6 +12,7 @@ use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::get_mixed;
+use mago_codex::ttype::resolve_unbound_generic_parameters;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
 use mago_word::Word;
@@ -72,7 +73,6 @@ pub(crate) fn collect(
 
     for (template_name, template) in &class_metadata.template_types {
         let template_classname = &template.defining_entity;
-        let type_ = &template.constraint;
         if class_metadata.name != static_class_metadata.name
             && let Some(extended_type) = static_class_metadata
                 .template_extended_parameters
@@ -103,7 +103,11 @@ pub(crate) fn collect(
                 .entry(*template_name)
                 .or_default()
                 .entry(GenericParent::ClassLike(class_metadata.name))
-                .or_insert(type_.clone());
+                .or_insert_with(|| {
+                    let mut bound = template.constraint.clone();
+                    resolve_unbound_generic_parameters(codebase, class_metadata, None, &mut bound);
+                    bound
+                });
         }
     }
 

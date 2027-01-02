@@ -2038,6 +2038,7 @@ pub fn get_specialized_template_type(
         let Some(instantiated_type_parameters) = instantiated_type_parameters else {
             let template = instantiated_class_metadata.get_template_type(template_name)?;
             let mut result = template.constraint.clone();
+            resolve_unbound_generic_parameters(codebase, instantiated_class_metadata, None, &mut result);
 
             expander::expand_union(codebase, &mut result, &TypeExpansionOptions::default());
 
@@ -2107,7 +2108,7 @@ pub fn get_specialized_template_type(
     Some(template_type)
 }
 
-fn resolve_unbound_generic_parameters(
+pub fn resolve_unbound_generic_parameters(
     codebase: &CodebaseMetadata,
     class_metadata: &ClassLikeMetadata,
     type_parameters: Option<&[TUnion]>,
@@ -2122,11 +2123,9 @@ fn resolve_unbound_generic_parameters(
         if let TypeRef::Atomic(TAtomic::GenericParameter(parameter)) = node
             && is_unbound_class_template(class_metadata, type_parameters, parameter)
         {
-            template_result.add_lower_bound(
-                parameter.parameter_name,
-                parameter.defining_entity,
-                (*parameter.constraint).clone(),
-            );
+            let mut bound = (*parameter.constraint).clone();
+            resolve_unbound_generic_parameters(codebase, class_metadata, type_parameters, &mut bound);
+            template_result.add_lower_bound(parameter.parameter_name, parameter.defining_entity, bound);
         }
     }
 
