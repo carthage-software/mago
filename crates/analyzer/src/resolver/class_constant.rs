@@ -448,8 +448,12 @@ where
             },
         );
 
+        if !late_bound || !constant_metadata.visibility.is_private() {
+            const_type = constant_metadata.narrow_to_native_type(const_type, metadata.name, context.codebase);
+        }
+
         return Some(ResolvedConstant {
-            const_type: constant_metadata.narrow_to_native_type(const_type, metadata.name, context.codebase),
+            const_type,
             declaration: Some((MemberKind::ClassConstant, constant_metadata.span.subspan(0, const_name.len() as u32))),
         });
     }
