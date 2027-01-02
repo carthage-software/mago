@@ -268,6 +268,23 @@ where
     check_resolved_property_read_visibility(context, block_context, &resolution, access_span, member_span)
 }
 
+pub(crate) fn is_resolved_property_visible(
+    codebase: &CodebaseMetadata,
+    block_context: &BlockContext<'_>,
+    resolution: &DeclaredProperty<'_>,
+) -> bool {
+    let visibility = resolution.property.read_visibility;
+    let declaring_class = resolution.declaring_class.name;
+
+    is_member_visible_from_scope(
+        codebase,
+        visibility,
+        declaring_class.as_bytes(),
+        ProtectedMember::Property(resolution.property.name.0),
+        block_context.scope.get_class_like_name(),
+    ) || is_reached_through_narrowed_this(codebase, block_context, visibility, declaring_class.as_bytes())
+}
+
 /// Checks if a property access already resolved by [`resolve_declared_property`] is readable
 /// from the current scope and reports a detailed error if it is not.
 pub(crate) fn check_resolved_property_read_visibility<'ctx, A>(
@@ -335,18 +352,7 @@ where
     }
 
     let visibility = property_metadata.read_visibility;
-    let is_visible = is_member_visible_from_scope(
-        context.codebase,
-        visibility,
-        declaring_class_metadata.name.as_bytes(),
-        ProtectedMember::Property(property_name),
-        block_context.scope.get_class_like_name(),
-    ) || is_reached_through_narrowed_this(
-        context.codebase,
-        block_context,
-        visibility,
-        declaring_class_metadata.name.as_bytes(),
-    );
+    let is_visible = is_resolved_property_visible(context.codebase, block_context, resolution);
 
     if !is_visible {
         let issue_title = format!(

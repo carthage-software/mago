@@ -5057,6 +5057,7 @@ test_case!(enum_cases_of_an_instance_are_not_empty);
 test_case!(precise_builtin_returns);
 test_case!(class_named_like_a_builtin_one);
 test_case!(arithmetic_on_a_string_gives_a_number);
+test_case!(isset_of_a_private_property);
 test_case!(preg_match_is_pure, {
     let mut settings = crate::framework::default_test_settings();
     settings.allow_side_effects_in_conditions = false;

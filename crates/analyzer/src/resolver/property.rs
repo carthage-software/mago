@@ -25,6 +25,7 @@ use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::get_mixed;
+use mago_codex::ttype::get_null;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
 use mago_codex::ttype::union::TUnion;
@@ -63,6 +64,7 @@ use crate::visibility::check_resolved_property_read_visibility;
 use crate::visibility::check_resolved_property_write_visibility;
 use crate::visibility::effective_write_visibility;
 use crate::visibility::is_reached_through_narrowed_this;
+use crate::visibility::is_resolved_property_visible;
 use crate::visibility::is_visible_from_scope;
 use crate::visibility::private_member_scope;
 
@@ -92,6 +94,7 @@ pub struct PropertyResolutionResult {
     pub has_ambiguous_path: bool,
     pub has_error_path: bool,
     pub has_invalid_path: bool,
+    pub has_hidden_property: bool,
     pub encountered_null: bool,
     pub encountered_mixed: bool,
     pub has_possibly_defined_property: bool,
@@ -1535,6 +1538,15 @@ where
             access_span,
             Some(selector.span()),
         )
+    } else if block_context.flags.inside_isset()
+        && !resolution.is_magic()
+        && !is_resolved_property_visible(context.codebase, block_context, &resolution)
+    {
+        property_type = if class_metadata.flags.is_final() { get_null() } else { property_type.as_nullable() };
+        read_type = None;
+        result.has_hidden_property = true;
+
+        true
     } else {
         check_resolved_property_read_visibility(context, block_context, &resolution, access_span, Some(selector.span()))
     };

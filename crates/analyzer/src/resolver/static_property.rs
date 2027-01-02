@@ -361,7 +361,12 @@ where
         class_expr.span(),
         Some(variable.span()),
     ) {
-        result.has_error_path = true;
+        if block_context.flags.inside_isset() {
+            result.has_invalid_path = true;
+        } else {
+            result.has_error_path = true;
+        }
+
         return None;
     }
 

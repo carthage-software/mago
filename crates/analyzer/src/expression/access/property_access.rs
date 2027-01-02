@@ -285,7 +285,7 @@ where
     );
 
     let resulting_type = Rc::new(resulting_type);
-    if let Some(property_access_id) = property_access_id {
+    if let Some(property_access_id) = property_access_id.filter(|_| !resolution_result.has_hidden_property) {
         if !is_null_safe && resolution_result.encountered_null && block_context.flags.inside_isset() {
             block_context.unchecked_property_ids.insert(property_access_id);
         } else {
