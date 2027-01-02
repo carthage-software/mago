@@ -5165,6 +5165,12 @@ test_case!(missing_list_index_another_list_holds);
 test_case!(shape_entry_made_by_a_write_under_one_of_several_keys);
 test_case!(write_under_a_string_key_reaches_int_keys);
 test_case!(compound_assignment_to_an_appended_item);
+test_case!(exceptions_thrown_by_logical_operands);
+test_case!(catch_of_an_exception_thrown_by_a_logical_operand, {
+    let mut settings = default_test_settings();
+    settings.check_dead_catch = true;
+    settings
+});
 test_case!(callable_names_an_instance_method_before_php_8, {
     let mut settings = default_test_settings();
     settings.version = mago_php_version::PHPVersion::PHP74;

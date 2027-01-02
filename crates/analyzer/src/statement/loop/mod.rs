@@ -98,6 +98,7 @@ use crate::context::scope::finally_scope::FinallyJump;
 use crate::context::scope::loop_scope::LoopScope;
 use crate::context::scope::var_has_root;
 use crate::context::utils::inherit_branch_context_properties;
+use crate::context::utils::inherit_thrown_exceptions;
 use crate::context::utils::merge_older_assignments;
 use crate::context::utils::merge_older_ids;
 use crate::error::AnalysisError;
@@ -750,6 +751,7 @@ where
             for post_expression in &post_expressions {
                 post_expression.analyze(context, &mut post_context, artifacts)?;
             }
+            inherit_thrown_exceptions(context, &mut continue_context, &post_context);
         }
     } else {
         let original_parent_context = loop_parent_context.clone();
