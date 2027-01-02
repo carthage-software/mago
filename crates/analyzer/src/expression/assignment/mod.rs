@@ -1839,7 +1839,10 @@ fn handle_assignment_with_boolean_logic<'ctx, 'arena, A>(
 
     for (assertion, clauses) in [
         (Assertion::Falsy, right_clauses),
-        (Assertion::Truthy, negated_clauses.into_iter().map(Rc::unwrap_or_clone).collect()),
+        (
+            Assertion::Truthy,
+            negated_clauses.into_iter().filter(|clause| !clause.wedge).map(Rc::unwrap_or_clone).collect(),
+        ),
     ] {
         if clauses.is_empty() {
             continue;

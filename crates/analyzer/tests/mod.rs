@@ -5067,6 +5067,7 @@ test_case!(callback_captures_undefined_by_reference);
 test_case!(closure_bound_to_an_unknown_scope);
 test_case!(padded_string_is_not_empty);
 test_case!(template_argument_beside_a_bare_template);
+test_case!(assigned_condition_too_large_to_negate);
 test_case!(array_with_keys_in_either_order);
 test_case!(unset_may_break_a_list);
 test_case!(null_check_of_an_item_that_may_be_missing, {
