@@ -320,7 +320,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
         for (i, catch_clause) in self.catch_clauses.iter().enumerate() {
             let mut catch_block_context = original_block_context.clone();
             catch_block_context.flags.set_has_returned(false);
-            let (caught_classes, has_valid_caught_classes) =
+            let (caught_classes, has_valid_caught_classes, caught_identifiers) =
                 get_caught_classes(context, &catch_block_context, artifacts, &catch_clause.hint);
 
             for (variable_id, variable_type) in &mut catch_block_context.locals {
@@ -381,11 +381,13 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             let possibly_thrown_exceptions = std::mem::take(&mut catch_block_context.possibly_thrown_exceptions);
             let possibly_thrown_exceptions_for_too_wide =
                 std::mem::take(&mut catch_block_context.possibly_thrown_exceptions_for_too_wide);
-            let is_covered_by_previous_catch = caught_classes.iter().all(|caught| {
+            let codebase = context.codebase;
+            let is_caught_before = |caught: &Word| {
                 previously_caught_classes
                     .iter()
-                    .any(|previous| context.codebase.is_instance_of(caught.as_bytes(), previous.as_bytes()))
-            });
+                    .any(|previous| codebase.is_instance_of(caught.as_bytes(), previous.as_bytes()))
+            };
+            let is_covered_by_previous_catch = caught_classes.iter().all(is_caught_before);
             let catches_generic_throw = catch_block_context
                 .possibly_thrown_generic_exceptions
                 .iter()
@@ -417,6 +419,17 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                         "Remove the unreachable `catch` clause or make the `try` body throw a compatible exception.",
                     ),
                 );
+            } else if context.settings.check_throws && context.settings.check_dead_catch {
+                for (caught, span) in caught_identifiers.iter().filter(|(caught, _)| is_caught_before(caught)) {
+                    context.collector.report_with_code(
+                        IssueCode::DeadCatch,
+                        Issue::warning(format!("This `catch` clause never catches `{caught}`."))
+                            .with_annotation(
+                                Annotation::primary(*span).with_message("An earlier `catch` already catches this type"),
+                            )
+                            .with_help(format!("Remove `{caught}` from this `catch`, or move the clause up.")),
+                    );
+                }
             }
 
             let mut caught_exception_types = WordSet::default();
@@ -1040,7 +1053,7 @@ fn get_caught_classes<'arena, A>(
     block_context: &BlockContext<'_>,
     artifacts: &mut AnalysisArtifacts,
     hint: &Hint<'arena>,
-) -> (WordSet, bool)
+) -> (WordSet, bool, WordMap<Span>)
 where
     A: Arena,
 {
@@ -1104,7 +1117,7 @@ where
     let throwable = word(b"Throwable");
     let mut caught_classes: WordSet =
         WordSet::with_capacity_and_hasher(caught_identifiers.len(), foldhash::fast::FixedState::default());
-    for (caught_type, caught_span) in caught_identifiers {
+    for (&caught_type, &caught_span) in &caught_identifiers {
         artifacts.symbol_references.add_reference_to_symbol(
             &block_context.scope,
             caught_type.to_ascii_lowercase(),
@@ -1213,7 +1226,7 @@ where
         caught_classes.insert(throwable);
     }
 
-    (caught_classes, has_valid_caught_classes)
+    (caught_classes, has_valid_caught_classes, caught_identifiers)
 }
 
 /// Returns whether an exception represented by `thrown` could match `caught`.
