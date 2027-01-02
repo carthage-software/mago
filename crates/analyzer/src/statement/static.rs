@@ -234,7 +234,13 @@ pub(super) fn add_captured_types<A>(
 
     for variable in &block_context.static_locals {
         if let Some(variable_type) = block_context.locals.get_mut(variable) {
-            widen_by_reference_arrays(Rc::make_mut(variable_type));
+            let variable_type = Rc::make_mut(variable_type);
+            if variable_type.is_null() {
+                *variable_type = get_mixed();
+                variable_type.set_by_reference(true);
+            } else {
+                widen_by_reference_arrays(variable_type);
+            }
         }
     }
 }

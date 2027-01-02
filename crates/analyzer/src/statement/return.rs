@@ -348,6 +348,10 @@ pub fn handle_return_value<'ctx, A>(
             && !expected_return_type.is_mixed()
             && !returns_declared_parameter_variable(return_value, &expected_return_type)
         {
+            if inferred_return_type.by_reference() && returns_unwritten_capture(return_value, block_context) {
+                return;
+            }
+
             context.collector.report_with_code(
                 IssueCode::MixedReturnStatement,
                 Issue::error(format!(
@@ -551,6 +555,16 @@ pub fn handle_return_value<'ctx, A>(
             ),
         );
     }
+}
+
+fn returns_unwritten_capture(return_value: &Expression<'_>, block_context: &BlockContext<'_>) -> bool {
+    let Expression::Variable(Variable::Direct(variable)) = unwrap_expression(return_value) else {
+        return false;
+    };
+
+    let variable_name = word(variable.name);
+    block_context.static_locals.contains(&variable_name)
+        && !block_context.references_to_external_scope.contains(&variable_name)
 }
 
 /// A parameter-dependent return such as `@return $value` describes the exact
