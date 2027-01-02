@@ -452,8 +452,7 @@ where
             } else if let Some(ref mut param) = parameter
                 && let Some(param_type) = param_tag.get_type()
             {
-                let type_context = TypeResolutionContext::new();
-                match get_type_metadata_from_type(param_type, None, &type_context, scope) {
+                match get_type_metadata_from_type(param_type, classname, type_context, scope) {
                     Ok(docblock_type) => {
                         let native_type = param.type_declaration_metadata.as_ref();
                         let merged = merge_type_preserving_nullability(docblock_type, native_type);
@@ -478,8 +477,7 @@ where
         if let Some(return_tag) = &return_type_tag
             && is_get
         {
-            let type_context = TypeResolutionContext::new();
-            match get_type_metadata_from_type(return_tag.r#type, None, &type_context, scope) {
+            match get_type_metadata_from_type(return_tag.r#type, classname, type_context, scope) {
                 Ok(docblock_type) => {
                     return_type_metadata = Some(docblock_type);
                 }
@@ -521,6 +519,7 @@ where
         thrown_types,
         has_docblock,
         issues,
+        type_resolution_context: (!type_context.is_empty()).then(|| type_context.clone()),
     }
 }
 

@@ -5032,6 +5032,7 @@ test_case!(operands_are_read_when_php_reads_them);
 test_case!(declared_never_call_ends_a_loop_body);
 test_case!(inherited_class_string_template_is_bound);
 test_case!(raw_parent_interface_keeps_the_bound_template);
+test_case!(class_template_in_a_property_hook_docblock);
 test_case!(preg_match_is_pure, {
     let mut settings = crate::framework::default_test_settings();
     settings.allow_side_effects_in_conditions = false;

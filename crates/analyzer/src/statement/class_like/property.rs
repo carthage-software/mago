@@ -277,6 +277,11 @@ where
         scope.set_property_hook(Some((property_name, hook_metadata)));
     }
 
+    let mut previous_type_resolution_context = std::mem::replace(
+        &mut context.type_resolution_context,
+        hook_metadata.and_then(|hook| hook.type_resolution_context.clone()).unwrap_or_default(),
+    );
+
     let mut hook_block_context = BlockContext::new(scope, context.settings.register_super_globals);
 
     if let Some(class_like_metadata) = parent_block_context.scope.get_class_like() {
@@ -416,6 +421,8 @@ where
             ThrowingScope::PropertyHook(class_like, property_name, hook_metadata),
         );
     }
+
+    std::mem::swap(&mut context.type_resolution_context, &mut previous_type_resolution_context);
 
     Ok(())
 }

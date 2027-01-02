@@ -6,6 +6,7 @@ use crate::metadata::attribute::AttributeMetadata;
 use crate::metadata::flags::MetadataFlags;
 use crate::metadata::parameter::FunctionLikeParameterMetadata;
 use crate::metadata::ttype::TypeMetadata;
+use crate::ttype::resolution::TypeResolutionContext;
 
 /// Metadata for a property hook (get or set).
 ///
@@ -48,6 +49,8 @@ pub struct PropertyHookMetadata {
 
     /// Issues from parsing the docblock.
     pub issues: Vec<Issue>,
+
+    pub type_resolution_context: Option<TypeResolutionContext>,
 }
 
 impl PropertyHookMetadata {
