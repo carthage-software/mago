@@ -42,8 +42,8 @@ const PCRE_JIT_SUPPORT = true;
 /**
  * @param-out (
  *     $flags is 256 ? array<array{string, int<-1, max>}> : (
- *     $flags is 512 ? array<null|string> : (
- *     $flags is 768 ? array<array{null|string, int<-1, max>}> :
+ *     $flags is 512 ? array{0?: string, ...<array-key, null|string>} : (
+ *     $flags is 768 ? array{0?: array{string, non-negative-int}, ...<array-key, array{null|string, int<-1, max>}>} :
  *     array<string>
  * ))) $matches
  *
