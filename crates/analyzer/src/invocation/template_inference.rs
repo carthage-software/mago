@@ -57,6 +57,7 @@ use mago_span::Span;
 
 use crate::code::IssueCode;
 use crate::context::Context;
+use crate::invocation::Invocation;
 
 #[derive(Debug, Clone, Copy)]
 pub struct InferenceOptions {
@@ -1885,6 +1886,70 @@ pub fn infer_parameter_templates_from_default<A>(
         InferenceOptions { infer_only_if_new, ..Default::default() },
         &mut Vec::new(),
     );
+}
+
+pub(super) fn infer_templates_from_condition<A>(
+    context: &Context<'_, '_, A>,
+    invocation: &Invocation<'_, '_, '_>,
+    condition: &TUnion,
+    subject: &TUnion,
+    template_result: &TemplateResult,
+) -> Option<TemplateResult>
+where
+    A: Arena,
+{
+    if !condition.has_template_types() {
+        return None;
+    }
+
+    let metadata = invocation.target.get_function_like_metadata()?;
+    let get_named_template = |node: TypeRef<'_>| match node {
+        TypeRef::Atomic(TAtomic::GenericParameter(TGenericParameter { parameter_name, defining_entity, .. }))
+        | TypeRef::Atomic(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Generic {
+            parameter_name,
+            defining_entity,
+            ..
+        }))) => Some((*parameter_name, *defining_entity)),
+        _ => None,
+    };
+
+    let mut unnamed = vec![];
+    condition.any_child_node(|node| {
+        if let Some(named) = get_named_template(node)
+            && metadata.template_types.get(&named.0).is_some_and(|template| template.defining_entity == named.1)
+            && !metadata
+                .parameters
+                .iter()
+                .filter_map(|parameter| parameter.type_metadata.as_ref())
+                .any(|parameter| parameter.type_union.any_child_node(|node| get_named_template(node) == Some(named)))
+        {
+            unnamed.push(named);
+        }
+
+        false
+    });
+
+    if unnamed.is_empty() {
+        return None;
+    }
+
+    let mut inferred = template_result.clone();
+    for (name, entity) in &unnamed {
+        if let Some(bounds) = inferred.lower_bounds.get_mut(name) {
+            bounds.remove(entity);
+        }
+    }
+
+    infer_templates_from_input_and_container_types(
+        context,
+        condition,
+        subject,
+        &mut inferred,
+        InferenceOptions::default(),
+        &mut vec![],
+    );
+
+    unnamed.iter().all(|(name, entity)| inferred.has_lower_bound(*name, entity)).then_some(inferred)
 }
 
 /// Replaces unbound `GenericParameter` types with their constraint types.

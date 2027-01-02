@@ -36,6 +36,7 @@ use mago_word::empty_word;
 
 use crate::context::Context;
 use crate::invocation::Invocation;
+use crate::invocation::template_inference::infer_templates_from_condition;
 
 /// Resolves a type resulting from an invocation.
 pub fn resolve_invocation_type<'ctx, 'arena, A>(
@@ -659,6 +660,9 @@ where
         && !has_exact_static_class(context, invocation);
 
     let subject = resolve_union(context, invocation, template_result, parameters, (*conditional.subject).clone());
+    let with_condition =
+        infer_templates_from_condition(context, invocation, &conditional.target, &subject, template_result);
+    let template_result = with_condition.as_ref().unwrap_or(template_result);
     let target = resolve_union(context, invocation, template_result, parameters, (*conditional.target).clone());
     let then_type = resolve_union(context, invocation, template_result, parameters, (*conditional.then).clone());
     let otherwise_type =
