@@ -781,16 +781,12 @@ where
                 continue;
             }
 
-            let (TAtomic::Object(TObject::Named(narrowed_object)), TAtomic::Object(TObject::Named(intersected_object))) =
-                (&narrowed_type, intersection)
-            else {
-                return None;
-            };
-
-            if !named_objects_can_intersect(context, narrowed_object, intersected_object) {
-                return None;
+            let mut bare_narrowed_type = narrowed_type.clone();
+            if let Some(types) = bare_narrowed_type.get_intersection_types_mut() {
+                types.clear();
             }
 
+            intersect_atomic_with_atomic(context, &bare_narrowed_type, intersection)?;
             narrowed_type.add_intersection_type(intersection.clone());
         }
 

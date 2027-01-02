@@ -51,6 +51,12 @@ pub fn cast_atomic_to_callable<'atomic>(
         Some(TCallable::Signature(signature)) if is_bare_callable(signature) => {
             cast_own_atomic_to_callable(atomic, codebase, template_result).or(intersected)
         }
+        Some(TCallable::Signature(signature))
+            if !signature.is_closure
+                && matches!(atomic, TAtomic::Object(TObject::Named(named)) if named.get_name().as_bytes().eq_ignore_ascii_case(b"Closure")) =>
+        {
+            Some(Cow::Owned(TCallable::Signature(TCallableSignature { is_closure: true, ..signature.clone() })))
+        }
         Some(_) => intersected,
         None => cast_own_atomic_to_callable(atomic, codebase, template_result),
     }
