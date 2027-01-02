@@ -295,6 +295,7 @@ where
         }
     }
 
+    let mut callbacks = Vec::new();
     for (argument_offset, parameter) in &non_closure_arguments {
         let Some(argument) = invocation.arguments_source.get_argument(*argument_offset) else {
             continue;
@@ -348,7 +349,9 @@ where
                 filter_array_map_callback_type(&invocation.target, &mut parameter_type, arg_count);
             }
 
-            if parameter_type.has_template_types() {
+            if parameter_type.types.iter().any(TAtomic::is_callable) {
+                callbacks.push((*argument_offset, parameter_type));
+            } else if parameter_type.has_template_types() {
                 infer_parameter_templates_from_argument(
                     context,
                     &parameter_type,
@@ -358,6 +361,21 @@ where
                     argument_type.1,
                 );
             }
+        }
+    }
+
+    for (argument_offset, parameter_type) in callbacks {
+        if let Some((argument_type, span)) = &analyzed_argument_types[argument_offset]
+            && parameter_type.has_template_types()
+        {
+            infer_parameter_templates_from_argument(
+                context,
+                &parameter_type,
+                argument_type,
+                template_result,
+                argument_offset,
+                *span,
+            );
         }
     }
 

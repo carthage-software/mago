@@ -11,6 +11,7 @@ use mago_word::word;
 
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
+use mago_codex::metadata::class_like::TemplateTypes;
 use mago_codex::metadata::function_like::MethodMetadata;
 use mago_codex::misc::GenericParent;
 use mago_codex::ttype::TType;
@@ -937,6 +938,12 @@ fn infer_templates_from_input_and_container_types<A>(
                         }
                     };
 
+                    let own_templates = input_signature
+                        .get_source()
+                        .and_then(|source| context.codebase.get_function_like(&source))
+                        .map(|metadata| &metadata.template_types)
+                        .filter(|templates| !templates.is_empty());
+
                     let container_parameters = container_signature.get_parameters();
                     let input_parameters = input_signature.get_parameters();
 
@@ -959,6 +966,11 @@ fn infer_templates_from_input_and_container_types<A>(
                         let Some(input_parameter_type) = input_parameter.get_type_signature() else {
                             continue;
                         };
+
+                        if own_templates.is_some_and(|templates| mentions_template_of(input_parameter_type, templates))
+                        {
+                            continue;
+                        }
 
                         let input_param_for_inference = if is_cast_from_non_callable {
                             Cow::Owned(resolve_unbound_templates_to_constraints(input_parameter_type))
@@ -1049,8 +1061,10 @@ fn infer_templates_from_input_and_container_types<A>(
 
                     let mut own_bounds = TemplateResult::default();
                     if input_return.has_template_types() {
-                        for (container_parameter, input_parameter) in
-                            container_parameters.iter().zip(input_parameters.iter()).take(minimum_count)
+                        let variadic_input = input_parameters.last().filter(|parameter| parameter.is_variadic());
+                        for (container_parameter, input_parameter) in container_parameters
+                            .iter()
+                            .zip(input_parameters.iter().chain(variadic_input.into_iter().cycle()))
                         {
                             let (Some(container_parameter_type), Some(input_parameter_type)) =
                                 (container_parameter.get_type_signature(), input_parameter.get_type_signature())
@@ -1979,6 +1993,15 @@ where
     );
 
     unnamed.iter().all(|(name, entity)| inferred.has_lower_bound(*name, entity)).then_some(inferred)
+}
+
+fn mentions_template_of(union: &TUnion, templates: &TemplateTypes) -> bool {
+    union.get_template_types().into_iter().any(|atomic| {
+        matches!(atomic, TAtomic::GenericParameter(parameter)
+            if templates
+                .get(&parameter.parameter_name)
+                .is_some_and(|template| template.defining_entity == parameter.defining_entity))
+    })
 }
 
 /// Replaces unbound `GenericParameter` types with their constraint types.

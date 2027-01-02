@@ -4,7 +4,6 @@ use crate::ttype::atomic::TAtomic;
 use crate::ttype::template::TemplateBound;
 use crate::ttype::union::TUnion;
 
-mod callable_comparator;
 mod class_string_comparator;
 mod derived_comparator;
 mod generic_comparator;
@@ -17,6 +16,7 @@ pub(super) mod array_comparator;
 pub(super) mod object_comparator;
 
 pub mod atomic_comparator;
+pub mod callable_comparator;
 pub mod union_comparator;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

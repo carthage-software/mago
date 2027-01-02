@@ -6,6 +6,7 @@ use mago_word::Word;
 use crate::identifier::function_like::FunctionLikeIdentifier;
 use crate::metadata::CodebaseMetadata;
 use crate::metadata::class_like::TemplateTypes;
+use crate::metadata::function_like::FunctionLikeMetadata;
 use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::callable::TCallable;
 use crate::ttype::atomic::callable::TCallableSignature;
@@ -22,6 +23,7 @@ use crate::ttype::expander::contains_parameter_variable;
 use crate::ttype::expander::expand_union;
 use crate::ttype::expander::get_parameter_dependent_signature_of_function_like_identifier;
 use crate::ttype::expander::get_signature_of_function_like_identifier;
+use crate::ttype::get_array_parameters;
 use crate::ttype::template::TemplateResult;
 use crate::ttype::template::inferred_type_replacer;
 use crate::ttype::union::TUnion;
@@ -317,33 +319,20 @@ fn bind_own_templates(
     container_parameters: &[TCallableParameter],
 ) -> Option<TCallableSignature> {
     let metadata = codebase.get_function_like(&signature.get_source()?)?;
-    let templates = &metadata.template_types;
-    if templates.is_empty() {
+    if metadata.template_types.is_empty() {
         return None;
     }
 
-    let mut bounds = TemplateResult::default();
-    for (parameter, container_parameter) in signature.get_parameters().iter().zip(container_parameters) {
-        if let (Some(parameter_type), Some(container_type)) =
-            (parameter.get_type_signature(), container_parameter.get_type_signature())
-        {
-            bind_own_templates_in(codebase, templates, parameter_type, container_type, &mut bounds);
-        }
-    }
+    let parameter_types: Vec<_> =
+        signature.get_parameters().iter().map(TCallableParameter::get_type_signature).collect();
+    let passed_types: Vec<_> = container_parameters
+        .iter()
+        .map(|parameter| parameter.get_type_signature().filter(|passed| !passed.has_template_types()))
+        .collect();
+    let may_pass_more = container_parameters.last().is_some_and(TCallableParameter::is_variadic);
 
-    if !container_parameters.last().is_some_and(TCallableParameter::is_variadic) {
-        for (parameter, parameter_metadata) in
-            signature.get_parameters().iter().zip(&metadata.parameters).skip(container_parameters.len())
-        {
-            if let (Some(parameter_type), Some(default_type)) =
-                (parameter.get_type_signature(), parameter_metadata.default_type.as_ref())
-            {
-                bind_own_templates_in(codebase, templates, parameter_type, &default_type.type_union, &mut bounds);
-            }
-        }
-    }
-
-    for (name, template) in templates {
+    let (mut bounds, _) = get_own_template_bounds(codebase, metadata, &parameter_types, &passed_types, may_pass_more);
+    for (name, template) in &metadata.template_types {
         if !bounds.has_lower_bound(*name, &template.defining_entity) {
             bounds.add_lower_bound(*name, template.defining_entity, template.constraint.clone());
         }
@@ -363,108 +352,129 @@ fn bind_own_templates(
     Some(bound_signature)
 }
 
+#[must_use]
+pub fn get_own_template_bounds(
+    codebase: &CodebaseMetadata,
+    metadata: &FunctionLikeMetadata,
+    parameter_types: &[Option<&TUnion>],
+    passed_types: &[Option<&TUnion>],
+    may_pass_more: bool,
+) -> (TemplateResult, bool) {
+    let templates = &metadata.template_types;
+    let mut bounds = TemplateResult::default();
+    let mut is_exact = true;
+
+    let is_variadic = metadata.parameters.last().is_some_and(|parameter| parameter.flags.is_variadic());
+    let rest = parameter_types.last().filter(|_| is_variadic).into_iter().cycle();
+    for (parameter_type, passed_type) in parameter_types.iter().chain(rest).zip(passed_types) {
+        if let (Some(parameter_type), Some(passed_type)) = (parameter_type, passed_type) {
+            is_exact &= bind_own_templates_in(codebase, templates, parameter_type, passed_type, &mut bounds);
+        }
+    }
+
+    if !may_pass_more {
+        for (parameter_type, parameter) in parameter_types.iter().zip(&metadata.parameters).skip(passed_types.len()) {
+            if let (Some(parameter_type), Some(default_type)) = (parameter_type, parameter.default_type.as_ref()) {
+                is_exact &=
+                    bind_own_templates_in(codebase, templates, parameter_type, &default_type.type_union, &mut bounds);
+            }
+        }
+    }
+
+    (bounds, is_exact)
+}
+
 fn bind_own_templates_in(
     codebase: &CodebaseMetadata,
     templates: &TemplateTypes,
     parameter_type: &TUnion,
     container_type: &TUnion,
     bounds: &mut TemplateResult,
-) {
-    if container_type.has_template_types() {
-        return;
+) -> bool {
+    if !parameter_type.has_template_types() || container_type.is_never() {
+        return true;
     }
 
-    let mut non_null_parts = parameter_type.types.iter().filter(|atomic| !atomic.is_null());
-    let (Some(parameter_atomic), None) = (non_null_parts.next(), non_null_parts.next()) else {
-        return;
-    };
-
-    match parameter_atomic {
-        TAtomic::GenericParameter(generic) => {
-            let Some(template) = templates.get(&generic.parameter_name) else {
-                return;
+    let mut parts = parameter_type.types.iter().filter(|atomic| !atomic.is_null());
+    let (Some(part), None) = (parts.next(), parts.next()) else {
+        return container_type.types.iter().fold(true, |is_exact, container_atomic| {
+            let accepts_kind = |part: &&TAtomic| match (part, container_atomic) {
+                (TAtomic::Array(_), TAtomic::Array(_))
+                | (TAtomic::Iterable(_), TAtomic::Array(_) | TAtomic::Iterable(_)) => true,
+                (TAtomic::Object(TObject::Named(part)), TAtomic::Object(TObject::Named(container))) => {
+                    part.name.as_bytes().eq_ignore_ascii_case(container.name.as_bytes())
+                }
+                _ => container_atomic.is_null() && part.is_null(),
             };
 
-            if template.defining_entity != generic.defining_entity {
-                return;
-            }
+            let parts = || parameter_type.types.iter();
+            let part = parts().find(accepts_kind).or_else(|| parts().find(|part| part.is_generic_parameter()));
+
+            part.is_some_and(|part| {
+                let (part, atomic) = (TUnion::from_atomic(part.clone()), TUnion::from_atomic(container_atomic.clone()));
+
+                bind_own_templates_in(codebase, templates, &part, &atomic, bounds)
+            }) && is_exact
+        });
+    };
+
+    let mut bind = |parameter_part: &TUnion, container_part: &TUnion| {
+        bind_own_templates_in(codebase, templates, parameter_part, container_part, bounds)
+    };
+
+    match part {
+        TAtomic::GenericParameter(generic) => {
+            let Some(template) = templates
+                .get(&generic.parameter_name)
+                .filter(|template| template.defining_entity == generic.defining_entity)
+            else {
+                return true;
+            };
 
             let bound =
                 if parameter_type.has_null() { container_type.to_non_nullable() } else { container_type.clone() };
-            if union_comparator::is_contained(codebase, &bound, &template.constraint) {
+            let fits = union_comparator::is_contained(codebase, &bound, &template.constraint);
+            if fits {
                 bounds.add_lower_bound(generic.parameter_name, generic.defining_entity, bound);
             }
-        }
-        TAtomic::Array(array) => {
-            for container_atomic in container_type.types.iter() {
-                let TAtomic::Array(container_array) = container_atomic else {
-                    continue;
-                };
 
-                for (parameter_part, container_part) in [
-                    (array.get_key_type(), container_array.get_key_type()),
-                    (array.get_value_type(), container_array.get_value_type()),
-                ] {
-                    if let (Some(parameter_part), Some(container_part)) = (parameter_part, container_part) {
-                        bind_own_templates_in(codebase, templates, &parameter_part, &container_part, bounds);
-                    }
-                }
-            }
+            fits
         }
-        TAtomic::Iterable(iterable) => {
-            for container_atomic in container_type.types.iter() {
-                match container_atomic {
-                    TAtomic::Array(container_array) => {
-                        if let Some(container_key) = container_array.get_key_type() {
-                            bind_own_templates_in(codebase, templates, iterable.get_key_type(), &container_key, bounds);
-                        }
-
-                        if let Some(container_value) = container_array.get_value_type() {
-                            bind_own_templates_in(
-                                codebase,
-                                templates,
-                                iterable.get_value_type(),
-                                &container_value,
-                                bounds,
-                            );
-                        }
-                    }
-                    TAtomic::Iterable(container_iterable) => {
-                        bind_own_templates_in(
-                            codebase,
-                            templates,
-                            iterable.get_key_type(),
-                            container_iterable.get_key_type(),
-                            bounds,
-                        );
-                        bind_own_templates_in(
-                            codebase,
-                            templates,
-                            iterable.get_value_type(),
-                            container_iterable.get_value_type(),
-                            bounds,
-                        );
-                    }
-                    _ => {}
-                }
-            }
-        }
-        TAtomic::Object(TObject::Named(named)) => {
-            let Some(parameters) = named.get_type_parameters() else {
-                return;
+        TAtomic::Array(array) => container_type.types.iter().fold(true, |is_exact, container_atomic| {
+            let (Some(key_type), Some(value_type), TAtomic::Array(container_array)) =
+                (array.get_key_type(), array.get_value_type(), container_atomic)
+            else {
+                return false;
             };
 
-            for container_atomic in container_type.types.iter() {
-                if let TAtomic::Object(TObject::Named(container_named)) = container_atomic
-                    && container_named.name.as_bytes().eq_ignore_ascii_case(named.name.as_bytes())
-                    && let Some(container_parameters) = container_named.get_type_parameters()
+            let (container_key, container_value) = get_array_parameters(container_array, codebase);
+
+            bind(&key_type, &container_key) & bind(&value_type, &container_value) & !array.has_known_items() & is_exact
+        }),
+        TAtomic::Iterable(iterable) => container_type.types.iter().fold(true, |is_exact, container_atomic| {
+            let (container_key, container_value) = match container_atomic {
+                TAtomic::Array(container_array) => get_array_parameters(container_array, codebase),
+                TAtomic::Iterable(container) => (container.get_key_type().clone(), container.get_value_type().clone()),
+                _ => return false,
+            };
+
+            bind(iterable.get_key_type(), &container_key) & bind(iterable.get_value_type(), &container_value) & is_exact
+        }),
+        TAtomic::Object(TObject::Named(named)) => {
+            container_type.types.iter().fold(true, |is_exact, container_atomic| match container_atomic {
+                TAtomic::Object(TObject::Named(container))
+                    if container.name.as_bytes().eq_ignore_ascii_case(named.name.as_bytes())
+                        && let (Some(parts), Some(container_parts)) =
+                            (named.get_type_parameters(), container.get_type_parameters()) =>
                 {
-                    for (parameter_part, container_part) in parameters.iter().zip(container_parameters) {
-                        bind_own_templates_in(codebase, templates, parameter_part, container_part, bounds);
-                    }
+                    parts
+                        .iter()
+                        .zip(container_parts)
+                        .fold(is_exact, |is_exact, (part, container_part)| bind(part, container_part) & is_exact)
                 }
-            }
+                _ => false,
+            })
         }
-        _ => {}
+        _ => false,
     }
 }
