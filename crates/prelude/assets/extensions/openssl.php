@@ -155,7 +155,7 @@ function openssl_pkcs12_read(string $pkcs12, &$certificates, string $passphrase)
 /**
  * @param-out OpenSSLAsymmetricKey $private_key
  *
- * @return OpenSSLCertificateSigningRequest|resource|false the CSR.
+ * @return OpenSSLCertificateSigningRequest|bool the CSR.
  */
 function openssl_csr_new(
     array $distinguished_names,
@@ -289,7 +289,7 @@ function openssl_pkcs7_verify(
 ): int|bool {}
 
 /**
- * @param OpenSSLCertificate|string|resource $certificate
+ * @param OpenSSLCertificate|string $certificate
  */
 function openssl_pkcs7_decrypt(
     string $input_filename,
@@ -415,7 +415,7 @@ function openssl_cms_verify(
 ): bool {}
 
 /**
- * @param resource|string|array $certificate
+ * @param OpenSSLCertificate|array|string $certificate
  */
 #[Mago\AvailableSince(80000)]
 function openssl_cms_encrypt(

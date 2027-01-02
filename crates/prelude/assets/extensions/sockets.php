@@ -555,7 +555,7 @@ function socket_create(int $domain, int $type, int $protocol): Socket|false {}
 
 /**
  * @param Socket $socket
- * @return resource|Socket|false
+ * @return resource|false
  */
 function socket_export_stream(Socket $socket) {}
 
@@ -639,7 +639,7 @@ function socket_last_error(?Socket $socket = null): int {}
 function socket_clear_error(?Socket $socket = null): void {}
 
 /**
- * @param resource|Socket $stream
+ * @param resource $stream
  */
 function socket_import_stream($stream): Socket|false {}
 
