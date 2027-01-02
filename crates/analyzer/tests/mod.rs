@@ -5044,6 +5044,7 @@ test_case!(write_to_a_value_with_an_ignored_null);
 test_case!(unset_int_key_of_string_keyed_array);
 test_case!(items_a_loop_fills_keep_their_keys);
 test_case!(narrowing_a_union_of_objects_keeps_its_properties);
+test_case!(discarded_result_of_a_static_call);
 test_case!(preg_match_is_pure, {
     let mut settings = crate::framework::default_test_settings();
     settings.allow_side_effects_in_conditions = false;

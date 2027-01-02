@@ -12,6 +12,7 @@ use mago_span::HasSpan;
 use mago_syntax::comments::docblock::PrecedingDocblocks;
 use mago_syntax::cst::Argument;
 use mago_syntax::cst::Call;
+use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::CompositeString;
 use mago_syntax::cst::DeclareBody;
 use mago_syntax::cst::Expression;
@@ -21,6 +22,7 @@ use mago_syntax::cst::Instantiation;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::PartialArgument;
 use mago_syntax::cst::Statement;
+use mago_syntax::cst::StaticMethodCall;
 use mago_word::Word;
 use mago_word::word;
 
@@ -251,7 +253,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Statement<'arena> {
         if let Statement::Expression(expression) = self
             && context.settings.find_unused_expressions
         {
-            detect_unused_statement_expressions(expression.expression, self, context, artifacts);
+            detect_unused_statement_expressions(expression.expression, self, context, block_context, artifacts);
         }
 
         // Call plugin after_statement hooks
@@ -345,11 +347,12 @@ fn detect_unused_statement_expressions<'ast, 'arena, A>(
     expression: &'ast Expression<'arena>,
     statement: &'ast Statement<'arena>,
     context: &mut Context<'_, 'arena, A>,
+    block_context: &BlockContext<'_>,
     artifacts: &AnalysisArtifacts,
 ) where
     A: Arena,
 {
-    if let Some((issue_kind, name)) = has_unused_must_use(expression, context, artifacts) {
+    if let Some((issue_kind, name)) = has_unused_must_use(expression, context, block_context, artifacts) {
         context.collector.report_with_code(
             issue_kind,
             Issue::error(format!("The return value of '{name}' must be used."))
@@ -563,6 +566,7 @@ where
 fn has_unused_must_use<'arena, A>(
     expression: &Expression<'arena>,
     context: &Context<'_, 'arena, A>,
+    block_context: &BlockContext<'_>,
     artifacts: &AnalysisArtifacts,
 ) -> Option<(IssueCode, Word)>
 where
@@ -580,7 +584,12 @@ where
             FunctionLikeIdentifier::Method(_, name) => (IssueCode::UnusedMethodCall, name),
         };
 
-        let metadata = context.codebase.get_function_like(&identifier)?;
+        let metadata = match identifier {
+            FunctionLikeIdentifier::Method(class, method) => {
+                context.codebase.get_declaring_method(class.as_bytes(), method.as_bytes())
+            }
+            identifier => context.codebase.get_function_like(&identifier),
+        }?;
         let must_use = metadata.flags.must_use()
             || metadata.attributes.iter().any(|attr| attr.name.as_bytes().eq_ignore_ascii_case(b"NoDiscard"));
 
@@ -591,6 +600,19 @@ where
         get_function_like_id_from_call(call_expression, context.resolved_names, &artifacts.expression_types)
     {
         return check_target(identifier);
+    }
+
+    if let Call::StaticMethod(StaticMethodCall { class, method: ClassLikeMemberSelector::Identifier(method), .. }) =
+        call_expression
+    {
+        let class_like = block_context.scope.get_class_like()?;
+        let class_name = match class {
+            Expression::Self_(_) | Expression::Static(_) => class_like.original_name,
+            Expression::Parent(_) => class_like.direct_parent_class?,
+            _ => return None,
+        };
+
+        return check_target(FunctionLikeIdentifier::Method(class_name, word(method.value)));
     }
 
     let Call::Function(FunctionCall { function, .. }) = call_expression else {
