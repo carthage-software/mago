@@ -1807,6 +1807,14 @@ function parse_str(string $string, &$result): void {}
 function str_getcsv(string $string, string $separator = ',', string $enclosure = '"', string $escape = "\\"): array {}
 
 /**
+ * @return (
+ *   $length is int<2, max>
+ *     ? non-falsy-string
+ *     : ($string is non-falsy-string
+ *       ? non-falsy-string
+ *       : ($length is positive-int ? non-empty-string : ($string is non-empty-string ? non-empty-string : string)))
+ * )
+ *
  * @pure
  */
 function str_pad(string $string, int $length, string $pad_string = ' ', int $pad_type = STR_PAD_RIGHT): string {}

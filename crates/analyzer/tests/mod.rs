@@ -5065,6 +5065,7 @@ test_case!(enum_cases_have_no_order);
 test_case!(enum_interface_and_class);
 test_case!(callback_captures_undefined_by_reference);
 test_case!(closure_bound_to_an_unknown_scope);
+test_case!(padded_string_is_not_empty);
 test_case!(array_with_keys_in_either_order);
 test_case!(unset_may_break_a_list);
 test_case!(null_check_of_an_item_that_may_be_missing, {
