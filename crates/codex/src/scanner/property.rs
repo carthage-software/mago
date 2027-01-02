@@ -104,7 +104,10 @@ where
     property_metadata.set_span(Some(parameter.span()));
     property_metadata.set_visibility(read_visibility, write_visibility);
     property_metadata.set_type_declaration_metadata(
-        parameter.hint.as_ref().map(|hint| get_type_metadata_from_hint(hint, Some(class_like_metadata.name), context)),
+        parameter
+            .hint
+            .as_ref()
+            .map(|hint| get_type_metadata_from_hint(hint, Some(class_like_metadata.original_name), context)),
     );
 
     if let Some(hook_list) = &parameter.hooks {
@@ -260,12 +263,9 @@ where
                     metadata.set_name_span(Some(name_span));
                     metadata.set_default_type_metadata(default_type);
                     metadata.set_visibility(read_visibility, write_visibility);
-                    metadata.set_type_declaration_metadata(
-                        plain_property
-                            .hint
-                            .as_ref()
-                            .map(|hint| get_type_metadata_from_hint(hint, Some(class_like_metadata.name), context)),
-                    );
+                    metadata.set_type_declaration_metadata(plain_property.hint.as_ref().map(|hint| {
+                        get_type_metadata_from_hint(hint, Some(class_like_metadata.original_name), context)
+                    }));
 
                     if let Some(document) = document.as_ref() {
                         update_property_metadata_from_docblock(
@@ -335,7 +335,7 @@ where
                 hooked_property
                     .hint
                     .as_ref()
-                    .map(|hint| get_type_metadata_from_hint(hint, Some(class_like_metadata.name), context)),
+                    .map(|hint| get_type_metadata_from_hint(hint, Some(class_like_metadata.original_name), context)),
             );
 
             if let Some(document) = document.as_ref() {

@@ -1588,7 +1588,7 @@ where
             }
             ClassLikeMember::Property(property) => {
                 let properties =
-                    scan_properties(property, &mut class_like_metadata, name, &type_context, context, scope);
+                    scan_properties(property, &mut class_like_metadata, original_name, &type_context, context, scope);
 
                 for property_metadata in properties {
                     class_like_metadata.add_property_metadata(property_metadata);
