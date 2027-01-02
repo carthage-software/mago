@@ -38,10 +38,12 @@ use crate::context::block::BreakContext;
 use crate::context::scope::control_action::ControlAction;
 use crate::context::scope::loop_scope::LoopScope;
 use crate::context::scope::var_has_root;
+use crate::context::scope::var_references_dynamic;
 use crate::error::AnalysisError;
 use crate::expression::assignment::PropertyWriteKind;
 use crate::expression::assignment::analyze_assignment_target;
 use crate::expression::assignment::assign_to_expression;
+use crate::invocation::post_process::refresh_array_root_type;
 use crate::statement::r#loop;
 use crate::statement::r#loop::assignment_map_visitor::get_assignment_map;
 use crate::utils::expression::get_block_expression_id;
@@ -209,8 +211,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
         };
 
         let iterates_property = reaches_property(iterator);
+        let iterates_item = matches!(iterator, Expression::ArrayAccess(access)
+            if artifacts.get_expression_type(access.array).is_some_and(|array_type| !array_type.has_object_type()));
         let reference_entry = if is_by_reference
-            && (iterates_property || matches!(iterator, Expression::Variable(Variable::Direct(_))))
+            && (iterates_property || iterates_item || matches!(iterator, Expression::Variable(Variable::Direct(_))))
             && matches!(value_expression, Expression::Variable(Variable::Direct(_)))
         {
             iterator_variable_id.zip(value_expression_id)
@@ -263,14 +267,15 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
 
         let refined_entry = refined_entry.or_else(|| {
             let (iterator_id, value_id) = reference_entry?;
-            if loop_scope.assignment_targets.iter().any(|target| var_has_root(*target, iterator_id)) {
+            if loop_scope.assignment_targets.iter().any(|target| {
+                var_has_root(*target, iterator_id)
+                    || var_has_root(iterator_id, *target)
+                    || var_references_dynamic(iterator_id, *target)
+            }) {
                 return None;
             }
 
             let value_type = inner_loop_block_context.locals.get(&value_id)?;
-            if value_type.is_mixed() {
-                return None;
-            }
 
             let mut value_type = (**value_type).clone();
             value_type.set_by_reference(false);
@@ -330,7 +335,28 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
                     )?;
                 }
             } else {
-                block_context.locals.insert(iterator_id, Rc::new(refined));
+                let refined = Rc::new(refined);
+                if is_by_reference {
+                    let iterator_type = Rc::clone(iterator_type);
+                    block_context.remove_descendants(context, iterator_id, &iterator_type, Some(&refined));
+                }
+
+                if matches!(iterator, Expression::Variable(_)) {
+                    block_context.locals.insert(iterator_id, refined);
+                } else {
+                    refresh_array_root_type(context, block_context, artifacts, iterator);
+                    assign_to_expression(
+                        context,
+                        block_context,
+                        artifacts,
+                        iterator,
+                        Some(iterator_id),
+                        None,
+                        refined,
+                        false,
+                        PropertyWriteKind::Mutation,
+                    )?;
+                }
             }
         }
 

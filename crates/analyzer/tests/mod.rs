@@ -5139,6 +5139,7 @@ test_case!(strict_search_in_a_written_list);
 test_case!(outer_item_after_a_failed_nested_isset);
 test_case!(reference_to_item_of_missing_variable);
 test_case!(reference_creates_a_missing_variable);
+test_case!(foreach_by_reference_over_array_item_writes_back);
 test_case!(callable_names_an_instance_method_before_php_8, {
     let mut settings = default_test_settings();
     settings.version = mago_php_version::PHPVersion::PHP74;

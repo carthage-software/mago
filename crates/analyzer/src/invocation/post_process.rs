@@ -1318,7 +1318,7 @@ fn multisorted(argument_type: &TUnion, codebase: &CodebaseMetadata) -> TUnion {
     result
 }
 
-fn refresh_array_root_type<A>(
+pub(crate) fn refresh_array_root_type<A>(
     context: &Context<'_, '_, A>,
     block_context: &BlockContext<'_>,
     artifacts: &mut AnalysisArtifacts,
