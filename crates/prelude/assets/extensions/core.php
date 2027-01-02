@@ -133,6 +133,9 @@ interface Throwable extends Stringable
 
     public function getLine(): int;
 
+    /**
+     * @return list<array{file?: string, line?: int, function: string, class?: class-string, type?: '->'|'::', args?: array<mixed>, ...<string, mixed>}>
+     */
     public function getTrace(): array;
 
     public function getTraceAsString(): string;
@@ -185,6 +188,8 @@ class Exception implements Throwable
     final public function getLine(): int {}
 
     /**
+     * @return list<array{file?: string, line?: int, function: string, class?: class-string, type?: '->'|'::', args?: array<mixed>, ...<string, mixed>}>
+     *
      * @mutation-free
      */
     final public function getTrace(): array {}
@@ -252,6 +257,8 @@ class Error implements Throwable
     final public function getLine(): int {}
 
     /**
+     * @return list<array{file?: string, line?: int, function: string, class?: class-string, type?: '->'|'::', args?: array<mixed>, ...<string, mixed>}>
+     *
      * @mutation-free
      */
     final public function getTrace(): array {}
@@ -1061,6 +1068,8 @@ function get_extension_funcs(string $extension): array|false {}
 function get_defined_constants(bool $categorize = false): array {}
 
 /**
+ * @return list<array{file?: string, line?: int, function: string, class?: class-string, object?: object, type?: '->'|'::', args?: array<mixed>, ...<string, mixed>}>
+ *
  * @pure
  */
 function debug_backtrace(int $options = DEBUG_BACKTRACE_PROVIDE_OBJECT, int $limit = 0): array {}

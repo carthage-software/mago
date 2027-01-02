@@ -5096,6 +5096,7 @@ test_case!(existence_check_of_a_name_mago_does_not_know);
 test_case!(operation_on_never_is_not_reported);
 test_case!(keys_of_a_bare_iterable);
 test_case!(last_error_may_hold_a_trace);
+test_case!(frames_of_a_trace);
 test_case!(preg_callback_follows_the_flags);
 test_case!(preg_match_always_gives_the_whole_match);
 test_case!(left_out_parameter_decides_a_closure_type);
