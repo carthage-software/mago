@@ -868,10 +868,22 @@ fn adjust_array_type(
                     );
                 }
             }
-            TAtomic::Array(TArray::List(TList { known_elements, .. })) => {
+            TAtomic::Array(TArray::List(TList { known_elements, element_type, .. })) => {
                 if let ArrayKey::Integer(arraykey_value) = dictkey
                     && let Ok(arraykey_offset) = usize::try_from(arraykey_value)
                 {
+                    let is_closed = element_type.is_never();
+                    if !is_closed
+                        && !optional
+                        && result_type.is_null()
+                        && known_elements.as_ref().is_none_or(|elements| !elements.contains_key(&arraykey_offset))
+                    {
+                        compatible_types.push(base_atomic_type);
+
+                        continue;
+                    }
+
+                    let optional = optional || (is_closed && result_type.has_null());
                     if let Some(known_elements) = known_elements.as_mut().map(Arc::make_mut) {
                         if let Some((existing_optional, existing_item_type)) = known_elements.get(&arraykey_offset) {
                             match intersect_union_types(result_type, existing_item_type, codebase) {
@@ -884,17 +896,11 @@ fn adjust_array_type(
                                 }
                             }
                         } else {
-                            known_elements
-                                .insert(arraykey_offset, (optional || result_type.has_null(), result_type.clone()));
+                            known_elements.insert(arraykey_offset, (optional, result_type.clone()));
                         }
                     } else {
-                        *known_elements = Some(
-                            BTreeMap::from([(
-                                arraykey_offset,
-                                (optional || result_type.has_null(), result_type.clone()),
-                            )])
-                            .into(),
-                        );
+                        *known_elements =
+                            Some(BTreeMap::from([(arraykey_offset, (optional, result_type.clone()))]).into());
                     }
                 }
             }
