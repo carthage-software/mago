@@ -193,6 +193,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
 
         let foreach_entry = if !is_by_reference
             && matches!(iterator, Expression::Variable(Variable::Direct(_)))
+            && artifacts.get_expression_type(iterator).is_some_and(|ty| ty.types.iter().all(TAtomic::is_array))
             && self.target.key().is_some_and(|key| matches!(key, Expression::Variable(Variable::Direct(_))))
             && matches!(value_expression, Expression::Variable(Variable::Direct(_)))
             && let (Some(iterator_id), Some(key_id), Some(value_id)) =
