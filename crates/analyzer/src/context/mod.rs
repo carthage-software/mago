@@ -195,10 +195,15 @@ where
         }
     }
 
-    pub fn get_parsed_docblocks(&mut self) -> Vec<Element<'arena>> {
+    pub fn get_parsed_docblocks(&mut self, report_errors: bool) -> Vec<Element<'arena>> {
         let mut elements = vec![];
         for trivia in PrecedingDocblocks::new(self.comments, self.statement_span.start.offset) {
             let document = PHPDocParser::parse_without_trivia(self.arena, trivia.value, trivia.span);
+
+            elements.extend(document.elements.iter().copied());
+            if !report_errors {
+                continue;
+            }
 
             for error in document.errors {
                 let error_span = error.span();
@@ -224,8 +229,6 @@ where
 
                 self.collector.report_with_code(IssueCode::InvalidDocblock, issue);
             }
-
-            elements.extend(document.elements.iter().copied());
         }
 
         elements

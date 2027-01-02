@@ -176,7 +176,7 @@ pub fn get_docblock_variables<'ctx, A>(
 where
     A: Arena,
 {
-    context.get_parsed_docblocks()
+    context.get_parsed_docblocks(allow_tracing)
         .into_iter()
         // Filter out non-tag elements
         .filter_map(|element| match element {
