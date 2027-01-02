@@ -335,6 +335,7 @@ fn handle_array_callable(
         atomic => atomic,
     };
     let method_name = word(method.get_single_literal_string_value()?);
+    let magic_method: &[u8] = if matches!(class_or_object, TAtomic::Scalar(_)) { b"__callStatic" } else { b"__call" };
 
     // Check if the first element is a literal string (e.g., 'ClassName')
     if let Some(class_name) = class_or_object.get_literal_string_value() {
@@ -361,13 +362,17 @@ fn handle_array_callable(
     // Collect all atomics to check - handle intersections and generic parameters
     let atomics_to_check = collect_atomics_to_check(class_or_object);
 
-    for atomic in atomics_to_check {
+    for atomic in &atomics_to_check {
         if let Some(callable) = try_object_method(atomic, method_name, codebase, template_result.as_deref_mut()) {
             return Some(callable);
         }
     }
 
-    None
+    atomics_to_check
+        .iter()
+        .filter_map(|atomic| atomic.get_object_or_enum_name())
+        .any(|name| codebase.method_exists(name.as_bytes(), magic_method))
+        .then(|| Cow::Owned(TCallable::Signature(TCallableSignature::mixed(false))))
 }
 
 fn collect_atomics_to_check(atomic: &TAtomic) -> Vec<&TAtomic> {
@@ -461,8 +466,19 @@ fn try_object_method(
 fn get_named_method_callable(codebase: &CodebaseMetadata, class_name: Word, method_name: Word) -> TCallable {
     let method_identifier = codebase.get_declaring_method_identifier(&MethodIdentifier::new(class_name, method_name));
 
-    get_generic_invokable_signature(codebase, &TNamedObject::new(class_name), method_identifier)
-        .map_or(TCallable::Alias(FunctionLikeIdentifier::Method(class_name, method_name)), TCallable::Signature)
+    if let Some(signature) =
+        get_generic_invokable_signature(codebase, &TNamedObject::new(class_name), method_identifier)
+    {
+        return TCallable::Signature(signature);
+    }
+
+    if !codebase.method_exists(class_name.as_bytes(), method_name.as_bytes())
+        && codebase.method_exists(class_name.as_bytes(), b"__callStatic")
+    {
+        return TCallable::Signature(TCallableSignature::mixed(false));
+    }
+
+    TCallable::Alias(FunctionLikeIdentifier::Method(class_name, method_name))
 }
 
 /// The signature of `__invoke` on a generic class, with the class templates bound to what the object
