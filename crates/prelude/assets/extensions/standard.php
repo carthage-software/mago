@@ -1930,12 +1930,20 @@ function unlink(string $filename, mixed $context = null): bool {}
  * @template K of array-key
  * @template V
  *
- * @param array<K, V>|null $output
- *
- * @param-out ($output is null|array{} ? list<string> : non-empty-array<K|int, V|string>) $output
+ * @param-out (
+ *   $output is array{} ? list<string> : (
+ *     $output is non-empty-array<K, V> ? (
+ *       $output is list<V> ? non-empty-list<V|string> : non-empty-array<K|int, V|string>
+ *     ) : (
+ *       $output is array<K, V> ? (
+ *         $output is list<V> ? list<V|string> : array<K|int, V|string>
+ *       ) : list<string>
+ *     )
+ *   )
+ * ) $output
  * @param-out int $result_code
  */
-function exec(string $command, ?array &$output = null, int|int &$result_code = null): string|false {}
+function exec(string $command, &$output = null, &$result_code = null): string|false {}
 
 /**
  * @param-out int $result_code
