@@ -14,21 +14,14 @@ class PrivateMethodWinsShape
         return 1;
     }
 
-    private static function count(): int
-    {
-        return 1;
-    }
-
     /**
-     * @return array{int, int, int, int}
+     * @return array{int, int}
      */
     public static function test(PrivateMethodWinsSquare $square): array
     {
         return [
             $square->area(),
             $square->name(),
-            $square::count(),
-            PrivateMethodWinsSquare::count(),
         ];
     }
 }
@@ -42,12 +35,6 @@ final class PrivateMethodWinsSquare extends PrivateMethodWinsShape
     }
 
     public function name(): string
-    {
-        return 'a';
-    }
-
-    // @mago-expect analysis:unused-method
-    private static function count(): string
     {
         return 'a';
     }

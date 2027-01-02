@@ -529,11 +529,11 @@ where
     };
 
     let (declaring_method_id, function_like) = match context.codebase.get_method_by_id(&declaring_method_id) {
-        _ if let Some((scope_method_id, scope_method)) = scope_private_method() => {
+        Some(fl) => (declaring_method_id, fl),
+        None if let Some((scope_method_id, scope_method)) = scope_private_method() => {
             method_id = scope_method_id;
             (scope_method_id, scope_method)
         }
-        Some(fl) => (declaring_method_id, fl),
         None => {
             let mut found = None;
             for required_class in
