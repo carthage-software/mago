@@ -645,6 +645,13 @@ fn refresh_offsets_of_narrowed_keys<A>(
                 &mut false,
             )
             .filter(|current| !current.has_mixed())
+            .map(|current| {
+                if current.possibly_undefined() && recorded.possibly_undefined() {
+                    current.as_nullable()
+                } else {
+                    current
+                }
+            })
             .and_then(|current| intersect_union_types(&recorded, &current, context.codebase))
             .filter(|refreshed| {
                 !refreshed.is_never()
