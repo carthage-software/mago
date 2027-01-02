@@ -328,7 +328,12 @@ fn handle_array_callable(
         return None;
     }
 
-    let class_or_object = class_or_object.get_single();
+    let class_or_object = match class_or_object.get_single() {
+        TAtomic::GenericParameter(parameter) if matches!(parameter.constraint.types.as_ref(), [TAtomic::Scalar(_)]) => {
+            parameter.constraint.get_single()
+        }
+        atomic => atomic,
+    };
     let method_name = word(method.get_single_literal_string_value()?);
 
     // Check if the first element is a literal string (e.g., 'ClassName')
