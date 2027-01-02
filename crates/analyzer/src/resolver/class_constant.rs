@@ -284,7 +284,12 @@ where
                     ResolutionOrigin::Named { is_self: true, .. } | ResolutionOrigin::Named { is_parent: true, .. }
                 ) && block_context.scope.get_class_like().is_some_and(|class| class.kind.is_trait());
 
-            if class_resolution.is_final
+            if class_resolution.is_object_instance()
+                && class_resolution.is_final
+                && let Some(class) = context.codebase.get_class_like(fq_class_id.as_bytes())
+            {
+                TScalar::ClassLikeString(TClassLikeString::literal(class.original_name))
+            } else if class_resolution.is_final
                 || class_resolution.is_from_literal_class_string()
                 || (class_resolution.is_named() && !is_of_using_class)
             {
