@@ -5159,6 +5159,7 @@ test_case!(shape_read_with_a_key_of_an_odd_type);
 test_case!(several_keys_a_shape_lacks);
 test_case!(numeric_as_an_array_key);
 test_case!(missing_shape_key_another_part_may_hold);
+test_case!(ignored_part_of_a_written_key);
 test_case!(missing_list_index_another_list_holds);
 test_case!(callable_names_an_instance_method_before_php_8, {
     let mut settings = default_test_settings();

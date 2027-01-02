@@ -62,6 +62,7 @@ use crate::expression::assignment::write_through_references;
 use crate::expression::binary::arithmetic::report_fractional_float_operand;
 use crate::utils::expected_type::infer_written_item_type;
 use crate::utils::expression::array::ArrayTarget;
+use crate::utils::expression::array::drop_ignored_parts;
 use crate::utils::expression::array::get_array_target_type_given_index;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_index_id;
@@ -136,9 +137,8 @@ where
         atomic => atomic.is_string(),
     });
 
-    let index_type = current_index.map(|current_index| {
-        artifacts.get_rc_expression_type(current_index).cloned().unwrap_or_else(|| Rc::new(get_arraykey()))
-    });
+    let index_type = current_index
+        .map(|current_index| get_written_key_type(artifacts, current_index).unwrap_or_else(|| Rc::new(get_arraykey())));
 
     if let (Some(current_index), Some(index_type)) = (current_index, &index_type)
         && (root_array_type.has_array() || root_is_string)
@@ -453,6 +453,15 @@ fn write_into_key_template(
     } else {
         Err(TUnion::from_atomic(TAtomic::Array(TArray::Keyed(keyed_array.specialize(None, codebase).into_owned()))))
     }
+}
+
+fn get_written_key_type(artifacts: &AnalysisArtifacts, index: &Expression<'_>) -> Option<Rc<TUnion>> {
+    let mut key_type = artifacts.get_rc_expression_type(index)?.clone();
+    if key_type.ignore_nullable_issues() || key_type.ignore_falsable_issues() {
+        drop_ignored_parts(Rc::make_mut(&mut key_type));
+    }
+
+    Some(key_type)
 }
 
 fn normalize_key_type(key_type: &Rc<TUnion>) -> Rc<TUnion> {
@@ -772,11 +781,7 @@ fn drop_offset_write_failures<A>(context: &Context<'_, '_, A>, value: &mut TUnio
 where
     A: Arena,
 {
-    let (ignores_null, ignores_false) = (value.ignore_nullable_issues(), value.ignore_falsable_issues());
-    let is_ignored = |atomic: &TAtomic| ignores_null && atomic.is_null() || ignores_false && atomic.is_false();
-    if value.types.iter().any(is_ignored) && !value.types.iter().all(is_ignored) {
-        value.types.to_mut().retain(|atomic| !is_ignored(atomic));
-    }
+    drop_ignored_parts(value);
 
     let rejects = |atomic: &TAtomic| match atomic {
         TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_)) => true,
@@ -1250,7 +1255,7 @@ where
                 block_context.flags.set_inside_general_use(was_inside_general_use);
             }
 
-            let index_type = artifacts.get_rc_expression_type(&index).cloned();
+            let index_type = get_written_key_type(artifacts, index);
             if matches!(index, Expression::Access(Access::ClassConstant(_) | Access::StaticProperty(_)))
                 && index_type.as_ref().is_none_or(|index_type| index_type.is_mixed() || index_type.is_never())
             {
@@ -1403,11 +1408,7 @@ where
         let keeps_bools = i == 0 && array_expr_type.has_string();
         drop_offset_write_failures(context, &mut array_expr_type, keeps_bools);
 
-        let index_type = if let Some(current_index) = last_array_expression_index {
-            artifacts.get_rc_expression_type(current_index).cloned()
-        } else {
-            None
-        };
+        let index_type = last_array_expression_index.and_then(|index| get_written_key_type(artifacts, index));
 
         let key_values =
             if let Some(index_type) = index_type.as_ref() { get_index_literal_types(index_type) } else { vec![] };

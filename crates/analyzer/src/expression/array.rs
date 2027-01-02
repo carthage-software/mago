@@ -65,6 +65,7 @@ use crate::expression::assignment::assign_to_expression;
 use crate::expression::binary::arithmetic::report_fractional_float_operand;
 use crate::resolver::method::collect_asserted_descendant_method_references;
 use crate::resolver::method::type_has_method_assertion;
+use crate::utils::expression::array::drop_ignored_parts;
 use crate::utils::expression::array::with_float_keys_as_ints;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::misc::unwrap_expression;
@@ -238,24 +239,10 @@ where
                 let (item_key_value, key_type) = artifacts
                     .get_expression_type(key_value_array_element.key)
                     .map_or((None, get_mixed()), |item_key_type| {
-                        let drop_null = item_key_type.ignore_nullable_issues() && item_key_type.is_nullable();
-                        let drop_false = item_key_type.ignore_falsable_issues() && item_key_type.is_falsable();
-                        let item_key_type = if drop_null || drop_false {
-                            Cow::Owned(
-                                item_key_type.clone_with_types(
-                                    item_key_type
-                                        .types
-                                        .iter()
-                                        .filter(|atomic| {
-                                            !(drop_null && atomic.is_null() || drop_false && atomic.is_false())
-                                        })
-                                        .cloned()
-                                        .collect(),
-                                ),
-                            )
-                        } else {
-                            Cow::Borrowed(item_key_type)
-                        };
+                        let mut item_key_type = Cow::Borrowed(item_key_type);
+                        if item_key_type.ignore_nullable_issues() || item_key_type.ignore_falsable_issues() {
+                            drop_ignored_parts(item_key_type.to_mut());
+                        }
 
                         report_fractional_float_operand(
                             context,
