@@ -37,6 +37,7 @@ use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_mixed;
+use mago_codex::ttype::get_null;
 use mago_codex::ttype::intersect_union_types;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::template::inferred_type_replacer;
@@ -277,7 +278,7 @@ where
             for use_variable in use_clause.variables.iter().filter(|use_variable| use_variable.ampersand.is_some()) {
                 let variable_id = word(use_variable.variable.name);
                 if let Entry::Vacant(entry) = block_context.locals.entry(variable_id) {
-                    entry.insert(Rc::new(get_mixed()));
+                    entry.insert(Rc::new(get_null()));
                     block_context.variables_possibly_in_scope.insert(variable_id);
                 }
             }
