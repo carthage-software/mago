@@ -403,7 +403,7 @@ where
 
     let mut parameter = if is_set {
         if let Some(param_list) = &hook.parameter_list {
-            param_list.parameters.first().map(|p| scan_hook_parameter(p, property_metadata, context))
+            param_list.parameters.first().map(|p| scan_hook_parameter(p, property_metadata, classname, context))
         } else {
             Some(create_implicit_value_parameter(property_metadata, hook.span()))
         }
@@ -526,6 +526,7 @@ where
 fn scan_hook_parameter<'arena, A>(
     param: &'arena FunctionLikeParameter<'arena>,
     property_metadata: &PropertyMetadata,
+    classname: Option<Word>,
     context: &mut Context<'_, 'arena, A>,
 ) -> FunctionLikeParameterMetadata
 where
@@ -542,7 +543,7 @@ where
     let mut param_metadata = FunctionLikeParameterMetadata::new(name, param.span(), name_span, flags);
 
     if let Some(hint) = &param.hint {
-        let type_meta = get_type_metadata_from_hint(hint, None, context);
+        let type_meta = get_type_metadata_from_hint(hint, classname, context);
         param_metadata.set_type_declaration_metadata(Some(type_meta));
     } else if let Some(prop_type) = &property_metadata.type_metadata {
         param_metadata.set_type_declaration_metadata(Some(prop_type.clone()));
