@@ -51,6 +51,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::binary::analyze_operands;
+use crate::expression::operator_overloading::is_xml_number;
 use crate::expression::operator_overloading::report_disabled_operator_overloading;
 
 #[inline]
@@ -289,6 +290,8 @@ where
         .flat_map(|atomic| {
             if let TAtomic::GenericParameter(parameter) = atomic {
                 Arc::unwrap_or_clone(parameter.constraint).types.into_owned()
+            } else if is_xml_number(&atomic, context.codebase) {
+                vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::float())]
             } else {
                 vec![atomic]
             }
@@ -302,6 +305,8 @@ where
         .flat_map(|atomic| {
             if let TAtomic::GenericParameter(parameter) = atomic {
                 Arc::unwrap_or_clone(parameter.constraint).types.into_owned()
+            } else if is_xml_number(&atomic, context.codebase) {
+                vec![TAtomic::Scalar(TScalar::int()), TAtomic::Scalar(TScalar::float())]
             } else {
                 vec![atomic]
             }

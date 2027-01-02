@@ -72,6 +72,7 @@ use crate::expression::assignment::report_string_offset_write;
 use crate::expression::binary::arithmetic::report_fractional_float_operand;
 use crate::expression::binary::concat::php_float_string;
 use crate::expression::call::method_call::analyze_implicit_method_call;
+use crate::expression::operator_overloading::is_xml_number;
 use crate::expression::operator_overloading::report_overloaded_operator_on_operand;
 use crate::resolver::method::retain_narrowest_returns;
 use crate::utils::expression::get_block_expression_id;
@@ -309,6 +310,9 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                         TAtomic::Object(_) => {
                             if let Some(class) = get_class_overloading(operand_part, OverloadedOperator::Negation) {
                                 resulting_types.extend(class.get_unary_result_atomics());
+                            } else if is_xml_number(operand_part, context.codebase) {
+                                resulting_types.push(TAtomic::Scalar(TScalar::int()));
+                                resulting_types.push(TAtomic::Scalar(TScalar::float()));
                             } else {
                                 let type_id = operand_part.get_id();
                                 invalid_operand_messages
@@ -919,6 +923,12 @@ where
                     continue;
                 }
 
+                if is_xml_number(operand_atomic_type, context.codebase) {
+                    possibilities.push(TAtomic::Scalar(TScalar::int()));
+                    possibilities.push(TAtomic::Scalar(TScalar::float()));
+                    continue;
+                }
+
                 if !reported_invalid {
                     reported_invalid = true;
                     let type_name = operand_type.get_id();
@@ -1104,7 +1114,9 @@ where
                 }
             }
             TAtomic::Null | TAtomic::Void => {
-                report_ineffective_increment_or_decrement(context, operand.span(), "Decrementing", "null");
+                if !operand_type.ignore_nullable_issues() {
+                    report_ineffective_increment_or_decrement(context, operand.span(), "Decrementing", "null");
+                }
 
                 // --null results in `null`
                 possibilities.push(TAtomic::Null);
@@ -1163,6 +1175,12 @@ where
                 if let Some(class) = get_class_overloading(operand_atomic_type, OverloadedOperator::IncrementDecrement)
                 {
                     possibilities.extend(class.get_unary_result_atomics());
+                    continue;
+                }
+
+                if is_xml_number(operand_atomic_type, context.codebase) {
+                    possibilities.push(TAtomic::Scalar(TScalar::int()));
+                    possibilities.push(TAtomic::Scalar(TScalar::float()));
                     continue;
                 }
 
@@ -1779,6 +1797,10 @@ where
             },
             TAtomic::GenericParameter(parameter) if !parameter.constraint.is_int_or_float() => {
                 operand_parts.extend(parameter.constraint.types.iter());
+            }
+            _ if is_xml_number(operand_part, context.codebase) => {
+                resulting_types.push(TAtomic::Scalar(TScalar::int()));
+                resulting_types.push(TAtomic::Scalar(TScalar::float()));
             }
             _ => resulting_types.push(operand_part.clone()),
         }

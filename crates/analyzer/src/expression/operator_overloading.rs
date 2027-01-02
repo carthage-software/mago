@@ -1,7 +1,9 @@
 use mago_allocator::Arena;
 use mago_bytes::BytesDisplay;
+use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::operator_overloading::OverloadedOperator;
 use mago_codex::operator_overloading::get_class_overloading;
+use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -9,6 +11,12 @@ use mago_span::Span;
 
 use crate::code::IssueCode;
 use crate::context::Context;
+
+pub(crate) fn is_xml_number(atomic: &TAtomic, codebase: &CodebaseMetadata) -> bool {
+    matches!(atomic, TAtomic::Object(object) if object
+        .get_name()
+        .is_some_and(|name| codebase.is_instance_of(name.as_bytes(), b"SimpleXMLElement")))
+}
 
 pub fn report_overloaded_operator_on_operand<A>(
     context: &mut Context<'_, '_, A>,
