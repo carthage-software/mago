@@ -4534,7 +4534,9 @@ fn check_class_like_constants<'ctx, 'arena, A>(
                     continue;
                 };
 
-                let Some(parent_constant) = parent_metadata.constants.get(&constant_name) else {
+                let Some(parent_constant) =
+                    parent_metadata.constants.get(&constant_name).filter(|constant| !constant.visibility.is_private())
+                else {
                     continue;
                 };
 

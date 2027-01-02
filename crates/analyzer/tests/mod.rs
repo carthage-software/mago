@@ -5077,6 +5077,7 @@ test_case!(instanceof_between_missing_classes);
 test_case!(instanceof_after_a_member_check);
 test_case!(builtin_without_parameters_is_callable);
 test_case!(static_call_on_a_subclass_runs_its_method);
+test_case!(private_parent_constant_does_not_limit_the_child);
 test_case!(array_with_keys_in_either_order);
 test_case!(unset_may_break_a_list);
 test_case!(null_check_of_an_item_that_may_be_missing, {
