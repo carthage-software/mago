@@ -1139,7 +1139,7 @@ fn adjust_object_property_type<A>(
     }
 }
 
-fn refine_array_key(key_type: &TUnion) -> TUnion {
+pub(crate) fn refine_array_key(key_type: &TUnion) -> TUnion {
     fn refine_array_key_inner(key_type: &TUnion) -> Option<TUnion> {
         let mut refined = false;
         let mut types = vec![];

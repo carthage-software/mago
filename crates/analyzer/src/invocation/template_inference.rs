@@ -58,6 +58,7 @@ use mago_span::Span;
 use crate::code::IssueCode;
 use crate::context::Context;
 use crate::invocation::Invocation;
+use crate::reconciler::refine_array_key;
 
 #[derive(Debug, Clone, Copy)]
 pub struct InferenceOptions {
@@ -440,7 +441,7 @@ fn infer_templates_from_input_and_container_types<A>(
                 .flat_map(|atomic| match atomic {
                     TAtomic::Iterable(iterable) if iterable.intersection_types.is_none() => vec![
                         TAtomic::Array(TArray::Keyed(TKeyedArray::new_with_parameters(
-                            Arc::clone(&iterable.key_type),
+                            Arc::new(refine_array_key(&iterable.key_type)),
                             Arc::clone(&iterable.value_type),
                         ))),
                         TAtomic::Object(TObject::Named(TNamedObject::new_with_type_parameters(
