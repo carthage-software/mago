@@ -40,6 +40,7 @@ use mago_codex::ttype::get_int;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_named_object;
 use mago_codex::ttype::get_never;
+use mago_codex::ttype::get_null;
 use mago_codex::ttype::get_object;
 use mago_codex::ttype::get_string;
 use mago_codex::ttype::get_true;
@@ -69,6 +70,7 @@ use crate::error::AnalysisError;
 use crate::expression::assignment::PropertyWriteKind;
 use crate::expression::assignment::assign_to_expression;
 use crate::expression::assignment::report_string_offset_write;
+use crate::expression::assignment::type_appended_item;
 use crate::expression::binary::arithmetic::report_fractional_float_operand;
 use crate::expression::binary::concat::php_float_string;
 use crate::expression::call::method_call::analyze_implicit_method_call;
@@ -107,6 +109,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
         block_context.flags.set_inside_reference(is_reference);
         block_context.flags.set_inside_variable_reference(is_variable_reference);
         block_context.flags.set_inside_negation(if is_negation { !was_in_negation } else { was_in_negation });
+
+        if matches!(self.operator, UnaryPrefixOperator::PreIncrement(_) | UnaryPrefixOperator::PreDecrement(_)) {
+            type_appended_item(artifacts, self.operand, get_null());
+        }
 
         self.operand.analyze(context, block_context, artifacts)?;
 
@@ -579,6 +585,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPostfix<'arena> {
     {
         let was_in_general_use = block_context.flags.inside_general_use();
         block_context.flags.set_inside_general_use(true);
+        type_appended_item(artifacts, self.operand, get_null());
         self.operand.analyze(context, block_context, artifacts)?;
         block_context.flags.set_inside_general_use(was_in_general_use);
 

@@ -222,6 +222,7 @@ pub(crate) const fn is_delayed_fetch(expression: &Expression<'_>) -> bool {
             is_delayed_fetch(access.object) && is_plain_selector(&access.property)
         }
         Expression::ArrayAccess(access) => is_delayed_fetch(access.array) && is_plain_offset(access.index),
+        Expression::ArrayAppend(append) => is_delayed_fetch(append.array),
         _ => false,
     }
 }

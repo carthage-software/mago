@@ -22,6 +22,8 @@ use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::get_array_value_parameter;
+use mago_codex::ttype::get_empty_keyed_array;
+use mago_codex::ttype::get_empty_string;
 use mago_codex::ttype::get_literal_int;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_mixed_keyed_array;
@@ -206,6 +208,15 @@ where
             Some(assignment_operator) => {
                 artifacts.begin_expression_type_checkpoint();
                 block_context.flags.set_inside_assignment_operation(true);
+
+                if !matches!(assignment_operator, AssignmentOperator::Coalesce(_)) {
+                    let appended_type = if matches!(assignment_operator, AssignmentOperator::Concat(_)) {
+                        get_empty_string()
+                    } else {
+                        get_literal_int(0)
+                    };
+                    type_appended_item(artifacts, target_expression, appended_type);
+                }
 
                 let binary_expression = Expression::Binary(Binary {
                     lhs: context.arena.alloc(target_expression.clone()),
@@ -653,6 +664,27 @@ fn get_dynamic_variable_id(expression: &Expression<'_>, artifacts: &AnalysisArti
 }
 
 /// Gives the variables that share a reference with `variable_id` the type just written to it.
+pub(crate) fn type_appended_item(
+    artifacts: &mut AnalysisArtifacts,
+    mut target_expression: &Expression<'_>,
+    appended_type: TUnion,
+) {
+    let mut appended_type = Some(appended_type);
+    loop {
+        target_expression = match target_expression {
+            Expression::ArrayAppend(append) => {
+                artifacts.set_expression_type(append, appended_type.take().unwrap_or_else(get_empty_keyed_array));
+                append.array
+            }
+            Expression::ArrayAccess(access) => {
+                appended_type = None;
+                access.array
+            }
+            _ => return,
+        };
+    }
+}
+
 pub(crate) fn write_through_references<'ctx, A>(
     context: &mut Context<'ctx, '_, A>,
     block_context: &mut BlockContext<'ctx>,
