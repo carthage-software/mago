@@ -16,6 +16,7 @@ use mago_span::Span;
 use mago_syntax::cst::*;
 use mago_word::Word;
 use mago_word::WordMap;
+use mago_word::WordSet;
 use mago_word::word;
 
 use crate::artifacts::AnalysisArtifacts;
@@ -1581,6 +1582,14 @@ where
                 );
             }
 
+            if matches!(unwrap_expression(conditional), Expression::Binary(_) | Expression::UnaryPrefix(_)) {
+                push_item_holder_clauses(
+                    get_item_holders(conditional, false, assertion_context, artifacts),
+                    &mut negated_clauses,
+                    conditional.span(),
+                );
+            }
+
             add_conditional_assertion_clauses(
                 conditional,
                 false,
@@ -1662,6 +1671,7 @@ where
         formula_size_threshold,
     )?;
 
+    let mut holders = get_item_holders(innermost, true, assertion_context, artifacts);
     for (left, right) in operands.into_iter().rev() {
         if matches!(unwrap_expression(right), Expression::Literal(Literal::False(_) | Literal::Null(_))) {
             continue;
@@ -1683,9 +1693,90 @@ where
         if clauses.len() > usize::from(formula_size_threshold) {
             return None;
         }
+
+        holders = shared_holders(holders, &get_item_holders(right, true, assertion_context, artifacts));
     }
 
+    push_item_holder_clauses(holders, &mut clauses, conditional_object_id);
+
     Some(clauses)
+}
+
+fn get_item_holders<A>(
+    expression: &Expression,
+    when_true: bool,
+    assertion_context: AssertionContext<'_, '_, A>,
+    artifacts: &AnalysisArtifacts,
+) -> WordSet
+where
+    A: Arena,
+{
+    let holders_of = |expression| get_item_holders(expression, when_true, assertion_context, artifacts);
+    let found_items = match unwrap_expression(expression) {
+        Expression::Construct(Construct::Isset(isset)) if when_true => isset.values.iter().copied().collect(),
+        Expression::Construct(Construct::Empty(empty)) if !when_true => vec![empty.value],
+        Expression::UnaryPrefix(unary) if unary.operator.is_not() => {
+            return get_item_holders(unary.operand, !when_true, assertion_context, artifacts);
+        }
+        Expression::Binary(binary) => {
+            return match binary.operator {
+                BinaryOperator::And(_)
+                | BinaryOperator::LowAnd(_)
+                | BinaryOperator::Or(_)
+                | BinaryOperator::LowOr(_) => {
+                    let (mut left, right) = (holders_of(binary.lhs), holders_of(binary.rhs));
+                    if when_true == matches!(binary.operator, BinaryOperator::And(_) | BinaryOperator::LowAnd(_)) {
+                        left.extend(right);
+
+                        left
+                    } else {
+                        shared_holders(left, &right)
+                    }
+                }
+                BinaryOperator::Equal(_) | BinaryOperator::Identical(_)
+                    if binary.lhs.is_true()
+                        || artifacts.get_expression_type(binary.lhs).is_some_and(TUnion::is_true) =>
+                {
+                    holders_of(binary.rhs)
+                }
+                _ => WordSet::default(),
+            };
+        }
+        _ => return WordSet::default(),
+    };
+
+    let mut holders = WordSet::default();
+    for mut item in found_items {
+        while let Expression::ArrayAccess(access) = unwrap_expression(item) {
+            item = access.array;
+            if artifacts.get_expression_type(item).is_some_and(|ty| {
+                ty.types.iter().any(TAtomic::is_array)
+                    && ty.types.iter().all(|atomic| atomic.is_array() || atomic.is_null())
+            }) {
+                holders.extend(assertion_context.get_expression_id(item));
+            }
+        }
+    }
+
+    holders
+}
+
+fn shared_holders(mut left: WordSet, right: &WordSet) -> WordSet {
+    left.retain(|id| right.contains(id));
+
+    left
+}
+
+fn push_item_holder_clauses(holders: WordSet, clauses: &mut Vec<Clause>, condition_span: Span) {
+    for holder in holders {
+        push_assertion_clause_for_id(
+            holder,
+            Assertion::NonEmptyCountable(false),
+            clauses,
+            condition_span,
+            condition_span,
+        );
+    }
 }
 
 fn normalize_array_key_clauses(clauses: &mut [Clause]) {

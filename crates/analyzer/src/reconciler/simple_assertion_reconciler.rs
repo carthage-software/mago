@@ -1895,6 +1895,7 @@ where
                     known_non_list,
                 })));
             }
+            TAtomic::Null => did_remove_type = true,
             TAtomic::Mixed(_) | TAtomic::Iterable(_) | TAtomic::Object(_) => {
                 did_remove_type = true;
                 acceptable_types.push(atomic);
