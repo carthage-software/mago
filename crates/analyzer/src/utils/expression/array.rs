@@ -1325,6 +1325,17 @@ where
             key_union = Some(add_optional_union_type(parameters.0.clone(), key_union.as_ref(), context.codebase));
         }
 
+        if block_context.flags.inside_unset()
+            && key_union.as_ref().is_some_and(|key| {
+                key.types.iter().any(|atomic| {
+                    matches!(atomic, TAtomic::Scalar(TScalar::String(string))
+                        if !string.is_known_literal() && *string != TString::non_decimal_int())
+                })
+            })
+        {
+            key_union = Some(add_optional_union_type(get_int(), key_union.as_ref(), context.codebase));
+        }
+
         Cow::Owned(key_union.unwrap_or(get_never()))
     };
 
