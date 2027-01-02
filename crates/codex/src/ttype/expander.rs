@@ -631,15 +631,25 @@ fn resolve_array_key(key: ArrayKey, codebase: &CodebaseMetadata, options: &TypeE
     };
 
     // Try class constants first
-    if let Some(constant) = class_like.constants.get(&constant_name)
-        && let Some(inferred) = constant.inferred_type.as_ref().filter(|inferred| inferred.is_single())
-    {
-        match inferred.get_single() {
-            TAtomic::Scalar(TScalar::Integer(TInteger::Literal(i))) => {
+    if class_like.constants.contains_key(&constant_name) {
+        let mut values = Vec::new();
+        expand_member_reference(
+            class_like.name,
+            &TReferenceMemberSelector::Identifier(constant_name),
+            codebase,
+            options,
+            &mut values,
+        );
+
+        match values.as_slice() {
+            [TAtomic::Scalar(TScalar::Integer(TInteger::Literal(i)))] => {
                 return ArrayKey::Integer(*i);
             }
-            TAtomic::Scalar(TScalar::String(TString { literal: Some(TStringLiteral::Value(s)), .. })) => {
+            [TAtomic::Scalar(TScalar::String(TString { literal: Some(TStringLiteral::Value(s)), .. }))] => {
                 return ArrayKey::from_string(*s);
+            }
+            [TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Literal { value }))] => {
+                return ArrayKey::String(*value);
             }
             _ => {}
         }
