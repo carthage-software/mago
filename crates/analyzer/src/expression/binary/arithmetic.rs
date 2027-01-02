@@ -1232,6 +1232,9 @@ pub(crate) fn report_fractional_float_operand<A>(
         atomic
             .get_literal_float_value()
             .filter(|value| value.fract() != 0.0 || *value < i64::MIN as f64 || *value >= -(i64::MIN as f64))
+            .filter(|value| {
+                value.is_finite() || !operand_type.types.contains(&TAtomic::Scalar(TScalar::Float(TFloat::Finite)))
+            })
     }) else {
         return;
     };
