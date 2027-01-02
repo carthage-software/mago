@@ -1020,7 +1020,10 @@ fn get_shape_from_type(
                     ),
                     (key, value) => (
                         Arc::new(match key {
-                            Some(key) => get_union_from_type(&key.inner, scope, type_context, classname)?,
+                            Some(key) => {
+                                let key = get_union_from_type(&key.inner, scope, type_context, classname)?;
+                                widen_numeric_string_key(&key).unwrap_or(key)
+                            }
                             None => get_mixed(),
                         }),
                         Arc::new(match value {
