@@ -5172,6 +5172,7 @@ test_case!(catch_of_an_exception_thrown_by_a_logical_operand, {
     settings
 });
 test_case!(variable_defined_by_a_try_and_its_catches);
+test_case!(variable_set_before_anything_in_the_try_can_throw);
 test_case!(static_variable_declared_in_a_try);
 test_case!(callable_names_an_instance_method_before_php_8, {
     let mut settings = default_test_settings();

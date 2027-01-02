@@ -25,11 +25,18 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::ArrayElement;
+use mago_syntax::cst::Assignment;
+use mago_syntax::cst::AssignmentOperator;
+use mago_syntax::cst::Block;
 use mago_syntax::cst::Expression;
+use mago_syntax::cst::ExpressionStatement;
 use mago_syntax::cst::Hint;
 use mago_syntax::cst::Node;
+use mago_syntax::cst::Statement;
 use mago_syntax::cst::Try;
 use mago_syntax::cst::TryFinallyClause;
+use mago_syntax::cst::Variable;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
@@ -321,6 +328,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
         });
         let mut previously_caught_classes = WordSet::default();
 
+        let defined_before_any_throw = get_variables_set_before_any_throw(&self.block, &old_block_context_locals);
         let mut continuing_catch_seen = false;
         for (i, catch_clause) in self.catch_clauses.iter().enumerate() {
             let mut catch_block_context = original_block_context.clone();
@@ -513,20 +521,20 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                     .retain(|thrown_generic| thrown_generic != &generic_throw);
             }
 
-            if let Some(definitely_defined_locals) = definitely_defined_locals {
-                for variable_id in definitely_defined_locals {
-                    let Some(variable_type) = catch_block_context.locals.get_mut(&variable_id) else {
-                        continue;
-                    };
+            for variable_id in
+                definitely_defined_locals.into_iter().flatten().chain(defined_before_any_throw.iter().copied())
+            {
+                let Some(variable_type) = catch_block_context.locals.get_mut(&variable_id) else {
+                    continue;
+                };
 
-                    if !variable_type.possibly_undefined() && !variable_type.possibly_undefined_from_try() {
-                        continue;
-                    }
-
-                    let mut defined_variable_type = (**variable_type).clone();
-                    defined_variable_type.set_possibly_undefined(false, Some(false));
-                    *variable_type = Rc::new(defined_variable_type);
+                if !variable_type.possibly_undefined() && !variable_type.possibly_undefined_from_try() {
+                    continue;
                 }
+
+                let mut defined_variable_type = (**variable_type).clone();
+                defined_variable_type.set_possibly_undefined(false, Some(false));
+                *variable_type = Rc::new(defined_variable_type);
             }
 
             catch_block_context.clauses = vec![];
@@ -1332,9 +1340,56 @@ where
     catches_supertype(b"Throwable") || (catches_supertype(b"Exception") && catches_supertype(b"Error"))
 }
 
+fn get_variables_set_before_any_throw(block: &Block<'_>, outer_locals: &WordMap<Rc<TUnion>>) -> WordSet {
+    let variables: WordSet = block
+        .statements
+        .iter()
+        .map_while(|statement| match statement {
+            Statement::Expression(ExpressionStatement {
+                expression:
+                    Expression::Assignment(Assignment {
+                        lhs: Expression::Variable(Variable::Direct(variable)),
+                        operator: AssignmentOperator::Assign(_),
+                        rhs,
+                    }),
+                ..
+            }) if cannot_throw(rhs) => Some(word(variable.name)),
+            _ => None,
+        })
+        .take_while(|variable| !outer_locals.contains_key(variable))
+        .collect();
+
+    let may_unset_them = !variables.is_empty()
+        && !Node::Block(block).filter_map(|node| matches!(node, Node::Unset(_)).then_some(())).is_empty();
+
+    if may_unset_them { WordSet::default() } else { variables }
+}
+
+fn cannot_throw(expression: &Expression<'_>) -> bool {
+    match expression {
+        Expression::Parenthesized(parenthesized) => cannot_throw(parenthesized.expression),
+        Expression::Literal(_)
+        | Expression::MagicConstant(_)
+        | Expression::Closure(_)
+        | Expression::ArrowFunction(_)
+        | Expression::Variable(Variable::Direct(_)) => true,
+        Expression::Array(array) => array.elements.iter().all(element_cannot_throw),
+        Expression::LegacyArray(array) => array.elements.iter().all(element_cannot_throw),
+        _ => false,
+    }
+}
+
+fn element_cannot_throw(element: &ArrayElement<'_>) -> bool {
+    match element {
+        ArrayElement::KeyValue(element) => matches!(element.key, Expression::Literal(_)) && cannot_throw(element.value),
+        ArrayElement::Value(element) => cannot_throw(element.value),
+        _ => false,
+    }
+}
+
 fn has_untracked_throw_source<'arena, A>(
     context: &Context<'_, 'arena, A>,
-    block: &mago_syntax::cst::Block<'arena>,
+    block: &Block<'arena>,
     possibly_thrown_exceptions: &WordMap<HashSet<Span>>,
     possibly_thrown_generic_exceptions: &HashSet<PossiblyThrownGenericException>,
 ) -> bool
