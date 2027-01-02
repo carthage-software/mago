@@ -5106,6 +5106,7 @@ test_case!(caught_interface_is_a_throwable);
 test_case!(throwable_is_an_exception_or_an_error);
 test_case!(intersection_with_an_unknown_class);
 test_case!(class_name_of_an_aliased_object);
+test_case!(class_names_are_literals);
 test_case!(self_class_in_a_trait);
 test_case!(array_with_keys_in_either_order);
 test_case!(unset_may_break_a_list);

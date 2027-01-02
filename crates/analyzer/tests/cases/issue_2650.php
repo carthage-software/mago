@@ -56,5 +56,6 @@ function keeps_parent_when_false(bool $parent): string
         return 'subclass';
     }
 
+    // @mago-expect analysis:redundant-comparison,redundant-condition
     return $class === Description::class ? 'parent' : 'other';
 }

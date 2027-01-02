@@ -44,6 +44,7 @@ function literal_class_name_of_any(string $name): int
 function literal_class_name_of_literal(): int
 {
     $name = LiteralClassNameChild::class;
+    // @mago-expect analysis:redundant-comparison,redundant-condition
     if ($name === 'LiteralClassNameChild') {
         return 1;
     }

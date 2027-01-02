@@ -3,6 +3,7 @@ use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::comparator::union_comparator::can_expression_types_be_identical;
 use mago_codex::ttype::union::TUnion;
@@ -178,6 +179,13 @@ fn single_literal_float(union: &TUnion) -> Option<f64> {
     }
 }
 
+fn single_literal_string(union: &TUnion) -> Option<&[u8]> {
+    match union.types.as_ref() {
+        [TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Literal { value }))] => Some(value.as_bytes()),
+        _ => union.get_single_literal_string_value(),
+    }
+}
+
 /// PHP compares two strings byte by byte unless both are numeric.
 fn non_numeric_string_order(lhs: &TAtomic, rhs: &TAtomic) -> Option<std::cmp::Ordering> {
     let (lhs, rhs) = (lhs.get_literal_string_value()?, rhs.get_literal_string_value()?);
@@ -220,7 +228,7 @@ pub fn is_always_identical_to(lhs: &TUnion, rhs: &TUnion) -> bool {
         return l == r;
     }
 
-    if let (Some(l), Some(r)) = (lhs.get_single_literal_string_value(), rhs.get_single_literal_string_value()) {
+    if let (Some(l), Some(r)) = (single_literal_string(lhs), single_literal_string(rhs)) {
         return l == r;
     }
 
