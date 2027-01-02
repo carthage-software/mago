@@ -2,7 +2,6 @@ use indoc::indoc;
 use mago_allocator::Arena;
 use schemars::JsonSchema;
 
-use mago_database::file::File;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_reporting::Level;
@@ -10,15 +9,13 @@ use mago_span::HasSpan;
 use mago_syntax::cst::MethodBody;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
-use mago_syntax::lexer::Lexer;
-use mago_syntax::settings::LexerSettings;
-use mago_syntax_core::input::Input;
 
 use crate::category::Category;
 use crate::context::LintContext;
 use crate::requirements::RuleRequirements;
 use crate::rule::Config;
 use crate::rule::LintRule;
+use crate::rule::utils::misc::count_code_lines;
 use crate::rule_meta::RuleMeta;
 use crate::settings::RuleSettings;
 
@@ -230,30 +227,6 @@ impl LintRule for ExcessiveMethodLengthRule {
 
         ctx.collector.report(issue);
     }
-}
-
-fn count_code_lines(file: &File, start: u32, end: u32) -> Option<u32> {
-    let source = &file.contents[start as usize..end as usize];
-    let mut lexer = Lexer::scripting(Input::new(file.id, source), LexerSettings { enable_short_tags: false });
-    let mut last_counted: Option<u32> = None;
-    let mut count = 0;
-
-    while let Some(token) = lexer.advance() {
-        let token = token.ok()?;
-        if token.kind.is_trivia() {
-            continue;
-        }
-
-        let token_start = start + token.start.offset;
-        let first = file.line_number(token_start);
-        let last = file.line_number(token_start + (token.value.len() as u32).saturating_sub(1));
-        let from = last_counted.map_or(first, |counted| first.max(counted + 1));
-
-        count += (last + 1).saturating_sub(from);
-        last_counted = Some(last);
-    }
-
-    Some(count)
 }
 
 #[cfg(test)]

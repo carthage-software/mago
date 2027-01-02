@@ -387,6 +387,7 @@ define_rules! {
     EnumName(enum_name @ EnumNameRule),
     ExcessiveMethodLength(excessive_method_length @ ExcessiveMethodLengthRule),
     ExcessiveNPathComplexity(excessive_npath_complexity @ ExcessiveNPathComplexityRule),
+    ExcessiveClassLength(excessive_class_length @ ExcessiveClassLengthRule),
     ExcessiveNesting(excessive_nesting @ ExcessiveNestingRule),
     ExcessiveParameterList(excessive_parameter_list @ ExcessiveParameterListRule),
     FinalController(final_controller @ FinalControllerRule),
