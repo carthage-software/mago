@@ -262,7 +262,10 @@ impl CodebaseMetadata {
     #[inline]
     fn get_method_by_words(&self, class: Word, method: Word) -> Option<&FunctionLikeMetadata> {
         if let Some(metadata) = self.function_likes.get(&(class, method)) {
-            return Some(metadata.as_ref());
+            let is_shadowed = metadata.flags.is_built_in()
+                && self.class_likes.get(&class).is_some_and(|class_like| class_like.flags.is_user_defined());
+
+            return (!is_shadowed).then_some(metadata.as_ref());
         }
 
         if self.class_like_aliases.is_empty() {
