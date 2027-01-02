@@ -5201,6 +5201,7 @@ test_case!(ignored_null_stays_ignored_in_a_union);
 test_case!(ignored_null_cast_to_array);
 test_case!(generic_callback_on_a_mixed_value);
 test_case!(modulo_of_a_compared_float);
+test_case!(final_class_with_a_missing_parent);
 test_case!(null_check_of_an_item_that_may_be_missing, {
     let mut s = crate::framework::default_test_settings();
     s.allow_possibly_undefined_array_keys = true;

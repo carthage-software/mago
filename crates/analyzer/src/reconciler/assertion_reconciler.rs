@@ -848,7 +848,11 @@ where
         }
         (reference @ TAtomic::Reference(TReference::Symbol { .. }), TAtomic::Object(TObject::Named(named)))
         | (TAtomic::Object(TObject::Named(named)), reference @ TAtomic::Reference(TReference::Symbol { .. }))
-            if context.codebase.is_inheritable(named.get_name().as_bytes()) =>
+            if context.codebase.is_inheritable(named.get_name().as_bytes())
+                || context
+                    .codebase
+                    .get_class_like(named.get_name().as_bytes())
+                    .is_some_and(ClassLikeMetadata::has_incomplete_hierarchy) =>
         {
             let mut object = TAtomic::Object(TObject::Named(named.clone()));
             object.add_intersection_type(reference.clone());
