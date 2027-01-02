@@ -417,7 +417,7 @@ pub fn reconcile_keyed_types<'ctx, A>(
                         changed_var_ids,
                         &result_type,
                         context.codebase,
-                        false,
+                        new_type_parts.iter().all(|part| part.iter().any(may_hold_for_null)),
                     );
                 }
             } else if key_str.ends_with(b"]") && (has_inverted_isset || has_inverted_key_exists) {
@@ -749,6 +749,31 @@ pub(crate) fn resolve_literal_array_key(array_key: &[u8]) -> Option<ArrayKey> {
     std::str::from_utf8(array_key).ok()?.parse().ok().map(ArrayKey::Integer)
 }
 
+fn may_hold_for_null(assertion: &Assertion) -> bool {
+    match assertion {
+        Assertion::Any
+        | Assertion::Falsy
+        | Assertion::NotCountable(_)
+        | Assertion::IsLessThan(_)
+        | Assertion::IsLessThanOrEqual(_)
+        | Assertion::IsGreaterThanOrEqual(_)
+        | Assertion::IsLessThanFromBound(_)
+        | Assertion::IsLessThanOrEqualFromBound(_)
+        | Assertion::IsGreaterThanOrEqualFromBound(_)
+        | Assertion::IsLessThanVariable(_)
+        | Assertion::IsLessThanOrEqualVariable(_)
+        | Assertion::IsGreaterThanOrEqualVariable(_) => true,
+        Assertion::IsType(atomic) | Assertion::IsIdentical(atomic) => {
+            matches!(atomic, TAtomic::Null) || atomic.is_mixed()
+        }
+        Assertion::IsNotType(atomic) | Assertion::IsNotIdentical(atomic) => !matches!(atomic, TAtomic::Null),
+        Assertion::IsEqual(atomic) => !atomic.is_truthy(),
+        Assertion::IsNotEqual(atomic) => !atomic.is_falsy(),
+        Assertion::NotInArray(values) => !values.is_null(),
+        _ => false,
+    }
+}
+
 fn adjust_array_type(
     mut key_parts: Vec<&[u8]>,
     context: &mut BlockContext<'_>,
@@ -799,11 +824,14 @@ fn adjust_array_type(
         match &mut base_atomic_type {
             TAtomic::Array(TArray::Keyed(TKeyedArray { known_items, parameters, .. })) => {
                 if parameters.is_none()
-                    && !optional
                     && !result_type.has_null()
                     && !result_type.possibly_undefined()
                     && known_items.as_ref().is_none_or(|known_items| !known_items.contains_key(&dictkey))
                 {
+                    if optional {
+                        compatible_types.push(base_atomic_type);
+                    }
+
                     continue;
                 }
 
