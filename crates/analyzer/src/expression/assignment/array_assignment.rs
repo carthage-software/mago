@@ -1438,7 +1438,8 @@ where
         last_array_expression_index = array_target.get_index();
 
         if let Some(array_expr_id) = &array_expr_id
-            && memchr::memmem::find(array_expr_id.as_bytes(), b"[$").is_some()
+            && (memchr::memmem::find(array_expr_id.as_bytes(), b"[$").is_some()
+                || (!unresolved_member_key && has_variable_key(array_expr_id.as_bytes())))
         {
             block_context.locals.insert(*array_expr_id, Rc::clone(last_array_expr_type));
             block_context.possibly_assigned_variable_ids.insert(*array_expr_id);
