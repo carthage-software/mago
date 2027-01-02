@@ -967,6 +967,31 @@ fn with_unpacked_values(array_type: &TUnion, value_type: &TUnion, codebase: &Cod
     )
 }
 
+fn appends_nothing(
+    invocation: &Invocation<'_, '_, '_>,
+    artifacts: &AnalysisArtifacts,
+    array: Option<&Expression<'_>>,
+) -> bool {
+    let Some(FunctionLikeIdentifier::Function(name)) = invocation.target.get_function_like_identifier() else {
+        return false;
+    };
+
+    let keeps_keys = name.as_bytes().eq_ignore_ascii_case(b"array_push")
+        || (name.as_bytes().eq_ignore_ascii_case(b"array_unshift")
+            && array.and_then(|array| artifacts.get_expression_type(array)).is_some_and(|array_type| {
+                array_type.types.iter().all(|atomic| atomic.is_list() || atomic.is_empty_array())
+            }));
+
+    keeps_keys
+        && invocation.arguments_source.iter_arguments().skip(1).all(|argument| {
+            argument.is_unpacked()
+                && argument
+                    .value()
+                    .and_then(|value| artifacts.get_expression_type(value))
+                    .is_some_and(TUnion::is_empty_array)
+        })
+}
+
 fn appends_only_possibly_empty_values(
     invocation: &Invocation<'_, '_, '_>,
     artifacts: &AnalysisArtifacts,
@@ -1049,6 +1074,10 @@ where
         };
 
         if argument_id.is_some_and(|id| id.as_bytes() == b"$this") {
+            continue;
+        }
+
+        if parameter_offset == 0 && appends_nothing(invocation, artifacts, argument) {
             continue;
         }
 

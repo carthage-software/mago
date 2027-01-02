@@ -5124,6 +5124,7 @@ test_case!(match_narrows_what_its_subject_reads);
 test_case!(foreach_remembers_items_of_arrays_only);
 test_case!(foreach_over_an_object_has_any_key);
 test_case!(mixin_property_of_static);
+test_case!(appending_nothing_keeps_the_array);
 test_case!(callable_names_an_instance_method_before_php_8, {
     let mut settings = default_test_settings();
     settings.version = mago_php_version::PHPVersion::PHP74;
