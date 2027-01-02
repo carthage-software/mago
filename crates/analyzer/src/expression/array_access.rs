@@ -210,6 +210,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
 pub(crate) const fn is_delayed_fetch(expression: &Expression<'_>) -> bool {
     match expression {
         Expression::Parenthesized(parenthesized) => is_delayed_fetch(parenthesized.expression),
+        Expression::Variable(Variable::Indirect(variable)) => is_plain_offset(variable.expression),
         Expression::Variable(_) | Expression::Access(Access::StaticProperty(_) | Access::ClassConstant(_)) => true,
         Expression::Access(Access::Property(access)) => {
             is_delayed_fetch(access.object) && is_plain_selector(&access.property)

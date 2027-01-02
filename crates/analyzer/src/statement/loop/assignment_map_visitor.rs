@@ -88,6 +88,8 @@ impl AssignmentMapWalker {
             }
         } else if let Some(target_id) = get_root_expression_id(target) {
             self.assignment_map.entry(target_id).or_default().insert(source_id);
+        } else {
+            self.record_unfollowed_write();
         }
     }
 }

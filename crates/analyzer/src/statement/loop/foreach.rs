@@ -40,6 +40,7 @@ use crate::context::scope::loop_scope::LoopScope;
 use crate::context::scope::var_has_root;
 use crate::error::AnalysisError;
 use crate::expression::assignment::PropertyWriteKind;
+use crate::expression::assignment::analyze_assignment_target;
 use crate::expression::assignment::assign_to_expression;
 use crate::statement::r#loop;
 use crate::statement::r#loop::assignment_map_visitor::get_assignment_map;
@@ -120,6 +121,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
         let property_item_type = (is_by_reference && reaches_property(iterator)).then(|| source_value_type.clone());
         let restored_key_variables =
             widen_destructuring_keys_changed_by_loop(value_expression, self.body.statements(), &mut loop_block_context);
+        analyze_assignment_target(value_expression, context, &mut loop_block_context, artifacts)?;
         let assigned = assign_to_expression(
             context,
             &mut loop_block_context,
@@ -152,6 +154,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Foreach<'arena> {
         if let Some(key_expression) = self.target.key() {
             key_expression_id = get_block_expression_id(key_expression, context, block_context);
 
+            analyze_assignment_target(key_expression, context, &mut loop_block_context, artifacts)?;
             let assigned = assign_to_expression(
                 context,
                 &mut loop_block_context,

@@ -34,7 +34,6 @@ use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::Access;
-use mago_syntax::cst::Array;
 use mago_syntax::cst::ArrayElement;
 use mago_syntax::cst::Assignment;
 use mago_syntax::cst::AssignmentOperator;
@@ -43,7 +42,6 @@ use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Call;
 use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::Expression;
-use mago_syntax::cst::List;
 use mago_syntax::cst::StaticPropertyAccess;
 use mago_syntax::cst::UnaryPrefix;
 use mago_syntax::cst::UnaryPrefixOperator;
@@ -141,7 +139,9 @@ where
         assignment_operator = None;
     }
 
-    analyze_assignment_target(target_expression, context, block_context, artifacts)?;
+    if assignment_operator.is_none() {
+        analyze_assignment_target(target_expression, context, block_context, artifacts)?;
+    }
 
     if block_context.flags.inside_try()
         && (block_context.catch_scope.is_some() || block_context.finally_scope.is_some())
@@ -498,6 +498,16 @@ pub(crate) fn assign_to_expression<'ctx, 'ast, 'arena, A>(
 where
     A: Arena,
 {
+    let dynamic_variable_id =
+        target_expression_id.map_or_else(|| get_dynamic_variable_id(target_expression, artifacts), |_| None);
+    if let Some(variable_id) = dynamic_variable_id {
+        block_context.remove_variable_from_conflicting_clauses(context, variable_id, None);
+        block_context.remove_access_paths_of(variable_id);
+        block_context.assigned_variable_ids.insert(variable_id, target_expression.start_offset());
+        block_context.possibly_assigned_variable_ids.insert(variable_id);
+    }
+
+    let target_expression_id = target_expression_id.or(dynamic_variable_id);
     if let Some(target_expression_id) = target_expression_id {
         artifacts.record_loop_assignment_target(target_expression_id);
     } else if let Some(written_id) = match target_expression {
@@ -622,18 +632,23 @@ where
                 list.elements.as_slice(),
             )?;
         }
-        Expression::Variable(Variable::Indirect(indirect)) => {
-            indirect.expression.analyze(context, block_context, artifacts)?;
-        }
-        Expression::Variable(Variable::Nested(nested)) => {
-            nested.variable.analyze(context, block_context, artifacts)?;
-        }
+        Expression::Variable(Variable::Indirect(_) | Variable::Nested(_)) => {}
         _ => {
             return Ok(false);
         }
     }
 
     Ok(true)
+}
+
+fn get_dynamic_variable_id(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> Option<Word> {
+    let name_type = match expression {
+        Expression::Variable(Variable::Indirect(indirect)) => artifacts.get_expression_type(indirect.expression),
+        Expression::Variable(Variable::Nested(nested)) => artifacts.get_expression_type(nested.variable),
+        _ => None,
+    };
+
+    name_type?.get_single_literal_string_value().map(|name| concat_word!(b"$", name))
 }
 
 /// Gives the variables that share a reference with `variable_id` the type just written to it.
@@ -758,8 +773,10 @@ where
         return Ok(());
     };
 
-    let target_variable_id = get_block_expression_id(target_expression, context, block_context);
-    let referenced_variable_id = get_block_expression_id(referenced_expression, context, block_context);
+    let target_variable_id = get_block_expression_id(target_expression, context, block_context)
+        .or_else(|| get_dynamic_variable_id(target_expression, artifacts));
+    let referenced_variable_id = get_block_expression_id(referenced_expression, context, block_context)
+        .or_else(|| get_dynamic_variable_id(referenced_expression, artifacts));
     let (Some(target_variable_id), Some(referenced_variable_id)) = (target_variable_id, referenced_variable_id) else {
         return Ok(());
     };
@@ -1691,7 +1708,7 @@ fn check_list_destructure_keys<'arena, A>(
     }
 }
 
-fn analyze_assignment_target<'ctx, 'arena, A>(
+pub(crate) fn analyze_assignment_target<'ctx, 'arena, A>(
     expression: &Expression<'arena>,
     context: &mut Context<'ctx, 'arena, A>,
     block_context: &mut BlockContext<'ctx>,
@@ -1701,45 +1718,12 @@ where
     A: Arena,
 {
     match expression {
-        Expression::Variable(Variable::Nested(nested)) => {
-            nested.variable.analyze(context, block_context, artifacts)?;
-        }
+        Expression::Variable(Variable::Nested(nested)) => nested.variable.analyze(context, block_context, artifacts),
         Expression::Variable(Variable::Indirect(indirect)) => {
-            indirect.expression.analyze(context, block_context, artifacts)?;
+            indirect.expression.analyze(context, block_context, artifacts)
         }
-        Expression::List(List { elements, .. }) | Expression::Array(Array { elements, .. }) => {
-            for element in elements {
-                match element {
-                    ArrayElement::KeyValue(key_value_array_element) => {
-                        analyze_assignment_target(key_value_array_element.value, context, block_context, artifacts)?;
-                    }
-                    ArrayElement::Value(value_array_element) => {
-                        analyze_assignment_target(value_array_element.value, context, block_context, artifacts)?;
-                    }
-                    ArrayElement::Variadic(variadic_array_element) => {
-                        analyze_assignment_target(variadic_array_element.value, context, block_context, artifacts)?;
-                    }
-                    ArrayElement::Missing(_) => {}
-                }
-            }
-        }
-        Expression::ArrayAccess(array_access) => {
-            analyze_assignment_target(array_access.array, context, block_context, artifacts)?;
-            analyze_assignment_target(array_access.index, context, block_context, artifacts)?;
-        }
-        Expression::Access(Access::Property(property_access)) => {
-            analyze_assignment_target(property_access.object, context, block_context, artifacts)?;
-        }
-        Expression::Access(Access::NullSafeProperty(null_safe_property_access)) => {
-            analyze_assignment_target(null_safe_property_access.object, context, block_context, artifacts)?;
-        }
-        Expression::Access(Access::StaticProperty(static_property_access)) => {
-            analyze_assignment_target(static_property_access.class, context, block_context, artifacts)?;
-        }
-        _ => {}
+        _ => Ok(()),
     }
-
-    Ok(())
 }
 
 fn analyze_assignment_target_indices<'ctx, 'arena, A>(

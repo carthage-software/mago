@@ -54,6 +54,7 @@ use crate::context::block::BlockContext;
 use crate::context::block::ReferenceConstraintSource;
 use crate::error::AnalysisError;
 use crate::expression::assignment::PropertyWriteKind;
+use crate::expression::assignment::get_dynamic_variable_id;
 use crate::expression::assignment::property_assignment;
 use crate::expression::assignment::static_property_assignment;
 use crate::expression::assignment::write_through_references;
@@ -111,7 +112,8 @@ where
     let assign_value_type = written_type.as_ref().unwrap_or(assign_value_type);
     let mut current_type = Rc::clone(&root_array_type);
 
-    let root_var_id = get_block_expression_id(root_array_expression, context, block_context);
+    let root_var_id = get_block_expression_id(root_array_expression, context, block_context)
+        .or_else(|| get_dynamic_variable_id(root_array_expression, artifacts));
     let writes_container_directly = array_target_expressions.len() == 1;
     let inner_string_offset = match array_target_expressions.as_slice() {
         [ArrayTarget::Access(inner), _] => Some(inner.index),
