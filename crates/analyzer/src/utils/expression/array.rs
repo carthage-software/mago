@@ -332,6 +332,7 @@ where
     let mut expected_index_types = vec![];
     let mut has_union_key_mismatch = false; // Track if we're in a union where key exists in some but not all variants
     let mut reported_undefined_key = false;
+    let mut lacks_item = false;
     while let Some(atomic_var_type) = array_atomic_types.pop() {
         if let TAtomic::Derived(TDerived::Intersection(intersection)) = atomic_var_type {
             array_atomic_types.extend(intersection.get_base_type().types.iter());
@@ -407,7 +408,7 @@ where
                     in_assignment,
                     &mut has_valid_expected_index,
                     &mut possibly_undefined,
-                    &mut false,
+                    &mut lacks_item,
                     &mut expected_index_types,
                     array_like_type,
                     &mut has_key_in_other_variant,
@@ -684,6 +685,10 @@ where
         && value_type.as_ref().is_none_or(|value_type: &TUnion| value_type.is_never() || value_type.is_null())
     {
         value_type = Some(get_mixed());
+    }
+
+    if lacks_item && value_type.as_ref().is_some_and(TUnion::is_never) {
+        value_type = Some(get_undefined_null());
     }
 
     if in_assignment
@@ -1321,7 +1326,7 @@ pub(crate) fn handle_array_access_on_keyed_array<'ctx, A>(
     in_assignment: bool,
     has_valid_expected_index: &mut bool,
     has_possibly_undefined: &mut bool,
-    has_matching_array_key: &mut bool,
+    lacks_item: &mut bool,
     expected_index_types: &mut Vec<TUnion>,
     array_like_type: &TUnion,
     key_in_other_variant: &mut bool,
@@ -1342,7 +1347,6 @@ where
         && let Some((actual_possibly_undefined, actual_value)) = known_items.get(&array_key).cloned()
     {
         *has_valid_expected_index = true;
-        *has_matching_array_key = true;
 
         let only_possible_key = keyed_array.non_empty
             && keyed_array.parameters.is_none()
@@ -1642,10 +1646,15 @@ where
             }
         }
 
-        if value_parameter.is_never() && !in_assignment && !can_throw_as_offset(index_type) {
+        if value_parameter.is_never()
+            && !in_assignment
+            && !can_throw_as_offset(index_type)
+            && !known_items.values().any(|(_, known_item)| known_item.is_never())
+        {
             *has_possibly_undefined = true;
+            *lacks_item = true;
 
-            return get_undefined_null();
+            return get_never();
         }
 
         let array_key = get_arraykey();
