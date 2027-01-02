@@ -116,6 +116,12 @@ pub enum Error {
     /// An `extends` target path could not be resolved on disk.
     ExtendsTargetNotFound { entry: String, resolved: PathBuf, source: std::io::Error },
 
+    /// The package in a `composer:` entry of `extends` isn't installed.
+    ///
+    /// `searched` is the list of Composer `installed.json` files read while walking up from
+    /// `base_dir`, and is empty when none was found.
+    ExtendsPackageNotFound { entry: String, package: String, base_dir: PathBuf, searched: Vec<PathBuf> },
+
     /// Failed to deserialize TOML configuration.
     ///
     /// This error occurs when parsing `mago.toml` or global configuration files fails due to
@@ -332,6 +338,21 @@ impl std::fmt::Display for Error {
             Self::ExtendsTargetNotFound { entry, resolved, source } => {
                 write!(f, "Cannot resolve `extends` entry `{entry}` (looked at `{}`): {source}", resolved.display())
             }
+            Self::ExtendsPackageNotFound { entry, package, base_dir, searched } => {
+                write!(f, "Cannot resolve `extends` entry `{entry}`: the Composer package `{package}` ")?;
+
+                if searched.is_empty() {
+                    write!(
+                        f,
+                        "could not be looked up because no Composer `installed.json` was found from `{}` upward",
+                        base_dir.display()
+                    )
+                } else {
+                    let searched = searched.iter().map(|path| format!("`{}`", path.display())).collect::<Vec<_>>();
+
+                    write!(f, "is not installed (looked in {})", searched.join(", "))
+                }
+            }
             Self::DeserializingToml(error) => write!(f, "Failed to deserialize TOML: {error}"),
             Self::SerializingToml(error) => write!(f, "Failed to serialize TOML: {error}"),
             Self::CanonicalizingPath(path, error) => write!(f, "Failed to canonicalize path `{path:?}`: {error}"),
@@ -414,6 +435,7 @@ impl std::error::Error for Error {
             Self::InvalidExtensionHostConfiguration(_) => None,
             Self::InvalidExtendsEntry { .. } => None,
             Self::ExtendsTargetNotFound { source, .. } => Some(source),
+            Self::ExtendsPackageNotFound { .. } => None,
             Self::BuildingRuntime(error) => Some(error),
             Self::DeserializingToml(error) => Some(error),
             Self::SerializingToml(error) => Some(error),

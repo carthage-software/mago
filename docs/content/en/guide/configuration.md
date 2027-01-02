@@ -81,9 +81,11 @@ extends = "vendor/some-org/mago-config/mago.toml"
 
 # Or a list, applied left-to-right; each later layer overrides earlier ones
 extends = [
-  "vendor/some-org/mago-config",     # directory: mago.{toml,yaml,yml,json} inside
-  "configs/strict.json",              # mixing formats is fine
+  "vendor/some-org/mago-config",               # directory: mago.{toml,yaml,yml,json} inside
+  "configs/strict.json",                       # mixing formats is fine
   "../shared/team-defaults.toml",
+  "composer:some-org/mago-config",             # installed Composer package, wherever it lives
+  "composer:some-org/mago-config/strict.toml", # a file inside that package
 ]
 
 # This file's own keys override anything from the layers above
@@ -93,6 +95,10 @@ php-version = "8.3"
 ### Resolution
 
 Absolute paths are used as-is. Relative paths resolve against the directory of the file declaring `extends`, not against the current working directory. So `mago --config some/dir/config.toml` with `extends = "base.toml"` looks for `some/dir/base.toml`.
+
+In a `composer:` entry, the prefix is followed by the name of an installed Composer package and, optionally, a path inside it. Mago walks up from the directory of the file declaring `extends` and reads the `composer/installed.json` in each vendor directory on the way. The `install-path` comes from the first one with the package in it. So `composer:some-org/mago-config` is the package directory, and `composer:some-org/mago-config/strict.toml` is a file in it. With such an entry, one committed config works whether the project is the Composer root or is installed several directories below another project's `vendor/`. A directory whose `composer.json` has the package's name is the package itself, so a package's own checkout can extend its files the same way.
+
+The vendor directory of a directory with a `composer.json` is the one Composer uses: `COMPOSER_VENDOR_DIR`, then `config.vendor-dir`, then `vendor`. Other directories are checked for `vendor`.
 
 File entries must exist and use a recognised extension (`.toml`, `.yaml`, `.yml`, `.json`). Directory entries are scanned for `mago.{toml,yaml,yml,json}` in that precedence; a directory with no recognised file is skipped with a warning rather than failing the build.
 

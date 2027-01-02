@@ -50,6 +50,14 @@ Setting `XDG_CONFIG_HOME` changes the first lookup directory.
 XDG_CONFIG_HOME=/path/to/config mago lint
 ```
 
+### `COMPOSER_VENDOR_DIR`
+
+Composer's own override for the vendor directory. Mago reads it when it resolves a [`composer:` entry in `extends`](/guide/configuration/#sharing-configuration-with-extends): for a directory with a `composer.json`, it takes the place of `config.vendor-dir`, as it does in Composer. A relative value is relative to the directory of that `composer.json`.
+
+```sh
+COMPOSER_VENDOR_DIR=libraries mago lint
+```
+
 ## The reserved `MAGO_` prefix
 
 Mago reserves the `MAGO_` prefix for itself. Only the variables documented on this page are officially recognised. Anything else prefixed `MAGO_` is reserved for internal use and may be silently ignored or repurposed in a future release.
