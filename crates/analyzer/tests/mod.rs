@@ -5122,6 +5122,7 @@ test_case!(variadic_assertion_covers_every_argument);
 test_case!(assertion_about_a_member_says_little_about_its_object);
 test_case!(match_narrows_what_its_subject_reads);
 test_case!(foreach_remembers_items_of_arrays_only);
+test_case!(foreach_over_an_object_has_any_key);
 test_case!(callable_names_an_instance_method_before_php_8, {
     let mut settings = default_test_settings();
     settings.version = mago_php_version::PHPVersion::PHP74;

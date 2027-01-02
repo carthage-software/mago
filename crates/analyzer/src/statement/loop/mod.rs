@@ -2789,7 +2789,7 @@ where
                                 .with_help("For predictable and type-safe iteration, ensure the object is an instance of a class implementing `Iterator` or `IteratorAggregate`.")
                         );
 
-                        (get_string(), get_mixed())
+                        (get_mixed(), get_mixed())
                     }
                     TObject::Named(atomic_object) => {
                         always_enters_loop = false;
@@ -2834,7 +2834,11 @@ where
                                     .with_help(format!("For controlled and type-safe iteration, implement the `Iterator` or `IteratorAggregate` interface on class `{class_name}`."))
                             );
 
-                            (get_string(), get_mixed())
+                            if context.codebase.interface_exists(class_name.as_bytes()) {
+                                (get_mixed(), get_mixed())
+                            } else {
+                                (get_string(), get_mixed())
+                            }
                         }
                     }
                     TObject::Enum(enum_instance) => {
