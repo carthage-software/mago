@@ -661,14 +661,14 @@ where
         self.reachable_case_statements[case_index] = case_statements_are_reachable;
 
         if !has_leaving_statements && !is_last {
-            if let Some(case_equality_expression) = case_equality_expression {
-                self.leftover_case_equality_expression =
-                    Some(if let Some(leftover_case_equality_expr) = &self.leftover_case_equality_expression {
-                        new_synthetic_or(self.context.arena, leftover_case_equality_expr, &case_equality_expression)
-                    } else {
-                        case_equality_expression
-                    });
-            }
+            let case_equality_expression = case_equality_expression
+                .unwrap_or_else(|| new_synthetic_equals(self.context.arena, switch_condition, switch_condition));
+            self.leftover_case_equality_expression =
+                Some(if let Some(leftover_case_equality_expr) = &self.leftover_case_equality_expression {
+                    new_synthetic_or(self.context.arena, leftover_case_equality_expr, &case_equality_expression)
+                } else {
+                    case_equality_expression
+                });
 
             self.has_fallthrough = true;
             self.has_reachable_fallthrough = case_statements_are_reachable;
