@@ -122,6 +122,7 @@ where
         [ArrayTarget::Access(inner), _] => Some(inner.index),
         _ => None,
     };
+    let mut written_keys = Vec::new();
     let current_index = analyze_nested_array_assignment(
         context,
         block_context,
@@ -131,6 +132,7 @@ where
         root_var_id,
         &mut root_array_type,
         &mut current_type,
+        &mut written_keys,
     )?;
 
     let root_is_string = root_array_type.types.iter().any(|atomic| match atomic {
@@ -154,7 +156,14 @@ where
     drop_offset_write_failures(context, &mut root_array_type, root_is_string);
 
     let root_array_type = if !key_values.is_empty() {
-        update_type_with_key_values(context, root_array_type, &current_type, &key_values, index_type.as_ref(), definite)
+        write_under_keys(
+            context,
+            root_array_type,
+            &current_type,
+            &(key_values, index_type.clone(), definite),
+            &written_keys,
+            assign_value_type,
+        )
     } else if !root_is_string {
         update_array_assignment_child_type(
             context,
@@ -370,13 +379,79 @@ where
     container_type
 }
 
-pub(crate) fn update_type_with_key_values<A>(
+type WrittenKeys = (Vec<TAtomic>, Option<Rc<TUnion>>, bool);
+
+fn write_under_keys<A>(
+    context: &Context<'_, '_, A>,
+    container: TUnion,
+    current_type: &TUnion,
+    (key_values, key_type, definite): &WrittenKeys,
+    below: &[WrittenKeys],
+    value: &TUnion,
+) -> TUnion
+where
+    A: Arena,
+{
+    const MAX_ENTRIES_WRITTEN_APART: usize = 256;
+
+    let entries = below.iter().fold(key_values.len(), |entries, (keys, ..)| entries.saturating_mul(keys.len().max(1)));
+    let created;
+    let (current_type, below) = if below.is_empty() || key_values.len() < 2 || entries > MAX_ENTRIES_WRITTEN_APART {
+        (current_type, [].as_slice())
+    } else {
+        created = write_below(context, None, below, value);
+        (&created, below)
+    };
+
+    update_type_with_key_values(
+        context,
+        container,
+        current_type,
+        key_values,
+        key_type.as_ref(),
+        *definite,
+        below,
+        value,
+    )
+}
+
+fn write_below<A>(context: &Context<'_, '_, A>, entry: Option<&TUnion>, below: &[WrittenKeys], value: &TUnion) -> TUnion
+where
+    A: Arena,
+{
+    let Some(((key_values, key_type, definite), deeper)) = below.split_last() else {
+        return value.clone();
+    };
+
+    let mut container = entry.cloned().unwrap_or_else(get_empty_keyed_array);
+    container.set_possibly_undefined(false, None);
+    let writes_character = deeper.is_empty() && container.has_string();
+    drop_offset_write_failures(context, &mut container, writes_character);
+
+    let created = write_below(context, None, deeper, value);
+    let written = update_type_with_key_values(
+        context,
+        container,
+        &created,
+        key_values,
+        key_type.as_ref(),
+        *definite,
+        deeper,
+        value,
+    );
+
+    if writes_character { write_string_offset(written, key_type.as_deref(), value) } else { written }
+}
+
+fn update_type_with_key_values<A>(
     context: &Context<'_, '_, A>,
     mut new_type: TUnion,
     current_type: &TUnion,
     key_values: &Vec<TAtomic>,
     key_type: Option<&Rc<TUnion>>,
     definite: bool,
+    below: &[WrittenKeys],
+    value: &TUnion,
 ) -> TUnion
 where
     A: Arena,
@@ -416,6 +491,8 @@ where
                 &mut has_matching_item,
                 current_type,
                 definite,
+                below,
+                value,
             )
         })
         .collect();
@@ -534,6 +611,8 @@ fn update_atomic_given_key<A>(
     has_matching_item: &mut bool,
     current_type: &TUnion,
     definite: bool,
+    below: &[WrittenKeys],
+    value: &TUnion,
 ) -> TAtomic
 where
     A: Arena,
@@ -549,8 +628,23 @@ where
             has_matching_item,
             current_type,
             definite,
+            below,
+            value,
         );
     }
+
+    let written = |entry: &TUnion, may_be_missing: bool| {
+        if below.is_empty() {
+            return Cow::Borrowed(current_type);
+        }
+
+        let written = write_below(context, Some(entry), below, value);
+        Cow::Owned(if may_be_missing {
+            combine_union_types(&written, current_type, context.codebase, context.settings.combiner_options())
+        } else {
+            written
+        })
+    };
 
     if atomic_type.is_null() || atomic_type.is_void() {
         atomic_type = TAtomic::Array(TArray::List(TList {
@@ -585,8 +679,13 @@ where
             return atomic_type;
         }
 
+        let current_type = if key_type.is_none() || array_value_type.is_never() {
+            Cow::Borrowed(current_type)
+        } else {
+            written(&array_value_type, true)
+        };
         let combined_value_type =
-            add_union_type(array_value_type, current_type, context.codebase, context.settings.combiner_options());
+            add_union_type(array_value_type, &current_type, context.codebase, context.settings.combiner_options());
 
         if array.is_empty() && key_type.is_none() {
             *array = TArray::List(TList {
@@ -629,7 +728,7 @@ where
                             known_items.keys().filter_map(ArrayKey::get_integer).filter(|&k| k >= 0).max();
                         let next_key = max_int_key.map_or(0, |m| m + 1);
 
-                        known_items.insert(ArrayKey::Integer(next_key), (false, current_type.clone()));
+                        known_items.insert(ArrayKey::Integer(next_key), (false, current_type.into_owned()));
                         keyed_array.non_empty = true;
                     } else {
                         keyed_array.parameters = Some((
@@ -654,9 +753,13 @@ where
             possible_type.set_possibly_undefined(true, None);
             possible_type
         };
-        let widen = |entry: &TUnion| {
-            let mut widened =
-                combine_union_types(entry, current_type, context.codebase, context.settings.combiner_options());
+        let widen = |entry: &TUnion, may_be_missing: bool| {
+            let mut widened = combine_union_types(
+                entry,
+                &written(entry, may_be_missing),
+                context.codebase,
+                context.settings.combiner_options(),
+            );
             widened.set_possibly_undefined(entry.possibly_undefined(), None);
             widened
         };
@@ -688,10 +791,10 @@ where
                             if let Some(known_elements) = list.known_elements.as_mut().map(Arc::make_mut) {
                                 if let Some((pu, entry)) = known_elements.get_mut(&(key_value as usize)) {
                                     if definite {
-                                        *entry = current_type.clone();
+                                        *entry = written(entry, *pu).into_owned();
                                         *pu = false;
                                     } else {
-                                        *entry = widen(entry);
+                                        *entry = widen(entry, *pu);
                                     }
                                 } else if definite {
                                     known_elements.insert(key_value as usize, (false, current_type.clone()));
@@ -755,15 +858,15 @@ where
                         if let Some(known_items) = keyed_array.known_items.as_mut().map(Arc::make_mut) {
                             if let Some((pu, entry)) = known_items.get_mut(&array_key) {
                                 if definite {
-                                    *entry = current_type.clone();
+                                    *entry = written(entry, *pu).into_owned();
                                     *pu = false;
                                 } else {
-                                    *entry = widen(entry);
+                                    *entry = widen(entry, *pu);
                                 }
                             } else if definite {
                                 known_items.insert(array_key, (false, current_type.clone()));
                             } else if let Some(rest_value) = rest_value {
-                                let mut entry = widen(&rest_value);
+                                let mut entry = widen(&rest_value, true);
                                 entry.set_possibly_undefined(true, None);
                                 known_items.insert(array_key, (true, entry));
                             } else {
@@ -774,7 +877,7 @@ where
                                 Some(BTreeMap::from([(array_key, (false, current_type.clone()))]).into());
                         } else {
                             let entry = rest_value.map_or_else(possible_type, |rest_value| {
-                                let mut entry = widen(&rest_value);
+                                let mut entry = widen(&rest_value, true);
                                 entry.set_possibly_undefined(true, None);
                                 entry
                             });
@@ -1261,6 +1364,7 @@ pub(crate) fn analyze_nested_array_assignment<'ctx, 'ast, 'arena, A>(
     root_var_id: Option<Word>,
     root_type: &mut Rc<TUnion>,
     last_array_expr_type: &mut Rc<TUnion>,
+    written_keys: &mut Vec<WrittenKeys>,
 ) -> Result<Option<&'ast Expression<'arena>>, AnalysisError>
 where
     A: Arena,
@@ -1456,18 +1560,15 @@ where
                 mago_word::word(&combined)
             });
 
-        array_expr_type = update_type_with_key_values(
-            context,
-            array_expr_type,
-            last_array_expr_type,
-            &key_values,
-            index_type.as_ref(),
-            definite,
-        );
+        let keys = (key_values, index_type, definite);
+        array_expr_type =
+            write_under_keys(context, array_expr_type, last_array_expr_type, &keys, written_keys, assign_value_type);
 
         if i == 0 && array_expr_type.has_string() {
-            array_expr_type = write_string_offset(array_expr_type, index_type.as_deref(), assign_value_type);
+            array_expr_type = write_string_offset(array_expr_type, keys.1.as_deref(), assign_value_type);
         }
+
+        written_keys.push(keys);
 
         *last_array_expr_type = Rc::new(array_expr_type);
         last_array_expression_index = array_target.get_index();
@@ -1500,22 +1601,24 @@ where
 
 /// Whether a shape in `array_type` lists the literal `index_type` as optional, or is sealed and does not list it.
 fn may_lack_known_item(array_type: &TUnion, index_type: &TUnion) -> bool {
-    let Some(key) = index_type.get_single_array_key() else {
+    let Some(keys) = index_type.types.iter().map(TAtomic::to_array_key).collect::<Option<Vec<_>>>() else {
         return false;
     };
 
-    array_type.types.iter().any(|atomic| match atomic {
-        TAtomic::Array(TArray::Keyed(TKeyedArray { known_items: Some(items), parameters, .. })) => {
-            items.get(&key).map_or(parameters.is_none(), |(optional, _)| *optional)
-        }
-        TAtomic::Array(TArray::List(TList { known_elements: Some(elements), element_type, .. })) => match key {
-            ArrayKey::Integer(index) => usize::try_from(index)
-                .ok()
-                .and_then(|index| elements.get(&index))
-                .map_or(element_type.is_never(), |(optional, _)| *optional),
+    keys.iter().any(|key| {
+        array_type.types.iter().any(|atomic| match atomic {
+            TAtomic::Array(TArray::Keyed(TKeyedArray { known_items: Some(items), parameters, .. })) => {
+                items.get(key).map_or(parameters.is_none(), |(optional, _)| *optional)
+            }
+            TAtomic::Array(TArray::List(TList { known_elements: Some(elements), element_type, .. })) => match key {
+                ArrayKey::Integer(index) => usize::try_from(*index)
+                    .ok()
+                    .and_then(|index| elements.get(&index))
+                    .map_or(element_type.is_never(), |(optional, _)| *optional),
+                _ => false,
+            },
             _ => false,
-        },
-        _ => false,
+        })
     })
 }
 
