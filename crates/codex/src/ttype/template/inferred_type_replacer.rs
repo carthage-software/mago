@@ -174,7 +174,10 @@ pub fn replace_with_polarity(
                         {
                             class_template_types
                                 .push(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any { kind: *kind })));
-                        } else if let TAtomic::Object(TObject::Named(_)) = template_type_part {
+                        } else if matches!(
+                            template_type_part,
+                            TAtomic::Object(TObject::Named(_)) | TAtomic::Reference(TReference::Symbol { .. })
+                        ) {
                             class_template_types.push(TAtomic::Scalar(TScalar::ClassLikeString(
                                 TClassLikeString::OfType {
                                     kind: *kind,
