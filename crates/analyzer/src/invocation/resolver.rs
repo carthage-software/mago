@@ -220,7 +220,7 @@ fn inherits_static_argument(invocation: &Invocation<'_, '_, '_>, defining_entity
 
 fn needs_invocation_resolution(atomic: &TAtomic) -> bool {
     matches!(atomic, TAtomic::Variable(_) | TAtomic::Conditional(_) | TAtomic::Derived(_))
-        || atomic.any_child_node(|node| matches!(node, TypeRef::Atomic(TAtomic::Variable(_))))
+        || atomic.any_child_node(|node| matches!(node, TypeRef::Atomic(TAtomic::Variable(_) | TAtomic::Conditional(_))))
 }
 
 fn resolve_atomic<'ctx, 'arena, A>(
@@ -436,6 +436,13 @@ where
             }
 
             vec![TAtomic::Reference(reference)]
+        }
+        TAtomic::Alias(mut alias) => {
+            for parameter in alias.get_parameters_mut().into_iter().flatten() {
+                *parameter = resolve_union(context, invocation, template_result, parameters, parameter.clone());
+            }
+
+            vec![TAtomic::Alias(alias)]
         }
         TAtomic::Scalar(TScalar::ClassLikeString(class_string)) => {
             resolve_class_like_string(context, invocation, template_result, parameters, class_string)
