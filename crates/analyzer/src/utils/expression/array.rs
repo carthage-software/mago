@@ -1652,6 +1652,12 @@ where
             }
         }
 
+        if value_parameter.is_never() && !in_assignment && !can_throw_as_offset(index_type) {
+            *has_possibly_undefined = true;
+
+            return get_undefined_null();
+        }
+
         let array_key = get_arraykey();
         let is_contained = is_contained_by(
             context.codebase,
