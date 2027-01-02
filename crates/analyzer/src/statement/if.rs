@@ -1663,6 +1663,7 @@ fn update_if_scope<'ctx, A>(
     let mut possibly_redefined_variables = WordMap::default();
     for (variable_id, variable_type) in &redefined_variables {
         if new_possibly_assigned_variable_ids.contains(variable_id)
+            || new_assigned_variable_ids.contains_key(variable_id)
             || !newly_reconciled_variable_ids.contains(variable_id)
         {
             possibly_redefined_variables.insert(*variable_id, Rc::clone(variable_type));

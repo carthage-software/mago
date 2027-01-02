@@ -5112,6 +5112,7 @@ test_case!(assignment_in_the_left_operand_of_and);
 test_case!(openssl_objects_and_socket_streams);
 test_case!(loop_condition_assignment_after_the_loop);
 test_case!(finally_after_a_break);
+test_case!(write_inside_a_condition_that_tests_the_variable);
 test_case!(multi_catch_after_a_catch_of_its_member, {
     let mut settings = default_test_settings();
     settings.check_dead_catch = true;

@@ -546,6 +546,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                 catch_block_context.locals.insert(catch_var_name, Rc::new(exception_type));
                 catch_block_context.remove_variable_from_conflicting_clauses(context, catch_var_name, None);
                 catch_block_context.variables_possibly_in_scope.insert(catch_var_name);
+                catch_block_context.possibly_assigned_variable_ids.insert(catch_var_name);
             }
 
             let old_catch_assigned_variable_ids = std::mem::take(&mut catch_block_context.assigned_variable_ids);

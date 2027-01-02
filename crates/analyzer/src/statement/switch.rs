@@ -1043,6 +1043,9 @@ where
         }
 
         self.block_context.merge_references(case_block_context);
+        self.block_context
+            .possibly_assigned_variable_ids
+            .extend(case_block_context.possibly_assigned_variable_ids.iter().copied());
 
         let mut removed_var_ids = WordSet::default();
         let case_redefined_vars =
