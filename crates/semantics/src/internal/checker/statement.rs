@@ -20,6 +20,7 @@ use mago_syntax::cst::Program;
 use mago_syntax::cst::Sequence;
 use mago_syntax::cst::Statement;
 use mago_syntax::cst::Static;
+use mago_syntax::cst::StaticItem;
 use mago_syntax::cst::Unset;
 use mago_syntax::cst::UseItem;
 use mago_syntax::cst::UseItems;
@@ -490,6 +491,19 @@ pub fn check_global(global: &Global, context: &mut Context<'_, '_, '_>) {
 pub fn check_static(r#static: &Static, context: &mut Context<'_, '_, '_>) {
     for item in &r#static.items {
         check_this_variable(item.variable(), "Cannot use `$this` as a static variable.", context);
+
+        if let StaticItem::Concrete(item) = item
+            && !context.version.is_supported(Feature::NonConstantStaticVariableInitializers)
+            && !item.value.is_constant(&context.version, true)
+        {
+            context.report(
+                Issue::error("Before PHP 8.3, a static variable can only start as a constant expression.")
+                    .with_annotation(
+                        Annotation::primary(item.value.span()).with_message("This is not a constant expression."),
+                    )
+                    .with_help("Use a constant expression. It may contain `new` since PHP 8.1."),
+            );
+        }
     }
 }
 

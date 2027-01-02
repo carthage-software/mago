@@ -178,6 +178,18 @@ pub fn check_parameter_list(
             continue;
         }
 
+        if let Some(default) = &parameter.default_value
+            && !default.value.is_constant(&context.version, true)
+        {
+            context.report(
+                Issue::error(format!("The default value of parameter `{name}` is not a constant expression."))
+                    .with_annotation(
+                        Annotation::primary(default.value.span()).with_message("This is not a constant expression."),
+                    )
+                    .with_help("Use a constant expression. It may contain `new` since PHP 8.1."),
+            );
+        }
+
         if let Some(hint) = &parameter.hint {
             if hint.is_bottom() {
                 let hint_name = BytesDisplay(context.get_code_snippet(hint));

@@ -292,7 +292,8 @@ impl PHPVersion {
             | Feature::NeverTypeHint
             | Feature::ClosureCreation
             | Feature::ArrayUnpackingWithStringKeys
-            | Feature::SerializableRequiresMagicMethods => self.0 >= 0x08_01_00,
+            | Feature::SerializableRequiresMagicMethods
+            | Feature::NewInInitializers => self.0 >= 0x08_01_00,
             Feature::ConstantsInTraits
             | Feature::StrSplitReturnsEmptyArray
             | Feature::DisjunctiveNormalForm
@@ -309,7 +310,8 @@ impl PHPVersion {
             | Feature::OverrideAttribute
             | Feature::DynamicClassConstantAccess
             | Feature::ReadonlyAnonymousClasses
-            | Feature::ReadonlyPropertyReinitializationInClone => self.0 >= 0x08_03_00,
+            | Feature::ReadonlyPropertyReinitializationInClone
+            | Feature::NonConstantStaticVariableInitializers => self.0 >= 0x08_03_00,
             Feature::AsymmetricVisibility
             | Feature::LazyObjects
             | Feature::HighlightStringDoesNotReturnFalse

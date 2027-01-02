@@ -96,6 +96,7 @@ pub enum Feature {
     TrailingCommaInClosureUseList,
     TrailingCommaInParameterList,
     NewInInitializers,
+    NonConstantStaticVariableInitializers,
     ConstantAttributes,
     CallStaticMethodOnTrait,
     CatchOptionalVariable,
