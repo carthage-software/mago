@@ -10,6 +10,7 @@ use mago_syntax::cst::Node;
 use mago_syntax::cst::NodeKind;
 use mago_syntax::cst::Statement;
 use mago_syntax::utils::condition::is_falsy;
+use mago_syntax::utils::condition::is_free_of_side_effects;
 use mago_syntax::utils::condition::is_truthy;
 use mago_syntax::utils::definition::statement_contains_only_definitions;
 use mago_syntax::utils::definition::statement_sequence_contains_only_definitions;
@@ -97,6 +98,12 @@ impl LintRule for ConstantConditionRule {
                 .with_note("The `if` wrapper is unnecessary as this code block will always be executed.")
                 .with_help("Remove the `if` statement and unwrap the code block.");
 
+            if !is_free_of_side_effects(r#if.condition) {
+                ctx.collector.report(issue);
+
+                return;
+            }
+
             ctx.collector.propose(issue, |edits| {
                 edits.push(TextEdit::delete(r#if.r#if.span.join(r#if.right_parenthesis)));
 
@@ -162,6 +169,12 @@ impl LintRule for ConstantConditionRule {
                 .with_note("The body of this `if` is dead code as the condition is never met.")
                 .with_help("Remove the `if` statement. The `else` or `elseif` branches may need to be promoted.");
 
+            if !is_free_of_side_effects(r#if.condition) {
+                ctx.collector.report(issue);
+
+                return;
+            }
+
             ctx.collector.propose(issue, |edits| match &r#if.body {
                 IfBody::Statement(body) => {
                     if let Some(else_if_clause) = body.else_if_clauses.first() {
@@ -204,6 +217,8 @@ mod tests {
     use indoc::indoc;
 
     use super::ConstantConditionRule;
+    use crate::rule::tests::collect_issues;
+    use crate::settings::Settings;
     use crate::test_lint_failure;
     use crate::test_lint_success;
 
@@ -221,6 +236,30 @@ mod tests {
             if ([...$a]) {}
             if ([...$a, ...$b]) {}
         "}
+    }
+
+    #[test]
+    fn condition_with_side_effects_has_no_fix() {
+        let issues = collect_issues::<ConstantConditionRule, fn(&mut Settings)>(
+            indoc! {r"
+                <?php
+
+                if ($a = [1, 2]) {}
+                if ($a = false) {}
+                if ([foo()]) {}
+                if (foo() || true) {}
+                if (foo() && false) {}
+                if (['a' => $i++]) {}
+            "},
+            None,
+            None,
+        );
+
+        assert_eq!(issues.len(), 6);
+
+        for issue in issues.iter() {
+            assert!(issue.edits.is_empty());
+        }
     }
 
     test_lint_success! {
