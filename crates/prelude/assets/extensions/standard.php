@@ -2820,7 +2820,7 @@ function file_get_contents(
 function file_put_contents(string $filename, mixed $data, int $flags = 0, $context = null): int|false {}
 
 /**
- * @return array{type: int, message: string, file: string, line: int}|null
+ * @return array{type: int, message: string, file: string, line: int, trace?: list<array{file?: string, line?: int, function: string, class?: class-string, type?: '->'|'::', args?: array<mixed>, ...<string, mixed>}>}|null
  *
  * @pure
  */
