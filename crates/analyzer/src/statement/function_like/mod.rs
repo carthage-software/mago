@@ -385,9 +385,12 @@ where
         let expanded_type =
             expand_type_metadata(context, block_context, &mut artifacts, function_like_metadata, return_type);
 
+        let may_return_nothing = function_like_metadata.return_type_declaration_metadata.is_none()
+            && (expanded_type.has_null() || expanded_type.has_nullable_mixed());
+
         // A conditional return type whose branches are all `void`/`never` erases to `void`, which
         // the check above cannot see through since it only sees the unexpanded conditional.
-        if !expanded_type.is_void() {
+        if !expanded_type.is_void() && !may_return_nothing {
             let expected_return_type_id = expanded_type.get_id();
 
             let help_message = if expanded_type.is_nullable() {
