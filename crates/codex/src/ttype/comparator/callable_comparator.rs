@@ -1,4 +1,7 @@
 use std::borrow::Cow;
+use std::sync::Arc;
+
+use mago_word::Word;
 
 use crate::identifier::function_like::FunctionLikeIdentifier;
 use crate::metadata::CodebaseMetadata;
@@ -7,12 +10,17 @@ use crate::ttype::atomic::TAtomic;
 use crate::ttype::atomic::callable::TCallable;
 use crate::ttype::atomic::callable::TCallableSignature;
 use crate::ttype::atomic::callable::parameter::TCallableParameter;
+use crate::ttype::atomic::conditional::TConditional;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::cast::can_atomic_be_callable;
 use crate::ttype::cast::cast_atomic_to_callable;
 use crate::ttype::cast::split_array_callable;
 use crate::ttype::comparator::ComparisonResult;
 use crate::ttype::comparator::union_comparator;
+use crate::ttype::expander::TypeExpansionOptions;
+use crate::ttype::expander::contains_parameter_variable;
+use crate::ttype::expander::expand_union;
+use crate::ttype::expander::get_parameter_dependent_signature_of_function_like_identifier;
 use crate::ttype::expander::get_signature_of_function_like_identifier;
 use crate::ttype::template::TemplateResult;
 use crate::ttype::template::inferred_type_replacer;
@@ -213,6 +221,9 @@ pub(crate) fn is_contained_by(
         Cow::Owned(inferred_type_replacer::replace(input_return_type, &own_bounds, codebase))
     };
 
+    let input_return_type =
+        get_return_type_when_passed(codebase, &input_signature, container_params).map_or(input_return_type, Cow::Owned);
+
     (input_return_type.is_void() && container_return_type.accepts_null())
         || union_comparator::is_contained_by(
             codebase,
@@ -223,6 +234,69 @@ pub(crate) fn is_contained_by(
             false,
             atomic_comparison_result,
         )
+}
+
+fn get_return_type_when_passed(
+    codebase: &CodebaseMetadata,
+    signature: &TCallableSignature,
+    container_parameters: &[TCallableParameter],
+) -> Option<TUnion> {
+    let source = signature.get_source()?;
+    let metadata = codebase.get_function_like(&source)?;
+    if metadata.parameters.len() != signature.get_parameters().len()
+        || !metadata
+            .return_type_metadata
+            .as_ref()
+            .is_some_and(|metadata| contains_parameter_variable(&metadata.type_union))
+    {
+        return None;
+    }
+
+    let declared = get_parameter_dependent_signature_of_function_like_identifier(&source, codebase)?;
+    let return_type = declared.get_return_type().filter(|return_type| !return_type.has_template_types())?;
+    let mut return_type = bind_parameter_variables(return_type, &|name| {
+        let index = metadata
+            .parameters
+            .iter()
+            .position(|parameter| parameter.name.0 == name && !parameter.flags.is_variadic())?;
+
+        match container_parameters.get(index).or(container_parameters.last().filter(|last| last.is_variadic())) {
+            Some(passed) => passed.get_type_signature().filter(|_| !passed.is_variadic() && !passed.has_default()),
+            None => metadata.parameters[index].default_type.as_ref().map(|default_type| &default_type.type_union),
+        }
+    });
+
+    expand_union(codebase, &mut return_type, &TypeExpansionOptions::default());
+
+    Some(return_type)
+}
+
+fn bind_parameter_variables<'types>(union: &TUnion, get_type: &impl Fn(Word) -> Option<&'types TUnion>) -> TUnion {
+    let mut types = Vec::with_capacity(union.types.len());
+    for atomic in union.types.iter() {
+        match atomic {
+            TAtomic::Variable(name) => match get_type(*name) {
+                Some(passed) => types.extend(passed.types.iter().cloned()),
+                None => types.push(atomic.clone()),
+            },
+            TAtomic::Conditional(conditional) => {
+                let [subject, target, then, otherwise] =
+                    [&conditional.subject, &conditional.target, &conditional.then, &conditional.otherwise]
+                        .map(|part| Arc::new(bind_parameter_variables(part, get_type)));
+
+                types.push(TAtomic::Conditional(TConditional::new(
+                    subject,
+                    target,
+                    then,
+                    otherwise,
+                    conditional.negated,
+                )));
+            }
+            atomic => types.push(atomic.clone()),
+        }
+    }
+
+    union.clone_with_types(types)
 }
 
 fn bind_own_templates(
