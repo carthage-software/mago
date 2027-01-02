@@ -53,6 +53,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::context::block::ReferenceConstraintSource;
 use crate::error::AnalysisError;
+use crate::expression::access::property_access::is_isset_from_loop_mixed;
 use crate::expression::assignment::PropertyWriteKind;
 use crate::expression::assignment::get_dynamic_variable_id;
 use crate::expression::assignment::property_assignment;
@@ -1283,7 +1284,15 @@ where
             return Ok(array_target.get_index());
         };
 
-        if array_expression_type.is_never() {
+        let loop_placeholder = parent_var_id
+            .and_then(|parent_var_id| block_context.locals.get(&parent_var_id))
+            .filter(|scoped_type| is_isset_from_loop_mixed(Some(scoped_type)))
+            .cloned();
+
+        if let Some(loop_placeholder) = loop_placeholder {
+            artifacts.set_rc_expression_type(array_target.get_array(), Rc::clone(&loop_placeholder));
+            array_expression_type = loop_placeholder;
+        } else if array_expression_type.is_never() {
             let atomic = wrap_atomic(TAtomic::Array(TArray::Keyed(TKeyedArray {
                 known_items: None,
                 parameters: None,

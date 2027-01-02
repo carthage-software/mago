@@ -2480,6 +2480,10 @@ where
                 did_remove_type = true;
                 acceptable_types.push(atomic);
             }
+            TAtomic::Mixed(mixed) if mixed.is_isset_from_loop() => {
+                did_remove_type = true;
+                acceptable_types.push(atomic);
+            }
             TAtomic::Mixed(_) => {
                 did_remove_type = true;
                 let mut array = TKeyedArray::new_with_parameters(Arc::new(get_arraykey()), Arc::new(get_mixed()));
@@ -2609,6 +2613,9 @@ where
                 }
             }
             TAtomic::Variable { .. } => {
+                acceptable_types.push(atomic);
+            }
+            TAtomic::Mixed(mixed) if mixed.is_isset_from_loop() => {
                 acceptable_types.push(atomic);
             }
             TAtomic::Mixed(_) => {

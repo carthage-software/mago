@@ -1827,7 +1827,7 @@ where
 }
 
 fn get_missing_type(assertion: &Assertion, key: Option<&[u8]>, inside_loop: bool) -> TUnion {
-    if matches!(assertion, Assertion::IsIsset | Assertion::IsEqualIsset) {
+    if matches!(assertion, Assertion::IsIsset | Assertion::IsEqualIsset | Assertion::ArrayKeyExists) {
         return get_mixed_maybe_from_loop(inside_loop);
     }
 

@@ -2078,7 +2078,7 @@ where
                         "This code path is unreachable because the base expression will never complete normally (e.g., it throws, exits, or loops forever). Remove the assignment."
                     ),
                 );
-            } else {
+            } else if !mixed.is_mixed_isset_from_loop() {
                 context.collector.report_with_code(
                     IssueCode::MixedArrayAssignment,
                     Issue::error(format!(

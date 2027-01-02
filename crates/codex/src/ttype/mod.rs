@@ -1126,7 +1126,7 @@ fn combine_unequal_union_types_cow(
     } else if type_2.is_never() || type_2.is_never_template() {
         type_1.into_owned()
     } else if type_1.is_vanilla_mixed() && type_2.is_vanilla_mixed() {
-        get_mixed()
+        get_mixed_maybe_from_loop(type_1.types.iter().chain(type_2.types.iter()).all(TAtomic::is_mixed_isset_from_loop))
     } else {
         let mut all_atomic_types = match type_1 {
             Cow::Borrowed(type_1) => type_1.types.to_vec(),
