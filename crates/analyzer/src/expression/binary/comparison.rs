@@ -33,6 +33,7 @@ use crate::expression::binary::analyze_operands;
 use crate::expression::binary::utils::are_definitely_loosely_equal;
 use crate::expression::binary::utils::are_definitely_not_identical;
 use crate::expression::binary::utils::are_definitely_not_loosely_equal;
+use crate::expression::binary::utils::compares_unordered_enum;
 use crate::expression::binary::utils::compares_unordered_enum_and_bool;
 use crate::expression::binary::utils::is_always_greater_than;
 use crate::expression::binary::utils::is_always_greater_than_or_equal;
@@ -205,7 +206,10 @@ where
     }
 
     let unordered = if binary.operator.is_comparison() && !binary.operator.is_equality() {
+        let is_strict = matches!(binary.operator, BinaryOperator::LessThan(_) | BinaryOperator::GreaterThan(_));
+
         compares_unordered_enum_and_bool(context.settings.version, lhs_type, rhs_type)
+            .or_else(|| compares_unordered_enum(lhs_type, rhs_type, is_strict).then_some(true))
     } else {
         None
     };

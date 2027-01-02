@@ -5061,6 +5061,7 @@ test_case!(isset_of_a_private_property);
 test_case!(shape_without_the_checked_key);
 test_case!(template_inside_an_intersection);
 test_case!(class_name_of_a_mixed_value);
+test_case!(enum_cases_have_no_order);
 test_case!(array_with_keys_in_either_order);
 test_case!(unset_may_break_a_list);
 test_case!(null_check_of_an_item_that_may_be_missing, {

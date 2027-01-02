@@ -1,6 +1,7 @@
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
+use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::float::TFloat;
 use mago_codex::ttype::comparator::union_comparator::can_expression_types_be_identical;
@@ -92,6 +93,22 @@ pub fn compares_unordered_enum_and_bool(php_version: PHPVersion, lhs: &TUnion, r
     }
 
     ((lhs.has_bool() && may_be_enum(rhs)) || (may_be_enum(lhs) && rhs.has_bool())).then_some(false)
+}
+
+pub fn compares_unordered_enum(lhs: &TUnion, rhs: &TUnion, is_strict: bool) -> bool {
+    let (enum_type, other_type) = if lhs.is_enum() { (lhs, rhs) } else { (rhs, lhs) };
+
+    enum_type.is_enum()
+        && other_type.types.iter().all(|other| match other {
+            TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_) | TScalar::String(_)) => true,
+            TAtomic::Object(TObject::Enum(other)) => {
+                is_strict
+                    || enum_type.get_enum_cases().iter().all(|(name, case)| {
+                        *name != other.name || (case.is_some() && other.case.is_some() && *case != other.case)
+                    })
+            }
+            _ => false,
+        })
 }
 
 /// Checks if the left-hand side type is always strictly less than the right-hand side type.
