@@ -929,14 +929,20 @@ impl<'ctx> BlockContext<'ctx> {
         self.possibly_undefined_variable_ids.remove(&var_atom);
     }
 
+    pub(crate) fn is_definitely_defined(&self, variable: Word) -> bool {
+        self.locals.get(&variable).is_some_and(|variable_type| {
+            !variable_type.possibly_undefined_from_try()
+                && !(variable_type.possibly_undefined()
+                    && (variable.is_access_path() || self.possibly_undefined_variable_ids.contains(&variable)))
+        })
+    }
+
     pub(crate) fn create_referenced_variable(&mut self, variable: Word) -> Option<Rc<TUnion>> {
-        let existing = self.locals.get_mut(&variable)?;
-        if !existing.possibly_undefined_from_try()
-            && !(existing.possibly_undefined() && self.possibly_undefined_variable_ids.contains(&variable))
-        {
+        if self.is_definitely_defined(variable) {
             return None;
         }
 
+        let existing = self.locals.get_mut(&variable)?;
         let mut created = existing.as_ref().clone().as_nullable();
         created.set_possibly_undefined(false, Some(false));
         *existing = Rc::new(created);

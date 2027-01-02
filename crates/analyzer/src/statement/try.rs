@@ -214,6 +214,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
         block_context.assigned_variable_ids.extend(assigned_variable_ids);
         block_context.assigned_variable_ids.extend(newly_assigned_variable_ids.iter().map(|(v, u)| (*v, *u)));
 
+        let mut definitely_defined: WordSet = block_context
+            .locals
+            .keys()
+            .copied()
+            .filter(|variable_id| block_context.is_definitely_defined(*variable_id))
+            .collect();
         let post_try_locals = std::mem::take(&mut block_context.locals);
 
         let invalidated_during_try: Vec<Word> = old_block_context_locals
@@ -313,7 +319,6 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                     && (old_block_context_locals.contains_key(variable_id)
                         || newly_assigned_variable_ids.contains_key(variable_id))
         });
-        let mut definitely_newly_assigned_var_ids = newly_assigned_variable_ids;
         let mut previously_caught_classes = WordSet::default();
 
         let mut continuing_catch_seen = false;
@@ -573,11 +578,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             let catch_doesnt_leave_parent_scope = catch_actions[i].contains(ControlAction::None);
 
             if catch_doesnt_leave_parent_scope {
-                definitely_newly_assigned_var_ids = new_catch_assigned_variables_ids
-                    .iter()
-                    .filter(|(key, _)| definitely_newly_assigned_var_ids.contains_key(*key))
-                    .map(|(key, value)| (*key, *value))
-                    .collect();
+                definitely_defined.retain(|variable_id| catch_block_context.is_definitely_defined(*variable_id));
 
                 let end_action_only =
                     try_block_control_actions.len() == 1 && try_block_control_actions.contains(ControlAction::End);
@@ -850,8 +851,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                 let mut completion_context = block_context.clone();
                 completion_context.forget_logs.push(Rc::clone(&finally_forget_log));
                 if self.catch_clauses.is_empty() {
-                    for variable_type in completion_context.locals.values_mut() {
-                        if variable_type.possibly_undefined_from_try() {
+                    for (variable_id, variable_type) in &mut completion_context.locals {
+                        if variable_type.possibly_undefined_from_try() && definitely_defined.contains(variable_id) {
                             Rc::make_mut(variable_type).set_possibly_undefined(false, Some(false));
                         }
                     }
@@ -941,7 +942,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             block_context.clauses.retain(|clause| pre_try_clauses.contains(clause));
         }
 
-        for (variable_id, _) in definitely_newly_assigned_var_ids {
+        for variable_id in definitely_defined {
             let Some(variable_type) = block_context.locals.get_mut(&variable_id) else {
                 continue;
             };
