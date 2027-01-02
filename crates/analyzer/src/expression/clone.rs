@@ -4,6 +4,7 @@ use std::rc::Rc;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::atomic::reference::TReference;
 use mago_codex::ttype::get_never;
 use mago_codex::ttype::union::TUnion;
 use mago_reporting::Annotation;
@@ -41,23 +42,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Clone<'arena> {
         let mut atomic_types = object_type.types.iter().collect::<Vec<_>>();
         while let Some(atomic_type) = atomic_types.pop() {
             match atomic_type {
-                TAtomic::Object(object) => match object {
-                    TObject::Any | TObject::WithProperties(_) | TObject::HasMethod(_) | TObject::HasProperty(_) => {
-                        has_cloneable_object = true;
-                    }
-                    TObject::Enum(_) => {
-                        invalid_clone_atomics.push(atomic_type);
-                    }
-                    TObject::Named(named_object) => {
-                        if !context.codebase.trait_exists(named_object.name.as_bytes())
-                            && !context.codebase.class_or_interface_exists(named_object.name.as_bytes())
-                        {
-                            invalid_clone_atomics.push(atomic_type);
-                        } else {
-                            has_cloneable_object = true;
-                        }
-                    }
-                },
+                TAtomic::Object(TObject::Enum(_)) => {
+                    invalid_clone_atomics.push(atomic_type);
+                }
+                TAtomic::Object(_) | TAtomic::Reference(TReference::Symbol { .. }) => {
+                    has_cloneable_object = true;
+                }
                 TAtomic::GenericParameter(parameter) => {
                     atomic_types.extend(parameter.constraint.types.iter());
                 }
@@ -141,8 +131,13 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Clone<'arena> {
             .types
             .iter()
             .filter(|atomic| {
-                matches!(atomic, TAtomic::Object(_) | TAtomic::GenericParameter(_) | TAtomic::Callable(_))
-                    && !invalid_clone_atomics.contains(atomic)
+                matches!(
+                    atomic,
+                    TAtomic::Object(_)
+                        | TAtomic::GenericParameter(_)
+                        | TAtomic::Callable(_)
+                        | TAtomic::Reference(TReference::Symbol { .. })
+                ) && !invalid_clone_atomics.contains(atomic)
             })
             .cloned()
             .collect();
