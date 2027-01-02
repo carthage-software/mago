@@ -762,11 +762,13 @@ where
         StaticClassType::Generic((**parameter).clone())
     } else if defining_class_metadata.kind.is_enum() {
         StaticClassType::Object(TObject::Enum(TEnum { name: defining_class_metadata.original_name, case: None }))
-    } else if !classname.intersections.is_empty() {
-        if let TAtomic::Object(object) = classname.get_object_type(context.codebase) {
-            StaticClassType::Object(object)
-        } else {
-            StaticClassType::Name(fq_class_id)
+    } else if !classname.intersections.is_empty() || classname.is_object_instance() {
+        match classname.get_object_type(context.codebase) {
+            TAtomic::Object(TObject::Named(named)) if is_static_method => {
+                StaticClassType::Object(TObject::Named(named.with_type_parameters(None)))
+            }
+            TAtomic::Object(object) => StaticClassType::Object(object),
+            _ => StaticClassType::Name(fq_class_id),
         }
     } else if classname.is_named() || classname.is_from_literal_class_string() {
         StaticClassType::Exact(fq_class_id)
