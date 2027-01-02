@@ -2502,14 +2502,11 @@ where
     let new_this_type = analyzed_argument_types.get(new_this_offset).and_then(Option::as_ref).map(|(t, _)| t.as_ref());
     let has_this = new_this_type.is_some_and(|t| !t.is_null());
 
-    let class_name =
-        if let Some((scope_type, _)) = analyzed_argument_types.get(new_scope_offset).and_then(Option::as_ref) {
-            extract_class_name_from_scope_arg(context, scope_type)
-        } else if has_this {
-            new_this_type.and_then(extract_class_name_from_type)
-        } else {
-            None
-        };
+    let class_name = analyzed_argument_types
+        .get(new_scope_offset)
+        .and_then(Option::as_ref)
+        .and_then(|(scope_type, _)| extract_class_name_from_scope_arg(context, scope_type))
+        .or_else(|| new_this_type.and_then(extract_class_name_from_type));
 
     if class_name.is_some() || has_this { Some(ClosureBindScope { class_name, has_this }) } else { None }
 }
