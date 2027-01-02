@@ -400,8 +400,30 @@ fn infer_templates_from_input_and_container_types<A>(
         .any(|t| matches!(t, TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Generic { .. }))));
 
     let has_bare_generic_parameter = generic_container_parts.iter().any(|t| matches!(t, TAtomic::GenericParameter(_)));
-    let input_type = if !has_bare_generic_parameter && input_type.types.iter().any(TAtomic::is_generic_parameter) {
-        Cow::Owned(TUnion::from_vec(expand_generic_parameters_to_constraints(input_type)))
+    let fits_a_container = |atomic: &TAtomic| {
+        generic_container_parts.iter().any(|part| {
+            !part.is_generic_parameter()
+                && atomic_comparator::is_contained(context.codebase, atomic, &resolve_atomic_unbound_templates(part))
+        })
+    };
+    let input_type = if input_type.types.iter().any(TAtomic::is_generic_parameter) {
+        Cow::Owned(TUnion::from_vec(
+            input_type
+                .types
+                .iter()
+                .flat_map(|atomic| match atomic {
+                    TAtomic::GenericParameter(parameter) => {
+                        let bound = expand_generic_parameters_to_constraints(&parameter.constraint);
+                        if !has_bare_generic_parameter || bound.iter().any(fits_a_container) {
+                            bound
+                        } else {
+                            vec![atomic.clone()]
+                        }
+                    }
+                    atomic => vec![atomic.clone()],
+                })
+                .collect(),
+        ))
     } else {
         Cow::Borrowed(input_type)
     };
