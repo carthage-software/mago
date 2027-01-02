@@ -19,6 +19,7 @@ use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::r#enum::TEnum;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
+use mago_codex::ttype::atomic::reference::TReference;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander;
@@ -220,7 +221,9 @@ where
             }
             _ => {
                 result.has_invalid_path |= !object_atomic.is_never();
-                if object_type.is_mixed() {
+                if object_type.is_mixed()
+                    || (!for_assignment && matches!(object_atomic, TAtomic::Reference(TReference::Symbol { .. })))
+                {
                     result.encountered_mixed = true;
                 }
 

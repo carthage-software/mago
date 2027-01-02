@@ -333,7 +333,7 @@ final class Repro
 
     public function trim(): int|float
     {
-        // @mago-expect analysis:invalid-property-access,null-argument,nullable-return-statement,invalid-return-statement
+        // @mago-expect analysis:invalid-property-access,mixed-argument,nullable-return-statement,invalid-return-statement
         return max(Config::getInstance()->settings['Num' . ucfirst($this->type->value) . 'Tables'], 0);
     }
 }

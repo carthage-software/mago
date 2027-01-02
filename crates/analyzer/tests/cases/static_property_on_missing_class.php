@@ -11,7 +11,7 @@ function run(): void
 {
     // @mago-expect analysis:non-existent-class-like
     take(Missing::$count);
-    // @mago-expect analysis:non-existent-class-like
+    // @mago-expect analysis:non-existent-class-like,mixed-assignment
     $a = Missing::$count;
     // @mago-expect analysis:non-existent-class-like
     Missing::$count = 1;

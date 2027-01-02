@@ -157,6 +157,8 @@ where
             continue;
         };
 
+        result.encountered_mixed |= !for_assignment && !context.codebase.class_like_exists(fqcn.as_bytes());
+
         for property_name in &property_names {
             let fqcn = std::iter::once(fqcn)
                 .chain(resolved_classname.intersections.iter().filter_map(|intersection| intersection.fqcn))
