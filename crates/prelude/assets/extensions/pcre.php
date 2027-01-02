@@ -95,7 +95,12 @@ function preg_replace(
 
 /**
  * @param string|array<string> $pattern
- * @param (callable(array<string>): (scalar|Stringable|null|resource)) $callback
+ * @param (callable((
+ *     $flags is 256 ? array{0: array{string, non-negative-int}, ...<array-key, array{string, int<-1, max>}>} : (
+ *     $flags is 512 ? array{0: string, ...<array-key, null|string>} : (
+ *     $flags is 768 ? array{0: array{string, non-negative-int}, ...<array-key, array{null|string, int<-1, max>}>} :
+ *     array<string>
+ * )))): (scalar|Stringable|null|resource)) $callback
  * @param string|array<string> $subject
  *
  * @param-out non-negative-int $count
@@ -112,7 +117,12 @@ function preg_replace_callback(
 ): array|string|null {}
 
 /**
- * @param array<string, (callable(array<string>): (scalar|Stringable|null|resource))> $pattern
+ * @param array<string, (callable((
+ *     $flags is 256 ? array{0: array{string, non-negative-int}, ...<array-key, array{string, int<-1, max>}>} : (
+ *     $flags is 512 ? array{0: string, ...<array-key, null|string>} : (
+ *     $flags is 768 ? array{0: array{string, non-negative-int}, ...<array-key, array{null|string, int<-1, max>}>} :
+ *     array<string>
+ * )))): (scalar|Stringable|null|resource))> $pattern
  * @param string|array<string> $subject
  *
  * @param-out non-negative-int $count
