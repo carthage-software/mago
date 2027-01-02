@@ -15,7 +15,7 @@ $reversed = [1 => 'x', 0 => 'y'];
 takesTwoList($reversed);
 
 $maybeReversed = rand(0, 1) ? [1 => 'x', 0 => 'y'] : [0 => 'x', 1 => 'y'];
-// @mago-expect analysis:invalid-argument
+// @mago-expect analysis:possibly-invalid-argument
 takesTwoList($maybeReversed);
 
 takesTwoList([0 => 'x', 1 => 'y']);

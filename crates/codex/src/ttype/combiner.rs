@@ -465,6 +465,13 @@ pub fn combine(mut types: Vec<TAtomic>, codebase: &CodebaseMetadata, options: Co
 /// `array{}|non-empty-list<int>` is `list<int>`. One with known keys keeps `[]` apart, so `array{}|array{a: int}`
 /// stays a union and a read of `a` still warns. A sealed array that can be empty already holds it. Keyed arrays go
 /// first, since writes keep a list a list and would hide keys later written to `[]`.
+fn has_list_keys(items: &BTreeMap<ArrayKey, (bool, TUnion)>) -> bool {
+    items
+        .keys()
+        .enumerate()
+        .all(|(position, key)| matches!(key, ArrayKey::Integer(index) if usize::try_from(*index) == Ok(position)))
+}
+
 fn absorb_empty_array(arrays: &mut [TAtomic], overwrite_empty_array: bool) -> bool {
     if overwrite_empty_array {
         return !arrays.is_empty();
@@ -484,6 +491,7 @@ fn absorb_empty_array(arrays: &mut [TAtomic], overwrite_empty_array: bool) -> bo
         match atomic {
             TAtomic::Array(TArray::Keyed(keyed)) if keyed.known_items.as_deref().is_none_or(BTreeMap::is_empty) => {
                 keyed.non_empty = false;
+                keyed.known_non_list = false;
                 absorbed = true;
             }
             TAtomic::Array(TArray::List(list))
@@ -1056,6 +1064,10 @@ fn scrape_type_properties(
                             && let Some(known_items_inner) = known_items.as_ref()
                             && combination.sealed_arrays.len() + 1 < options.array_combination_threshold as usize
                             && (!known_items_inner.keys().any(|k| combination.keyed_array_entries.contains_key(k))
+                                || (known_non_list
+                                    != combination.flags.contains(CombinationFlags::KEYED_ARRAY_KNOWN_NON_LIST)
+                                    && has_list_keys(known_items_inner)
+                                    && has_list_keys(&combination.keyed_array_entries))
                                 || shapes_are_discriminated(
                                     known_items_inner,
                                     &combination.keyed_array_entries,
@@ -1088,7 +1100,9 @@ fn scrape_type_properties(
                     }
 
                     combination.flags.insert(CombinationFlags::HAS_KEYED_ARRAY);
-                    if known_non_list {
+                    if !known_non_list {
+                        combination.flags.remove(CombinationFlags::KEYED_ARRAY_KNOWN_NON_LIST);
+                    } else if !had_previous_keyed_array {
                         combination.flags.insert(CombinationFlags::KEYED_ARRAY_KNOWN_NON_LIST);
                     }
 
@@ -1792,7 +1806,9 @@ fn flush_sealed_keyed_arrays_into_combination(
         any_keyed = true;
         let TKeyedArray { known_items, parameters, non_empty, known_non_list } = keyed;
 
-        if known_non_list {
+        if !known_non_list {
+            combination.flags.remove(CombinationFlags::KEYED_ARRAY_KNOWN_NON_LIST);
+        } else if !has_existing_entries {
             combination.flags.insert(CombinationFlags::KEYED_ARRAY_KNOWN_NON_LIST);
         }
 
