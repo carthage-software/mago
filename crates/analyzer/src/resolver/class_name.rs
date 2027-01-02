@@ -598,7 +598,7 @@ pub fn get_class_name_from_atomic(codebase: &CodebaseMetadata, atomic: &TAtomic)
                     let class_id = word(literal_string);
 
                     ResolvedClassname::new(Some(class_id), ResolutionOrigin::AnyString, false)
-                } else if scalar.is_string() {
+                } else if scalar.is_string() || matches!(scalar, TScalar::ArrayKey | TScalar::Generic) {
                     ResolvedClassname::new(None, ResolutionOrigin::AnyString, false)
                 } else {
                     return None; // This type cannot be interpreted as a class name.
