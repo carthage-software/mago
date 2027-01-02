@@ -469,16 +469,27 @@ fn normalize_key_type(key_type: &Rc<TUnion>) -> Rc<TUnion> {
         return Rc::new(get_arraykey());
     }
 
-    if !key_type.types.iter().any(|atomic| {
+    let is_template_stored_otherwise = |atomic: &TAtomic| {
         matches!(
             atomic,
-            TAtomic::Null
-                | TAtomic::Object(_)
-                | TAtomic::Array(_)
-                | TAtomic::Iterable(_)
-                | TAtomic::Resource(_)
-                | TAtomic::Scalar(TScalar::Bool(_) | TScalar::Float(_) | TScalar::Generic | TScalar::Numeric)
+            TAtomic::GenericParameter(parameter)
+                if !parameter.constraint.is_mixed()
+                    && (!parameter.constraint.is_always_array_key(false)
+                        || widen_numeric_string_key(&parameter.constraint).is_some())
         )
+    };
+
+    if !key_type.types.iter().any(|atomic| {
+        is_template_stored_otherwise(atomic)
+            || matches!(
+                atomic,
+                TAtomic::Null
+                    | TAtomic::Object(_)
+                    | TAtomic::Array(_)
+                    | TAtomic::Iterable(_)
+                    | TAtomic::Resource(_)
+                    | TAtomic::Scalar(TScalar::Bool(_) | TScalar::Float(_) | TScalar::Generic | TScalar::Numeric)
+            )
     }) {
         return widen_numeric_string_key(key_type).map_or_else(|| Rc::clone(key_type), Rc::new);
     }
@@ -498,6 +509,10 @@ fn normalize_key_type(key_type: &Rc<TUnion>) -> Rc<TUnion> {
             TAtomic::Scalar(TScalar::Float(float)) => types.push(TAtomic::Scalar(TScalar::Integer(float.to_int()))),
             TAtomic::Scalar(TScalar::Generic | TScalar::Numeric) => types.push(TAtomic::Scalar(TScalar::ArrayKey)),
             TAtomic::Object(_) | TAtomic::Array(_) | TAtomic::Iterable(_) => {}
+            TAtomic::GenericParameter(parameter) if is_template_stored_otherwise(atomic) => {
+                let bound = Rc::new(TUnion::clone(&parameter.constraint));
+                types.extend(normalize_key_type(&bound).types.iter().cloned());
+            }
             _ => types.push(atomic.clone()),
         }
     }
