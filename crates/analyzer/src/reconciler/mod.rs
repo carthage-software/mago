@@ -2316,40 +2316,24 @@ pub(crate) fn narrowing_keeps_property(
     }
 
     let property_name = concat_word!(b"$", name);
-    let mut declaring_class = None;
-    for atomic in before.types.iter().chain(after.types.iter()) {
+    let declared_type = |atomic: &TAtomic| {
         let TAtomic::Object(TObject::Named(named)) = atomic else {
-            return false;
+            return None;
         };
 
-        let Some(declaring) = codebase.get_declaring_property_class(named.name.as_bytes(), property_name.as_bytes())
-        else {
-            return false;
-        };
+        codebase
+            .get_declaring_property(named.name.as_bytes(), property_name.as_bytes())
+            .and_then(|property| property.type_metadata.as_ref())
+            .map(|type_metadata| &type_metadata.type_union)
+            .filter(|type_union| !type_union.has_template_types())
+    };
 
-        if declaring_class.is_some_and(|declaring_class| declaring_class != declaring) {
-            return false;
-        }
-
-        declaring_class = Some(declaring);
-    }
-
-    let Some(declaring_class) = declaring_class else {
+    let Some(declared) = after.types.first().and_then(declared_type) else {
         return false;
     };
 
-    if codebase
-        .get_declaring_property(declaring_class.as_bytes(), property_name.as_bytes())
-        .and_then(|property| property.type_metadata.as_ref())
-        .is_none_or(|type_metadata| type_metadata.type_union.has_template_types())
-    {
-        return false;
-    }
-
-    before
-        .types
-        .iter()
-        .all(|before_part| union_comparator::is_contained(codebase, after, &TUnion::from_atomic(before_part.clone())))
+    before.types.iter().chain(after.types.iter()).all(|atomic| declared_type(atomic) == Some(declared))
+        && union_comparator::is_contained(codebase, after, before)
 }
 
 #[cfg(test)]

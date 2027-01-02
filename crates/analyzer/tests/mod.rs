@@ -3873,7 +3873,7 @@ test_case!(php85_runtime_and_socket_constants);
 test_case!(array_callable_of_class_string, expected_issue_counts = [("less-specific-nested-argument-type", 1)]);
 test_case!(foreach_over_never_values_is_dead);
 test_case!(shape_key_escapes_follow_quote_style);
-test_case!(narrowing_an_object_keeps_its_properties, expected_issue_counts = [("possible-method-access-on-null", 1)]);
+test_case!(narrowing_an_object_keeps_its_properties);
 test_case!(
     break_before_assignment_in_entered_loop_is_possibly_undefined,
     expected_issue_counts = [("possibly-undefined-variable", 1)]
@@ -5043,6 +5043,7 @@ test_case!(conditional_on_a_string_that_names_no_known_class);
 test_case!(write_to_a_value_with_an_ignored_null);
 test_case!(unset_int_key_of_string_keyed_array);
 test_case!(items_a_loop_fills_keep_their_keys);
+test_case!(narrowing_a_union_of_objects_keeps_its_properties);
 test_case!(preg_match_is_pure, {
     let mut settings = crate::framework::default_test_settings();
     settings.allow_side_effects_in_conditions = false;

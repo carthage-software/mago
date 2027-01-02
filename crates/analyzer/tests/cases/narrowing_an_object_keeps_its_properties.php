@@ -57,7 +57,7 @@ function narrow_keeps_is_a(NarrowKeepsParent $v): string
     return '';
 }
 
-function narrow_drops_redeclared(NarrowKeepsParent $v): string
+function narrow_keeps_redeclared(NarrowKeepsParent $v): string
 {
     if ($v->value !== null) {
         if ($v instanceof NarrowKeepsRedeclared) {
