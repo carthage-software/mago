@@ -850,6 +850,15 @@ where
 
             value_type
         }
+        None if in_assignment
+            && !block_context.flags.inside_reference()
+            && array_like_type
+                .types
+                .iter()
+                .all(|atomic| matches!(atomic, TAtomic::Null | TAtomic::Void) || atomic.is_false()) =>
+        {
+            get_never()
+        }
         None => get_mixed(),
     }
 }
