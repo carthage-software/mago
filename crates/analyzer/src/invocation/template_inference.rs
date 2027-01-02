@@ -968,6 +968,10 @@ fn infer_templates_from_input_and_container_types<A>(
                         };
 
                         if own_templates.is_some_and(|templates| mentions_template_of(input_parameter_type, templates))
+                            && container_parameter_type.get_template_types().into_iter().all(|atomic| {
+                                matches!(atomic, TAtomic::GenericParameter(parameter)
+                                    if template_result.has_lower_bound(parameter.parameter_name, &parameter.defining_entity))
+                            })
                         {
                             continue;
                         }
