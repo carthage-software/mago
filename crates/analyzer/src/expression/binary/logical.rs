@@ -26,6 +26,7 @@ use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Expression;
 use mago_text_edit::Safety;
 use mago_text_edit::TextEdit;
+use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::WordSet;
 
@@ -403,6 +404,14 @@ where
             block_context.locals.insert(*var_id, Rc::clone(var_type));
         }
     }
+
+    let cleared_by_left: Vec<Word> = block_context
+        .locals
+        .keys()
+        .filter(|id| id.may_be_access_path() && !left_block_context.locals.contains_key(*id))
+        .copied()
+        .collect();
+    block_context.forget_members(context, cleared_by_left);
 
     let mut left_referenced_var_ids = left_block_context.conditionally_referenced_variable_ids.clone();
     let mut context_clauses = left_block_context.clauses.iter().map(|v| &**v).collect::<Vec<_>>();

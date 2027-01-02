@@ -5108,6 +5108,7 @@ test_case!(intersection_with_an_unknown_class);
 test_case!(class_name_of_an_aliased_object);
 test_case!(class_names_are_literals);
 test_case!(self_class_in_a_trait);
+test_case!(assignment_in_the_left_operand_of_and);
 test_case!(openssl_objects_and_socket_streams);
 test_case!(loop_condition_assignment_after_the_loop);
 test_case!(array_with_keys_in_either_order);
