@@ -113,8 +113,13 @@ namespace {
 
     function ldap_unbind(LDAP\Connection $ldap): bool {}
 
+    /**
+     * @param LDAP\Connection|array<LDAP\Connection> $ldap
+     *
+     * @return ($ldap is array ? list<LDAP\Result|false>|false : LDAP\Result|false)
+     */
     function ldap_read(
-        LDAP\Connection $ldap,
+        $ldap,
         array|string $base,
         array|string $filter,
         array $attributes = [],
@@ -125,8 +130,13 @@ namespace {
         ?array $controls = null,
     ): LDAP\Result|array|false {}
 
+    /**
+     * @param LDAP\Connection|array<LDAP\Connection> $ldap
+     *
+     * @return ($ldap is array ? list<LDAP\Result|false>|false : LDAP\Result|false)
+     */
     function ldap_list(
-        LDAP\Connection $ldap,
+        $ldap,
         array|string $base,
         array|string $filter,
         array $attributes = [],
@@ -137,8 +147,13 @@ namespace {
         ?array $controls = null,
     ): LDAP\Result|array|false {}
 
+    /**
+     * @param LDAP\Connection|array<LDAP\Connection> $ldap
+     *
+     * @return ($ldap is array ? list<LDAP\Result|false>|false : LDAP\Result|false)
+     */
     function ldap_search(
-        LDAP\Connection $ldap,
+        $ldap,
         array|string $base,
         array|string $filter,
         array $attributes = [],
