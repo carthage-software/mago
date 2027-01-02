@@ -37,7 +37,16 @@ pub(crate) fn is_contained_by(
     };
 
     if let Some(parts) = split_array_callable(input_type_part) {
-        return parts.iter().all(|part| is_contained_by(codebase, part, container_type_part, atomic_comparison_result));
+        return parts.iter().all(|part| {
+            if can_atomic_be_callable(part, codebase) {
+                return is_contained_by(codebase, part, container_type_part, atomic_comparison_result);
+            }
+
+            atomic_comparison_result.type_coerced = Some(true);
+            atomic_comparison_result.type_coerced_from_nested_mixed = Some(true);
+
+            false
+        });
     }
 
     let Some(input_callable) = cast_atomic_to_callable(input_type_part, codebase, None) else {

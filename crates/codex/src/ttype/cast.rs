@@ -21,6 +21,7 @@ use crate::ttype::atomic::array::list::TList;
 use crate::ttype::atomic::callable::TCallable;
 use crate::ttype::atomic::callable::TCallableSignature;
 use crate::ttype::atomic::derived::TDerived;
+use crate::ttype::atomic::generic::TGenericParameter;
 use crate::ttype::atomic::object::TObject;
 use crate::ttype::atomic::object::named::TNamedObject;
 use crate::ttype::atomic::reference::TReference;
@@ -161,48 +162,78 @@ fn cast_own_atomic_to_callable<'atomic>(
     None
 }
 
-fn array_callable_method_names(atomic: &TAtomic) -> Option<&TUnion> {
-    let method = match atomic {
-        TAtomic::Array(TArray::List(TList { known_elements: Some(elements), .. })) => &elements.get(&1)?.1,
+fn get_splittable_array_callable(atomic: &TAtomic) -> Option<(&TUnion, &TUnion)> {
+    let ((_, receiver), (_, method)) = match atomic {
+        TAtomic::Array(TArray::List(TList { known_elements: Some(elements), .. })) => {
+            (elements.get(&0)?, elements.get(&1)?)
+        }
         TAtomic::Array(TArray::Keyed(TKeyedArray { known_items: Some(items), .. })) => {
-            &items.get(&ArrayKey::Integer(1))?.1
+            (items.get(&ArrayKey::Integer(0))?, items.get(&ArrayKey::Integer(1))?)
         }
         _ => return None,
     };
 
-    (!method.is_single() && method.types.iter().all(|name| name.get_literal_string_value().is_some())).then_some(method)
+    let has_one_receiver = match receiver.types.as_ref() {
+        [TAtomic::GenericParameter(parameter)] => parameter.constraint.is_single(),
+        types => types.len() == 1,
+    };
+
+    ((!has_one_receiver || !method.is_single())
+        && method.types.iter().all(|name| name.get_literal_string_value().is_some()))
+    .then_some((receiver, method))
+}
+
+fn split_receiver(receiver: &TAtomic) -> Vec<TAtomic> {
+    let TAtomic::GenericParameter(parameter) = receiver else {
+        return vec![receiver.clone()];
+    };
+
+    parameter
+        .constraint
+        .types
+        .iter()
+        .map(|constraint| {
+            TAtomic::GenericParameter(TGenericParameter {
+                constraint: Arc::new(TUnion::from_atomic(constraint.clone())),
+                ..parameter.clone()
+            })
+        })
+        .collect()
 }
 
 #[must_use]
 pub fn split_array_callable(atomic: &TAtomic) -> Option<Vec<TAtomic>> {
-    let names = array_callable_method_names(atomic)?;
+    let (receiver, method) = get_splittable_array_callable(atomic)?;
 
-    Some(
-        names
-            .types
-            .iter()
-            .map(|name| {
-                let mut part = atomic.clone();
-                let name = TUnion::from_atomic(name.clone());
-                match &mut part {
-                    TAtomic::Array(TArray::List(TList { known_elements: Some(elements), .. })) => {
-                        Arc::make_mut(elements).entry(1).and_modify(|item| item.1 = name);
-                    }
-                    TAtomic::Array(TArray::Keyed(TKeyedArray { known_items: Some(items), .. })) => {
-                        Arc::make_mut(items).entry(ArrayKey::Integer(1)).and_modify(|item| item.1 = name);
-                    }
-                    _ => {}
+    let mut parts = vec![];
+    for receiver in receiver.types.iter().flat_map(split_receiver) {
+        for name in method.types.iter() {
+            let (receiver, name) = (TUnion::from_atomic(receiver.clone()), TUnion::from_atomic(name.clone()));
+            let mut part = atomic.clone();
+            match &mut part {
+                TAtomic::Array(TArray::List(TList { known_elements: Some(elements), .. })) => {
+                    let elements = Arc::make_mut(elements);
+                    elements.entry(0).and_modify(|item| item.1 = receiver);
+                    elements.entry(1).and_modify(|item| item.1 = name);
                 }
+                TAtomic::Array(TArray::Keyed(TKeyedArray { known_items: Some(items), .. })) => {
+                    let items = Arc::make_mut(items);
+                    items.entry(ArrayKey::Integer(0)).and_modify(|item| item.1 = receiver);
+                    items.entry(ArrayKey::Integer(1)).and_modify(|item| item.1 = name);
+                }
+                _ => {}
+            }
 
-                part
-            })
-            .collect(),
-    )
+            parts.push(part);
+        }
+    }
+
+    Some(parts)
 }
 
 #[must_use]
 pub fn split_array_callables(types: &[TAtomic]) -> Cow<'_, [TAtomic]> {
-    if !types.iter().any(|atomic| array_callable_method_names(atomic).is_some()) {
+    if !types.iter().any(|atomic| get_splittable_array_callable(atomic).is_some()) {
         return Cow::Borrowed(types);
     }
 
