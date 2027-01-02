@@ -25,7 +25,7 @@ fn lint_and_fix(code: &str) -> String {
     let mut editor = TextEditor::new(code.as_bytes());
     for (file_id, batches) in linter.lint(&file, program, &resolved_names).to_edit_batches() {
         assert_eq!(file_id, file.id, "edits for another file");
-        for (rule, edits) in batches {
+        for (rule, _, edits) in batches {
             assert_eq!(editor.apply_unique_batch(edits, None::<fn(&[u8]) -> bool>), ApplyResult::Applied, "{rule:?}");
         }
     }

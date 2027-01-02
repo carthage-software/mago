@@ -235,7 +235,17 @@ fn raw_policy_never_offers_a_fix_at_any_safety_level() {
     assert!(
         !run(
             root,
-            &["twig:lint", "src/template.twig", "--only", "twig-no-raw", "--fix", "--unsafe", "--fail-on-remaining"]
+            &[
+                "twig:lint",
+                "src/template.twig",
+                "--only",
+                "twig-no-raw",
+                "--fix",
+                "--unsafe",
+                "--fail-on-remaining",
+                "--minimum-fail-level",
+                "warning"
+            ]
         )
         .status
         .success()
