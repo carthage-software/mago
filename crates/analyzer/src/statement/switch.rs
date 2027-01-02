@@ -97,6 +97,7 @@ where
     members_changed_by_conditions: WordSet,
     leftover_statement_groups: Vec<(Vec<Statement<'arena>>, bool)>,
     leftover_case_equality_expression: Option<Expression<'arena>>,
+    default_falls_through: bool,
     has_fallthrough: bool,
     has_reachable_fallthrough: bool,
     negated_clauses: Vec<Clause>,
@@ -136,6 +137,7 @@ where
             members_changed_by_conditions: WordSet::default(),
             leftover_statement_groups: vec![],
             leftover_case_equality_expression: None,
+            default_falls_through: false,
             has_fallthrough: false,
             has_reachable_fallthrough: false,
             negated_clauses: vec![],
@@ -668,14 +670,16 @@ where
         self.reachable_case_statements[case_index] = case_statements_are_reachable;
 
         if !has_leaving_statements && !is_last {
-            let case_equality_expression = case_equality_expression
-                .unwrap_or_else(|| new_synthetic_equals(self.context.arena, switch_condition, switch_condition));
-            self.leftover_case_equality_expression =
-                Some(if let Some(leftover_case_equality_expr) = &self.leftover_case_equality_expression {
-                    new_synthetic_or(self.context.arena, leftover_case_equality_expr, &case_equality_expression)
-                } else {
-                    case_equality_expression
-                });
+            if let Some(case_equality_expression) = case_equality_expression {
+                self.leftover_case_equality_expression =
+                    Some(if let Some(leftover_case_equality_expr) = &self.leftover_case_equality_expression {
+                        new_synthetic_or(self.context.arena, leftover_case_equality_expr, &case_equality_expression)
+                    } else {
+                        case_equality_expression
+                    });
+            } else {
+                self.default_falls_through = true;
+            }
 
             self.has_fallthrough = true;
             self.has_reachable_fallthrough = case_statements_are_reachable;
@@ -683,13 +687,12 @@ where
             return Ok((result, CheckpointAction::Rollback));
         }
 
-        if let Some(leftover_case_equality_expr) = &self.leftover_case_equality_expression {
-            case_equality_expression = Some(new_synthetic_or(
-                self.context.arena,
-                leftover_case_equality_expr,
-                &case_equality_expression
-                    .unwrap_or_else(|| new_synthetic_equals(self.context.arena, switch_condition, switch_condition)),
-            ));
+        let any_value_enters = std::mem::take(&mut self.default_falls_through) || switch_case.is_default();
+        if let Some(leftover_case_equality_expr) = self.leftover_case_equality_expression.take() {
+            case_equality_expression = Some(match &case_equality_expression {
+                Some(expression) => new_synthetic_or(self.context.arena, &leftover_case_equality_expr, expression),
+                None => leftover_case_equality_expr,
+            });
         }
 
         case_block_context.break_types.push(BreakContext::Switch(switch.span()));
@@ -697,7 +700,6 @@ where
             self.leftover_statement_groups.clear();
         }
 
-        self.leftover_case_equality_expression = None;
         let assertion_context = self.context.get_assertion_context_from_block(self.block_context);
         let case_clauses = if let Some(case_equality_expr) = &case_equality_expression {
             let span = if let Some(case_condition) = switch_case.expression() {
@@ -749,7 +751,7 @@ where
 
         case_block_context.clauses = if case_clauses.is_empty() {
             entry_clauses
-        } else if let Some(case_condition) = switch_case.expression() {
+        } else if !any_value_enters && let Some(case_condition) = switch_case.expression() {
             check_for_paradox(
                 &mut self.context.collector,
                 &entry_clauses,
@@ -786,7 +788,7 @@ where
                 AssertionMap::default(),
                 &mut case_block_context,
                 &mut changed_var_ids,
-                &if switch_case.is_default() { WordSet::default() } else { WordSet::from_iter([switch_var_id]) },
+                &if any_value_enters { WordSet::default() } else { WordSet::from_iter([switch_var_id]) },
                 &switch_case.span(),
                 true,
                 false,

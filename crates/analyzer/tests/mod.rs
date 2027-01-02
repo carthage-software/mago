@@ -5091,6 +5091,7 @@ test_case!(write_under_an_incremented_key);
 test_case!(is_null_of_an_item_under_a_variable_key);
 test_case!(narrowed_key_of_an_item_that_may_be_missing);
 test_case!(default_that_falls_into_a_case);
+test_case!(default_inside_a_switch_group);
 test_case!(isset_of_a_magic_property);
 test_case!(method_exists_to_string_is_stringable);
 test_case!(method_exists_on_an_object_shape);
