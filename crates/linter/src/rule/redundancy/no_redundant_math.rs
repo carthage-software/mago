@@ -420,20 +420,13 @@ fn get_expression_value(expr: &Expression<'_>) -> Option<isize> {
                 BinaryOperator::Subtraction(_) => Some(lhs_value - rhs_value),
                 BinaryOperator::Multiplication(_) => Some(lhs_value * rhs_value),
                 BinaryOperator::Division(_) => {
-                    if rhs_value == 0 || lhs_value % rhs_value != 0 {
+                    if lhs_value.checked_rem(rhs_value)? != 0 {
                         None
                     } else {
                         Some(lhs_value / rhs_value)
                     }
                 }
-                BinaryOperator::Modulo(_) => {
-                    if rhs_value == 0 {
-                        None
-                    } else {
-                        #[allow(clippy::modulo_arithmetic)]
-                        Some(lhs_value % rhs_value)
-                    }
-                }
+                BinaryOperator::Modulo(_) => lhs_value.checked_rem(rhs_value),
                 BinaryOperator::Exponentiation(_) => Some(lhs_value.pow(rhs_value as u32)),
                 BinaryOperator::BitwiseAnd(_) => Some(lhs_value & rhs_value),
                 BinaryOperator::BitwiseOr(_) => Some(lhs_value | rhs_value),
@@ -490,6 +483,18 @@ mod tests {
             $b = $x + 1;
             $c = $x - 5;
             $d = $x / 2;
+        "}
+    }
+
+    test_lint_failure! {
+        name = smallest_integer_divided_by_minus_one,
+        rule = NoRedundantMathRule,
+        count = 2,
+        code = indoc! {r"
+            <?php
+
+            $a = $x * ((1 << 63) / -1);
+            $b = $x * ((1 << 63) % -1);
         "}
     }
 
