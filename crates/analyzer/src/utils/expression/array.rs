@@ -389,6 +389,8 @@ where
                     in_assignment,
                     &mut has_valid_expected_index,
                     &mut expected_index_types,
+                    array_like_type,
+                    &mut has_union_key_mismatch,
                 );
 
                 accumulate_value_type(&mut value_type, new_type, context.codebase, preserve_array_shapes);
@@ -921,6 +923,44 @@ where
         })
 }
 
+fn may_hold_key(atomic: &TAtomic, key: &ArrayKey) -> bool {
+    match atomic {
+        TAtomic::Array(TArray::Keyed(array)) => {
+            array.get_generic_parameters().is_some()
+                || array.get_known_items().is_some_and(|items| items.contains_key(key))
+        }
+        TAtomic::Array(TArray::List(list)) => {
+            key.get_integer().and_then(|index| usize::try_from(index).ok()).is_some_and(|index| {
+                !list.element_type.is_never()
+                    || list.known_elements.as_deref().is_some_and(|elements| elements.contains_key(&index))
+            })
+        }
+        TAtomic::GenericParameter(parameter) => {
+            parameter.constraint.types.iter().any(|atomic| may_hold_key(atomic, key))
+        }
+        TAtomic::Null | TAtomic::Void => false,
+        TAtomic::Scalar(_) | TAtomic::Callable(_) => key.is_integer() && may_have_offsets(atomic),
+        _ => may_have_offsets(atomic),
+    }
+}
+
+fn report_impossible_isset<A>(context: &mut Context<'_, '_, A>, span: Span, key: &ArrayKey, array_id: Word)
+where
+    A: Arena,
+{
+    context.collector.report_with_code(
+        IssueCode::ImpossibleNonnullEntryCheck,
+        Issue::warning(format!("Impossible `isset` check on key `{key}` accessed on `{array_id}`."))
+            .with_annotation(
+                Annotation::primary(span).with_message(format!("`isset` on key `{key}` will always be false here.")),
+            )
+            .with_note(format!(
+                "The analysis determined that the key `{key}` definitely does not exist in this array, so checking `isset` is unnecessary."
+            ))
+            .with_help("Remove the redundant `isset` check."),
+    );
+}
+
 pub(crate) fn handle_array_access_on_list<'ctx, A>(
     context: &mut Context<'ctx, '_, A>,
     block_context: &BlockContext<'ctx>,
@@ -930,6 +970,8 @@ pub(crate) fn handle_array_access_on_list<'ctx, A>(
     in_assignment: bool,
     has_valid_expected_index: &mut bool,
     expected_index_types: &mut Vec<TUnion>,
+    array_like_type: &TUnion,
+    key_in_other_variant: &mut bool,
 ) -> TUnion
 where
     A: Arena,
@@ -1023,6 +1065,22 @@ where
                 if type_param.is_never()
                     && let Some(span) = span
                 {
+                    let key = ArrayKey::Integer(val);
+                    let may_exist = array_like_type.types.iter().any(|atomic| may_hold_key(atomic, &key));
+                    if block_context.flags.inside_isset() {
+                        if !may_exist {
+                            report_impossible_isset(context, span, &key, list.get_id());
+                        }
+
+                        return get_undefined_null();
+                    }
+
+                    if may_exist {
+                        *key_in_other_variant = true;
+
+                        return get_null();
+                    }
+
                     context.collector.report_with_code(
                         IssueCode::UndefinedIntArrayIndex,
                         Issue::error(format!(
@@ -1431,33 +1489,8 @@ where
             } else if !block_context.flags.inside_isset() {
                 let key_may_exist_in_generic_params = has_value_parameter;
                 // Check if we're in a union type and if ANY other member has this key
-                let key_exists_in_other_variant = key_may_exist_in_generic_params || {
-                    array_like_type.types.iter().any(|atomic_type| match atomic_type {
-                        TAtomic::Array(TArray::Keyed(other_keyed)) => {
-                            if other_keyed.get_generic_parameters().is_some() {
-                                true
-                            } else if let Some(other_known_items) = other_keyed.get_known_items() {
-                                other_known_items.contains_key(&array_key)
-                            } else {
-                                false
-                            }
-                        }
-                        TAtomic::Array(TArray::List(other_list)) => {
-                            if let ArrayKey::Integer(k) = &array_key {
-                                if !other_list.element_type.is_never() {
-                                    true
-                                } else if let Some(elems) = other_list.known_elements.as_deref() {
-                                    *k >= 0 && elems.contains_key(&(*k as usize))
-                                } else {
-                                    false
-                                }
-                            } else {
-                                false
-                            }
-                        }
-                        _ => false,
-                    })
-                };
+                let key_exists_in_other_variant = key_may_exist_in_generic_params
+                    || array_like_type.types.iter().any(|atomic| may_hold_key(atomic, &array_key));
 
                 if key_exists_in_other_variant {
                     *has_possibly_undefined = true;
@@ -1511,63 +1544,8 @@ where
                 // Inside isset() but array has NO generic parameters - key definitely doesn't exist
                 // However, if we're processing a union type, check if ANY other member has this key
                 // Only report error if NONE of the union members have the key (type narrowing is valid otherwise)
-                let mut variants = Vec::new();
-                let mut pending: Vec<&TAtomic> = array_like_type.types.iter().collect();
-                while let Some(atomic_type) = pending.pop() {
-                    if let TAtomic::GenericParameter(parameter) = atomic_type {
-                        pending.extend(parameter.constraint.types.iter());
-                    } else {
-                        variants.push(atomic_type);
-                    }
-                }
-
-                let should_report_error = if variants.len() > 1 {
-                    // This is a union type - check if any other atomic type has this key
-                    !variants.iter().any(|atomic_type| {
-                        match atomic_type {
-                            TAtomic::Array(TArray::Keyed(other_keyed)) => {
-                                // Array with generic parameters might have any key
-                                if other_keyed.get_generic_parameters().is_some() {
-                                    true
-                                } else if let Some(other_known_items) = other_keyed.get_known_items() {
-                                    other_known_items.contains_key(&array_key)
-                                } else {
-                                    false
-                                }
-                            }
-                            TAtomic::Array(TArray::List(_)) => {
-                                // A list can have any non-negative integer key
-                                matches!(array_key, ArrayKey::Integer(i) if i >= 0)
-                            }
-                            _ => false,
-                        }
-                    })
-                } else {
-                    // Not a union, always report if key doesn't exist
-                    true
-                };
-
-                if should_report_error {
-                    context.collector.report_with_code(
-                        IssueCode::ImpossibleNonnullEntryCheck,
-                        Issue::warning(format!(
-                            "Impossible `isset` check on key `{}` accessed on `{}`.",
-                            array_key,
-                            keyed_array.get_id()
-                        ))
-                        .with_annotation(
-                            Annotation::primary(span)
-                                .with_message(format!("`isset` on key `{array_key}` will always be false here."))
-                        )
-                        .with_note(
-                            format!(
-                                "The analysis determined that the key `{array_key}` definitely does not exist in this array, so checking `isset` is unnecessary."
-                            )
-                        )
-                        .with_help(
-                            "Remove the redundant `isset` check."
-                        ),
-                    );
+                if !array_like_type.types.iter().any(|atomic| may_hold_key(atomic, &array_key)) {
+                    report_impossible_isset(context, span, &array_key, keyed_array.get_id());
                 }
 
                 get_undefined_null()
