@@ -21,6 +21,7 @@ use mago_codex::ttype::get_arraykey;
 use mago_codex::ttype::get_int;
 use mago_codex::ttype::get_never;
 use mago_codex::ttype::union::TUnion;
+use mago_codex::ttype::widen_numeric_string_key;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -343,7 +344,7 @@ fn key_type_for_index(value_type: &TUnion) -> TUnion {
         return get_arraykey();
     }
 
-    TUnion::from_vec(
+    let key_type = TUnion::from_vec(
         keys.into_iter()
             .map(|atomic| match atomic {
                 TAtomic::Scalar(
@@ -354,7 +355,9 @@ fn key_type_for_index(value_type: &TUnion) -> TUnion {
                 _ => TAtomic::Scalar(TScalar::ArrayKey),
             })
             .collect(),
-    )
+    );
+
+    widen_numeric_string_key(&key_type).unwrap_or(key_type)
 }
 
 fn build_result(column_type: TUnion, index_type: Option<TUnion>, non_empty: bool) -> TUnion {

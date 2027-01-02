@@ -1332,7 +1332,7 @@ fn get_array_type<'src>(
                 get_arraykey()
             } else {
                 let key = get_union_from_type(k, scope, type_context, classname)?;
-                integer_string_keys_as_int(&key).unwrap_or(key)
+                widen_numeric_string_key(&key).unwrap_or(key)
             }
         } else {
             get_arraykey()

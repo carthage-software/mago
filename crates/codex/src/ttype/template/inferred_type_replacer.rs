@@ -21,13 +21,13 @@ use crate::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use crate::ttype::combiner;
 use crate::ttype::get_mixed;
 use crate::ttype::get_never;
-use crate::ttype::integer_string_keys_as_int;
 use crate::ttype::intersect_union_types;
 use crate::ttype::template::TemplateResult;
 use crate::ttype::template::bounds::get_most_specific_type_from_bounds;
 use crate::ttype::template::bounds::get_root_template_type;
 use crate::ttype::template::variance::Variance;
 use crate::ttype::union::TUnion;
+use crate::ttype::widen_numeric_string_key;
 use crate::ttype::wrap_atomic;
 
 #[must_use]
@@ -435,7 +435,7 @@ fn replace_atomic(
                     && let Some((key_parameter, value_parameter)) = &mut keyed_data.parameters
                 {
                     let key = replace_with_polarity(key_parameter, template_result, codebase, polarity);
-                    *Arc::make_mut(key_parameter) = integer_string_keys_as_int(&key).unwrap_or(key);
+                    *Arc::make_mut(key_parameter) = widen_numeric_string_key(&key).unwrap_or(key);
                     *Arc::make_mut(value_parameter) =
                         replace_with_polarity(value_parameter, template_result, codebase, polarity);
                 }

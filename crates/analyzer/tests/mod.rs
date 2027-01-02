@@ -5132,6 +5132,7 @@ test_case!(check_of_a_magic_property_below_a_nullable_one);
 test_case!(xml_elements_count_as_numbers);
 test_case!(child_of_a_missing_xml_element_is_null);
 test_case!(bitwise_not_of_an_unsupported_type);
+test_case!(numeric_string_keys_become_ints_where_they_can);
 test_case!(callable_names_an_instance_method_before_php_8, {
     let mut settings = default_test_settings();
     settings.version = mago_php_version::PHPVersion::PHP74;

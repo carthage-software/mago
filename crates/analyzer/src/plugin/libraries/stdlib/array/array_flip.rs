@@ -20,6 +20,7 @@ use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::get_non_negative_int;
 use mago_codex::ttype::union::TUnion;
+use mago_codex::ttype::widen_numeric_string_key;
 use mago_codex::ttype::wrap_atomic;
 
 use crate::plugin::context::InvocationInfo;
@@ -85,7 +86,7 @@ fn flip_keyed_array(keyed: &TKeyedArray, codebase: &CodebaseMetadata) -> Option<
             return None;
         }
 
-        new_parameters = Some((Arc::clone(value_param), Arc::clone(key_param)));
+        new_parameters = Some((flipped_key_type(value_param), Arc::clone(key_param)));
     }
 
     let mut result = TKeyedArray::new();
@@ -100,6 +101,10 @@ fn flip_keyed_array(keyed: &TKeyedArray, codebase: &CodebaseMetadata) -> Option<
     result.non_empty = keyed.non_empty;
 
     Some(wrap_atomic(TAtomic::Array(TArray::Keyed(result))))
+}
+
+fn flipped_key_type(value_type: &Arc<TUnion>) -> Arc<TUnion> {
+    widen_numeric_string_key(value_type).map_or_else(|| Arc::clone(value_type), Arc::new)
 }
 
 fn flip_list(list: &TList, codebase: &CodebaseMetadata) -> Option<TUnion> {
@@ -119,7 +124,7 @@ fn flip_list(list: &TList, codebase: &CodebaseMetadata) -> Option<TUnion> {
             return None;
         }
 
-        new_parameters = Some((Arc::clone(&list.element_type), Arc::new(get_non_negative_int())));
+        new_parameters = Some((flipped_key_type(&list.element_type), Arc::new(get_non_negative_int())));
     }
 
     let mut result = TKeyedArray::new();
