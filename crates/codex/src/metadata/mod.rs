@@ -894,6 +894,20 @@ impl CodebaseMetadata {
         self.get_class_like_by_word(lowercase_name).is_some_and(|meta| meta.kind.is_enum() || meta.flags.is_final())
     }
 
+    #[must_use]
+    pub fn can_be_enum(&self, name: &[u8]) -> bool {
+        !self.class_exists(name)
+            && ![b"stringable".as_slice(), b"throwable", b"serializable", b"datetimeinterface"]
+                .iter()
+                .any(|interface| self.is_instance_of(name, interface))
+    }
+
+    #[must_use]
+    pub fn can_share_enum(&self, first: &[u8], second: &[u8]) -> bool {
+        (self.can_be_enum(second) || !self.is_instance_of(first, b"unitenum"))
+            && (self.can_be_enum(first) || !self.is_instance_of(second, b"unitenum"))
+    }
+
     /// Checks if a class-like can be part of an intersection.
     /// Generally, only final classes and enums cannot be intersected.
     #[inline]

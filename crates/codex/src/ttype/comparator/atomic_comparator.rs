@@ -1228,8 +1228,9 @@ pub(crate) fn can_be_identical(
                         && !codebase.is_instance_of(class.name.as_bytes(), interface.name.as_bytes())
                 };
 
-                ((c1.kind.is_interface() || c1.kind.is_trait()) && !final_class_outside(c2, c1))
-                    || ((c2.kind.is_interface() || c2.kind.is_trait()) && !final_class_outside(c1, c2))
+                (((c1.kind.is_interface() || c1.kind.is_trait()) && !final_class_outside(c2, c1))
+                    || ((c2.kind.is_interface() || c2.kind.is_trait()) && !final_class_outside(c1, c2)))
+                    && codebase.can_share_enum(c1.name.as_bytes(), c2.name.as_bytes())
             }
             _ => true,
         };
