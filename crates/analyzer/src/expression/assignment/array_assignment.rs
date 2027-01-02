@@ -534,7 +534,7 @@ fn write_into_key_template(
 }
 
 fn get_written_key_type(artifacts: &AnalysisArtifacts, index: &Expression<'_>) -> Option<Rc<TUnion>> {
-    let mut key_type = artifacts.get_rc_expression_type(index)?.clone();
+    let mut key_type = Rc::clone(artifacts.get_rc_expression_type(index)?);
     if key_type.ignore_nullable_issues() || key_type.ignore_falsable_issues() {
         drop_ignored_parts(Rc::make_mut(&mut key_type));
     }

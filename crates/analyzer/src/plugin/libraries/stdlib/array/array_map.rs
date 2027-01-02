@@ -88,10 +88,10 @@ impl FunctionReturnTypeProvider for ArrayMapProvider {
         let holds_outer_template = |return_type: &TUnion| {
             return_type.get_template_types().into_iter().any(|atomic| {
                 matches!(atomic, TAtomic::GenericParameter(parameter)
-                    if !callback_metadata.is_some_and(|metadata| metadata
+                    if callback_metadata.is_none_or(|metadata| metadata
                         .template_types
                         .get(&parameter.parameter_name)
-                        .is_some_and(|template| template.defining_entity == parameter.defining_entity)))
+                        .is_none_or(|template| template.defining_entity != parameter.defining_entity)))
             })
         };
         let return_type = declared_return_type
