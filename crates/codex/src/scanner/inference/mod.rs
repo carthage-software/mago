@@ -36,7 +36,7 @@ use mago_word::word;
 
 use crate::flags::attribute::AttributeFlags;
 use crate::identifier::function_like::FunctionLikeIdentifier;
-use crate::metadata::class_like_constant::ClassLikeConstantMetadata;
+use crate::metadata::class_like::ClassLikeMetadata;
 use crate::metadata::constant::ConstantMetadata;
 use crate::scanner::Context;
 use crate::ttype::TType;
@@ -276,18 +276,18 @@ where
 }
 
 #[inline]
-pub(super) fn infer_with_class_constants<'arena, A>(
+pub(super) fn infer_in_class_like<'arena, A>(
     context: &Context<'_, 'arena, A>,
     scope: &NamespaceScope,
     expression: &'arena Expression<'arena>,
     enclosing_class: Option<Word>,
     constants: Option<&WordMap<ConstantMetadata>>,
-    class_constants: &WordMap<ClassLikeConstantMetadata>,
+    class_like: &ClassLikeMetadata,
 ) -> Option<TUnion>
 where
     A: Arena,
 {
-    infer_with_constant_sources(context, scope, expression, enclosing_class, constants, Some(class_constants))
+    infer_with_constant_sources(context, scope, expression, enclosing_class, constants, Some(class_like))
 }
 
 #[inline]
@@ -297,7 +297,7 @@ fn infer_with_constant_sources<'arena, A>(
     expression: &'arena Expression<'arena>,
     enclosing_class: Option<Word>,
     constants: Option<&WordMap<ConstantMetadata>>,
-    class_constants: Option<&WordMap<ClassLikeConstantMetadata>>,
+    class_like: Option<&ClassLikeMetadata>,
 ) -> Option<TUnion>
 where
     A: Arena,
@@ -391,7 +391,7 @@ where
         }
         Expression::UnaryPrefix(UnaryPrefix { operator, operand }) => {
             let operand_type =
-                infer_with_constant_sources(context, scope, operand, enclosing_class, constants, class_constants)
+                infer_with_constant_sources(context, scope, operand, enclosing_class, constants, class_like)
                     .unwrap_or_else(get_mixed);
 
             match operator {
@@ -459,12 +459,12 @@ where
         }
         Expression::Binary(Binary { operator: BinaryOperator::StringConcat(_), lhs, rhs }) => {
             let Some(lhs_type) =
-                infer_with_constant_sources(context, scope, lhs, enclosing_class, constants, class_constants)
+                infer_with_constant_sources(context, scope, lhs, enclosing_class, constants, class_like)
             else {
                 return Some(get_string());
             };
             let Some(rhs_type) =
-                infer_with_constant_sources(context, scope, rhs, enclosing_class, constants, class_constants)
+                infer_with_constant_sources(context, scope, rhs, enclosing_class, constants, class_like)
             else {
                 return Some(get_string());
             };
@@ -503,8 +503,8 @@ where
             Some(wrap_atomic(TAtomic::Scalar(TScalar::String(final_string_type))))
         }
         Expression::Binary(Binary { operator, lhs, rhs }) if operator.is_bitwise() => {
-            let lhs = infer_with_constant_sources(context, scope, lhs, enclosing_class, constants, class_constants);
-            let rhs = infer_with_constant_sources(context, scope, rhs, enclosing_class, constants, class_constants);
+            let lhs = infer_with_constant_sources(context, scope, lhs, enclosing_class, constants, class_like);
+            let rhs = infer_with_constant_sources(context, scope, rhs, enclosing_class, constants, class_like);
 
             Some(wrap_atomic(
                 match (
@@ -552,8 +552,8 @@ where
             ))
         }
         Expression::Binary(Binary { operator, lhs, rhs }) if operator.is_arithmetic() => {
-            let lhs = infer_with_constant_sources(context, scope, lhs, enclosing_class, constants, class_constants);
-            let rhs = infer_with_constant_sources(context, scope, rhs, enclosing_class, constants, class_constants);
+            let lhs = infer_with_constant_sources(context, scope, lhs, enclosing_class, constants, class_like);
+            let rhs = infer_with_constant_sources(context, scope, rhs, enclosing_class, constants, class_like);
 
             let is_array = |side: &Option<TUnion>| {
                 side.as_ref().is_some_and(|side| side.types.iter().all(|atomic| matches!(atomic, TAtomic::Array(_))))
@@ -640,7 +640,7 @@ where
                 array_access.array,
                 enclosing_class,
                 constants,
-                class_constants,
+                class_like,
             )?;
             let index_type = infer_with_constant_sources(
                 context,
@@ -648,7 +648,7 @@ where
                 array_access.index,
                 enclosing_class,
                 constants,
-                class_constants,
+                class_like,
             )?;
 
             if array_type.types.iter().any(|atomic| matches!(atomic, TAtomic::Reference(_))) {
@@ -679,12 +679,12 @@ where
             parenthesized.expression,
             enclosing_class,
             constants,
-            class_constants,
+            class_like,
         ),
         Expression::Binary(Binary { operator: BinaryOperator::Spaceship(_), lhs, rhs }) => {
-            let lhs = infer_with_constant_sources(context, scope, lhs, enclosing_class, constants, class_constants)
+            let lhs = infer_with_constant_sources(context, scope, lhs, enclosing_class, constants, class_like)
                 .and_then(|lhs| lhs.get_single_literal_int_value());
-            let rhs = infer_with_constant_sources(context, scope, rhs, enclosing_class, constants, class_constants)
+            let rhs = infer_with_constant_sources(context, scope, rhs, enclosing_class, constants, class_like)
                 .and_then(|rhs| rhs.get_single_literal_int_value());
 
             Some(match (lhs, rhs) {
@@ -693,7 +693,7 @@ where
             })
         }
         Expression::Binary(Binary { operator: BinaryOperator::NullCoalesce(_), lhs, rhs }) => {
-            let lhs = infer_with_constant_sources(context, scope, lhs, enclosing_class, constants, class_constants);
+            let lhs = infer_with_constant_sources(context, scope, lhs, enclosing_class, constants, class_like);
             let mut types: Vec<TAtomic> = match lhs {
                 Some(lhs) if lhs.is_null() => vec![],
                 Some(lhs)
@@ -718,7 +718,7 @@ where
                 _ => return None,
             };
 
-            let rhs = infer_with_constant_sources(context, scope, rhs, enclosing_class, constants, class_constants)?;
+            let rhs = infer_with_constant_sources(context, scope, rhs, enclosing_class, constants, class_like)?;
             for atomic in rhs.types.iter() {
                 if !types.contains(atomic) {
                     types.push(atomic.clone());
@@ -732,21 +732,14 @@ where
         }
         Expression::Conditional(Conditional { condition, then, r#else, .. }) => {
             let condition_type =
-                infer_with_constant_sources(context, scope, condition, enclosing_class, constants, class_constants);
+                infer_with_constant_sources(context, scope, condition, enclosing_class, constants, class_like);
             if condition_type.as_ref().is_some_and(TUnion::is_always_falsy) {
-                return infer_with_constant_sources(
-                    context,
-                    scope,
-                    r#else,
-                    enclosing_class,
-                    constants,
-                    class_constants,
-                );
+                return infer_with_constant_sources(context, scope, r#else, enclosing_class, constants, class_like);
             }
 
             let then_type = match then {
                 Some(then) => {
-                    infer_with_constant_sources(context, scope, then, enclosing_class, constants, class_constants)?
+                    infer_with_constant_sources(context, scope, then, enclosing_class, constants, class_like)?
                 }
                 None => TUnion::from_vec(condition_type.as_ref()?.get_truthy_types()),
             };
@@ -756,7 +749,7 @@ where
             }
 
             let else_type =
-                infer_with_constant_sources(context, scope, r#else, enclosing_class, constants, class_constants)?;
+                infer_with_constant_sources(context, scope, r#else, enclosing_class, constants, class_like)?;
 
             let mut types = then_type.types.into_owned();
             for atomic in else_type.types.iter() {
@@ -789,9 +782,9 @@ where
                 return None;
             };
 
-            if let Some(class_constants) = class_constants
+            if let Some(class_like) = class_like
                 && enclosing_class.is_some_and(|class_name| class_name_str.eq_ignore_ascii_case(class_name.as_bytes()))
-                && let Some(constant) = class_constants.get(&word(identifier.value))
+                && let Some(constant) = class_like.constants.get(&word(identifier.value))
                 && let Some(inferred_type) = &constant.inferred_type
                 && !inferred_type
                     .get_all_child_nodes()
@@ -801,7 +794,10 @@ where
                 return Some(inferred_type.clone());
             }
 
-            Some(wrap_atomic(if identifier.value.eq_ignore_ascii_case(b"class") {
+            let names_trait_user = matches!(class, Expression::Self_(_))
+                && class_like.is_some_and(|class_like| class_like.kind.is_trait());
+
+            Some(wrap_atomic(if identifier.value.eq_ignore_ascii_case(b"class") && !names_trait_user {
                 TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::literal(word(class_name_str))))
             } else if class_name_str.eq_ignore_ascii_case(b"Attribute") {
                 let bits = match identifier.value {
@@ -870,7 +866,7 @@ where
                 property_access.object,
                 enclosing_class,
                 constants,
-                class_constants,
+                class_like,
             )?;
 
             let class_like_name = word(class_name);
@@ -896,15 +892,9 @@ where
                     return None;
                 };
 
-                let value_type = infer_with_constant_sources(
-                    context,
-                    scope,
-                    element.value,
-                    enclosing_class,
-                    constants,
-                    class_constants,
-                )
-                .unwrap_or_else(get_mixed);
+                let value_type =
+                    infer_with_constant_sources(context, scope, element.value, enclosing_class, constants, class_like)
+                        .unwrap_or_else(get_mixed);
 
                 entries.insert(i, (false, value_type));
             }
@@ -938,7 +928,7 @@ where
                             element.value,
                             enclosing_class,
                             constants,
-                            class_constants,
+                            class_like,
                         );
 
                         match spread.as_ref().map(|spread| spread.types.as_ref()) {
@@ -1017,7 +1007,7 @@ where
                             element.value,
                             enclosing_class,
                             constants,
-                            class_constants,
+                            class_like,
                         )
                         .unwrap_or_else(get_mixed);
 
@@ -1034,45 +1024,34 @@ where
                     _ => return None,
                 };
 
-                let value_type = infer_with_constant_sources(
-                    context,
-                    scope,
-                    element.value,
-                    enclosing_class,
-                    constants,
-                    class_constants,
-                )
-                .unwrap_or_else(get_mixed);
+                let value_type =
+                    infer_with_constant_sources(context, scope, element.value, enclosing_class, constants, class_like)
+                        .unwrap_or_else(get_mixed);
 
-                let Some(key_type) = infer_with_constant_sources(
-                    context,
-                    scope,
-                    element.key,
-                    enclosing_class,
-                    constants,
-                    class_constants,
-                )
-                .and_then(|v| {
-                    v.get_single_array_key().or_else(|| match v.types.as_ref() {
-                        [atomic] if atomic.is_true() => Some(ArrayKey::Integer(1)),
-                        [atomic] if atomic.is_false() => Some(ArrayKey::Integer(0)),
-                        [TAtomic::Null] => Some(ArrayKey::String(word(""))),
-                        [TAtomic::Scalar(TScalar::Float(float))] => float
-                            .get_literal_value()
-                            .filter(|value| value.is_finite() && value.abs() < 9.2e18)
-                            .map(|value| ArrayKey::Integer(value as i64)),
-                        [
-                            TAtomic::Reference(TReference::Member {
-                                class_like_name,
-                                member_selector: TReferenceMemberSelector::Identifier(constant_name),
-                            }),
-                        ] => Some(ArrayKey::ClassLikeConstant {
-                            class_like_name: *class_like_name,
-                            constant_name: *constant_name,
-                        }),
-                        _ => None,
-                    })
-                }) else {
+                let Some(key_type) =
+                    infer_with_constant_sources(context, scope, element.key, enclosing_class, constants, class_like)
+                        .and_then(|v| {
+                            v.get_single_array_key().or_else(|| match v.types.as_ref() {
+                                [atomic] if atomic.is_true() => Some(ArrayKey::Integer(1)),
+                                [atomic] if atomic.is_false() => Some(ArrayKey::Integer(0)),
+                                [TAtomic::Null] => Some(ArrayKey::String(word(""))),
+                                [TAtomic::Scalar(TScalar::Float(float))] => float
+                                    .get_literal_value()
+                                    .filter(|value| value.is_finite() && value.abs() < 9.2e18)
+                                    .map(|value| ArrayKey::Integer(value as i64)),
+                                [
+                                    TAtomic::Reference(TReference::Member {
+                                        class_like_name,
+                                        member_selector: TReferenceMemberSelector::Identifier(constant_name),
+                                    }),
+                                ] => Some(ArrayKey::ClassLikeConstant {
+                                    class_like_name: *class_like_name,
+                                    constant_name: *constant_name,
+                                }),
+                                _ => None,
+                            })
+                        })
+                else {
                     unknown_key_values.push(value_type);
                     keys_lost = true;
                     continue;

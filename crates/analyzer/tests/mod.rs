@@ -5145,6 +5145,7 @@ test_case!(late_class_name_in_a_docblock);
 test_case!(self_class_in_a_trait_docblock);
 test_case!(trait_self_parameter_on_a_subclass);
 test_case!(self_in_an_inherited_method_signature);
+test_case!(trait_constant_self_is_the_class_that_uses_it);
 test_case!(array_keys_named_through_constants);
 test_case!(callable_names_an_instance_method_before_php_8, {
     let mut settings = default_test_settings();

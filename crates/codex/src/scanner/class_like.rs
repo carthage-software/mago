@@ -1269,7 +1269,7 @@ where
         };
 
         let case_metadata =
-            scan_enum_case(name, enum_case, context, scope, Some(&codebase.constants), &class_like_metadata.constants);
+            scan_enum_case(name, enum_case, context, scope, Some(&codebase.constants), &class_like_metadata);
         if class_like_metadata.constants.contains_key(&case_metadata.name) {
             continue;
         }

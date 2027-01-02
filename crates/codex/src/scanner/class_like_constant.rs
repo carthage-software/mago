@@ -20,7 +20,7 @@ use crate::scanner::attribute::scan_attribute_lists;
 use crate::scanner::docblock::apply_common_metadata_flag;
 use crate::scanner::docblock::find_most_trusted_tag;
 use crate::scanner::docblock::parse_docblock;
-use crate::scanner::inference::infer_with_class_constants;
+use crate::scanner::inference::infer_in_class_like;
 use crate::scanner::ttype::get_type_metadata_from_hint;
 use crate::scanner::ttype::get_type_metadata_from_type;
 use crate::scanner::ttype::merge_type_preserving_nullability;
@@ -88,14 +88,8 @@ where
             }
 
             meta.attributes.clone_from(&attributes);
-            meta.inferred_type = infer_with_class_constants(
-                context,
-                scope,
-                item.value,
-                classname,
-                constants,
-                &class_like_metadata.constants,
-            );
+            meta.inferred_type =
+                infer_in_class_like(context, scope, item.value, classname, constants, class_like_metadata);
 
             if let Some(
                 [

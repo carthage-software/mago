@@ -622,7 +622,7 @@ fn resolve_array_key(key: ArrayKey, codebase: &CodebaseMetadata, options: &TypeE
                     class_like_name
                 }
             }
-            _ => class_like_name,
+            _ => get_trait_user_name(class_like_name, codebase, options).unwrap_or(class_like_name),
         }
     };
 
@@ -672,6 +672,10 @@ fn resolve_array_key(key: ArrayKey, codebase: &CodebaseMetadata, options: &TypeE
 
     // Cannot resolve - keep as-is
     ArrayKey::ClassLikeConstant { class_like_name, constant_name }
+}
+
+fn get_trait_user_name(name: Word, codebase: &CodebaseMetadata, options: &TypeExpansionOptions) -> Option<Word> {
+    codebase.get_trait_user(options.self_class?, name).map(|trait_user| trait_user.original_name)
 }
 
 const MAX_LATE_BOUND_DESCENDANTS: usize = 64;
@@ -731,25 +735,16 @@ fn expand_member_reference(
             .and_then(|metadata| metadata.direct_parent_class)
             .unwrap_or(class_like_name)
     } else {
-        class_like_name
+        get_trait_user_name(class_like_name, codebase, options).unwrap_or(class_like_name)
     };
 
     if let TReferenceMemberSelector::Identifier(member_name) = member_selector
         && member_name.as_bytes().eq_ignore_ascii_case(b"class")
     {
-        let class_like = codebase.get_class_like_by_name(class_like_name);
-        let trait_user = options
-            .self_class
-            .filter(|self_class| codebase.class_uses_trait(self_class.as_bytes(), class_like_name.as_bytes()))
-            .and_then(|self_class| codebase.get_class_like_by_name(self_class));
-
-        let class_string = match class_like {
-            Some(class_like) if class_like.kind.is_trait() => match trait_user {
-                Some(trait_user) => TScalar::literal_class_string(trait_user.original_name),
-                None => TScalar::class_string_of_type(TAtomic::Object(TObject::Named(TNamedObject::new(
-                    class_like.original_name,
-                )))),
-            },
+        let class_string = match codebase.get_class_like_by_name(class_like_name) {
+            Some(class_like) if class_like.kind.is_trait() => TScalar::class_string_of_type(TAtomic::Object(
+                TObject::Named(TNamedObject::new(class_like.original_name)),
+            )),
             Some(class_like)
                 if class_like.original_name.as_bytes().eq_ignore_ascii_case(class_like_name.as_bytes()) =>
             {
@@ -772,6 +767,10 @@ fn expand_member_reference(
         TReferenceMemberSelector::Identifier(name) => (class_like.constants.get_key_value(name), None),
         _ => (None, Some(&class_like.constants)),
     };
+
+    let options_of_trait_user = (!class_like.used_traits.is_empty())
+        .then(|| TypeExpansionOptions { self_class: Some(class_like.name), ..options.clone() });
+    let options = options_of_trait_user.as_ref().unwrap_or(options);
 
     for (constant_name, constant) in
         constant.into_iter().chain(constants.into_iter().flat_map(|constants| constants.iter()))

@@ -12,6 +12,7 @@ use mago_codex::context::ScopeContext;
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
+use mago_codex::metadata::class_like_constant::ClassLikeConstantMetadata;
 use mago_codex::metadata::function_like::FunctionLikeMetadata;
 use mago_codex::metadata::property::PropertyMetadata;
 use mago_codex::metadata::ttype::TypeMetadata;
@@ -4462,7 +4463,18 @@ fn check_class_like_constants<'ctx, 'arena, A>(
                 continue;
             };
 
-            let value_matches = trait_constant.inferred_type == class_constant.inferred_type;
+            let value_in_class = |constant: &ClassLikeConstantMetadata| {
+                let mut value = constant.inferred_type.clone()?;
+                expand_union(
+                    context.codebase,
+                    &mut value,
+                    &TypeExpansionOptions { self_class: Some(class_like_metadata.original_name), ..Default::default() },
+                );
+
+                Some(value)
+            };
+            let value_matches = trait_constant.inferred_type == class_constant.inferred_type
+                || value_in_class(trait_constant) == value_in_class(class_constant);
             let visibility_matches = trait_constant.visibility == class_constant.visibility;
             let finality_matches = trait_constant.flags.is_final() == class_constant.flags.is_final();
 

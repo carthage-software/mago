@@ -8,14 +8,14 @@ use mago_word::Word;
 use mago_word::WordMap;
 use mago_word::word;
 
-use crate::metadata::class_like_constant::ClassLikeConstantMetadata;
+use crate::metadata::class_like::ClassLikeMetadata;
 use crate::metadata::constant::ConstantMetadata;
 use crate::metadata::enum_case::EnumCaseMetadata;
 use crate::metadata::flags::MetadataFlags;
 use crate::scanner::Context;
 use crate::scanner::attribute::scan_attribute_lists;
 use crate::scanner::docblock::parse_docblock;
-use crate::scanner::inference::infer_with_class_constants;
+use crate::scanner::inference::infer_in_class_like;
 use crate::scanner::version_claim::evaluate_version_attributes;
 
 use super::super::ttype::union::TUnion;
@@ -27,7 +27,7 @@ pub fn scan_enum_case<'arena, A>(
     context: &Context<'_, 'arena, A>,
     scope: &NamespaceScope,
     constants: Option<&WordMap<ConstantMetadata>>,
-    class_constants: &WordMap<ClassLikeConstantMetadata>,
+    class_like: &ClassLikeMetadata,
 ) -> EnumCaseMetadata
 where
     A: Arena,
@@ -60,9 +60,8 @@ where
             let mut meta = EnumCaseMetadata::new(word(item.name.value), item.name.span, span, flags);
 
             meta.attributes = attributes;
-            meta.value_type =
-                infer_with_class_constants(context, scope, item.value, Some(enum_name), constants, class_constants)
-                    .map(TUnion::get_single_owned);
+            meta.value_type = infer_in_class_like(context, scope, item.value, Some(enum_name), constants, class_like)
+                .map(TUnion::get_single_owned);
             meta.version_constraint = verdict.constraint;
 
             meta
