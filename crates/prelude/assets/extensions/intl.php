@@ -2650,9 +2650,6 @@ class IntlBreakIterator implements IteratorAggregate
 class IntlRuleBasedBreakIterator extends IntlBreakIterator implements Traversable
 {
     /**
-     * @param string $rules
-     * @param string $compiled
-     *
      * @pure
      */
     public function __construct(string $rules, bool $compiled = false) {}
