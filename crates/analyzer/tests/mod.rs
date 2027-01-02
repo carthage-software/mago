@@ -5198,6 +5198,7 @@ test_case!(not_an_empty_array_may_be_null);
 test_case!(closure_reads_a_variable_set_later);
 test_case!(offset_of_an_array_a_loop_fills);
 test_case!(ignored_null_stays_ignored_in_a_union);
+test_case!(ignored_null_cast_to_array);
 test_case!(null_check_of_an_item_that_may_be_missing, {
     let mut s = crate::framework::default_test_settings();
     s.allow_possibly_undefined_array_keys = true;

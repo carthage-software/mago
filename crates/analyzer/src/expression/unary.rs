@@ -1374,6 +1374,9 @@ where
                         .extend(cast_type_to_array(&parameter.constraint, context, cast_expression).types.into_owned());
                 }
             }
+            TAtomic::Null if operand_type.ignore_nullable_issues() && !operand_type.is_null() => {
+                resulting_array_atomics.push(TAtomic::Array(TArray::Keyed(TKeyedArray::new())));
+            }
             TAtomic::Null | TAtomic::Void => {
                 // null or void cast to an empty array.
                 context.collector.report_with_code(
