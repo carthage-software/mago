@@ -303,6 +303,14 @@ pub fn get_member_selector_id<'ast, 'arena>(
         ClassLikeMemberSelector::Identifier(local_identifier) => Some(word(local_identifier.value)),
         ClassLikeMemberSelector::Variable(variable) => get_variable_id(variable).map(word),
         ClassLikeMemberSelector::Expression(class_like_member_expression_selector) => {
+            if let Expression::Literal(Literal::String(LiteralString { value: Some(name), .. })) =
+                class_like_member_expression_selector.expression.unparenthesized()
+                && !name.is_empty()
+                && name.iter().all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_' || !byte.is_ascii())
+            {
+                return Some(word(name));
+            }
+
             let expr_id = get_expression_id(
                 class_like_member_expression_selector.expression,
                 this_class_name,
