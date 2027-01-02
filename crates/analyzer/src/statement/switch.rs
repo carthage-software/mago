@@ -291,6 +291,9 @@ where
                 }
 
                 final_else_context.locals.get(&subject_id).is_some_and(|t| t.is_never())
+                    || reconcilable_types
+                        .keys()
+                        .any(|id| final_else_context.locals.get(id).is_some_and(|ty| ty.is_never()))
                     || root_subject_id
                         .as_ref()
                         .is_some_and(|id| final_else_context.locals.get(id).is_some_and(|t| t.is_never()))
@@ -730,6 +733,9 @@ where
 
         // What the earlier cases said about a variable no longer holds once this condition reassigns it.
         if !condition_assigned_variables.is_empty() {
+            self.negated_clauses.retain(|clause| {
+                !clause.possibilities.keys().any(|variable_id| condition_assigned_variables.contains(variable_id))
+            });
             entry_clauses.retain(|clause| {
                 !clause.possibilities.keys().any(|variable_id| condition_assigned_variables.contains(variable_id))
             });

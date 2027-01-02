@@ -5114,6 +5114,7 @@ test_case!(loop_condition_assignment_after_the_loop);
 test_case!(finally_after_a_break);
 test_case!(write_inside_a_condition_that_tests_the_variable);
 test_case!(nested_switch_without_default_may_fall_through);
+test_case!(switch_true_that_ends_with_a_group_of_cases);
 test_case!(multi_catch_after_a_catch_of_its_member, {
     let mut settings = default_test_settings();
     settings.check_dead_catch = true;
