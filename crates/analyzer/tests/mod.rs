@@ -5059,6 +5059,7 @@ test_case!(class_named_like_a_builtin_one);
 test_case!(arithmetic_on_a_string_gives_a_number);
 test_case!(isset_of_a_private_property);
 test_case!(array_with_keys_in_either_order);
+test_case!(unset_may_break_a_list);
 test_case!(null_check_of_an_item_that_may_be_missing, {
     let mut s = crate::framework::default_test_settings();
     s.allow_possibly_undefined_array_keys = true;

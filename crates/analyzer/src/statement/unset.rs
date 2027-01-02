@@ -171,7 +171,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                                     } else {
                                         false
                                     },
-                                    known_non_list: true,
+                                    known_non_list: false,
                                 })));
 
                                 continue;
@@ -183,8 +183,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                                 if array_key.is_none() {
                                     let required_count =
                                         known_elements.values().filter(|(optional, _)| !optional).count();
-                                    atomics.push(TAtomic::Array(TArray::List(TList {
-                                        known_elements: Some(
+                                    atomics.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
+                                        known_items: Some(
                                             // We don't know the key value, so we can't unset it.
                                             // Mark all items as potentially undefined.
                                             known_elements
@@ -193,14 +193,15 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                                                     // Mark the item as potentially undefined.
                                                     element.0 = true;
 
-                                                    (index, element)
+                                                    (ArrayKey::Integer(index as i64), element)
                                                 })
                                                 .collect::<BTreeMap<_, _>>()
                                                 .into(),
                                         ),
-                                        element_type,
-                                        known_count,
+                                        parameters: (!element_type.is_never())
+                                            .then(|| (Arc::new(get_int()), element_type)),
                                         non_empty: non_empty && required_count >= 2,
+                                        known_non_list: false,
                                     })));
                                 } else {
                                     // Keep everything as is, attempting to remove a string key from a list
@@ -244,6 +245,23 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                                 }
                             });
 
+                            if !element_removed && *target_index >= 0 && !is_fixed_list {
+                                atomics.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
+                                    non_empty: known_elements.values().any(|(optional, _)| !optional),
+                                    known_items: Some(
+                                        known_elements
+                                            .into_iter()
+                                            .map(|(index, element)| (ArrayKey::Integer(index as i64), element))
+                                            .collect::<BTreeMap<_, _>>()
+                                            .into(),
+                                    ),
+                                    parameters: Some((Arc::new(get_int()), element_type)),
+                                    known_non_list: false,
+                                })));
+
+                                continue;
+                            }
+
                             if !element_removed {
                                 atomics.push(TAtomic::Array(TArray::List(TList {
                                     known_elements: Some(known_elements.into()),
@@ -255,7 +273,10 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                                 continue;
                             }
 
-                            let non_empty = !known_elements.is_empty();
+                            let non_empty = known_elements.values().any(|(optional, _)| !optional);
+                            let known_non_list = known_elements
+                                .iter()
+                                .any(|(index, (optional, _))| !optional && *index as i64 > *target_index);
                             let known_count = Some(known_elements.len());
                             let known_elements = if known_elements.is_empty() {
                                 // Completely empty now.
@@ -290,7 +311,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                                         Some((Arc::new(get_int()), element_type))
                                     },
                                     non_empty,
-                                    known_non_list: true,
+                                    known_non_list,
                                 })));
                             }
                         }
@@ -303,7 +324,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                                     // We don't have any known items, so we can't unset anything.
                                     // Mark the keyed array as potentially empty.
                                     non_empty: false,
-                                    known_non_list,
+                                    known_non_list: false,
                                 })));
 
                                 continue;
@@ -328,28 +349,37 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Unset<'arena> {
                                     known_items: Some(known_items.into()),
                                     parameters,
                                     non_empty: non_empty && (still_required || required_count >= 2),
-                                    known_non_list,
+                                    known_non_list: false,
                                 })));
 
                                 continue;
                             };
 
                             let Some(_) = Arc::make_mut(&mut known_items).remove(array_key) else {
+                                let required = known_items.values().any(|(optional, _)| !optional);
                                 atomics.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
                                     known_items: Some(known_items),
+                                    non_empty: non_empty && (required || parameters.is_none()),
+                                    known_non_list: known_non_list && parameters.is_none(),
                                     parameters,
-                                    non_empty,
-                                    known_non_list,
                                 })));
 
                                 continue;
                             };
 
+                            let known_non_list = known_non_list
+                                && parameters.is_none()
+                                && known_items.keys().enumerate().any(|(position, key)| {
+                                    !matches!(key, ArrayKey::Integer(index) if usize::try_from(*index) == Ok(position))
+                                });
+
                             let (known_items, non_empty) = if known_items.is_empty() {
                                 // Completely empty now.
                                 (None, false)
                             } else {
-                                (Some(known_items), true)
+                                let still_required = known_items.values().any(|(optional, _)| !optional);
+
+                                (Some(known_items), still_required)
                             };
 
                             atomics.push(TAtomic::Array(TArray::Keyed(TKeyedArray {
