@@ -810,6 +810,15 @@ where
         {
             return Some(reference.clone());
         }
+        (reference @ TAtomic::Reference(TReference::Symbol { .. }), TAtomic::Object(TObject::Named(named)))
+        | (TAtomic::Object(TObject::Named(named)), reference @ TAtomic::Reference(TReference::Symbol { .. }))
+            if context.codebase.is_inheritable(named.get_name().as_bytes()) =>
+        {
+            let mut object = TAtomic::Object(TObject::Named(named.clone()));
+            object.add_intersection_type(reference.clone());
+
+            return Some(object);
+        }
         (enum_object @ TAtomic::Object(TObject::Enum(_)), TAtomic::Object(TObject::WithProperties(_)))
         | (TAtomic::Object(TObject::WithProperties(_)), enum_object @ TAtomic::Object(TObject::Enum(_)))
             if can_expression_types_be_identical(
