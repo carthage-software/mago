@@ -336,6 +336,7 @@ impl TString {
     pub fn is_lowercase(&self) -> bool {
         match self.casing {
             TStringCasing::Lowercase => true,
+            _ if self.is_decimal_int == Some(true) => true,
             TStringCasing::Uppercase => false,
             TStringCasing::Unspecified => {
                 if let Some(TStringLiteral::Value(s)) = &self.literal {
@@ -353,6 +354,7 @@ impl TString {
     pub fn is_uppercase(&self) -> bool {
         match self.casing {
             TStringCasing::Uppercase => true,
+            _ if self.is_decimal_int == Some(true) => true,
             TStringCasing::Lowercase => false,
             TStringCasing::Unspecified => {
                 if let Some(TStringLiteral::Value(s)) = &self.literal {

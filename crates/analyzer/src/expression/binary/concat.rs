@@ -32,6 +32,7 @@ use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::access::property_access::is_isset_from_loop_mixed;
 use crate::expression::binary::is_read_after;
+use crate::utils::php_emulation::str_is_numeric_bytes as str_is_numeric;
 
 /// Iteratively collects all operands in a string concatenation chain.
 ///
@@ -529,7 +530,13 @@ fn fold_concat_operands(operands: &[&Expression<'_>], artifacts: &AnalysisArtifa
         let is_numeric = current_strings.iter().all(|s| s.is_numeric);
 
         // lose the callable flag on concat.
-        get_string_with_props(is_numeric, is_truthy, is_non_empty, false, casing)
+        if current_strings.iter().all(|s| s.get_decimal_int() == Some(true)) {
+            TUnion::from_atomic(TAtomic::Scalar(TScalar::String(
+                TString::general_with_props(is_numeric, is_truthy, is_non_empty, false, casing).with_decimal_int(true),
+            )))
+        } else {
+            get_string_with_props(is_numeric, is_truthy, is_non_empty, false, casing)
+        }
     } else {
         TUnion::new(current_strings.into_iter().map(|string| TAtomic::Scalar(TScalar::String(string))).collect())
     };
@@ -553,6 +560,11 @@ pub(crate) fn mark_non_decimal(union: &mut TUnion) {
             string.is_decimal_int = Some(false);
         }
     }
+}
+
+fn stays_numeric(left: &TString, right: &TString) -> bool {
+    left.get_decimal_int() == Some(true)
+        && right.get_known_literal_value().is_some_and(|text| str_is_numeric(&[b"1", text].concat()))
 }
 
 /// Concatenates two lists of string types, producing all possible combinations.
@@ -598,6 +610,7 @@ fn concat_string_lists(left_strings: Vec<TString>, right_strings: &[TString], th
     for left_string in left_strings {
         for right_string in right_strings {
             let mut resulting_string = TString::general();
+            resulting_string.is_numeric = stays_numeric(&left_string, right_string);
             resulting_string.is_non_empty = left_string.is_non_empty || right_string.is_non_empty;
             resulting_string.is_truthy = left_string.is_truthy
                 || right_string.is_truthy
@@ -716,13 +729,16 @@ pub(crate) fn get_operand_strings(operand_type: &TUnion) -> Vec<TString> {
                 {
                     operand_strings.extend((from..=to).map(|v| TString::known_literal(i64_word(v))));
                 } else {
-                    operand_strings.push(TString::general_with_props(
-                        true,
-                        tint.is_positive() || tint.is_negative(),
-                        true,
-                        false,
-                        TStringCasing::Lowercase,
-                    ));
+                    operand_strings.push(
+                        TString::general_with_props(
+                            true,
+                            tint.is_positive() || tint.is_negative(),
+                            true,
+                            false,
+                            TStringCasing::Lowercase,
+                        )
+                        .with_decimal_int(true),
+                    );
                 }
             }
             TScalar::Float(tfloat) => {
