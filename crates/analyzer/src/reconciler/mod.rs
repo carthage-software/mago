@@ -406,15 +406,20 @@ pub fn reconcile_keyed_types<'ctx, A>(
 
         if type_changed {
             changed_var_ids.insert(*key);
+            let only_null_when_missing = result_type.is_null()
+                && before_adjustment.as_deref().is_some_and(|item| item.possibly_undefined() && !item.can_be_null());
+
             if key_str.ends_with(b"]") && !has_inverted_isset && !has_inverted_key_exists && !has_empty {
-                adjust_array_type(
-                    borrow_path_parts(key_str),
-                    block_context,
-                    changed_var_ids,
-                    &result_type,
-                    context.codebase,
-                    false,
-                );
+                if !only_null_when_missing {
+                    adjust_array_type(
+                        borrow_path_parts(key_str),
+                        block_context,
+                        changed_var_ids,
+                        &result_type,
+                        context.codebase,
+                        false,
+                    );
+                }
             } else if key_str.ends_with(b"]") && (has_inverted_isset || has_inverted_key_exists) {
                 let optional_entry_type = reconcile_optional_entry_type(
                     context,
@@ -828,21 +833,28 @@ fn adjust_array_type(
                     && let Ok(arraykey_offset) = usize::try_from(arraykey_value)
                 {
                     if let Some(known_elements) = known_elements.as_mut().map(Arc::make_mut) {
-                        if let Some((_, existing_item_type)) = known_elements.get(&arraykey_offset) {
+                        if let Some((existing_optional, existing_item_type)) = known_elements.get(&arraykey_offset) {
                             match intersect_union_types(result_type, existing_item_type, codebase) {
                                 Some(intersected) if !intersected.is_never() => {
-                                    known_elements.insert(arraykey_offset, (false, intersected));
+                                    let optional = *existing_optional && intersected.has_null();
+                                    known_elements.insert(arraykey_offset, (optional, intersected));
                                 }
                                 _ => {
                                     continue;
                                 }
                             }
                         } else {
-                            known_elements.insert(arraykey_offset, (optional, result_type.clone()));
+                            known_elements
+                                .insert(arraykey_offset, (optional || result_type.has_null(), result_type.clone()));
                         }
                     } else {
-                        *known_elements =
-                            Some(BTreeMap::from([(arraykey_offset, (optional, result_type.clone()))]).into());
+                        *known_elements = Some(
+                            BTreeMap::from([(
+                                arraykey_offset,
+                                (optional || result_type.has_null(), result_type.clone()),
+                            )])
+                            .into(),
+                        );
                     }
                 }
             }
@@ -1429,6 +1441,12 @@ where
     Some(values)
 }
 
+fn is_checked_for_null(new_assertions: &AssertionMap<Word, AssertionSet>, key: Word) -> bool {
+    new_assertions
+        .get(&key)
+        .is_some_and(|assertions| assertions.iter().flatten().any(|a| *a == Assertion::IsType(TAtomic::Null)))
+}
+
 #[allow(clippy::multiple_unsafe_ops_per_block)]
 #[allow(clippy::semicolon_inside_block)]
 fn get_value_for_key<A>(
@@ -1641,6 +1659,8 @@ where
                                 }
 
                                 new_base_type_candidate.set_possibly_undefined(true, None);
+                            } else if new_base_key_atom == key && is_checked_for_null(new_assertions, key) {
+                                new_base_type_candidate.set_possibly_undefined(true, None);
                             }
                         }
                     } else if let TAtomic::Array(TArray::List(TList { known_elements, .. })) = existing_key_type_part {
@@ -1679,6 +1699,8 @@ where
                                     );
                                 }
 
+                                new_base_type_candidate.set_possibly_undefined(true, None);
+                            } else if new_base_key_atom == key && is_checked_for_null(new_assertions, key) {
                                 new_base_type_candidate.set_possibly_undefined(true, None);
                             }
                         }

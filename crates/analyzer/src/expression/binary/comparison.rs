@@ -378,7 +378,9 @@ where
             }
             BinaryOperator::Identical(_) => {
                 let should_be_specific =
-                    should_use_specific_equality_inference(block_context, binary.lhs, binary.rhs, true);
+                    should_use_specific_equality_inference(block_context, binary.lhs, binary.rhs, true)
+                        && !may_read_missing_item_as_null(binary.lhs, lhs_type, rhs_type)
+                        && !may_read_missing_item_as_null(binary.rhs, rhs_type, lhs_type);
 
                 if !should_be_specific {
                     get_bool()
@@ -402,7 +404,9 @@ where
             }
             BinaryOperator::NotIdentical(_) => {
                 let should_be_specific =
-                    should_use_specific_equality_inference(block_context, binary.lhs, binary.rhs, true);
+                    should_use_specific_equality_inference(block_context, binary.lhs, binary.rhs, true)
+                        && !may_read_missing_item_as_null(binary.lhs, lhs_type, rhs_type)
+                        && !may_read_missing_item_as_null(binary.rhs, rhs_type, lhs_type);
 
                 if !should_be_specific {
                     get_bool()
@@ -589,6 +593,12 @@ fn should_use_specific_equality_inference(
             && !involves_static_variable(lhs, block_context)
             && !involves_static_variable(rhs, block_context)
     }
+}
+
+fn may_read_missing_item_as_null(expression: &Expression<'_>, item_type: &TUnion, other_type: &TUnion) -> bool {
+    item_type.possibly_undefined()
+        && other_type.can_be_null()
+        && matches!(unwrap_expression(expression), Expression::ArrayAccess(_))
 }
 
 /// Checks if an expression involves a static variable.

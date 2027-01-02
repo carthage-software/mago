@@ -555,6 +555,13 @@ where
         }
     }
 
+    if acceptable_types.is_empty()
+        && existing_var_type.possibly_undefined()
+        && key.is_some_and(|key| key.ends_with(b"]"))
+    {
+        return get_null();
+    }
+
     if acceptable_types.is_empty() || !did_remove_type {
         report_impossible(context, existing_var_type, key, span, assertion, !did_remove_type, negated);
     }

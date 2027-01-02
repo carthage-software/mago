@@ -96,6 +96,7 @@ impl Plugin for StdlibPlugin {
         registry.register_function_provider(variable::FloatvalProvider);
         registry.register_function_provider(variable::IntvalProvider);
         registry.register_function_provider(variable::BoolvalProvider);
+        registry.register_function_provider(variable::IsNullProvider);
         registry.register_function_provider(array::RangeProvider);
         registry.register_function_provider(pcre::PregMatchPatternProvider);
 
