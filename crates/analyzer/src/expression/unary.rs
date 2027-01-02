@@ -93,7 +93,11 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
     {
         let is_negation = matches!(self.operator, UnaryPrefixOperator::Not(_));
         let is_reference = matches!(self.operator, UnaryPrefixOperator::Reference(_));
-        let is_variable_reference = is_reference && matches!(self.operand, Expression::Variable(Variable::Direct(_)));
+        let mut root = self.operand;
+        while let Expression::ArrayAccess(access) = root {
+            root = access.array;
+        }
+        let is_variable_reference = is_reference && matches!(root, Expression::Variable(Variable::Direct(_)));
 
         let was_in_negation = block_context.flags.inside_negation();
         let was_in_reference = block_context.flags.inside_reference();
@@ -119,6 +123,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for UnaryPrefix<'arena> {
                 if matches!(self.operand, Expression::ArrayAccess(_)) && referenced_type.possibly_undefined() {
                     referenced_type = referenced_type.as_nullable();
                     referenced_type.set_possibly_undefined(false, None);
+                }
+
+                if let Expression::Variable(Variable::Direct(variable)) = self.operand
+                    && let Some(created_type) = block_context.create_referenced_variable(word(variable.name))
+                {
+                    referenced_type = Rc::unwrap_or_clone(created_type);
                 }
 
                 referenced_type.set_by_reference(true);

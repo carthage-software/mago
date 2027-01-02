@@ -87,11 +87,13 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
         let was_inside_general_use = block_context.flags.inside_general_use();
         let was_inside_unset = block_context.flags.inside_unset();
         let was_inside_reference = block_context.flags.inside_reference();
+        let was_inside_variable_reference = block_context.flags.inside_variable_reference();
 
         block_context.flags.set_inside_isset(false);
         block_context.flags.set_inside_general_use(true);
         block_context.flags.set_inside_unset(false);
         block_context.flags.set_inside_reference(false);
+        block_context.flags.set_inside_variable_reference(false);
 
         let nullsafe_operands = enter_nullsafe_operands(context, block_context, artifacts, self.array, false, || {
             has_effects(Node::Expression(self.index))
@@ -104,6 +106,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
         block_context.flags.set_inside_unset(was_inside_unset);
         block_context.flags.set_inside_general_use(was_inside_general_use);
         block_context.flags.set_inside_reference(was_inside_reference);
+        block_context.flags.set_inside_variable_reference(was_inside_variable_reference);
 
         let index_type =
             artifacts.get_rc_expression_type(&self.index).cloned().unwrap_or_else(|| Rc::new(get_arraykey()));

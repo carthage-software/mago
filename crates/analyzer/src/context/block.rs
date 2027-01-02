@@ -929,6 +929,22 @@ impl<'ctx> BlockContext<'ctx> {
         self.possibly_undefined_variable_ids.remove(&var_atom);
     }
 
+    pub(crate) fn create_referenced_variable(&mut self, variable: Word) -> Option<Rc<TUnion>> {
+        let existing = self.locals.get_mut(&variable)?;
+        if !existing.possibly_undefined_from_try()
+            && !(existing.possibly_undefined() && self.possibly_undefined_variable_ids.contains(&variable))
+        {
+            return None;
+        }
+
+        let mut created = existing.as_ref().clone().as_nullable();
+        created.set_possibly_undefined(false, Some(false));
+        *existing = Rc::new(created);
+        self.possibly_undefined_variable_ids.remove(&variable);
+
+        Some(Rc::clone(existing))
+    }
+
     /// The variables `outer` defines that this block may have unset.
     pub(crate) fn get_newly_possibly_undefined_variables(
         &self,

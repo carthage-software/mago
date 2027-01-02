@@ -184,9 +184,11 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Closure<'arena> {
                 let mut variable_type =
                     block_context.locals.get(&variable_atom).cloned().unwrap_or_else(|| Rc::new(get_mixed()));
 
-                if !is_by_reference
-                    && (variable_type.possibly_undefined() || variable_type.possibly_undefined_from_try())
-                {
+                if is_by_reference {
+                    if let Some(created_type) = block_context.create_referenced_variable(variable_atom) {
+                        variable_type = created_type;
+                    }
+                } else if variable_type.possibly_undefined() || variable_type.possibly_undefined_from_try() {
                     let mut captured = add_union_type(
                         (*variable_type).clone(),
                         &get_null(),
@@ -325,7 +327,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Closure<'arena> {
                     context.codebase,
                     context.settings.combiner_options(),
                 )),
-                None => inner_type,
+                None => Rc::new(Rc::unwrap_or_clone(inner_type).as_nullable()),
             };
 
             if let Some(existing) = &existing_type {
