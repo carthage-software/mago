@@ -5090,6 +5090,7 @@ test_case!(method_exists_to_string_is_stringable);
 test_case!(method_exists_on_an_object_shape);
 test_case!(array_callable_of_a_template_of_class_string);
 test_case!(callable_reaching_a_magic_method);
+test_case!(class_name_as_a_string_narrows_a_class_string);
 test_case!(docblock_return_that_allows_null_may_fall_off_the_end);
 test_case!(array_with_keys_in_either_order);
 test_case!(unset_may_break_a_list);

@@ -1592,13 +1592,8 @@ where
     for atomic in class_name_type.types.iter() {
         if let Some(resolved_class) = get_class_name_from_atomic(assertion_context.codebase, atomic) {
             let object_type = resolved_class.get_object_type(assertion_context.codebase);
-            let names_final_class = resolved_class.is_final
-                || atomic.get_literal_string_value().is_some_and(|name| {
-                    assertion_context.codebase.get_class_like(name).is_some_and(|metadata| {
-                        metadata.original_name.as_bytes() == name
-                            && (metadata.flags.is_final() || metadata.kind.is_enum())
-                    })
-                });
+            let names_final_class =
+                resolved_class.is_final || is_name_of_final_class(assertion_context.codebase, atomic);
 
             assertions.push(if negated {
                 if names_final_class {
@@ -1621,6 +1616,14 @@ where
     let mut if_types = WordMap::default();
     if_types.insert(variable_id, vec![assertions]);
     Some(vec![if_types])
+}
+
+fn is_name_of_final_class(codebase: &CodebaseMetadata, atomic: &TAtomic) -> bool {
+    atomic.get_literal_string_value().is_some_and(|name| {
+        codebase.get_class_like(name).is_some_and(|metadata| {
+            metadata.original_name.as_bytes() == name && (metadata.flags.is_final() || metadata.kind.is_enum())
+        })
+    })
 }
 
 /// Scrapes assertions for comparisons like `get_class($var) === Class::class`,
@@ -1665,7 +1668,8 @@ where
             return None;
         }
         let object_type = resolved.get_object_type(assertion_context.codebase);
-        Some(if resolved.is_final { Assertion::IsType(object_type) } else { Assertion::IsIdentical(object_type) })
+        let names_final_class = resolved.is_final || is_name_of_final_class(assertion_context.codebase, atomic);
+        Some(if names_final_class { Assertion::IsType(object_type) } else { Assertion::IsIdentical(object_type) })
     };
 
     let assertion = match kind {

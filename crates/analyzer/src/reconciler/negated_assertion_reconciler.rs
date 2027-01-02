@@ -591,7 +591,15 @@ where
             }
             TAtomic::Scalar(TScalar::ClassLikeString(_)) => {
                 let existing_classlike_string = existing_atomic_type.get_class_string_value();
-                let assertion_value = assertion_type.get_class_string_value();
+                let assertion_value = assertion_type.get_class_string_value().or_else(|| {
+                    let name = assertion_type.get_literal_string_value()?;
+
+                    context
+                        .codebase
+                        .get_class_like(name)
+                        .map(|class| class.original_name)
+                        .filter(|n| n.as_bytes() == name)
+                });
 
                 match (existing_classlike_string, assertion_value) {
                     (Some(existing_value), Some(assertion_value)) if existing_value == assertion_value => {
