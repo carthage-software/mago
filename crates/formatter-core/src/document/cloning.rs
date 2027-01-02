@@ -33,6 +33,7 @@ where
         Document::LineSuffixBreak => Document::LineSuffixBreak,
         Document::BreakParent => Document::BreakParent,
         Document::DoNotTrim => Document::DoNotTrim,
+        Document::Shared(document) => Document::Shared(document),
 
         Document::Array(docs) => Document::Array(clone_vec_in_arena(arena, docs)),
         Document::Indent(docs) => Document::Indent(clone_vec_in_arena(arena, docs)),

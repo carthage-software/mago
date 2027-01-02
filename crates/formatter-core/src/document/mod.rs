@@ -19,6 +19,7 @@ where
     RangeStart,
     RangeEnd,
     Array(Vec<'arena, Document<'arena, A>, A>),
+    Shared(&'arena Document<'arena, A>),
     /// Increase the level of indentation.
     Indent(Vec<'arena, Document<'arena, A>, A>),
     IndentIfBreak(IndentIfBreak<'arena, A>),
@@ -175,6 +176,7 @@ where
         }
 
         match self {
+            Document::Shared(document) => document.any(predicate),
             Document::Array(docs) | Document::LineSuffix(docs) | Document::Indent(docs) => docs.iter().any(predicate),
             Document::IndentIfBreak(IndentIfBreak { contents, .. }) | Document::Group(Group { contents, .. }) => {
                 contents.iter().any(predicate)

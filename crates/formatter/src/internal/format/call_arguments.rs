@@ -307,6 +307,13 @@ where
         );
     }
 
+    if !should_inline && !is_single_late_breaking_argument && (should_expand_first || should_expand_last) {
+        for argument in &mut formatted_arguments {
+            let document = std::mem::replace(argument, Document::empty());
+            *argument = Document::Shared(f.arena.alloc(document));
+        }
+    }
+
     let get_printed_arguments = |f: &mut FormatterState<'_, 'arena, A>, should_break: bool, skip_index: isize| {
         let (arguments_start, arguments_end) = match skip_index {
             _ if skip_index > 0 => (skip_index as usize, arguments_count),

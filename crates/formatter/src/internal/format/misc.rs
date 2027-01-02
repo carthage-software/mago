@@ -68,6 +68,7 @@ where
         Document::Group(group) => group.contents.iter().map(get_document_width).sum(),
         Document::Indent(docs) => docs.iter().map(get_document_width).sum(),
         Document::Line(_) => 1,
+        Document::Shared(document) => get_document_width(document),
         Document::IfBreak(if_break) => {
             get_document_width(if_break.break_contents).max(get_document_width(if_break.flat_content))
         }

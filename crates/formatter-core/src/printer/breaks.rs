@@ -14,6 +14,7 @@ impl<'arena, A: Arena> Printer<'arena, A> {
                 Document::BreakParent => return true,
                 Document::Group(group) => return Self::propagate_group_breaks(propagated_breaks, group),
                 Document::IfBreak(d) => doc = d.break_contents,
+                Document::Shared(document) => doc = document,
                 Document::Array(arr)
                 | Document::Indent(arr)
                 | Document::Align(Align { contents: arr, .. })
