@@ -115,9 +115,21 @@ fn merge_interface_metadata(
         metadata.permitted_inheritors.get_or_insert_default().extend(inheritors.iter().copied());
     }
 
-    extend_template_parameters(metadata, parent_interface_metadata, codebase);
+    if !is_bound_by_another_parent(metadata, parent_interface_metadata.name, codebase) {
+        extend_template_parameters(metadata, parent_interface_metadata, codebase);
+    }
+
     inherit_methods_from_parent(metadata, parent_interface_metadata, codebase, seeds);
     inherit_properties_from_parent(metadata, parent_interface_metadata);
+}
+
+fn is_bound_by_another_parent(metadata: &ClassLikeMetadata, interface: Word, codebase: &CodebaseMetadata) -> bool {
+    !metadata.template_extended_offsets.contains_key(&interface)
+        && metadata.direct_parent_interfaces.iter().chain(&metadata.direct_parent_class).any(|parent| {
+            codebase
+                .get_class_like_by_word(*parent)
+                .is_some_and(|parent| parent.template_extended_parameters.contains_key(&interface))
+        })
 }
 
 /// Merges class-like data inherited from a parent class or trait.
