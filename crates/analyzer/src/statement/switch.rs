@@ -362,7 +362,11 @@ where
 
         self.block_context.forget_members(self.context, self.forgotten_members);
 
-        self.artifacts.fully_matched_switch_offsets.insert(switch.start_position().offset);
+        if is_exhaustive {
+            self.artifacts.fully_matched_switch_offsets.insert(switch.start_position().offset);
+        } else {
+            self.artifacts.fully_matched_switch_offsets.remove(&switch.start_position().offset);
+        }
         self.block_context.assigned_variable_ids.extend(self.new_assigned_variable_ids);
         self.block_context.flags.set_has_returned(all_options_exit && is_exhaustive);
 
