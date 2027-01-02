@@ -5239,6 +5239,7 @@ test_case!(partial_application_call_records_throws, {
     settings.check_throws = true;
     settings
 });
+test_case!(issue_3284);
 
 #[test]
 #[cfg_attr(miri, ignore)]
