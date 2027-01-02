@@ -25,6 +25,7 @@ use crate::assertion::get_found_property_assertion;
 use crate::assertion::get_isset_array_id;
 use crate::assertion::get_isset_expression_id;
 use crate::assertion::has_null_variable;
+use crate::assertion::has_single_value;
 use crate::assertion::scrape_assertions;
 use crate::context::assertion::AssertionContext;
 use crate::context::scope::var_has_root;
@@ -639,6 +640,21 @@ where
         return if clauses.len() > usize::from(formula_size_threshold) { None } else { Some(clauses) };
     }
 
+    if let Expression::Call(Call::Function(call)) = expression
+        && let Some((needle, values)) = get_written_values_of_strict_search(call, assertion_context, artifacts)
+    {
+        return get_strict_search_formula(
+            conditional_object_id,
+            call,
+            needle,
+            &values,
+            assertion_context,
+            artifacts,
+            algebra_thresholds,
+            formula_size_threshold,
+        );
+    }
+
     let mut formula = get_formula_from_assertions(
         conditional_object_id,
         creating_object_id,
@@ -657,6 +673,83 @@ where
     );
 
     if formula.len() > usize::from(formula_size_threshold) { None } else { Some(formula) }
+}
+
+fn get_written_values_of_strict_search<'ast, 'arena, A>(
+    call: &'ast FunctionCall<'arena>,
+    assertion_context: AssertionContext<'_, '_, A>,
+    artifacts: &AnalysisArtifacts,
+) -> Option<(&'ast Expression<'arena>, Vec<&'ast Expression<'arena>>)>
+where
+    A: Arena,
+{
+    let [Argument::Positional(needle), Argument::Positional(haystack), Argument::Positional(strict)] =
+        call.argument_list.arguments.as_slice()
+    else {
+        return None;
+    };
+
+    let (Expression::Array(Array { elements, .. }) | Expression::LegacyArray(LegacyArray { elements, .. })) =
+        unwrap_expression(haystack.value)
+    else {
+        return None;
+    };
+
+    let needle_type = artifacts.get_expression_type(needle.value)?;
+    let has_known_needle = needle_type.is_single()
+        && (needle_type.is_null() || has_single_value(needle_type.get_single()))
+        && assertion_context.get_expression_id(needle.value).is_none();
+    if !has_known_needle
+        || !artifacts.get_expression_type(strict.value).is_some_and(TUnion::is_true)
+        || !is_builtin_function_call(call, b"in_array", assertion_context.resolved_names, assertion_context.codebase)
+    {
+        return None;
+    }
+
+    let values = elements
+        .iter()
+        .map(|element| match element {
+            ArrayElement::Value(element) => Some(element.value),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+
+    values.iter().any(|value| assertion_context.get_expression_id(value).is_some()).then_some((needle.value, values))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn get_strict_search_formula<A>(
+    conditional_object_id: Span,
+    call: &FunctionCall,
+    needle: &Expression,
+    values: &[&Expression],
+    assertion_context: AssertionContext<'_, '_, A>,
+    artifacts: &AnalysisArtifacts,
+    algebra_thresholds: &AlgebraThresholds,
+    formula_size_threshold: u16,
+) -> Option<Vec<Clause>>
+where
+    A: Arena,
+{
+    let mut clauses: Option<Vec<Clause>> = None;
+    for value in values {
+        let comparison_clauses = get_base_formula(
+            conditional_object_id,
+            value.span(),
+            &Expression::Binary(Binary { lhs: value, operator: BinaryOperator::Identical(call.span()), rhs: needle }),
+            assertion_context,
+            artifacts,
+            algebra_thresholds,
+            formula_size_threshold,
+        )?;
+
+        clauses = Some(match clauses {
+            Some(clauses) => disjoin_clauses(clauses, comparison_clauses, conditional_object_id, algebra_thresholds),
+            None => comparison_clauses,
+        });
+    }
+
+    clauses.filter(|clauses| clauses.len() <= usize::from(formula_size_threshold))
 }
 
 fn add_access_condition_clauses<A>(

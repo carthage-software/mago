@@ -5135,6 +5135,7 @@ test_case!(bitwise_not_of_an_unsupported_type);
 test_case!(numeric_string_keys_become_ints_where_they_can);
 test_case!(callable_array_with_several_receivers);
 test_case!(offset_of_an_object_without_offsets);
+test_case!(strict_search_in_a_written_list);
 test_case!(callable_names_an_instance_method_before_php_8, {
     let mut settings = default_test_settings();
     settings.version = mago_php_version::PHPVersion::PHP74;

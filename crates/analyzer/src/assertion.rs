@@ -3548,7 +3548,7 @@ where
     if if_types.is_empty() { vec![] } else { vec![if_types] }
 }
 
-fn has_single_value(atomic: &TAtomic) -> bool {
+pub(crate) fn has_single_value(atomic: &TAtomic) -> bool {
     if atomic.is_literal()
         || atomic.is_literal_class_string()
         || matches!(atomic, TAtomic::Object(TObject::Enum(enumeration)) if enumeration.case.is_some())
