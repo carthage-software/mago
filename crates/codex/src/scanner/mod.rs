@@ -106,6 +106,8 @@ mod property;
 mod ttype;
 mod version_claim;
 
+pub(crate) use self::ttype::merge_return_type_with_native;
+
 /// Scans a parsed PHP program into a [`CodebaseMetadata`] snapshot, gating
 /// each `Mago\AvailableSince` / `Mago\AvailableUntil` symbol against the
 /// configured PHP version on the way in.

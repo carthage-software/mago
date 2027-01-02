@@ -536,7 +536,7 @@ pub fn validate_method_signature_compatibility(
             );
 
             if !is_compatible
-                && (child_return.from_docblock
+                && ((child_return.from_docblock && !child_return.inferred)
                     || !union_comparator::can_be_identical(
                         codebase,
                         &expanded_child_return_type,

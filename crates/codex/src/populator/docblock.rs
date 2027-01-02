@@ -20,6 +20,7 @@ use crate::metadata::function_like::FunctionLikeMetadata;
 use crate::metadata::parameter::FunctionLikeParameterMetadata;
 use crate::metadata::ttype::TypeMetadata;
 use crate::misc::GenericParent;
+use crate::scanner::merge_return_type_with_native;
 use crate::ttype::TType;
 use crate::ttype::TypeRef;
 use crate::ttype::atomic::TAtomic;
@@ -1131,8 +1132,9 @@ fn resolve_method_inheritance(
 
     let narrowed_return =
         if should_inherit_return && let Some((type_union, span, from_docblock)) = substituted_return_type {
-            let child_native_return =
-                codebase.function_likes.get(&child_method_id).and_then(|m| m.return_type_declaration_metadata.as_ref());
+            let child_method = codebase.function_likes.get(&child_method_id);
+            let child_native_return = child_method.and_then(|m| m.return_type_declaration_metadata.as_ref());
+            let child_native_return_is_user_defined = child_method.is_some_and(|m| m.flags.is_user_defined());
 
             let narrowed_type = if let Some(child_native_return) = child_native_return {
                 let child_is_more_specific = union_comparator::is_return_type_contained_by(
@@ -1177,7 +1179,12 @@ fn resolve_method_inheritance(
                 type_union
             };
 
-            Some(TypeMetadata { type_union: narrowed_type, span, from_docblock, inferred: true })
+            let return_type = TypeMetadata { type_union: narrowed_type, span, from_docblock, inferred: true };
+            Some(if child_native_return_is_user_defined {
+                merge_return_type_with_native(return_type, child_native_return)
+            } else {
+                return_type
+            })
         } else {
             None
         };

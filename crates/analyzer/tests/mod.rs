@@ -5100,6 +5100,7 @@ test_case!(frames_of_a_trace);
 test_case!(preg_callback_follows_the_flags);
 test_case!(preg_match_always_gives_the_whole_match);
 test_case!(left_out_parameter_decides_a_closure_type);
+test_case!(native_type_of_an_override_adds_to_the_inherited_type);
 test_case!(array_with_keys_in_either_order);
 test_case!(unset_may_break_a_list);
 test_case!(null_check_of_an_item_that_may_be_missing, {
