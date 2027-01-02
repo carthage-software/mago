@@ -249,6 +249,22 @@ fn subtract_complex_type<A>(
                 let existing_classlike_name = existing_named_object.get_name();
                 let assertion_classlike_name = assertion_named_object.get_name();
 
+                if existing_classlike_name.as_bytes() == b"Throwable"
+                    && matches!(assertion_classlike_name.as_bytes(), b"Exception" | b"Error")
+                {
+                    handle_negated_class(
+                        context,
+                        &WordSet::from_iter([word("Exception"), word("Error")]),
+                        &existing_atomic,
+                        assertion_classlike_name,
+                        &mut acceptable_types,
+                    );
+
+                    *can_be_disjunct = true;
+
+                    continue;
+                }
+
                 if let Some(class_like_metadata) = context.codebase.get_class_like(existing_classlike_name.as_bytes()) {
                     // handle __Sealed classes, negating where possible
                     if let Some(child_classlikes) = class_like_metadata.child_class_likes.as_ref()
