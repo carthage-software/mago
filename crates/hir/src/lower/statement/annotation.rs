@@ -61,6 +61,9 @@ where
             let Element::Tag(tag) = element else { continue };
             let tag = *tag;
             let TagValue::Var(value) = &tag.value else { continue };
+            if !value.path.is_empty() {
+                continue;
+            }
 
             match value.variable {
                 Some(variable) => {

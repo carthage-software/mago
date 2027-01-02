@@ -537,6 +537,22 @@ where
         }
     }
 
+    if matches!(target_expression, Expression::Access(_) | Expression::ArrayAccess(_))
+        && let Some(target_expression_id) = target_expression_id
+        && let Some(docblock_type) = get_documented_type(
+            context,
+            block_context,
+            artifacts,
+            target_expression_id,
+            target_expression.span(),
+            source_expression,
+            &source_type,
+            false,
+        )
+    {
+        source_type = docblock_type;
+    }
+
     if let Some(source_expression) = source_expression {
         if source_expression.is_reference() != source_type.by_reference() {
             Rc::make_mut(&mut source_type).set_by_reference(source_expression.is_reference());
@@ -658,6 +674,42 @@ where
     }
 
     Ok(true)
+}
+
+fn get_documented_type<'ctx, 'arena, A>(
+    context: &mut Context<'ctx, 'arena, A>,
+    block_context: &BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+    target_id: Word,
+    target_span: Span,
+    source_expression: Option<&Expression<'arena>>,
+    assigned_type: &TUnion,
+    allow_unnamed: bool,
+) -> Option<Rc<TUnion>>
+where
+    A: Arena,
+{
+    let (mut docblock_type, docblock_type_span) =
+        get_type_from_var_docblock(context, block_context, artifacts, Some(target_id.as_bytes()), allow_unnamed)?;
+
+    if union_comparator::is_contained(context.codebase, assigned_type, &docblock_type)
+        || source_expression
+            .is_none_or(|source| infer_for_expected_type(context, artifacts, source, &docblock_type).is_none())
+    {
+        check_docblock_type_incompatibility(
+            context,
+            Some(target_id.as_bytes()),
+            target_span,
+            assigned_type,
+            &docblock_type,
+            docblock_type_span,
+            source_expression,
+        );
+    }
+
+    docblock_type.set_from_docblock(true);
+
+    Some(Rc::new(docblock_type))
 }
 
 fn forget_unproven_items<'ctx, A>(
@@ -1147,27 +1199,17 @@ pub fn analyze_assignment_to_variable<'ctx, 'arena, A>(
     }
 
     let mut from_docblock = false;
-    if let Some((variable_type, variable_type_span)) =
-        get_type_from_var_docblock(context, block_context, artifacts, Some(variable_id.as_bytes()), !destructuring)
-    {
-        if union_comparator::is_contained(context.codebase, &assigned_type, &variable_type)
-            || source_expression
-                .is_none_or(|source| infer_for_expected_type(context, artifacts, source, &variable_type).is_none())
-        {
-            check_docblock_type_incompatibility(
-                context,
-                Some(variable_id.as_bytes()),
-                variable_span,
-                &assigned_type,
-                &variable_type,
-                variable_type_span,
-                source_expression,
-            );
-        }
-
-        let mut variable_type = variable_type;
-        variable_type.set_from_docblock(true);
-        assigned_type = Rc::new(variable_type);
+    if let Some(docblock_type) = get_documented_type(
+        context,
+        block_context,
+        artifacts,
+        variable_id,
+        variable_span,
+        source_expression,
+        &assigned_type,
+        !destructuring,
+    ) {
+        assigned_type = docblock_type;
         from_docblock = true;
     }
 

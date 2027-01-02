@@ -26,7 +26,7 @@ where
             let TagValue::Var(value) = &tag.value else { continue };
 
             let matches_parameter = match &value.variable {
-                Some(variable) => variable.value == parameter_name,
+                Some(variable) => value.path.is_empty() && variable.value == parameter_name,
                 None => true,
             };
 

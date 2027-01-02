@@ -600,7 +600,7 @@ pub(crate) fn get_array_key_id(key: ArrayKey) -> Word {
     }
 }
 
-fn quote_key(value: &[u8]) -> Word {
+pub(crate) fn quote_key(value: &[u8]) -> Word {
     let mut id = Vec::with_capacity(value.len() + 2);
     id.push(b'\'');
     for &byte in value {

@@ -18,20 +18,27 @@ use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::union::populate_union_type;
 use mago_phpdoc_syntax::cst::Element;
 use mago_phpdoc_syntax::cst::TagValue;
+use mago_phpdoc_syntax::cst::VarTagValue;
+use mago_phpdoc_syntax::cst::VariablePathSegment;
+use mago_phpdoc_syntax::cst::r#type::Type;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::comments::docblock::PrecedingDocblocks;
 use mago_syntax::cst::Expression;
+use mago_syntax_core::utils::parse_literal_string_in;
 use mago_word::Word;
+use mago_word::concat_word;
 use mago_word::word;
 
 use crate::artifacts::AnalysisArtifacts;
 use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
+use crate::context::block::find_accessor_separator;
 use crate::invocation::arguments::holds_closure;
+use crate::utils::expression::quote_key;
 use crate::utils::template::check_template_arguments;
 use mago_bytes::BytesDisplay;
 
@@ -233,7 +240,7 @@ where
                 return None;
             };
 
-            let variable_name = var_tag.variable.as_ref().map(|v| mago_word::word(v.value));
+            let variable_name = get_named_variable_id(context.arena, var_tag);
 
             // An inline `@var` has no parameter scope of its own, but it may copy the
             // type of an enclosing function parameter (`/** @var $x */ $y = ...`).
@@ -436,9 +443,40 @@ pub fn insert_variable_from_docblock<'ctx, A>(
 
         block_context.remove_descendants(context, variable_name, &previous_type, Some(&variable_type));
         block_context.locals.insert(variable_name, Rc::new(variable_type));
-    } else if block_context.scope.get_function_like().is_none() || variable_name.as_bytes() == b"$this" {
+    } else if block_context.scope.get_function_like().is_none()
+        || variable_name.as_bytes() == b"$this"
+        || find_accessor_separator(variable_name.as_bytes()).is_some_and(|separator| {
+            let root = &variable_name.as_bytes()[..separator];
+            block_context.locals.contains_key(&word(root.strip_suffix(b"?").unwrap_or(root)))
+        })
+    {
         block_context.locals.insert(variable_name, Rc::new(variable_type));
     }
+}
+
+fn get_named_variable_id<A>(arena: &A, var_tag: &VarTagValue<'_>) -> Option<Word>
+where
+    A: Arena,
+{
+    let variable = word(var_tag.variable?.value);
+
+    Some(var_tag.path.iter().fold(variable, |id, segment| match segment {
+        VariablePathSegment::Property { question_mark, property, .. } => {
+            concat_word!(id, if question_mark.is_some() { "?->" } else { "->" }, property.value)
+        }
+        VariablePathSegment::Method { question_mark, method, .. } => {
+            concat_word!(id, if question_mark.is_some() { "?->" } else { "->" }, method.value, "()")
+        }
+        VariablePathSegment::Index { index: Type::LiteralString(key), .. } => {
+            concat_word!(
+                id,
+                "[",
+                quote_key(parse_literal_string_in(arena, key.raw, None, true).unwrap_or(key.value)),
+                "]"
+            )
+        }
+        VariablePathSegment::Index { index, .. } => concat_word!(id, "[", index.to_string(), "]"),
+    }))
 }
 
 pub(crate) fn leaves_out_native_kind(docblock_type: &TUnion, native_type: &TUnion) -> bool {

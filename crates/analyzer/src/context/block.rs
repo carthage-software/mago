@@ -207,7 +207,7 @@ impl ReferenceConstraint {
 ///
 /// A single linear scan with very favorable branch prediction.
 #[inline]
-fn find_accessor_separator(bytes: &[u8]) -> Option<usize> {
+pub(crate) fn find_accessor_separator(bytes: &[u8]) -> Option<usize> {
     let mut i = 0;
     let len = bytes.len();
     while i < len {

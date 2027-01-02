@@ -68,8 +68,9 @@ where
         } else {
             None
         };
+        let path = if variable.is_some() { self.parse_variable_path()? } else { &[] };
         let description = self.parse_optional_description(variable.is_none())?;
 
-        Ok(TagValue::Var(VarTagValue { r#type, variable, description }))
+        Ok(TagValue::Var(VarTagValue { r#type, variable, path, description }))
     }
 }

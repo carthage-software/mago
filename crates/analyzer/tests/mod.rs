@@ -5218,6 +5218,7 @@ test_case!(clone_of_an_object_of_a_missing_class);
 test_case!(property_of_a_missing_class);
 test_case!(missing_class_compared_by_name);
 test_case!(docblock_syntax_error_before_an_assignment);
+test_case!(var_tag_names_a_property_or_item);
 test_case!(null_check_of_an_item_that_may_be_missing, {
     let mut s = crate::framework::default_test_settings();
     s.allow_possibly_undefined_array_keys = true;

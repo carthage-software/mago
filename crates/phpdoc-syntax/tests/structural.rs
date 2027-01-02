@@ -873,3 +873,39 @@ fn reports_type_arguments_that_a_type_does_not_accept() {
         assert_eq!(document.errors.first().map(|error| text(error.span())), unused);
     }
 }
+
+#[test]
+fn parses_the_path_after_the_variable_of_a_var_tag() {
+    let arena = LocalArena::new();
+    for (source, path, description) in [
+        ("$box", &[][..], None),
+        ("$box->value", &["->value"], None),
+        ("$box?->value", &["?->value"], None),
+        ("$box->value the value", &["->value"], Some("the value")),
+        ("$box->value, the value", &["->value"], Some(", the value")),
+        ("$box->next->value", &["->next", "->value"], None),
+        ("$box->text()", &["->text()"], None),
+        ("$box->text()->value", &["->text()", "->value"], None),
+        ("$box->value(text)", &["->value"], Some("(text)")),
+        ("$row['key']", &["['key']"], None),
+        ("$row[\"key\"][0][$i]", &["[\"key\"]", "[0]", "[$i]"], None),
+        ("$this->rows[0]['key']", &["->rows", "[0]", "['key']"], None),
+        ("$box -> text", &[], Some("-> text")),
+        ("$box [text]", &[], Some("[text]")),
+        ("$box['key' text]", &[], Some("['key' text]")),
+        ("$box[text]", &[], Some("[text]")),
+        ("$box[]", &[], Some("[]")),
+        ("$box(text)", &[], Some("(text)")),
+        ("$box->", &[], Some("->")),
+    ] {
+        let comment = format!("/** @var string {source} */");
+        let document = parse(&arena, arena.alloc_slice_copy(comment.as_bytes()));
+        let TagValue::Var(var) = &first_tag(&document).value else { panic!("expected var for `{source}`") };
+        let text = |span: Span| &comment[span.start.offset as usize..span.end.offset as usize];
+
+        assert!(document.errors.is_empty(), "{source}");
+        assert_eq!(var.path.iter().map(|segment| text(segment.span())).collect::<Vec<_>>(), path, "{source}");
+        assert_eq!(var.description.as_ref().map(|description| text(description.span())), description, "{source}");
+        assert_eq!(text(var.span()), format!("string {source}"));
+    }
+}

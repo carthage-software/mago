@@ -189,7 +189,11 @@ where
                 TagValue::Var(value) => var.push(VariableAnnotation {
                     span: tag.span(),
                     type_annotation: self.lower_type_annotation(value.r#type),
-                    variable: value.variable.as_ref().map(|variable| self.phpdoc_variable(variable)),
+                    variable: value
+                        .variable
+                        .as_ref()
+                        .filter(|_| value.path.is_empty())
+                        .map(|variable| self.phpdoc_variable(variable)),
                     errors: &[],
                 }),
                 TagValue::Param(value) => {

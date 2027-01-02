@@ -1028,7 +1028,8 @@ fn scan_parameter_docblocks<A>(
         let parameter_name = parameter_metadata.get_name().0;
         let Some(var_type) = find_most_trusted_tag(&document, |tag| match &tag.value {
             TagValue::Var(var)
-                if var.variable.as_ref().is_none_or(|variable| variable.value == parameter_name.as_bytes()) =>
+                if var.path.is_empty()
+                    && var.variable.as_ref().is_none_or(|variable| variable.value == parameter_name.as_bytes()) =>
             {
                 Some(var.r#type)
             }

@@ -4,6 +4,7 @@ use mago_span::Span;
 use crate::cst::text::Text;
 use crate::cst::r#type::Type;
 use crate::cst::variable::Variable;
+use crate::cst::variable::VariablePathSegment;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -24,6 +25,7 @@ pub struct ThrowsTagValue<'arena> {
 pub struct VarTagValue<'arena> {
     pub r#type: &'arena Type<'arena>,
     pub variable: Option<Variable<'arena>>,
+    pub path: &'arena [VariablePathSegment<'arena>],
     pub description: Option<Text<'arena>>,
 }
 
@@ -72,6 +74,7 @@ impl HasSpan for VarTagValue<'_> {
             .description
             .as_ref()
             .map(HasSpan::span)
+            .or_else(|| self.path.last().map(HasSpan::span))
             .or_else(|| self.variable.as_ref().map(HasSpan::span))
             .unwrap_or_else(|| self.r#type.span());
 
