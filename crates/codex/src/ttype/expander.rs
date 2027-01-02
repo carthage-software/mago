@@ -582,6 +582,24 @@ fn resolve_array_key(key: ArrayKey, codebase: &CodebaseMetadata, options: &TypeE
         return key;
     };
 
+    if constant_name.as_bytes().eq_ignore_ascii_case(b"class") {
+        let mut class_strings = Vec::new();
+        expand_member_reference(
+            class_like_name,
+            &TReferenceMemberSelector::Identifier(constant_name),
+            codebase,
+            options,
+            &mut class_strings,
+        );
+
+        return match class_strings.as_slice() {
+            [TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Literal { value }))] => {
+                ArrayKey::String(*value)
+            }
+            _ => key,
+        };
+    }
+
     // Resolve self/static/this/parent to the actual class name
     let resolved_class_name = {
         let name_lc = class_like_name.to_ascii_lowercase();
@@ -670,6 +688,18 @@ fn expand_member_reference(
             return;
         };
 
+        if !is_exact
+            && !static_class.flags.is_final()
+            && matches!(member_selector, TReferenceMemberSelector::Identifier(name) if name.as_bytes().eq_ignore_ascii_case(b"class"))
+        {
+            let mut class_string = TAtomic::Scalar(TScalar::class_string_of_type(TAtomic::Object(TObject::Named(
+                TNamedObject::new_static(static_class.original_name),
+            ))));
+            expand_atomic(&mut class_string, codebase, options, &mut false, new_return_type_parts);
+            new_return_type_parts.push(class_string);
+            return;
+        }
+
         expand_member_reference(static_class.name, member_selector, codebase, options, new_return_type_parts);
         if !is_exact
             && !static_class.flags.is_final()
@@ -697,7 +727,29 @@ fn expand_member_reference(
     if let TReferenceMemberSelector::Identifier(member_name) = member_selector
         && member_name.as_bytes().eq_ignore_ascii_case(b"class")
     {
-        new_return_type_parts.push(TAtomic::Scalar(TScalar::literal_class_string(class_like_name)));
+        let class_like = codebase.get_class_like_by_name(class_like_name);
+        let trait_user = options
+            .self_class
+            .filter(|self_class| codebase.class_uses_trait(self_class.as_bytes(), class_like_name.as_bytes()))
+            .and_then(|self_class| codebase.get_class_like_by_name(self_class));
+
+        let class_string = match class_like {
+            Some(class_like) if class_like.kind.is_trait() => match trait_user {
+                Some(trait_user) => TScalar::literal_class_string(trait_user.original_name),
+                None => TScalar::class_string_of_type(TAtomic::Object(TObject::Named(TNamedObject::new(
+                    class_like.original_name,
+                )))),
+            },
+            Some(class_like)
+                if class_like.original_name.as_bytes().eq_ignore_ascii_case(class_like_name.as_bytes()) =>
+            {
+                TScalar::literal_class_string(class_like.original_name)
+            }
+            None if class_like_name.as_bytes().eq_ignore_ascii_case(b"parent") => TScalar::class_string(),
+            _ => TScalar::literal_class_string(class_like_name),
+        };
+
+        new_return_type_parts.push(TAtomic::Scalar(class_string));
         return;
     }
 
