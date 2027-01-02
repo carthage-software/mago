@@ -287,7 +287,15 @@ fn analyze_string_concat_operand<'arena, A>(
                 }
             }
             TAtomic::Object(object) => {
-                let Some(class_like_name) = object.get_name() else {
+                let stringable_part =
+                    operand_atomic_type.get_intersection_types().into_iter().flatten().find_map(|part| {
+                        match part {
+                            TAtomic::Object(object) => object.get_name(),
+                            _ => None,
+                        }
+                        .filter(|name| context.codebase.method_exists(name.as_bytes(), b"__toString"))
+                    });
+                let Some(class_like_name) = stringable_part.or(object.get_name()) else {
                     if pending_invalid.is_none() {
                         pending_invalid = Some(
                             Issue::error(format!(

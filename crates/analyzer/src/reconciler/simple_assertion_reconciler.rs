@@ -2732,8 +2732,18 @@ fn reconcile_has_method<A>(
 where
     A: Arena,
 {
+    let with_method = TAtomic::Object(
+        if method_name.as_bytes().eq_ignore_ascii_case(b"__toString")
+            && context.codebase.interface_exists(b"Stringable")
+        {
+            TObject::Named(TNamedObject::new(word("Stringable")))
+        } else {
+            TObject::new_has_method(method_name)
+        },
+    );
+
     if existing_var_type.is_mixed() {
-        return wrap_atomic(TAtomic::Object(TObject::new_has_method(method_name)));
+        return wrap_atomic(with_method);
     }
 
     let mut acceptable_types = Vec::new();
@@ -2741,8 +2751,14 @@ where
 
     for atomic in existing_var_type.types.as_ref() {
         match atomic {
-            TAtomic::Object(TObject::Any | TObject::WithProperties(_)) => {
-                acceptable_types.push(TAtomic::Object(TObject::new_has_method(method_name)));
+            TAtomic::Object(TObject::Any) | TAtomic::Mixed(_) => {
+                acceptable_types.push(with_method.clone());
+                did_remove_type = true;
+            }
+            TAtomic::Object(TObject::WithProperties(_)) => {
+                let mut object = with_method.clone();
+                object.add_intersection_type(atomic.clone());
+                acceptable_types.push(object);
                 did_remove_type = true;
             }
             TAtomic::Object(TObject::Named(named_object)) => {
@@ -2756,7 +2772,7 @@ where
                     did_remove_type = true;
                 } else {
                     let mut new_named = named_object.clone();
-                    new_named.add_intersection_type(TAtomic::Object(TObject::new_has_method(method_name)));
+                    new_named.add_intersection_type(with_method.clone());
                     acceptable_types.push(TAtomic::Object(TObject::Named(new_named)));
                     did_remove_type = true;
                 }
@@ -2766,12 +2782,12 @@ where
             }
             TAtomic::Object(TObject::HasMethod(has_method)) => {
                 let mut new_has_method = has_method.clone();
-                new_has_method.add_intersection_type(TAtomic::Object(TObject::new_has_method(method_name)));
+                new_has_method.add_intersection_type(with_method.clone());
                 acceptable_types.push(TAtomic::Object(TObject::HasMethod(new_has_method)));
             }
             TAtomic::Object(TObject::HasProperty(has_property)) => {
                 let mut new_has_property = has_property.clone();
-                new_has_property.add_intersection_type(TAtomic::Object(TObject::new_has_method(method_name)));
+                new_has_property.add_intersection_type(with_method.clone());
                 acceptable_types.push(TAtomic::Object(TObject::HasProperty(new_has_property)));
             }
             TAtomic::GenericParameter(generic_parameter) => {
@@ -2794,10 +2810,6 @@ where
             }
             TAtomic::Variable { .. } => {
                 acceptable_types.push(atomic.clone());
-                did_remove_type = true;
-            }
-            TAtomic::Mixed(_) => {
-                acceptable_types.push(TAtomic::Object(TObject::new_has_method(method_name)));
                 did_remove_type = true;
             }
             _ => {
