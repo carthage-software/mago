@@ -4,6 +4,7 @@ use std::str::from_utf8;
 use std::sync::Arc;
 
 use mago_word::Word;
+use mago_word::ascii_lowercase_word;
 use mago_word::concat_word;
 use mago_word::word;
 
@@ -412,8 +413,14 @@ pub fn is_contained_by(
     }
 
     if matches!(container_type_part, TAtomic::Object(TObject::Any))
-        && (matches!(input_type_part, TAtomic::Object(_))
+        && (matches!(input_type_part, TAtomic::Object(_) | TAtomic::Reference(TReference::Symbol { .. }))
             || matches!(input_type_part, TAtomic::Callable(callable) if callable.is_closure()))
+    {
+        return true;
+    }
+
+    if let TAtomic::Reference(TReference::Symbol { name: missing_class, .. }) = container_type_part
+        && is_object_of_missing_class(codebase, input_type_part, *missing_class)
     {
         return true;
     }
@@ -696,6 +703,19 @@ pub fn is_contained_by(
     }
 
     false
+}
+
+fn is_object_of_missing_class(codebase: &CodebaseMetadata, atomic: &TAtomic, missing_class: Word) -> bool {
+    let (TAtomic::Reference(TReference::Symbol { name, .. })
+    | TAtomic::Object(TObject::Named(TNamedObject { name, .. }) | TObject::Enum(TEnum { name, .. }))) = atomic
+    else {
+        return false;
+    };
+
+    name.as_bytes().eq_ignore_ascii_case(missing_class.as_bytes())
+        || codebase.get_class_like_by_name(*name).is_some_and(|metadata| {
+            metadata.invalid_dependencies.contains(&ascii_lowercase_word(missing_class.as_bytes()))
+        })
 }
 
 fn is_forwarded_template_parameter(
