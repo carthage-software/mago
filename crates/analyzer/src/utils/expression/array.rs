@@ -152,19 +152,25 @@ fn may_have_offsets(atomic: &TAtomic) -> bool {
 }
 
 pub(crate) fn with_float_keys_as_ints(index_type: &TUnion) -> Cow<'_, TUnion> {
-    if !index_type.types.iter().any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Float(_)))) {
+    if !index_type.types.iter().any(|atomic| matches!(atomic, TAtomic::Scalar(TScalar::Float(_) | TScalar::Numeric))) {
         return Cow::Borrowed(index_type);
     }
 
-    let mut atomics: Vec<TAtomic> = Vec::with_capacity(index_type.types.len());
-    for atomic in index_type.types.iter() {
-        let atomic = match atomic {
-            TAtomic::Scalar(TScalar::Float(float)) => TAtomic::Scalar(TScalar::Integer(float.to_int())),
-            _ => atomic.clone(),
-        };
-
+    let mut atomics: Vec<TAtomic> = Vec::with_capacity(index_type.types.len() + 1);
+    let mut push = |atomic: TAtomic| {
         if !atomics.contains(&atomic) {
             atomics.push(atomic);
+        }
+    };
+
+    for atomic in index_type.types.iter() {
+        match atomic {
+            TAtomic::Scalar(TScalar::Float(float)) => push(TAtomic::Scalar(TScalar::Integer(float.to_int()))),
+            TAtomic::Scalar(TScalar::Numeric) => {
+                push(TAtomic::Scalar(TScalar::int()));
+                push(TAtomic::Scalar(TScalar::numeric_string()));
+            }
+            _ => push(atomic.clone()),
         }
     }
 

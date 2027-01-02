@@ -5155,6 +5155,7 @@ test_case!(integer_string_as_a_string_offset);
 test_case!(numeric_string_keys_in_the_rest_of_a_shape);
 test_case!(written_character_keeps_the_case_of_a_string);
 test_case!(property_named_by_a_literal);
+test_case!(numeric_as_an_array_key);
 test_case!(callable_names_an_instance_method_before_php_8, {
     let mut settings = default_test_settings();
     settings.version = mago_php_version::PHPVersion::PHP74;
