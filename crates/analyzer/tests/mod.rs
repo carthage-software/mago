@@ -5177,6 +5177,7 @@ test_case!(static_variable_declared_in_a_try);
 test_case!(include_and_eval_define_unknown_variables);
 test_case!(array_map_passes_null_for_a_shorter_array);
 test_case!(generic_callback_takes_the_values_of_each_parameter);
+test_case!(array_map_types_each_item_by_what_its_callback_is_given);
 test_case!(callable_names_an_instance_method_before_php_8, {
     let mut settings = default_test_settings();
     settings.version = mago_php_version::PHPVersion::PHP74;

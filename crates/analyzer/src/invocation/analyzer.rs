@@ -2772,6 +2772,9 @@ fn pad_array_map_callback_type(
             let values = signature.get_parameters_mut().iter_mut().map(TCallableParameter::get_type_signature_mut);
 
             pad_values_of_shorter_arrays(&arrays, values, certain_only);
+            if certain_only && let Some(return_type) = signature.get_return_type_mut() {
+                *return_type = get_mixed();
+            }
         }
     }
 }
