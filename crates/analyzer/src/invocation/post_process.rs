@@ -2054,10 +2054,23 @@ where
     let mut has_non_redundant_assertion = false;
     let inexact_templates = get_templates_bound_to_an_inexact_class(context, block_context, artifacts, invocation);
 
-    for (parameter_id, variable_assertions) in assertions {
-        let (assertion_expression, mut assertion_variable) =
-            resolve_argument_or_special_target(context, block_context, invocation, *parameter_id, this_variable);
+    let is_built_in = invocation.target.get_function_like_metadata().is_some_and(|target| target.flags.is_built_in());
+    let targets = assertions
+        .iter()
+        .flat_map(|(parameter_id, variable_assertions)| {
+            std::iter::once(resolve_argument_or_special_target(
+                context,
+                block_context,
+                invocation,
+                *parameter_id,
+                this_variable,
+            ))
+            .chain(get_other_variadic_arguments(context, block_context, invocation, *parameter_id))
+            .map(move |target| (parameter_id, variable_assertions, target))
+        })
+        .collect::<Vec<_>>();
 
+    for (parameter_id, variable_assertions, (assertion_expression, mut assertion_variable)) in targets {
         if matches!(assertion_expression, Some(Expression::Call(_)))
             && let [assertion] = variable_assertions.as_slice()
             && is_truthiness_assertion(assertion)
@@ -2180,6 +2193,7 @@ where
 
                         if !any_possible
                             && let Some(asserted_type) = &asserted_type
+                            && (is_built_in || !(asserted_type.is_int() && resolved_assertion_type.is_float()))
                             && ([false, true].into_iter().any(|inside_assertion| {
                                 can_expression_types_be_identical(
                                     context.codebase,
@@ -2941,7 +2955,8 @@ where
     };
 
     // b. If not found by name, look for a positional argument at the correct offset.
-    let find_by_position = || arguments.get_argument(offset).filter(|argument| argument.is_positional());
+    let find_by_position =
+        || arguments.get_argument(offset).filter(|argument| argument.is_positional() && !argument.is_unpacked());
 
     let argument = find_by_name().or_else(find_by_position);
 
@@ -2956,7 +2971,18 @@ where
     };
 
     // If an argument was found, resolve its expression ID.
-    let argument_id = get_block_expression_id(argument_expression, context, block_context).or_else(|| {
+    (Some(argument_expression), get_argument_id(context, block_context, argument_expression))
+}
+
+fn get_argument_id<'arena, A>(
+    context: &Context<'_, 'arena, A>,
+    block_context: &BlockContext<'_>,
+    argument_expression: &Expression<'arena>,
+) -> Option<Word>
+where
+    A: Arena,
+{
+    get_block_expression_id(argument_expression, context, block_context).or_else(|| {
         let Expression::Binary(binary) = unwrap_expression(argument_expression) else {
             return None;
         };
@@ -2964,9 +2990,32 @@ where
         is_coalesced_with_null(argument_expression)
             .then(|| get_block_expression_id(binary.lhs, context, block_context))
             .flatten()
-    });
+    })
+}
 
-    (Some(argument_expression), argument_id)
+fn get_other_variadic_arguments<'ctx, 'ast, 'arena, A>(
+    context: &Context<'ctx, 'arena, A>,
+    block_context: &BlockContext<'ctx>,
+    invocation: &Invocation<'ctx, 'ast, 'arena>,
+    parameter_name: Word,
+) -> Vec<(Option<&'ast Expression<'arena>>, Option<Word>)>
+where
+    A: Arena,
+{
+    let Some(offset) = invocation.target.iter_parameters().position(|parameter| {
+        parameter.is_variadic() && parameter.get_name().is_some_and(|name| name.0 == parameter_name)
+    }) else {
+        return Vec::new();
+    };
+
+    invocation
+        .arguments_source
+        .iter_arguments()
+        .skip(offset + 1)
+        .filter(|argument| argument.is_positional() && !argument.is_unpacked())
+        .filter_map(|argument| argument.value())
+        .map(|argument| (Some(argument), get_argument_id(context, block_context, argument)))
+        .collect()
 }
 
 /// Whether the expression is `$x ?? null`, which reads `$x` when it is set and null when it is not.
