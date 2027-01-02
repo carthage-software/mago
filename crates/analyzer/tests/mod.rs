@@ -5035,6 +5035,7 @@ test_case!(raw_parent_interface_keeps_the_bound_template);
 test_case!(class_template_in_a_property_hook_docblock);
 test_case!(write_through_a_dynamic_variable_name);
 test_case!(write_through_a_dynamic_property_name);
+test_case!(callable_return_keeps_its_ignored_null);
 test_case!(preg_match_is_pure, {
     let mut settings = crate::framework::default_test_settings();
     settings.allow_side_effects_in_conditions = false;

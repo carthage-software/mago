@@ -213,13 +213,16 @@ pub(crate) fn is_contained_by(
         Cow::Owned(inferred_type_replacer::replace(input_return_type, &own_bounds, codebase))
     };
 
-    union_comparator::is_return_type_contained_by(
-        codebase,
-        &input_return_type,
-        container_return_type,
-        input_return_type.ignore_falsable_issues(),
-        atomic_comparison_result,
-    )
+    (input_return_type.is_void() && container_return_type.accepts_null())
+        || union_comparator::is_contained_by(
+            codebase,
+            &input_return_type,
+            container_return_type,
+            input_return_type.ignore_nullable_issues(),
+            input_return_type.ignore_falsable_issues(),
+            false,
+            atomic_comparison_result,
+        )
 }
 
 fn bind_own_templates(
