@@ -5040,6 +5040,7 @@ test_case!(static_in_an_inherited_template_argument);
 test_case!(callable_with_a_conditional_return);
 test_case!(template_named_only_by_a_condition);
 test_case!(conditional_on_a_string_that_names_no_known_class);
+test_case!(write_to_a_value_with_an_ignored_null);
 test_case!(unset_int_key_of_string_keyed_array);
 test_case!(preg_match_is_pure, {
     let mut settings = crate::framework::default_test_settings();

@@ -771,6 +771,12 @@ fn drop_offset_write_failures<A>(context: &Context<'_, '_, A>, value: &mut TUnio
 where
     A: Arena,
 {
+    let (ignores_null, ignores_false) = (value.ignore_nullable_issues(), value.ignore_falsable_issues());
+    let is_ignored = |atomic: &TAtomic| ignores_null && atomic.is_null() || ignores_false && atomic.is_false();
+    if value.types.iter().any(is_ignored) && !value.types.iter().all(is_ignored) {
+        value.types.to_mut().retain(|atomic| !is_ignored(atomic));
+    }
+
     let rejects = |atomic: &TAtomic| match atomic {
         TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_)) => true,
         TAtomic::Scalar(TScalar::Bool(_)) => !keeps_bools,
