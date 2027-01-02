@@ -125,6 +125,18 @@ where
         reconcile_existing(context, assertion, existing_var_type, key, inside_loop, span, can_report_issues, negated);
     context.reconciling_docblock_type = previous;
 
+    if result.is_never()
+        && !assertion.is_negation()
+        && let (Some(existing), Some(asserted)) = (existing_var_type, assertion.get_type())
+        && existing.types.iter().any(|atomic| may_name_an_unknown_symbol(context.codebase, atomic, asserted))
+    {
+        result = TUnion::from_atomic(if matches!(asserted, TAtomic::Callable(_)) {
+            TAtomic::Scalar(TScalar::String(TString::callable()))
+        } else {
+            asserted.clone()
+        });
+    }
+
     let determined_by_assertion =
         matches!(assertion, Assertion::IsType(_) | Assertion::IsIdentical(_) | Assertion::IsEqual(_))
             && assertion
@@ -134,6 +146,34 @@ where
     result.set_from_docblock(from_docblock && !determined_by_assertion);
 
     result
+}
+
+fn may_name_an_unknown_symbol(codebase: &CodebaseMetadata, atomic: &TAtomic, asserted: &TAtomic) -> bool {
+    let name = match atomic {
+        TAtomic::Scalar(TScalar::String(string)) => string.get_known_literal_value(),
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Literal { value })) => Some(value.as_bytes()),
+        _ => None,
+    };
+    let Some(name) = name.map(|name| name.strip_prefix(b"\\").unwrap_or(name)) else {
+        return false;
+    };
+
+    let is_unknown_class = |name: &[u8]| is_valid_class_name(name) && !codebase.class_like_exists(name);
+    let asserts_callable = match asserted {
+        TAtomic::Callable(callable) => !callable.is_closure(),
+        TAtomic::Scalar(TScalar::String(string)) => string.is_callable && string.literal.is_none(),
+        _ => false,
+    };
+    let asserts_class = matches!(
+        asserted,
+        TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::Any { .. } | TClassLikeString::OfType { .. }))
+    );
+
+    match memchr::memmem::find(name, b"::") {
+        Some(separator) => asserts_callable && is_unknown_class(&name[..separator]),
+        None if asserts_callable => is_valid_class_name(name) && !codebase.function_exists(name),
+        None => asserts_class && is_unknown_class(name),
+    }
 }
 
 /// What fails `is_subclass_of($x, C::class)`: anything but a strict subclass of `C`, so `C` itself stays.
