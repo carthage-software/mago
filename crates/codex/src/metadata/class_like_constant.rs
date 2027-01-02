@@ -28,6 +28,7 @@ pub struct ClassLikeConstantMetadata {
     pub visibility: Visibility,
     pub type_declaration: Option<TypeMetadata>,
     pub type_metadata: Option<TypeMetadata>,
+    pub overruled_docblock_type: Option<Box<TypeMetadata>>,
     pub inferred_type: Option<TUnion>,
     pub flags: MetadataFlags,
     #[cfg_attr(feature = "serde", serde(default))]
@@ -45,6 +46,7 @@ impl ClassLikeConstantMetadata {
             visibility,
             type_declaration: None,
             type_metadata: None,
+            overruled_docblock_type: None,
             inferred_type: None,
             flags,
             explicit_docblock_flags: MetadataFlags::empty(),

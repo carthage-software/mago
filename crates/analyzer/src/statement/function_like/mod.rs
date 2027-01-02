@@ -84,6 +84,7 @@ use crate::statement::function_like::purity::PurityChecker;
 use crate::statement::r#return::handle_return_value;
 use crate::statement::r#static::add_captured_types;
 use crate::statement::r#static::infer_static_local_types;
+use crate::utils::docblock::report_docblock_type_mismatch;
 use crate::utils::exception::get_throw_type_object_names;
 use crate::utils::expected_type::infer_for_expected_type;
 use crate::utils::expression::get_variable_id;
@@ -273,26 +274,7 @@ where
             &expanded_native,
             &mut ComparisonResult::default(),
         ) {
-            let docblock_type_str = effective_return.type_union.get_id();
-            let native_type_str = native_return.type_union.get_id();
-
-            let issue = Issue::error(format!(
-                "Docblock return type `{docblock_type_str}` is incompatible with native return type `{native_type_str}`."
-            ))
-            .with_annotation(
-                Annotation::primary(native_return.span)
-                    .with_message(format!("Native return type is `{native_type_str}`...")),
-            )
-            .with_annotation(
-                Annotation::secondary(effective_return.span)
-                    .with_message(format!("...but docblock declares `{docblock_type_str}`")),
-            )
-            .with_note("The docblock return type must be compatible with the native return type declaration.")
-            .with_help(format!(
-                "Either change the docblock return type to match `{native_type_str}`, or update the native return type to be compatible with `{docblock_type_str}`."
-            ));
-
-            context.collector.report_with_code(IssueCode::DocblockTypeMismatch, issue);
+            report_docblock_return_type_mismatch(context, effective_return, native_return);
         }
     }
 
@@ -539,27 +521,9 @@ where
                 );
 
                 if !is_compatible {
-                    let docblock_type_str = effective_type.get_id();
-                    let native_type_str = native_type.type_union.get_id();
-                    let param_name = parameter_metadata.name.0;
+                    let subject = format!("parameter `{}`", parameter_metadata.name.0);
 
-                    let issue = Issue::error(format!(
-                        "Docblock type `{docblock_type_str}` for parameter `{param_name}` is incompatible with native type `{native_type_str}`."
-                    ))
-                    .with_annotation(
-                        Annotation::primary(native_type.span)
-                            .with_message(format!("Native type is `{native_type_str}`...")),
-                    )
-                    .with_annotation(
-                        Annotation::secondary(parameter_type.span)
-                            .with_message(format!("...but docblock declares `{docblock_type_str}`")),
-                    )
-                    .with_note("The docblock type must be compatible with the native type declaration.")
-                    .with_help(format!(
-                        "Either change the docblock type to match `{native_type_str}`, or update the native type to be compatible with `{docblock_type_str}`."
-                    ));
-
-                    context.collector.report_with_code(IssueCode::DocblockTypeMismatch, issue);
+                    report_docblock_type_mismatch(context, &subject, &effective_type, parameter_type.span, native_type);
                 } else if !is_overriding_method
                     && !effective_type.has_template_types()
                     && !expanded_native.has_template_types()
@@ -2006,6 +1970,34 @@ fn check_parameter_default_value<'ctx, 'arena, A>(
     context.collector.report_with_code(IssueCode::InvalidParameterDefaultValue, issue);
 }
 
+fn report_docblock_return_type_mismatch<A>(
+    context: &mut Context<'_, '_, A>,
+    docblock_type: &TypeMetadata,
+    native_type: &TypeMetadata,
+) where
+    A: Arena,
+{
+    let docblock_type_str = docblock_type.type_union.get_id();
+    let native_type_str = native_type.type_union.get_id();
+
+    let issue = Issue::error(format!(
+        "Docblock return type `{docblock_type_str}` is incompatible with native return type `{native_type_str}`."
+    ))
+    .with_annotation(
+        Annotation::primary(native_type.span).with_message(format!("Native return type is `{native_type_str}`...")),
+    )
+    .with_annotation(
+        Annotation::secondary(docblock_type.span)
+            .with_message(format!("...but docblock declares `{docblock_type_str}`")),
+    )
+    .with_note("The docblock return type must be compatible with the native return type declaration.")
+    .with_help(format!(
+        "Either change the docblock return type to match `{native_type_str}`, or update the native return type to be compatible with `{docblock_type_str}`."
+    ));
+
+    context.collector.report_with_code(IssueCode::DocblockTypeMismatch, issue);
+}
+
 pub fn check_function_like_types<A>(
     context: &mut Context<'_, '_, A>,
     metadata: &FunctionLikeMetadata,
@@ -2030,7 +2022,29 @@ pub fn check_function_like_types<A>(
         }
     }
 
+    if let Some(docblock_type) = &metadata.overruled_return_docblock_type
+        && let Some(native_type) = &metadata.return_type_declaration_metadata
+    {
+        check_type_metadata(context, docblock_type);
+        report_docblock_return_type_mismatch(context, docblock_type, native_type);
+    }
+
     for parameter in &metadata.parameters {
+        if let Some(docblock_type) = &parameter.overruled_docblock_type
+            && let Some(native_type) = &parameter.type_declaration_metadata
+        {
+            let subject = format!("parameter `{}`", parameter.name.0);
+            let mut expanded_docblock = docblock_type.type_union.clone();
+            expander::expand_union(
+                context.codebase,
+                &mut expanded_docblock,
+                &TypeExpansionOptions { self_class, ..Default::default() },
+            );
+
+            check_type_metadata(context, docblock_type);
+            report_docblock_type_mismatch(context, &subject, &expanded_docblock, docblock_type.span, native_type);
+        }
+
         if let Some(parameter_type) = &parameter.type_metadata {
             check_type_metadata(context, parameter_type);
 

@@ -60,6 +60,8 @@ pub struct PropertyMetadata {
     /// in a docblock comment (e.g., `@var string`).
     pub type_metadata: Option<TypeMetadata>,
 
+    pub overruled_docblock_type: Option<Box<TypeMetadata>>,
+
     /// The type accepted when writing to the property, when it differs from `type_metadata`.
     ///
     /// Only set for magic properties declaring split `@property-read` / `@property-write`
@@ -107,6 +109,7 @@ impl PropertyMetadata {
             write_visibility: Visibility::Public,
             type_declaration_metadata: None,
             type_metadata: None,
+            overruled_docblock_type: None,
             write_type_metadata: None,
             default_type_metadata: None,
             flags,

@@ -85,6 +85,7 @@ use crate::plugin::context::HookContext;
 use crate::statement::attributes::analyze_class_like_attributes;
 use crate::statement::class_like::method_signature::SignatureCompatibilityIssue;
 use crate::statement::function_like::check_type_metadata;
+use crate::utils::docblock::report_docblock_type_mismatch;
 use crate::utils::missing_type_hints;
 use crate::utils::template::check_template_arguments;
 use crate::utils::template::check_template_definitions;
@@ -1175,6 +1176,10 @@ where
                         && let Some(type_meta) = &prop_meta.type_metadata
                     {
                         check_type_metadata(context, type_meta);
+
+                        if let Some(docblock_type) = &prop_meta.overruled_docblock_type {
+                            check_type_metadata(context, docblock_type);
+                        }
 
                         if type_meta.from_docblock
                             && let Some(type_decl_meta) = &prop_meta.type_declaration_metadata
@@ -3860,8 +3865,9 @@ fn check_class_like_properties<'ctx, A>(
             continue;
         }
 
+        let overruled = property_metadata.overruled_docblock_type.as_deref();
         if let (Some(effective), Some(native)) =
-            (&property_metadata.type_metadata, &property_metadata.type_declaration_metadata)
+            (overruled.or(property_metadata.type_metadata.as_ref()), &property_metadata.type_declaration_metadata)
             && effective.from_docblock
         {
             let expansion_options =
@@ -3872,31 +3878,17 @@ fn check_class_like_properties<'ctx, A>(
             expand_union(context.codebase, &mut native_type, &expansion_options);
 
             if !effective_type.any_child_node(|node| matches!(node, TypeRef::Atomic(TAtomic::Reference(_))))
-                && !union_comparator::is_contained_by_with_erased_template_arguments(
-                    context.codebase,
-                    &effective_type,
-                    &native_type,
-                    &mut ComparisonResult::default(),
-                )
-            {
-                let docblock_type_str = effective_type.get_id();
-                let native_type_str = native.type_union.get_id();
-                let class_name = class_like_metadata.original_name;
-
-                context.collector.report_with_code(
-                    IssueCode::DocblockTypeMismatch,
-                    Issue::error(format!(
-                        "Docblock type `{docblock_type_str}` for property `{class_name}::{property_name}` is incompatible with native type `{native_type_str}`."
+                && (overruled.is_some()
+                    || !union_comparator::is_contained_by_with_erased_template_arguments(
+                        context.codebase,
+                        &effective_type,
+                        &native_type,
+                        &mut ComparisonResult::default(),
                     ))
-                    .with_annotation(Annotation::primary(native.span).with_message(format!("Native type is `{native_type_str}`...")))
-                    .with_annotation(
-                        Annotation::secondary(effective.span).with_message(format!("...but docblock declares `{docblock_type_str}`")),
-                    )
-                    .with_note("The docblock type must be compatible with the native type declaration.")
-                    .with_help(format!(
-                        "Either change the docblock type to match `{native_type_str}`, or update the native type to be compatible with `{docblock_type_str}`."
-                    )),
-                );
+            {
+                let subject = format!("property `{}::{property_name}`", class_like_metadata.original_name);
+
+                report_docblock_type_mismatch(context, &subject, &effective_type, effective.span, native);
             }
         }
 
@@ -3936,9 +3928,10 @@ fn check_class_like_properties<'ctx, A>(
         if let Some(set_hook) = property_metadata.hooks.get(&word("set"))
             && let Some(param) = &set_hook.parameter
             && let Some(native_type) = param.type_declaration_metadata.as_ref()
-            && let Some(effective_type) = param.type_metadata.as_ref()
+            && let Some(effective_type) = param.overruled_docblock_type.as_deref().or(param.type_metadata.as_ref())
             && effective_type.from_docblock
-            && !is_type_compatible(context.codebase, &effective_type.type_union, &native_type.type_union)
+            && (param.overruled_docblock_type.is_some()
+                || !is_type_compatible(context.codebase, &effective_type.type_union, &native_type.type_union))
         {
             let native_type_str = native_type.type_union.get_id();
             let docblock_type_str = effective_type.type_union.get_id();

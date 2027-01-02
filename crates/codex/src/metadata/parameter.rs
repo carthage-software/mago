@@ -33,6 +33,8 @@ pub struct FunctionLikeParameterMetadata {
     /// Can be `None` if no type is specified.
     pub type_metadata: Option<TypeMetadata>,
 
+    pub overruled_docblock_type: Option<Box<TypeMetadata>>,
+
     /// The type specified by a `@param-out` docblock tag.
     ///
     /// This indicates the expected type of a pass-by-reference parameter *after* the function executes.
@@ -83,6 +85,7 @@ impl FunctionLikeParameterMetadata {
             name_span,
             type_declaration_metadata: None,
             type_metadata: None,
+            overruled_docblock_type: None,
             out_type: None,
             closure_this_type: None,
             default_type: None,

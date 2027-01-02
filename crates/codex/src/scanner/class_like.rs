@@ -1670,6 +1670,7 @@ fn create_enum_value_parameter(backing_type: TAtomic, enum_method_span: Span) ->
             enum_method_span,
         )),
         type_metadata: Some(TypeMetadata::new(TUnion::from_vec(vec![backing_type]), enum_method_span)),
+        overruled_docblock_type: None,
         out_type: None,
         closure_this_type: None,
         default_type: None,
@@ -1695,6 +1696,7 @@ fn create_enum_method(
         parameters,
         return_type_declaration_metadata: Some(TypeMetadata::new(return_type.clone(), enum_method_span)),
         return_type_metadata: Some(TypeMetadata::new(return_type, enum_method_span)),
+        overruled_return_docblock_type: None,
         template_types: TemplateTypes::default(),
         attributes: vec![],
         method_metadata: Some(MethodMetadata {

@@ -1,6 +1,7 @@
 use mago_allocator::Arena;
 use std::rc::Rc;
 
+use mago_codex::metadata::ttype::TypeMetadata;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::TypeRef;
 use mago_codex::ttype::atomic::TAtomic;
@@ -438,6 +439,37 @@ pub fn insert_variable_from_docblock<'ctx, A>(
     } else if block_context.scope.get_function_like().is_none() || variable_name.as_bytes() == b"$this" {
         block_context.locals.insert(variable_name, Rc::new(variable_type));
     }
+}
+
+pub(crate) fn report_docblock_type_mismatch<A>(
+    context: &mut Context<'_, '_, A>,
+    subject: &str,
+    docblock_type: &TUnion,
+    docblock_type_span: Span,
+    native_type: &TypeMetadata,
+) where
+    A: Arena,
+{
+    let docblock_type_str = docblock_type.get_id();
+    let native_type_str = native_type.type_union.get_id();
+
+    context.collector.report_with_code(
+        IssueCode::DocblockTypeMismatch,
+        Issue::error(format!(
+            "Docblock type `{docblock_type_str}` for {subject} is incompatible with native type `{native_type_str}`."
+        ))
+        .with_annotation(
+            Annotation::primary(native_type.span).with_message(format!("Native type is `{native_type_str}`...")),
+        )
+        .with_annotation(
+            Annotation::secondary(docblock_type_span)
+                .with_message(format!("...but docblock declares `{docblock_type_str}`")),
+        )
+        .with_note("The docblock type must be compatible with the native type declaration.")
+        .with_help(format!(
+            "Either change the docblock type to match `{native_type_str}`, or update the native type to be compatible with `{docblock_type_str}`."
+        )),
+    );
 }
 
 pub fn check_docblock_type_incompatibility<A>(

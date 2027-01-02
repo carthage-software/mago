@@ -2,6 +2,7 @@ use crate::metadata::flags::MetadataFlags;
 use crate::metadata::function_like::FunctionLikeMetadata;
 use crate::reference::ReferenceSource;
 use crate::reference::SymbolReferences;
+use crate::scanner::settle_docblock_type;
 use crate::symbol::Symbols;
 use crate::ttype::TType;
 use crate::ttype::atomic::populate_atomic_type;
@@ -40,6 +41,12 @@ pub fn populate_function_like_metadata(
         );
     }
 
+    settle_docblock_type(
+        &mut metadata.return_type_metadata,
+        metadata.return_type_declaration_metadata.as_ref(),
+        &mut metadata.overruled_return_docblock_type,
+    );
+
     for parameter_metadata in metadata.get_parameters_mut() {
         let parameter_types = parameter_metadata
             .type_declaration_metadata
@@ -59,6 +66,12 @@ pub fn populate_function_like_metadata(
                 force_type_population,
             );
         }
+
+        settle_docblock_type(
+            &mut parameter_metadata.type_metadata,
+            parameter_metadata.type_declaration_metadata.as_ref(),
+            &mut parameter_metadata.overruled_docblock_type,
+        );
 
         for attribute_metadata in &parameter_metadata.attributes {
             add_attribute_reference(symbol_references, reference_source, attribute_metadata.name, None);

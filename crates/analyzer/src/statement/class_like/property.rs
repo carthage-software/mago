@@ -257,6 +257,10 @@ where
         {
             check_type_metadata(context, param_type);
 
+            if let Some(docblock_type) = &param.overruled_docblock_type {
+                check_type_metadata(context, docblock_type);
+            }
+
             if param_type.from_docblock
                 && let Some(param_type_decl) = param.get_type_declaration_metadata()
             {

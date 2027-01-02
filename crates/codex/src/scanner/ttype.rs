@@ -277,9 +277,40 @@ pub fn merge_return_type_with_native(docblock_type: TypeMetadata, real_type: Opt
     })
 }
 
+pub fn settle_docblock_type(
+    type_metadata: &mut Option<TypeMetadata>,
+    real_type: Option<&TypeMetadata>,
+    overruled_docblock_type: &mut Option<Box<TypeMetadata>>,
+) {
+    let overruled = type_metadata.take_if(|metadata| {
+        metadata.from_docblock
+            && !metadata.inferred
+            && !metadata.type_union.types.iter().any(|atomic| matches!(atomic, TAtomic::Reference(_)))
+            && lies_outside_native(metadata, real_type)
+    });
+
+    if let Some(docblock_type) = overruled {
+        *type_metadata = real_type.cloned();
+        *overruled_docblock_type = Some(Box::new(docblock_type));
+    }
+}
+
+pub fn lies_outside_native(docblock_type: &TypeMetadata, real_type: Option<&TypeMetadata>) -> bool {
+    let documented = docblock_type.type_union.types.as_ref();
+    let names_only_null = documented.iter().all(TAtomic::is_null);
+
+    real_type.is_some_and(|real_type| {
+        documented.iter().filter(|atomic| names_only_null || !atomic.is_null()).all(|documented_atomic| {
+            !real_type.type_union.types.iter().any(|native_atomic| native_overlaps(native_atomic, documented_atomic))
+        })
+    })
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Mixed,
+    Never,
+    Void,
     Null,
     Bool,
     True,
@@ -298,6 +329,8 @@ enum Kind {
 fn kind_of(atomic: &TAtomic) -> Option<Kind> {
     Some(match atomic {
         TAtomic::Mixed(_) => Kind::Mixed,
+        TAtomic::Never => Kind::Never,
+        TAtomic::Void => Kind::Void,
         TAtomic::Null => Kind::Null,
         TAtomic::Scalar(TScalar::Bool(boolean)) if boolean.is_true() => Kind::True,
         TAtomic::Scalar(TScalar::Bool(boolean)) if boolean.is_false() => Kind::False,
@@ -328,6 +361,10 @@ fn native_contains(native: &TAtomic, documented: &TAtomic) -> bool {
         return false;
     };
 
+    if documented_kind == Kind::Never {
+        return true;
+    }
+
     match native_kind {
         Kind::Mixed => true,
         Kind::Bool => matches!(documented_kind, Kind::Bool | Kind::True | Kind::False),
@@ -356,10 +393,12 @@ fn native_overlaps(native: &TAtomic, documented: &TAtomic) -> bool {
         (Kind::Bool | Kind::True | Kind::False | Kind::Int | Kind::Float | Kind::String, Kind::AnyScalar)
             | (Kind::True | Kind::False, Kind::Bool)
             | (Kind::Object, Kind::Object | Kind::Iterable | Kind::Callable)
-            | (Kind::Iterable, Kind::Object)
-            | (Kind::Callable, Kind::String | Kind::Array | Kind::Object)
-            | (Kind::String | Kind::Array, Kind::Callable)
-    )
+            | (Kind::Iterable, Kind::Object | Kind::Callable)
+            | (Kind::Callable, Kind::String | Kind::Array | Kind::Iterable | Kind::Object)
+            | (Kind::String, Kind::Callable)
+            | (Kind::Array, Kind::Callable | Kind::Iterable)
+            | (Kind::Void, Kind::Null)
+    ) || (documented_kind == Kind::Mixed && native_kind != Kind::Never)
 }
 
 /// Merges a docblock type with a real type, preserving nullability from the real type.

@@ -45,6 +45,7 @@ use crate::error::AnalysisError;
 use crate::statement::attributes::AttributeTarget;
 use crate::statement::attributes::analyze_attributes;
 use crate::statement::function_like::check_type_metadata;
+use crate::utils::docblock::report_docblock_type_mismatch;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for ClassLikeConstant<'arena> {
     fn analyze<'ctx, A>(
@@ -93,6 +94,25 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ClassLikeConstantItem<'arena> {
 
             for type_metadata in [constant_metadata.type_metadata.as_ref(), native_type].into_iter().flatten() {
                 check_type_metadata(context, type_metadata);
+            }
+
+            if let Some(docblock_type) = &constant_metadata.overruled_docblock_type
+                && let Some(native_type) = &constant_metadata.type_declaration
+            {
+                let subject = format!(
+                    "constant `{}::{}`",
+                    class_metadata.original_name,
+                    mago_bytes::BytesDisplay(self.name.value),
+                );
+
+                check_type_metadata(context, docblock_type);
+                report_docblock_type_mismatch(
+                    context,
+                    &subject,
+                    &docblock_type.type_union,
+                    docblock_type.span,
+                    native_type,
+                );
             }
 
             if let Some(inferred_type) = constant_metadata.inferred_type.as_ref()

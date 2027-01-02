@@ -14,6 +14,7 @@ use crate::metadata::flags::MetadataFlags;
 use crate::metadata::ttype::TypeMetadata;
 use crate::reference::ReferenceSource;
 use crate::reference::SymbolReferences;
+use crate::scanner::settle_docblock_type;
 use crate::symbol::SymbolKind;
 use crate::ttype::TType;
 use crate::ttype::TypeRef;
@@ -610,6 +611,12 @@ pub fn populate_class_like_types(
             );
         }
 
+        settle_docblock_type(
+            &mut property_metadata.type_metadata,
+            property_metadata.type_declaration_metadata.as_ref(),
+            &mut property_metadata.overruled_docblock_type,
+        );
+
         if let Some(default) = property_metadata.default_type_metadata.as_mut() {
             populate_union_type(
                 &mut default.type_union,
@@ -664,6 +671,12 @@ pub fn populate_class_like_types(
                     force_repopulation,
                 );
             }
+
+            settle_docblock_type(
+                &mut hook_parameter.type_metadata,
+                hook_parameter.type_declaration_metadata.as_ref(),
+                &mut hook_parameter.overruled_docblock_type,
+            );
 
             if let Some(hook_parameter_out_type) = &mut hook_parameter.out_type {
                 populate_union_type(
@@ -831,6 +844,12 @@ pub fn populate_class_like_types(
                 force_repopulation,
             );
         }
+
+        settle_docblock_type(
+            &mut constant.type_metadata,
+            constant.type_declaration.as_ref(),
+            &mut constant.overruled_docblock_type,
+        );
 
         if let Some(inferred) = &mut constant.inferred_type {
             populate_union_type(

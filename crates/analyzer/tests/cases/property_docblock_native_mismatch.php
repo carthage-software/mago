@@ -7,7 +7,7 @@ final class PropertyDocblockMismatch
     /**
      * @var array<int, string>
      */
-    // @mago-expect analysis:docblock-type-mismatch,invalid-property-default-value
+    // @mago-expect analysis:docblock-type-mismatch
     public string $s = 'a';
 
     /** @var list<int> */
