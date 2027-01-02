@@ -10,8 +10,10 @@ use mago_codex::ttype::get_mixed;
 use mago_span::HasSpan;
 use mago_syntax::cst::Access;
 use mago_syntax::cst::ArrayAccess;
+use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Node;
+use mago_syntax::cst::Variable;
 use mago_word::concat_word;
 
 use crate::analyzable::Analyzable;
@@ -31,6 +33,7 @@ use crate::utils::expression::expression_has_observable_side_effect;
 use crate::utils::expression::expression_is_nullsafe;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_index_id;
+use crate::utils::expression::may_reassign_access_chain;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
     fn analyze<'ctx, A>(
@@ -58,10 +61,15 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
             None
         };
 
-        let analyze_array_first = !is_delayed_fetch(self.array)
-            || (expression_is_nullsafe(self.array)
+        let analyze_array_first = if is_delayed_fetch(self.array) {
+            expression_is_nullsafe(self.array)
                 && (!expression_has_observable_side_effect(self.index)
-                    || has_null_receiver(context, block_context, self.array)));
+                    || has_null_receiver(context, block_context, self.array))
+        } else {
+            is_plain_offset(self.index)
+                || has_effects(Node::Expression(self.array))
+                || !may_reassign_access_chain(self.array, std::iter::once(self.index))
+        };
         if analyze_array_first {
             let was_inside_general_use = block_context.flags.inside_general_use();
             block_context.flags.set_inside_general_use(true);
@@ -199,17 +207,37 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
     }
 }
 
-/// PHP fetches a variable, property or offset chain only after the offset it is indexed by, unless an offset inside
-/// the chain has side effects of its own, which run first.
-const fn is_delayed_fetch(expression: &Expression<'_>) -> bool {
+pub(crate) const fn is_delayed_fetch(expression: &Expression<'_>) -> bool {
     match expression {
         Expression::Parenthesized(parenthesized) => is_delayed_fetch(parenthesized.expression),
         Expression::Variable(_) | Expression::Access(Access::StaticProperty(_) | Access::ClassConstant(_)) => true,
-        Expression::Access(Access::Property(access)) => is_delayed_fetch(access.object),
-        Expression::Access(Access::NullSafeProperty(access)) => is_delayed_fetch(access.object),
-        Expression::ArrayAccess(access) => {
-            is_delayed_fetch(access.array) && !expression_has_observable_side_effect(access.index)
+        Expression::Access(Access::Property(access)) => {
+            is_delayed_fetch(access.object) && is_plain_selector(&access.property)
         }
+        Expression::Access(Access::NullSafeProperty(access)) => {
+            is_delayed_fetch(access.object) && is_plain_selector(&access.property)
+        }
+        Expression::ArrayAccess(access) => is_delayed_fetch(access.array) && is_plain_offset(access.index),
+        _ => false,
+    }
+}
+
+const fn is_plain_selector(selector: &ClassLikeMemberSelector<'_>) -> bool {
+    match selector {
+        ClassLikeMemberSelector::Expression(selector) => is_plain_offset(selector.expression),
+        _ => true,
+    }
+}
+
+const fn is_plain_offset(expression: &Expression<'_>) -> bool {
+    match expression {
+        Expression::Parenthesized(parenthesized) => is_plain_offset(parenthesized.expression),
+        Expression::UnaryPrefix(unary) => matches!(unary.operand, Expression::Literal(_)),
+        Expression::Variable(Variable::Direct(_))
+        | Expression::Literal(_)
+        | Expression::ConstantAccess(_)
+        | Expression::MagicConstant(_)
+        | Expression::Access(Access::ClassConstant(_)) => true,
         _ => false,
     }
 }

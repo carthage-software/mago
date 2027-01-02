@@ -5027,6 +5027,7 @@ test_case!(throws_of_every_overridden_hook);
 test_case!(spread_keeps_possible_string_keys);
 test_case!(issue_3275);
 test_case!(nullsafe_chain_may_skip_its_operands);
+test_case!(nested_offsets_are_read_when_php_reads_them);
 test_case!(preg_match_is_pure, {
     let mut settings = crate::framework::default_test_settings();
     settings.allow_side_effects_in_conditions = false;
