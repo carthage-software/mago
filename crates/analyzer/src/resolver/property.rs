@@ -1739,16 +1739,7 @@ pub(crate) fn get_trait_user(
         return None;
     }
 
-    let mut candidate = codebase.get_class_like(class_id.as_bytes());
-    while let Some(candidate_metadata) = candidate {
-        if candidate_metadata.direct_trait_names().any(|name| name == trait_metadata.name) {
-            return Some(candidate_metadata.original_name);
-        }
-
-        candidate = candidate_metadata.direct_parent_class.and_then(|parent| codebase.get_class_like_by_name(parent));
-    }
-
-    None
+    codebase.get_trait_user(class_id, trait_metadata.name).map(|trait_user| trait_user.original_name)
 }
 
 pub fn localize_property_type<A>(

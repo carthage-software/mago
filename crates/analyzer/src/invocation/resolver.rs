@@ -163,7 +163,7 @@ where
     }
 
     let static_class_type;
-    let mut self_class;
+    let self_class;
     let allow_mixin_static_rebind;
 
     if let Some(method_context) = invocation.target.get_method_context() {
@@ -173,44 +173,15 @@ where
         } else {
             StaticClassType::default()
         };
-        self_class = Some(method_context.class_like_metadata.name);
-
-        if let Some(declaring_method_id) = &method_context.declaring_method_id {
-            let declaring_class_name = declaring_method_id.get_class_name();
-            if declaring_class_name != method_context.class_like_metadata.name
-                && let Some(declaring_class_meta) = context.codebase.get_class_like(declaring_class_name.as_bytes())
-                && declaring_class_meta.kind.is_trait()
-            {
-                let mut trait_user = Some(method_context.class_like_metadata);
-                while let Some(candidate) = trait_user
-                    && !candidate.direct_trait_names().any(|name| name == declaring_class_meta.name)
-                {
-                    trait_user = candidate
-                        .direct_parent_class
-                        .and_then(|parent| context.codebase.get_class_like_by_name(parent));
-                }
-
-                let trait_user_name =
-                    trait_user.map_or(method_context.class_like_metadata.name, |user| user.original_name);
-                self_class = Some(trait_user_name);
-
-                let mut new_atomics = Vec::with_capacity(resulting_union.types.len());
-                for atomic in resulting_union.types.as_ref() {
-                    match atomic {
-                        TAtomic::Object(TObject::Named(named_object))
-                            if named_object.name.as_bytes().eq_ignore_ascii_case(declaring_class_name.as_bytes()) =>
-                        {
-                            let mut new_object = named_object.clone();
-                            new_object.name = trait_user_name;
-                            new_atomics.push(TAtomic::Object(TObject::Named(new_object)));
-                        }
-                        _ => new_atomics.push(atomic.clone()),
-                    }
-                }
-
-                resulting_union.types = Cow::Owned(new_atomics);
-            }
-        }
+        let class_name = method_context.class_like_metadata.name;
+        self_class = Some(
+            method_context
+                .declaring_method_id
+                .as_ref()
+                .filter(|method_id| method_id.get_class_name() != class_name)
+                .and_then(|method_id| context.codebase.get_self_class_of_method(class_name, method_id))
+                .map_or(class_name, |metadata| metadata.original_name),
+        );
     } else {
         static_class_type = StaticClassType::default();
         self_class = None;

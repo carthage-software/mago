@@ -267,7 +267,16 @@ where
     let calling_class_like_metadata =
         calling_class_like.and_then(|(id, _)| context.codebase.get_class_like(id.as_bytes()));
     let method_call_context = invocation.target.get_method_context();
-    let base_class_metadata = method_call_context.map(|ctx| ctx.class_like_metadata).or(calling_class_like_metadata);
+    let receiver_class_metadata =
+        method_call_context.map(|ctx| ctx.class_like_metadata).or(calling_class_like_metadata);
+    let base_class_metadata = method_call_context
+        .and_then(|ctx| {
+            let class = ctx.class_like_metadata.name;
+            let method_id = ctx.declaring_method_id.as_ref().filter(|method_id| method_id.get_class_name() != class)?;
+
+            context.codebase.get_self_class_of_method(class, method_id)
+        })
+        .or(receiver_class_metadata);
     let calling_instance_type = calling_class_like.and_then(|(_, atomic)| atomic);
     let method_class_type = method_call_context.map(|ctx| &ctx.class_type);
 
@@ -525,7 +534,7 @@ where
                     context.codebase,
                     &mut parameter_type,
                     &TypeExpansionOptions {
-                        self_class: base_class_metadata.map(|metadata| metadata.name),
+                        self_class: base_class_metadata.map(|metadata| metadata.original_name),
                         ..Default::default()
                     },
                 );
@@ -765,7 +774,7 @@ where
             template_result,
             context,
             method_call_context,
-            base_class_metadata,
+            receiver_class_metadata,
             calling_class_like_metadata,
             function_like_metadata,
             &class_generic_parameters,
@@ -1235,7 +1244,7 @@ where
                                 context.codebase,
                                 &mut replaced_type,
                                 &TypeExpansionOptions {
-                                    self_class: base_class_metadata.map(|meta| meta.name),
+                                    self_class: base_class_metadata.map(|meta| meta.original_name),
                                     ..Default::default()
                                 },
                             );
@@ -1969,7 +1978,7 @@ where
         context.codebase,
         &mut resolved_parameter_type,
         &TypeExpansionOptions {
-            self_class: base_class_metadata.map(|meta| meta.name),
+            self_class: base_class_metadata.map(|meta| meta.original_name),
             static_class_type,
             function_is_final: calling_class_like_metadata.is_some_and(|meta| meta.flags.is_final()),
             preserve_template_conditionals,
@@ -2023,7 +2032,7 @@ where
             context.codebase,
             &mut parameter_type,
             &TypeExpansionOptions {
-                self_class: base_class_metadata.map(|metadata| metadata.name),
+                self_class: base_class_metadata.map(|metadata| metadata.original_name),
                 ..Default::default()
             },
         );

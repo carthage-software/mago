@@ -1121,7 +1121,7 @@ fn resolve_special_class_names(object: &mut TObject, codebase: &CodebaseMetadata
                 && let Some(class_metadata) = codebase.get_class_like_by_name(self_class)
                 && let Some(parent) = class_metadata.direct_parent_class
             {
-                named.name = parent;
+                named.name = codebase.get_class_like_by_name(parent).map_or(parent, |parent| parent.original_name);
             }
         }
         SpecialClassName::None if named.is_static => resolve_static_type(named, was_this, true, codebase, options),
@@ -1474,69 +1474,29 @@ fn get_signature_of_function_like_identifier_with_options(
             (codebase.get_function_like(function_like_identifier)?, TypeExpansionOptions::default())
         }
         FunctionLikeIdentifier::Closure(name) => (codebase.get_closure(name)?, TypeExpansionOptions::default()),
-        FunctionLikeIdentifier::Method(classlike_name, method_name) => (
-            codebase.get_declaring_method_by_id(&MethodIdentifier::new(*classlike_name, *method_name))?,
-            TypeExpansionOptions {
-                self_class: Some(*classlike_name),
-                static_class_type: StaticClassType::Name(*classlike_name),
-                ..Default::default()
-            },
-        ),
+        FunctionLikeIdentifier::Method(classlike_name, method_name) => {
+            let declaring_method_id =
+                codebase.get_declaring_method_identifier(&MethodIdentifier::new(*classlike_name, *method_name));
+            let self_class = codebase.get_self_class_of_method(*classlike_name, &declaring_method_id);
+
+            (
+                codebase.get_method_by_id(&declaring_method_id)?,
+                TypeExpansionOptions {
+                    self_class: Some(self_class.map_or(*classlike_name, |metadata| metadata.original_name)),
+                    static_class_type: StaticClassType::Name(*classlike_name),
+                    ..Default::default()
+                },
+            )
+        }
     };
 
-    let mut signature = get_signature_of_function_like_metadata_with_options(
+    Some(get_signature_of_function_like_metadata_with_options(
         function_like_identifier,
         function_like_metadata,
         codebase,
         &options,
         preserve_parameter_dependencies,
-    );
-
-    if let FunctionLikeIdentifier::Method(classlike_name, method_name) = function_like_identifier
-        && let declaring_class = codebase
-            .get_declaring_method_identifier(&MethodIdentifier::new(*classlike_name, *method_name))
-            .get_class_name()
-        && let Some(declaring_trait) =
-            codebase.get_class_like_by_name(declaring_class).filter(|metadata| metadata.kind.is_trait())
-    {
-        let mut candidate = codebase.get_class_like_by_name(*classlike_name);
-        while let Some(candidate_metadata) = candidate
-            && !candidate_metadata.direct_trait_names().any(|name| name == declaring_trait.name)
-        {
-            candidate =
-                candidate_metadata.direct_parent_class.and_then(|parent| codebase.get_class_like_by_name(parent));
-        }
-
-        if let Some(trait_user) = candidate {
-            let rename = |union: &mut TUnion| {
-                let mut renamed = false;
-                for atomic in union.types.to_mut() {
-                    if let TAtomic::Object(TObject::Named(named)) = atomic
-                        && named.name.as_bytes().eq_ignore_ascii_case(declaring_trait.name.as_bytes())
-                    {
-                        named.name = trait_user.original_name;
-                        renamed = true;
-                    }
-                }
-
-                if renamed {
-                    expand_union(codebase, union, &options);
-                }
-            };
-
-            for parameter in signature.get_parameters_mut() {
-                if let Some(parameter_type) = parameter.get_type_signature_mut() {
-                    rename(parameter_type);
-                }
-            }
-
-            if let Some(return_type) = signature.get_return_type_mut() {
-                rename(return_type);
-            }
-        }
-    }
-
-    Some(signature)
+    ))
 }
 
 #[must_use]
@@ -2375,11 +2335,7 @@ mod tests {
         expand_union(&codebase, &mut actual, &options);
 
         assert!(actual.types.iter().any(|t| {
-            if let TAtomic::Object(TObject::Named(named)) = t {
-                named.name == ascii_lowercase_word(b"baseclass")
-            } else {
-                false
-            }
+            if let TAtomic::Object(TObject::Named(named)) = t { named.name == word("BaseClass") } else { false }
         }));
     }
 
@@ -2650,7 +2606,7 @@ mod tests {
         for (class, parent) in [("First", "FirstBase"), ("Second", "SecondBase")] {
             let signature =
                 get_signature_of_function_like_metadata(&identifier, metadata, &codebase, &options_with_self(class));
-            let expected = codebase.get_class_like_by_name(word(parent)).unwrap().name;
+            let expected = word(parent);
             assert_eq!(signature.get_parameters()[0].get_out_type().unwrap().get_id(), expected);
             assert_eq!(signature.get_parameters()[1].get_closure_this_type().unwrap().get_id(), expected);
         }

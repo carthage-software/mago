@@ -847,6 +847,34 @@ impl CodebaseMetadata {
         self.class_like_aliases.get(&lowercase_trait).is_some_and(|actual| metadata.used_traits.contains(actual))
     }
 
+    #[must_use]
+    pub fn get_trait_user(&self, class: Word, trait_name: Word) -> Option<&ClassLikeMetadata> {
+        let trait_name = self.get_class_like_by_name(trait_name).filter(|metadata| metadata.kind.is_trait())?.name;
+        let mut candidate = self.get_class_like_by_name(class);
+        while let Some(metadata) = candidate {
+            if metadata
+                .direct_trait_names()
+                .any(|name| name == trait_name || self.class_uses_trait(name.as_bytes(), trait_name.as_bytes()))
+            {
+                return Some(metadata);
+            }
+
+            candidate = metadata.direct_parent_class.and_then(|parent| self.get_class_like_by_name(parent));
+        }
+
+        None
+    }
+
+    #[must_use]
+    pub fn get_self_class_of_method(&self, class: Word, method_id: &MethodIdentifier) -> Option<&ClassLikeMetadata> {
+        let declaring_class = self.get_class_like_by_name(method_id.get_class_name())?;
+        if declaring_class.kind.is_trait() {
+            self.get_trait_user(class, declaring_class.name)
+        } else {
+            Some(declaring_class)
+        }
+    }
+
     /// Checks if child is an instance of parent (via extends or implements).
     #[inline]
     #[must_use]
