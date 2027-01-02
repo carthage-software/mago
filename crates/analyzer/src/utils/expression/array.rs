@@ -427,9 +427,7 @@ where
 
                 if block_context.flags.inside_isset()
                     && index_type.types.iter().all(|index| {
-                        index.get_literal_string_value().is_some_and(|value| {
-                            std::str::from_utf8(value).ok().and_then(|v| v.parse::<i64>().ok()).is_none()
-                        })
+                        index.get_literal_string_value().is_some_and(|value| get_string_offset(value).is_none())
                     })
                 {
                     new_type = get_null();
@@ -2013,6 +2011,32 @@ where
     Some(value_type)
 }
 
+pub(crate) fn get_string_offset(value: &[u8]) -> Option<i64> {
+    std::str::from_utf8(value.trim_ascii()).ok()?.parse().ok()
+}
+
+fn string_offsets_as_ints(index_type: &TUnion) -> Option<TUnion> {
+    let mut atomics = Vec::with_capacity(index_type.types.len());
+    for atomic in index_type.types.iter() {
+        match atomic {
+            TAtomic::Scalar(TScalar::Integer(_)) => atomics.push(atomic.clone()),
+            TAtomic::Scalar(TScalar::String(string)) => {
+                atomics.push(TAtomic::Scalar(match string.get_known_literal_value() {
+                    Some(value) => TScalar::literal_int(get_string_offset(value)?),
+                    None if string.is_decimal_int == Some(true) => TScalar::int(),
+                    None => return None,
+                }));
+            }
+            TAtomic::GenericParameter(parameter) => {
+                atomics.extend(string_offsets_as_ints(&parameter.constraint)?.types.into_owned());
+            }
+            _ => return None,
+        }
+    }
+
+    Some(index_type.clone_with_types(atomics))
+}
+
 pub(crate) fn handle_array_access_on_string<A>(
     context: &Context<'_, '_, A>,
     string: TAtomic,
@@ -2026,6 +2050,8 @@ where
 {
     let mut non_empty = false;
     let mut is_literal = false;
+    let as_ints = if index_type.types.iter().all(TAtomic::is_int) { None } else { string_offsets_as_ints(index_type) };
+    let index_type = as_ints.as_ref().unwrap_or(index_type);
 
     let valid_index_type = if let TAtomic::Scalar(TScalar::String(scalar_string)) = string {
         non_empty = scalar_string.is_non_empty();

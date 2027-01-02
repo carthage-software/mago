@@ -5151,6 +5151,7 @@ test_case!(class_string_of_anything);
 test_case!(array_reduce_without_a_first_value);
 test_case!(closure_or_value_keeps_an_invokable);
 test_case!(static_parameter_called_through_an_object);
+test_case!(integer_string_as_a_string_offset);
 test_case!(numeric_string_keys_in_the_rest_of_a_shape);
 test_case!(callable_names_an_instance_method_before_php_8, {
     let mut settings = default_test_settings();

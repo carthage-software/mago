@@ -71,6 +71,7 @@ use crate::reconciler::report_impossible;
 use crate::reconciler::simple_negated_assertion_reconciler::reconcile_falsy_or_empty;
 use crate::reconciler::simple_negated_assertion_reconciler::subtract_null;
 use crate::reconciler::trigger_issue_for_impossible;
+use crate::utils::expression::array::get_string_offset;
 
 // This performs type intersections and more general reconciliations
 pub(crate) fn reconcile<A>(
@@ -2541,6 +2542,11 @@ where
     A: Arena,
 {
     let key_name = normalize_array_key(*key_name);
+    let string_offset = match key_name {
+        ArrayKey::Integer(offset) => Some(offset),
+        ArrayKey::String(name) => get_string_offset(name.as_bytes()),
+        ArrayKey::ClassLikeConstant { .. } => None,
+    };
 
     let mut new_var_type = existing_var_type.clone();
 
@@ -2643,7 +2649,7 @@ where
                 }));
                 acceptable_types.extend(keyed_array.types.into_owned());
                 acceptable_types.push(TAtomic::Object(TObject::Named(TNamedObject::new(word("ArrayAccess")))));
-                if matches!(key_name, ArrayKey::Integer(_)) {
+                if string_offset.is_some() {
                     acceptable_types.push(TAtomic::Scalar(TScalar::non_empty_string()));
                 }
             }
@@ -2671,7 +2677,7 @@ where
                 )));
             }
             TAtomic::Scalar(TScalar::String(s)) => {
-                if let ArrayKey::Integer(offset) = key_name {
+                if let Some(offset) = string_offset {
                     let min_length = if offset < 0 { offset.unsigned_abs() } else { offset.unsigned_abs() + 1 };
                     let keep = match s.get_known_literal_value() {
                         Some(value) => value.len() as u64 >= min_length,
@@ -2687,7 +2693,7 @@ where
                     }
                 }
             }
-            TAtomic::Scalar(TScalar::Generic | TScalar::ArrayKey) if matches!(key_name, ArrayKey::Integer(_)) => {
+            TAtomic::Scalar(TScalar::Generic | TScalar::ArrayKey) if string_offset.is_some() => {
                 acceptable_types.push(TAtomic::Scalar(TScalar::non_empty_string()));
             }
             // Only the string and array forms of a callable have offsets.
@@ -2695,7 +2701,7 @@ where
                 acceptable_types.push(get_callable_string().get_single_owned());
                 acceptable_types.push(get_callable_array_shape());
             }
-            TAtomic::Scalar(TScalar::Numeric) if matches!(key_name, ArrayKey::Integer(_)) => {
+            TAtomic::Scalar(TScalar::Numeric) if string_offset.is_some() => {
                 acceptable_types.push(TAtomic::Scalar(TScalar::numeric_string()));
             }
             _ => {}
