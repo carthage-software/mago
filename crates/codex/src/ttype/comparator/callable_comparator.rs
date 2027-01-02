@@ -84,7 +84,10 @@ pub(crate) fn is_contained_by(
     let container_params = container_signature.get_parameters();
     let input_params = input_signature.get_parameters();
     let input_has_variadic = input_params.last().is_some_and(|p| p.is_variadic());
+    let container_is_unspecified = matches!(container_params, [parameter]
+        if parameter.is_variadic() && parameter.get_type_signature().is_none_or(TUnion::is_mixed));
     if !input_has_variadic
+        && !container_is_unspecified
         && (container_params.len() > input_params.len()
             || container_params.last().is_some_and(|p| {
                 p.is_variadic() && p.get_type_signature().is_some_and(|parameter_type| !parameter_type.is_mixed())
