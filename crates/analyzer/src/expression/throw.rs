@@ -2,11 +2,14 @@ use mago_allocator::Arena;
 use std::rc::Rc;
 
 use mago_codex::ttype::TType;
+use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::combine_union_types;
 use mago_codex::ttype::get_never;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
+use mago_syntax::cst::Expression;
 use mago_syntax::cst::Throw;
 
 use crate::analyzable::Analyzable;
@@ -76,6 +79,15 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Throw<'arena> {
             }
         }
 
+        let instantiates_any_class = matches!(
+            self.exception.unparenthesized(),
+            Expression::Instantiation(instantiation)
+                if !matches!(
+                    instantiation.class,
+                    Expression::Identifier(_) | Expression::Self_(_) | Expression::Static(_) | Expression::Parent(_)
+                )
+        );
+
         if let Some(exception_type) = artifacts.get_expression_type(self.exception) {
             for exception_atomic in exception_type.types.as_ref() {
                 if exception_atomic.is_null() && exception_type.ignore_nullable_issues() && !exception_type.is_null() {
@@ -101,7 +113,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Throw<'arena> {
                                     .insert(self.span());
                             }
                         }
-                    } else {
+                    } else if !(instantiates_any_class && is_any_object(&thrown_atomic)) {
                         let exception_atomic_str = thrown_atomic.get_id();
 
                         context.collector.report_with_code(
@@ -128,5 +140,15 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Throw<'arena> {
         artifacts.set_expression_type(self, get_never());
 
         Ok(())
+    }
+}
+
+fn is_any_object(atomic: &TAtomic) -> bool {
+    match atomic {
+        TAtomic::Object(TObject::Any) => true,
+        TAtomic::GenericParameter(parameter) => {
+            parameter.intersection_types.is_none() && parameter.constraint.types.iter().all(is_any_object)
+        }
+        _ => false,
     }
 }
