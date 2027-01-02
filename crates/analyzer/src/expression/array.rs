@@ -292,12 +292,12 @@ where
                                 Issue::error("Invalid array key type.")
                                     .with_annotation(
                                         Annotation::primary(key_value_array_element.key.span()).with_message(format!(
-                                            "This has type `{item_key_type_id}`, which cannot be cast to a string or integer.",
+                                            "This has type `{item_key_type_id}`, which is not always a string or an integer.",
                                         )),
                                     )
-                                    .with_note(format!(
-                                        "In PHP, array keys must be strings or integers. While types like `bool` or `float` are automatically cast, a value of type `{item_key_type_id}` cannot be.",
-                                    ))
+                                    .with_note(
+                                        "PHP turns a `bool`, `float` or `null` key into an integer or a string, and throws for an array or an object.",
+                                    )
                                     .with_help("Ensure the array key is either a string or an integer."),
                             );
 
