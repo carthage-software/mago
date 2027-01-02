@@ -308,6 +308,7 @@ where
     let mut array_atomic_types = array_like_type.types.iter().collect::<Vec<_>>();
 
     let mut value_type = None;
+    let mut reads_open_object_without_offsets = false;
     let short_circuit_null =
         is_array_like_nullsafe && array_like_type.has_nullsafe_null() && !array_like_type.is_null();
     let preserve_array_shapes = block_context.flags.inside_reference()
@@ -593,16 +594,29 @@ where
 
                 has_valid_expected_index = true;
             }
-            TAtomic::Object(TObject::Named(_)) => {
+            TAtomic::Object(object @ (TObject::Named(_) | TObject::Enum(_))) => {
+                let enum_object = match object {
+                    TObject::Enum(enum_object) => {
+                        Some(TAtomic::Object(TObject::Named(TNamedObject::new(enum_object.name))))
+                    }
+                    _ => None,
+                };
+
                 let new_type = handle_array_access_on_named_object(
                     context,
                     access_span,
-                    atomic_var_type,
+                    enum_object.as_ref().unwrap_or(atomic_var_type),
                     object_index_type,
                     &mut has_valid_expected_index,
                     &mut expected_index_types,
                     assign_value_type,
                 );
+
+                reads_open_object_without_offsets |= assign_value_type.is_none()
+                    && new_type.is_never()
+                    && atomic_var_type
+                        .get_object_or_enum_name()
+                        .is_some_and(|name| context.codebase.is_inheritable(name.as_bytes()));
 
                 value_type = Some(add_optional_union_type(new_type, value_type.as_ref(), context.codebase));
             }
@@ -658,6 +672,12 @@ where
                 has_valid_expected_index = true;
             }
         }
+    }
+
+    if reads_open_object_without_offsets
+        && value_type.as_ref().is_none_or(|value_type: &TUnion| value_type.is_never() || value_type.is_null())
+    {
+        value_type = Some(get_mixed());
     }
 
     if in_assignment
@@ -1872,6 +1892,8 @@ where
             .with_note("Only objects implementing `ArrayAccess` can be accessed like arrays.")
             .with_help("Ensure the object implements `ArrayAccess` before attempting to access it as an array."),
         );
+
+        *has_valid_expected_index = true;
 
         return get_never();
     };
