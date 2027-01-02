@@ -237,6 +237,19 @@ where
             }
         };
 
+        let object = match object {
+            TObject::HasMethod(has_method) => has_method
+                .intersection_types
+                .iter()
+                .flatten()
+                .find_map(|part| match part {
+                    TAtomic::Object(shape @ TObject::WithProperties(_)) => Some(shape),
+                    _ => None,
+                })
+                .unwrap_or(object),
+            _ => object,
+        };
+
         let classname = match object {
             TObject::Any => {
                 result.has_ambiguous_path = true;

@@ -978,6 +978,14 @@ pub(crate) fn can_be_identical(
             };
     }
 
+    if matches!(
+        (first_part, second_part),
+        (TAtomic::Object(TObject::HasMethod(_)), TAtomic::Object(TObject::WithProperties(_)))
+            | (TAtomic::Object(TObject::WithProperties(_)), TAtomic::Object(TObject::HasMethod(_)))
+    ) {
+        return true;
+    }
+
     if let (TAtomic::Object(TObject::Enum(first_enum)), TAtomic::Object(TObject::Enum(second_enum))) =
         (first_part, second_part)
     {

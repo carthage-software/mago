@@ -5087,6 +5087,7 @@ test_case!(narrowed_key_of_an_item_that_may_be_missing);
 test_case!(default_that_falls_into_a_case);
 test_case!(isset_of_a_magic_property);
 test_case!(method_exists_to_string_is_stringable);
+test_case!(method_exists_on_an_object_shape);
 test_case!(array_with_keys_in_either_order);
 test_case!(unset_may_break_a_list);
 test_case!(null_check_of_an_item_that_may_be_missing, {

@@ -843,6 +843,13 @@ where
 
             return Some(object);
         }
+        (method @ TAtomic::Object(TObject::HasMethod(_)), shape @ TAtomic::Object(TObject::WithProperties(_)))
+        | (shape @ TAtomic::Object(TObject::WithProperties(_)), method @ TAtomic::Object(TObject::HasMethod(_))) => {
+            let mut object = method.clone();
+            object.add_intersection_type(shape.clone());
+
+            return Some(object);
+        }
         (
             TAtomic::Object(TObject::Named(named_object)),
             structural @ TAtomic::Object(TObject::HasMethod(_) | TObject::HasProperty(_)),
