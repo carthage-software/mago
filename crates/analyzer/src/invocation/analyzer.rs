@@ -554,7 +554,7 @@ where
                     &mut pt,
                     &analyzed_argument_types,
                 );
-                pad_array_map_callback_type(&invocation.target, &mut pt, &analyzed_argument_types);
+                pad_array_map_callback_type(&invocation.target, &mut pt, &analyzed_argument_types, false);
             }
             if let Some(base_parameter_type) = &base_parameter_type_for_inference
                 && match argument_expression {
@@ -943,6 +943,15 @@ where
                     &mut final_parameter_type,
                     &analyzed_argument_types,
                 );
+
+                if !argument_value_type.has_template_types() {
+                    pad_array_map_callback_type(
+                        &invocation.target,
+                        &mut final_parameter_type,
+                        &analyzed_argument_types,
+                        true,
+                    );
+                }
             }
 
             let check_is_deferred_to_partial_invocation =
@@ -2706,18 +2715,9 @@ fn place_array_map_callback_parameters(
     let values: Vec<_> = analyzed_argument_types[2..]
         .iter()
         .map(|argument| {
-            let values = argument.as_ref().and_then(|(argument_type, _)| {
-                argument_type.types.iter().try_fold(None, |values: Option<TUnion>, atomic| match atomic {
-                    TAtomic::Array(array) => Some(Some(add_optional_union_type(
-                        get_array_parameters(array, codebase).1,
-                        values.as_ref(),
-                        codebase,
-                    ))),
-                    _ => None,
-                })
-            });
-
-            Arc::new(values.flatten().unwrap_or_else(get_mixed))
+            Arc::new(
+                argument.as_ref().and_then(|(array, _)| get_array_values(array, codebase)).unwrap_or_else(get_mixed),
+            )
         })
         .collect();
 
@@ -2740,37 +2740,58 @@ fn pad_array_map_callback_type(
     target: &InvocationTarget<'_>,
     parameter_type: &mut TUnion,
     analyzed_argument_types: &[Option<(Rc<TUnion>, Span)>],
+    certain_only: bool,
 ) {
     if analyzed_argument_types.len() < 3 || !is_array_map(target) {
         return;
     }
 
-    let Some(sizes) = analyzed_argument_types[1..]
-        .iter()
-        .map(|argument| argument.as_ref().and_then(|(argument_type, _)| get_maximum_array_size(argument_type)))
-        .collect::<Option<Vec<_>>>()
-    else {
-        return;
-    };
-
-    let longest = sizes.iter().copied().max().unwrap_or(0);
-    if sizes.iter().all(|size| *size == longest) {
-        return;
-    }
+    let arrays: Vec<_> =
+        analyzed_argument_types[1..].iter().map(|argument| argument.as_ref().map(|(array, _)| &**array)).collect();
 
     for atomic in parameter_type.types.to_mut() {
-        let TAtomic::Callable(TCallable::Signature(signature)) = atomic else {
-            continue;
-        };
+        if let TAtomic::Callable(TCallable::Signature(signature)) = atomic {
+            let values = signature.get_parameters_mut().iter_mut().map(TCallableParameter::get_type_signature_mut);
 
-        for (parameter, size) in signature.get_parameters_mut().iter_mut().zip(&sizes) {
-            if *size < longest
-                && let Some(parameter_type) = parameter.get_type_signature_mut()
-            {
-                *parameter_type = std::mem::replace(parameter_type, get_mixed()).as_nullable();
-            }
+            pad_values_of_shorter_arrays(&arrays, values, certain_only);
         }
     }
+}
+
+pub(crate) fn pad_values_of_shorter_arrays<'ty>(
+    arrays: &[Option<&TUnion>],
+    values: impl Iterator<Item = Option<&'ty mut TUnion>>,
+    certain_only: bool,
+) {
+    let sizes: Vec<_> = arrays
+        .iter()
+        .map(|array| array.map_or((0, None), |array| (minimum_unpacked_count(array), get_maximum_array_size(array))))
+        .collect();
+
+    let longest = sizes.iter().try_fold(0, |longest: usize, (_, maximum)| maximum.map(|size| longest.max(size)));
+    if longest == Some(0) {
+        return;
+    }
+
+    let least = sizes.iter().map(|(minimum, _)| *minimum).max().unwrap_or(0).max(1);
+    let length = longest.filter(|_| !certain_only).unwrap_or(least);
+
+    for (value, (_, maximum)) in values.zip(&sizes) {
+        if let (Some(value), Some(maximum)) = (value, *maximum)
+            && maximum < length
+        {
+            *value = if maximum == 0 { get_null() } else { std::mem::replace(value, get_mixed()).as_nullable() };
+        }
+    }
+}
+
+pub(crate) fn get_array_values(array_type: &TUnion, codebase: &CodebaseMetadata) -> Option<TUnion> {
+    array_type.types.iter().try_fold(None, |values: Option<TUnion>, atomic| match atomic {
+        TAtomic::Array(array) => {
+            Some(Some(add_optional_union_type(get_array_parameters(array, codebase).1, values.as_ref(), codebase)))
+        }
+        _ => None,
+    })?
 }
 
 fn get_maximum_array_size(array_type: &TUnion) -> Option<usize> {
