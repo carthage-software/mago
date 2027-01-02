@@ -29,6 +29,7 @@ use mago_syntax::cst::Expression;
 use mago_syntax::cst::Hint;
 use mago_syntax::cst::Node;
 use mago_syntax::cst::Try;
+use mago_syntax::cst::TryFinallyClause;
 
 use crate::analyzable::Analyzable;
 use crate::artifacts::AnalysisArtifacts;
@@ -727,6 +728,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                 }
             }
             finally_block_context.flags.set_has_returned(false);
+            let finally_entry_clauses = finally_block_context.clauses.clone();
 
             analyze_statements(
                 finally_clause.block.statements.as_slice(),
@@ -841,40 +843,20 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                     }
                 }
 
-                completion_context.assigned_variable_ids = WordMap::default();
-                completion_context.possibly_assigned_variable_ids = WordSet::default();
-                completion_context.flags.set_has_returned(false);
-
-                artifacts.begin_expression_type_checkpoint();
-                let (result, _) = context.record(|context| {
-                    analyze_statements(
-                        finally_clause.block.statements.as_slice(),
-                        context,
-                        &mut completion_context,
-                        artifacts,
-                    )
-                });
-                artifacts.finish_expression_type_checkpoint(if result.is_ok() {
-                    CheckpointAction::Rollback
-                } else {
-                    CheckpointAction::Keep
-                });
-                result?;
-
-                Some(completion_context.locals)
+                Some(get_locals_after_finally(finally_clause, context, completion_context, artifacts)?)
             };
 
             let forgotten_in_finally = finally_forget_log.take();
             for jump in finally_scope.jumps {
                 let mut jump_locals = jump.locals;
-                jump_locals.retain(|variable_id, _| !forgotten_in_finally.contains(variable_id));
-                for variable_id in &finally_assigned_variable_ids {
-                    match finally_block_context.locals.get(variable_id) {
-                        Some(variable_type) => jump_locals.insert(*variable_id, Rc::clone(variable_type)),
-                        None => jump_locals.remove(variable_id),
-                    };
+                if !finally_assigned_variable_ids.is_empty() {
+                    let mut jump_context = block_context.clone();
+                    jump_context.locals = jump_locals;
+                    jump_context.clauses.clone_from(&finally_entry_clauses);
+                    jump_locals = get_locals_after_finally(finally_clause, context, jump_context, artifacts)?;
                 }
 
+                jump_locals.retain(|variable_id, _| !forgotten_in_finally.contains(variable_id));
                 let block_locals = std::mem::replace(&mut block_context.locals, jump_locals);
                 record_jump(context, block_context, artifacts, jump.target_index, jump.is_continue);
                 block_context.locals = block_locals;
@@ -1024,6 +1006,33 @@ fn intersect_definitely_defined_locals(definitely_defined_locals: &mut Option<Wo
             *definitely_defined_locals = Some(entry_locals.clone());
         }
     }
+}
+
+fn get_locals_after_finally<'ctx, 'arena, A>(
+    finally_clause: &TryFinallyClause<'arena>,
+    context: &mut Context<'ctx, 'arena, A>,
+    mut block_context: BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+) -> Result<WordMap<Rc<TUnion>>, AnalysisError>
+where
+    A: Arena,
+{
+    block_context.assigned_variable_ids = WordMap::default();
+    block_context.possibly_assigned_variable_ids = WordSet::default();
+    block_context.flags.set_has_returned(false);
+
+    artifacts.begin_expression_type_checkpoint();
+    let (result, _) = context.record(|context| {
+        analyze_statements(finally_clause.block.statements.as_slice(), context, &mut block_context, artifacts)
+    });
+    artifacts.finish_expression_type_checkpoint(if result.is_ok() {
+        CheckpointAction::Rollback
+    } else {
+        CheckpointAction::Keep
+    });
+    result?;
+
+    Ok(block_context.locals)
 }
 
 fn get_caught_classes<'arena, A>(
