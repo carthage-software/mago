@@ -37,7 +37,7 @@ use crate::assertion::get_class_type_relations;
 use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
-use crate::context::utils::inherit_thrown_exceptions;
+use crate::context::utils::inherit_branch_effects;
 use crate::context::utils::merge_older_assignments;
 use crate::context::utils::merge_older_ids;
 use crate::error::AnalysisError;
@@ -584,9 +584,9 @@ where
 
     artifacts.set_expression_type(binary, result_type);
 
-    inherit_thrown_exceptions(context, block_context, &left_block_context);
+    inherit_branch_effects(context, block_context, &left_block_context);
     if !lhs_type.is_always_falsy() {
-        inherit_thrown_exceptions(context, block_context, &right_block_context);
+        inherit_branch_effects(context, block_context, &right_block_context);
     }
 
     block_context.conditionally_referenced_variable_ids =
@@ -1226,9 +1226,9 @@ where
 
     artifacts.set_expression_type(binary, result_type);
 
-    inherit_thrown_exceptions(context, block_context, &left_block_context);
+    inherit_branch_effects(context, block_context, &left_block_context);
     if !lhs_type.is_always_truthy() {
-        inherit_thrown_exceptions(context, block_context, &right_block_context);
+        inherit_branch_effects(context, block_context, &right_block_context);
     }
 
     if let Some(false_context) = false_context {

@@ -75,6 +75,7 @@ where
         if !block_context.locals.contains_key(&word(variable.name))
             && !block_context.variables_possibly_in_scope.contains(&word(variable.name))
             && !block_context.flags.has_extracted_variables()
+            && !block_context.flags.may_have_included_variables()
             && !block_context.flags.inside_loop()
             && block_context.scope.get_function_like().is_some());
     if lhs_is_never_defined {

@@ -34,6 +34,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for EvalConstruct<'arena> {
             true,  // has_side_effects
         )?;
 
+        block_context.flags.set_has_extracted_variables(true);
         artifacts.set_expression_type(self, get_mixed());
 
         Ok(())

@@ -89,16 +89,18 @@ pub(crate) fn inherit_branch_context_properties<'ctx, A>(
         }
     }
 
-    inherit_thrown_exceptions(context, destination_context, source_context);
+    inherit_branch_effects(context, destination_context, source_context);
 }
 
-pub(crate) fn inherit_thrown_exceptions<'ctx, A>(
+pub(crate) fn inherit_branch_effects<'ctx, A>(
     context: &Context<'ctx, '_, A>,
     destination_context: &mut BlockContext<'ctx>,
     source_context: &BlockContext<'ctx>,
 ) where
     A: Arena,
 {
+    destination_context.flags.inherit_unknown_variables(source_context.flags);
+
     if context.settings.check_throws {
         for (exception, spans) in &source_context.possibly_thrown_exceptions {
             destination_context.possibly_thrown_exceptions.entry(*exception).or_default().extend(spans);

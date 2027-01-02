@@ -148,6 +148,7 @@ where
         true,
     )?;
 
+    block_context.flags.set_may_have_included_variables(true);
     artifacts.set_expression_type(&construct_span, get_mixed());
 
     Ok(())

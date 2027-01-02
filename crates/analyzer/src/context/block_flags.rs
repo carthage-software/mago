@@ -33,6 +33,7 @@ impl BlockContextFlags {
     /// Set while writing back the result of `op=`, `++` or `--`, whose target operands were already evaluated by the read.
     pub const TARGET_OPERANDS_ANALYZED: u32 = 1 << 23;
     pub const READS_LEFT_OPERAND_LAST: u32 = 1 << 24;
+    pub const MAY_HAVE_INCLUDED_VARIABLES: u32 = 1 << 25;
 
     #[inline]
     pub const fn new() -> Self {
@@ -291,5 +292,20 @@ impl BlockContextFlags {
     #[inline]
     pub fn set_has_extracted_variables(&mut self, value: bool) {
         self.set(Self::HAS_EXTRACTED_VARIABLES, value);
+    }
+
+    #[inline(always)]
+    pub const fn may_have_included_variables(&self) -> bool {
+        self.contains(Self::MAY_HAVE_INCLUDED_VARIABLES)
+    }
+
+    #[inline]
+    pub fn set_may_have_included_variables(&mut self, value: bool) {
+        self.set(Self::MAY_HAVE_INCLUDED_VARIABLES, value);
+    }
+
+    #[inline]
+    pub fn inherit_unknown_variables(&mut self, other: Self) {
+        self.0 |= other.0 & (Self::HAS_EXTRACTED_VARIABLES | Self::MAY_HAVE_INCLUDED_VARIABLES);
     }
 }

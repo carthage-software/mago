@@ -50,7 +50,7 @@ use crate::context::scope::control_action::ControlActionSet;
 use crate::context::scope::finally_scope::FinallyScope;
 use crate::context::scope::loop_scope::LoopScope;
 use crate::context::utils::inherit_branch_context_properties;
-use crate::context::utils::inherit_thrown_exceptions;
+use crate::context::utils::inherit_branch_effects;
 use crate::context::utils::is_plain_variable_id;
 use crate::error::AnalysisError;
 use crate::statement::analyze_statements;
@@ -293,6 +293,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
         try_block_context.possibly_thrown_generic_exceptions_for_too_wide =
             block_context.possibly_thrown_generic_exceptions_for_too_wide.clone();
         try_block_context.variables_possibly_in_scope = block_context.variables_possibly_in_scope.clone();
+        try_block_context.flags.inherit_unknown_variables(block_context.flags);
         let has_untracked_throw_source = context.settings.check_throws
             && has_untracked_throw_source(
                 context,
@@ -768,7 +769,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
             )
             .contains(ControlAction::None)
             {
-                inherit_thrown_exceptions(context, block_context, &finally_block_context);
+                inherit_branch_effects(context, block_context, &finally_block_context);
             } else {
                 let finally_span = finally_clause.span();
                 let thrown_in_finally = |exceptions: &WordMap<HashSet<Span>>| -> WordMap<HashSet<Span>> {

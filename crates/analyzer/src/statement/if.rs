@@ -48,7 +48,7 @@ use crate::context::scope::if_scope::IfScope;
 use crate::context::scope::var_has_root;
 use crate::context::scope::var_references_dynamic;
 use crate::context::utils::inherit_branch_context_properties;
-use crate::context::utils::inherit_thrown_exceptions;
+use crate::context::utils::inherit_branch_effects;
 use crate::context::utils::is_plain_variable_id;
 use crate::context::utils::merge_older_assignments;
 use crate::context::utils::merge_older_ids;
@@ -809,7 +809,7 @@ where
 {
     let if_conditional_scope =
         conditional::analyze(context, else_block_context, artifacts, if_scope, else_if_clause.0, true)?;
-    inherit_thrown_exceptions(context, outer_block_context, else_block_context);
+    inherit_branch_effects(context, outer_block_context, else_block_context);
     let is_always_true = artifacts.get_expression_type(else_if_clause.0).is_some_and(TUnion::is_always_truthy);
     if_scope.else_is_unreachable |= is_always_true;
 

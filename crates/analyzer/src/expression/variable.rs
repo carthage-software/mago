@@ -189,7 +189,8 @@ where
     let mut variable_type = match block_context.locals.get(&variable_atom) {
         Some(variable_type) => Rc::clone(variable_type),
         None => {
-            if block_context.variables_possibly_in_scope.contains(&variable_atom)
+            let is_possibly_in_scope = block_context.variables_possibly_in_scope.contains(&variable_atom);
+            if (is_possibly_in_scope || block_context.flags.may_have_included_variables())
                 && !block_context.flags.inside_variable_reference()
             {
                 if !block_context.flags.inside_isset()
@@ -206,7 +207,11 @@ where
                             Annotation::primary(variable_span)
                                 .with_message(format!("`{variable_name}` might be undefined here")),
                         )
-                        .with_note("This can happen if the variable is assigned within a conditional block and there's an execution path to this usage where that block is skipped.")
+                        .with_note(if is_possibly_in_scope {
+                            "This can happen if the variable is assigned within a conditional block and there's an execution path to this usage where that block is skipped."
+                        } else {
+                            "Nothing in this scope defines the variable, but a file included before this point might."
+                        })
                         .with_note("Accessing an undefined variable will result in an `E_WARNING` (PHP 8+) or `E_NOTICE` (PHP 7) and it will be treated as `null`.")
                         .with_help(format!("Initialize `{variable_name}` before conditional paths, or use `isset()` to check its existence."))
                     );
@@ -216,7 +221,7 @@ where
                     block_context.flags.inside_loop() && block_context.flags.inside_isset(),
                 ))
             } else if block_context.flags.inside_variable_reference() {
-                if !block_context.variables_possibly_in_scope.contains(&variable_atom) {
+                if !is_possibly_in_scope {
                     context.collector.report_with_code(
                     IssueCode::ReferenceToUndefinedVariable,
                     Issue::help(format!("Reference created from a previously undefined variable `{variable_name}`.",))

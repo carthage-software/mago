@@ -159,7 +159,11 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Closure<'arena> {
                     );
                 }
 
-                if !is_by_reference && !block_context.has_variable(variable_bytes) {
+                if !is_by_reference
+                    && !block_context.has_variable(variable_bytes)
+                    && !block_context.flags.has_extracted_variables()
+                    && !block_context.flags.may_have_included_variables()
+                {
                     context.collector.report_with_code(
                         IssueCode::UndefinedVariableInClosureUse,
                         Issue::error(format!(

@@ -644,7 +644,9 @@ where
                 list.elements.as_slice(),
             )?;
         }
-        Expression::Variable(Variable::Indirect(_) | Variable::Nested(_)) => {}
+        Expression::Variable(Variable::Indirect(_) | Variable::Nested(_)) => {
+            block_context.flags.set_has_extracted_variables(true);
+        }
         _ => {
             return Ok(false);
         }
