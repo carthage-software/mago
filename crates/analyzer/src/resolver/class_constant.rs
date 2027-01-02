@@ -79,8 +79,8 @@ where
     // 1. Resolve all possible class names from the expression.
     let classnames =
         resolve_classnames_from_expression(context, block_context, artifacts, class_expr, class_expr_is_analyzed)?;
-    if !matches!(constant_selector, ClassLikeConstantSelector::Identifier(identifier) if identifier.value.eq_ignore_ascii_case(b"class"))
-    {
+    let is_class_name = matches!(constant_selector, ClassLikeConstantSelector::Identifier(identifier) if identifier.value.eq_ignore_ascii_case(b"class"));
+    if !is_class_name {
         report_deprecated_class_reference(context, block_context, class_expr);
     }
 
@@ -89,7 +89,7 @@ where
 
     // 3. Iterate through each combination of class and constant to find valid constants.
     'resolved_classes: for class_resolution in &classnames {
-        if class_resolution.is_possibly_invalid() {
+        if class_resolution.is_possibly_invalid() && !(is_class_name && class_resolution.is_from_mixed()) {
             result.has_ambiguous_path = true;
             if class_resolution.origin == ResolutionOrigin::Invalid {
                 result.has_invalid_path = true;
@@ -226,7 +226,10 @@ where
         return None;
     }
 
-    let generic_class_string = if class_resolution.is_object_instance() || class_resolution.is_from_any_object() {
+    let generic_class_string = if class_resolution.is_object_instance()
+        || class_resolution.is_from_any_object()
+        || class_resolution.is_from_mixed()
+    {
         artifacts.get_expression_type(class_expr).and_then(|expression_type| {
             if !expression_type.is_single() {
                 return None;
