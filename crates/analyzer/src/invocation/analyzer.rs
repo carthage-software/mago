@@ -2,6 +2,7 @@ use mago_allocator::Arena;
 use std::borrow::Cow;
 use std::collections::hash_map::Entry;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use foldhash::HashMap;
 use foldhash::HashSet;
@@ -10,10 +11,12 @@ use foldhash::fast::RandomState;
 use mago_bytes::BytesDisplay;
 use mago_bytes::trim_start_byte;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
+use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::misc::GenericParent;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::TypeRef;
+use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::array::TArray;
@@ -32,6 +35,7 @@ use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::expander;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
+use mago_codex::ttype::get_array_parameters;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::intersect_union_types;
 use mago_codex::ttype::template::TemplateResult;
@@ -529,6 +533,12 @@ where
         let parameter_type = if let Some(mut pt) = parameter_type {
             filter_array_filter_callback_type(invocation, &mut pt, &analyzed_argument_types);
             if *argument_offset == 0 && !has_unpacked_arguments {
+                place_array_map_callback_parameters(
+                    context.codebase,
+                    &invocation.target,
+                    &mut pt,
+                    &analyzed_argument_types,
+                );
                 pad_array_map_callback_type(&invocation.target, &mut pt, &analyzed_argument_types);
             }
             if let Some(base_parameter_type) = &base_parameter_type_for_inference
@@ -911,7 +921,7 @@ where
                 filter_array_filter_callback_type(invocation, &mut base_parameter_type, &analyzed_argument_types);
             }
 
-            let final_parameter_type = resolve_parameter_type_for_invocation(
+            let mut final_parameter_type = resolve_parameter_type_for_invocation(
                 context,
                 invocation,
                 template_result,
@@ -919,6 +929,15 @@ where
                 base_class_metadata,
                 base_parameter_type,
             );
+
+            if parameter_offset == 0 && !has_unpacked_arguments {
+                place_array_map_callback_parameters(
+                    context.codebase,
+                    &invocation.target,
+                    &mut final_parameter_type,
+                    &analyzed_argument_types,
+                );
+            }
 
             let check_is_deferred_to_partial_invocation =
                 matches!(invocation.arguments_source, InvocationArgumentsSource::PartialArgumentList(_))
@@ -2637,17 +2656,61 @@ fn filter_array_filter_callback_type(
     });
 }
 
+fn is_array_map(target: &InvocationTarget<'_>) -> bool {
+    target.get_function_like_identifier().is_some_and(
+        |id| matches!(id, FunctionLikeIdentifier::Function(name) if name.as_bytes().eq_ignore_ascii_case(b"array_map")),
+    )
+}
+
+fn place_array_map_callback_parameters(
+    codebase: &CodebaseMetadata,
+    target: &InvocationTarget<'_>,
+    parameter_type: &mut TUnion,
+    analyzed_argument_types: &[Option<(Rc<TUnion>, Span)>],
+) {
+    if analyzed_argument_types.len() < 3 || !is_array_map(target) {
+        return;
+    }
+
+    let values: Vec<_> = analyzed_argument_types[2..]
+        .iter()
+        .map(|argument| {
+            let values = argument.as_ref().and_then(|(argument_type, _)| {
+                argument_type.types.iter().try_fold(None, |values: Option<TUnion>, atomic| match atomic {
+                    TAtomic::Array(array) => Some(Some(add_optional_union_type(
+                        get_array_parameters(array, codebase).1,
+                        values.as_ref(),
+                        codebase,
+                    ))),
+                    _ => None,
+                })
+            });
+
+            Arc::new(values.flatten().unwrap_or_else(get_mixed))
+        })
+        .collect();
+
+    for atomic in parameter_type.types.to_mut() {
+        if let TAtomic::Callable(TCallable::Signature(signature)) = atomic
+            && let [_, rest] = signature.parameters.as_slice()
+        {
+            let rest = rest.clone();
+
+            signature.parameters.truncate(1);
+            signature
+                .parameters
+                .extend(values.iter().map(|value| rest.clone().with_type_signature(Some(Arc::clone(value)))));
+        }
+    }
+}
+
 /// `array_map()` passes `null` for the missing values of the shorter arrays.
 fn pad_array_map_callback_type(
     target: &InvocationTarget<'_>,
     parameter_type: &mut TUnion,
     analyzed_argument_types: &[Option<(Rc<TUnion>, Span)>],
 ) {
-    if analyzed_argument_types.len() < 3
-        || !target.get_function_like_identifier().is_some_and(
-            |id| matches!(id, FunctionLikeIdentifier::Function(name) if name.as_bytes().eq_ignore_ascii_case(b"array_map")),
-        )
-    {
+    if analyzed_argument_types.len() < 3 || !is_array_map(target) {
         return;
     }
 
@@ -2660,8 +2723,7 @@ fn pad_array_map_callback_type(
     };
 
     let longest = sizes.iter().copied().max().unwrap_or(0);
-    let padded = [sizes[0] < longest, sizes[1..].iter().any(|size| *size < longest)];
-    if !padded.contains(&true) {
+    if sizes.iter().all(|size| *size == longest) {
         return;
     }
 
@@ -2670,8 +2732,10 @@ fn pad_array_map_callback_type(
             continue;
         };
 
-        for (parameter, padded) in signature.get_parameters_mut().iter_mut().zip(padded) {
-            if padded && let Some(parameter_type) = parameter.get_type_signature_mut() {
+        for (parameter, size) in signature.get_parameters_mut().iter_mut().zip(&sizes) {
+            if *size < longest
+                && let Some(parameter_type) = parameter.get_type_signature_mut()
+            {
                 *parameter_type = std::mem::replace(parameter_type, get_mixed()).as_nullable();
             }
         }
@@ -2696,9 +2760,7 @@ fn get_maximum_array_size(array_type: &TUnion) -> Option<usize> {
 }
 
 fn filter_array_map_callback_type(target: &InvocationTarget<'_>, parameter_type: &mut TUnion, argument_count: usize) {
-    if !target.get_function_like_identifier().is_some_and(
-        |id| matches!(id, FunctionLikeIdentifier::Function(name) if name.as_bytes().eq_ignore_ascii_case(b"array_map")),
-    ) {
+    if !is_array_map(target) {
         return;
     }
 

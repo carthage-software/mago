@@ -94,7 +94,21 @@ impl FunctionReturnTypeProvider for ArrayMapProvider {
 
             let return_type = if return_type.is_void() { get_null() } else { return_type };
 
-            return Some(wrap_atomic(TAtomic::Array(TArray::List(TList::new(Arc::new(return_type))))));
+            let is_non_empty = (1..argument_count).any(|offset| {
+                call.get_argument(offset, &[]).and_then(|argument| ctx.get_expression_type(argument)).is_some_and(
+                    |argument_type| {
+                        argument_type
+                            .types
+                            .iter()
+                            .all(|atomic| matches!(atomic, TAtomic::Array(array) if array.is_truthy()))
+                    },
+                )
+            });
+
+            let mut result = TList::new(Arc::new(return_type));
+            result.non_empty = is_non_empty;
+
+            return Some(wrap_atomic(TAtomic::Array(TArray::List(result))));
         }
 
         let array_arg = call.get_argument(1, &[b"array"])?;

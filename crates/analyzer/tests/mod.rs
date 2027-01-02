@@ -5049,6 +5049,7 @@ test_case!(throw_new_object_of_an_unknown_class);
 test_case!(unset_property_of_a_cast_object);
 test_case!(class_named_by_an_array_key_or_scalar);
 test_case!(property_hooks_of_several_interfaces);
+test_case!(array_map_callback_over_several_arrays);
 test_case!(array_splice_renumbers_int_keys);
 test_case!(exec_replaces_any_variable);
 test_case!(ldap_search_over_connections);
