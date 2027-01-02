@@ -725,7 +725,7 @@ fn is_deferred_trait_binding(
             && (classname.is_relative()
                 // Literal class strings do not retain `self::class` or `parent::class` provenance.
                 // The consuming class and its actual parent can implement the abstract method.
-                || (classname.is_from_literal_class_string()
+                || (classname.is_from_class_string()
                     && classname.fqcn.is_some_and(|name| {
                         name == metadata.original_name || metadata.require_extends.contains(&name.to_ascii_lowercase())
                     })))

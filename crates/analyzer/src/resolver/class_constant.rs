@@ -103,9 +103,14 @@ where
             if let ResolvedSelector::Identifier(const_name) = selector_resolution
                 && const_name.as_bytes().eq_ignore_ascii_case(b"class")
             {
-                if let Some(const_type) =
-                    handle_class_magic_constant(context, artifacts, class_resolution, class_expr, constant_selector)
-                {
+                if let Some(const_type) = handle_class_magic_constant(
+                    context,
+                    block_context,
+                    artifacts,
+                    class_resolution,
+                    class_expr,
+                    constant_selector,
+                ) {
                     result.constants.push(ResolvedConstant { const_type, declaration: None });
                 } else {
                     result.has_invalid_path = true;
@@ -204,6 +209,7 @@ where
 /// Specific handler for the `::class` magic constant.
 fn handle_class_magic_constant<'ast, 'arena, A>(
     context: &mut Context<'_, 'arena, A>,
+    block_context: &BlockContext<'_>,
     artifacts: &AnalysisArtifacts,
     class_resolution: &ResolvedClassname,
     class_expr: &'ast Expression<'arena>,
@@ -272,9 +278,15 @@ where
                 return Some(generic_class_string);
             }
 
+            let is_of_using_class =
+                matches!(
+                    class_resolution.origin,
+                    ResolutionOrigin::Named { is_self: true, .. } | ResolutionOrigin::Named { is_parent: true, .. }
+                ) && block_context.scope.get_class_like().is_some_and(|class| class.kind.is_trait());
+
             if class_resolution.is_final
                 || class_resolution.is_from_literal_class_string()
-                || class_resolution.is_named()
+                || (class_resolution.is_named() && !is_of_using_class)
             {
                 TScalar::ClassLikeString(TClassLikeString::literal(fq_class_id))
             } else {
