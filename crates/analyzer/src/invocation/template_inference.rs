@@ -910,6 +910,12 @@ fn infer_templates_from_input_and_container_types<A>(
                             (Cow::Owned(signature), false)
                         }
                         other => {
+                            if container_signature.is_closure()
+                                && !atomic_comparator::can_atomic_be_closure(other, context.codebase)
+                            {
+                                continue;
+                            }
+
                             let Some(callable) = cast_atomic_to_callable(other, context.codebase, None) else {
                                 continue;
                             };

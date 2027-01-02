@@ -1700,7 +1700,8 @@ fn shared_items_can_be_identical(
     items_can_match(first_array, second_array) && items_can_match(second_array, first_array)
 }
 
-fn can_atomic_be_closure(atomic: &TAtomic, codebase: &CodebaseMetadata) -> bool {
+#[must_use]
+pub fn can_atomic_be_closure(atomic: &TAtomic, codebase: &CodebaseMetadata) -> bool {
     match atomic {
         TAtomic::Object(TObject::Named(named)) => codebase.is_instance_of(b"Closure", named.name.as_bytes()),
         TAtomic::Object(TObject::Enum(_)) | TAtomic::Scalar(_) | TAtomic::Array(_) | TAtomic::Null => false,
