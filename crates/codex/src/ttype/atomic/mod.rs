@@ -1041,6 +1041,23 @@ pub fn populate_atomic_type(
 
                         *unpopulated_atomic = TAtomic::Object(TObject::Named(named_object));
                     }
+                } else if let Some(mut members) = intersection_types.take() {
+                    for member in members.iter_mut() {
+                        populate!(atomic member);
+                    }
+
+                    match members.iter().position(|member| matches!(member, TAtomic::Object(TObject::Named(_)))) {
+                        Some(known) => {
+                            let mut object = members.swap_remove(known);
+                            object.add_intersection_type(unpopulated_atomic.clone());
+                            for member in *members {
+                                object.add_intersection_type(member);
+                            }
+
+                            *unpopulated_atomic = object;
+                        }
+                        None => *intersection_types = Some(members),
+                    }
                 }
             }
             TReference::Member { class_like_name, member_selector } => {
