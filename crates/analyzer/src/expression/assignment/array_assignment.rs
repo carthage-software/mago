@@ -1261,12 +1261,14 @@ where
                 if let Some(index_type) = index_type { Some(index_type) } else { Some(Rc::new(get_arraykey())) };
 
             var_id_additions.push(
-                if let Some(index_expression_id) = get_index_id(
-                    index,
-                    block_context.scope.get_class_like_name(),
-                    context.resolved_names,
-                    Some(context.codebase),
-                ) {
+                if !matches!(index, Expression::UnaryPostfix(_))
+                    && let Some(index_expression_id) = get_index_id(
+                        index,
+                        block_context.scope.get_class_like_name(),
+                        context.resolved_names,
+                        Some(context.codebase),
+                    )
+                {
                     format!("[{index_expression_id}]")
                 } else {
                     full_var_id = false;
@@ -1438,6 +1440,7 @@ where
         last_array_expression_index = array_target.get_index();
 
         if let Some(array_expr_id) = &array_expr_id
+            && !has_postfix_key(array_target.get_array())
             && (memchr::memmem::find(array_expr_id.as_bytes(), b"[$").is_some()
                 || (!unresolved_member_key && has_variable_key(array_expr_id.as_bytes())))
         {
@@ -1484,6 +1487,11 @@ fn may_lack_known_item(array_type: &TUnion, index_type: &TUnion) -> bool {
 }
 
 /// Whether an access id has an offset that depends on a variable, such as `[$i]`, `[$i + 1]` or `[(int) $b]`.
+fn has_postfix_key(expression: &Expression<'_>) -> bool {
+    matches!(expression.unparenthesized(), Expression::ArrayAccess(access)
+        if matches!(access.index, Expression::UnaryPostfix(_)) || has_postfix_key(access.array))
+}
+
 fn has_variable_key(id: &[u8]) -> bool {
     memchr::memmem::find(id, b"[$").is_some()
         || memchr::memmem::find(id, b"[(int) ").is_some()
