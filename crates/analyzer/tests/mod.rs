@@ -5082,6 +5082,7 @@ test_case!(static_constant_of_a_subclass_replaces_a_private_one);
 test_case!(object_shape_of_an_open_class);
 test_case!(nested_write_under_a_cast_key);
 test_case!(write_under_an_incremented_key);
+test_case!(is_null_of_an_item_under_a_variable_key);
 test_case!(array_with_keys_in_either_order);
 test_case!(unset_may_break_a_list);
 test_case!(null_check_of_an_item_that_may_be_missing, {

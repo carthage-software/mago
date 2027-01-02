@@ -2188,7 +2188,8 @@ where
                                     inside_assertion,
                                     false,
                                 )
-                            }) || generic_keyed_array_can_be_list(asserted_type, &resolved_assertion_type))
+                            }) || generic_keyed_array_can_be_list(asserted_type, &resolved_assertion_type)
+                                || (asserted_type.possibly_undefined() && resolved_assertion_type.can_be_null()))
                         {
                             any_possible = true;
                         }
