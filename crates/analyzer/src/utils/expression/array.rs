@@ -1600,12 +1600,21 @@ where
                 }
             }
         } else {
+            let may_be_any_key = |atomic: &TAtomic| {
+                atomic.is_array_key()
+                    || atomic.is_mixed()
+                    || atomic.is_generic_parameter()
+                    || matches!(atomic, TAtomic::Scalar(TScalar::Generic | TScalar::Numeric))
+            };
             let index_may_be_int = index_type.types.iter().any(|atomic| {
-                atomic.is_int() || atomic.is_array_key() || atomic.is_mixed() || atomic.is_generic_parameter()
+                may_be_any_key(atomic)
+                    || atomic.is_int()
+                    || matches!(atomic, TAtomic::Scalar(TScalar::Bool(_)) | TAtomic::Resource(_))
             });
-            let index_may_be_string = index_type.types.iter().any(|atomic| {
-                atomic.is_any_string() || atomic.is_array_key() || atomic.is_mixed() || atomic.is_generic_parameter()
-            });
+            let index_may_be_string = index_type
+                .types
+                .iter()
+                .any(|atomic| may_be_any_key(atomic) || atomic.is_any_string() || atomic.is_null());
 
             // An int offset never reads a string key: PHP stores a numeric string key as an int.
             if let Some((fallback_key, _)) = keyed_array.get_generic_parameters() {
