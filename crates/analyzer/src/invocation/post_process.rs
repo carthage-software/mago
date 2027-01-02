@@ -2148,6 +2148,7 @@ where
                 let mut has_resolved_types = false;
                 let mut all_negated = true;
                 let mut always_redundant = true;
+                let mut untyped_assertions = Vec::new();
 
                 for variable_assertion in variable_assertions {
                     all_negated = all_negated && variable_assertion.is_negation();
@@ -2158,6 +2159,7 @@ where
 
                     let Some(assertion_atomic) = variable_assertion.get_type() else {
                         add_and_assertion(&mut new_variable_possibilities, variable_assertion.clone());
+                        untyped_assertions.push(variable_assertion.clone());
                         always_redundant = false;
 
                         continue;
@@ -2428,6 +2430,19 @@ where
                     resolved_or_clause.push(Assertion::IsNotIsset);
                 }
 
+                if !untyped_assertions.is_empty()
+                    && let Some(assertion_expression) = assertion_expression
+                {
+                    add_access_base_assertions(
+                        context,
+                        block_context,
+                        artifacts,
+                        assertion_expression,
+                        &untyped_assertions,
+                        &mut type_assertions,
+                    );
+                }
+
                 if !resolved_or_clause.is_empty() {
                     let resolved_clause_is_conjunction = resolved_or_clause.iter().all(Assertion::is_negation);
 
@@ -2656,6 +2671,12 @@ where
         return false;
     }
 
+    let exclusion = if assertions.iter().any(Assertion::has_equality) {
+        Assertion::IsNotIdentical(TAtomic::Null)
+    } else {
+        Assertion::IsNotType(TAtomic::Null)
+    };
+
     let mut added_assertion = false;
     for base in get_access_base_expressions(expression, artifacts) {
         let Some(base_id) = get_block_expression_id(base, context, block_context) else {
@@ -2663,7 +2684,7 @@ where
         };
 
         let base_id = get_non_nullsafe_expression_id(base_id).unwrap_or(base_id);
-        add_and_assertion(type_assertions.entry(base_id).or_default(), Assertion::IsNotType(TAtomic::Null));
+        add_and_assertion(type_assertions.entry(base_id).or_default(), exclusion.clone());
         added_assertion = true;
     }
 

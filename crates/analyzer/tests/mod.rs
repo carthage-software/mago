@@ -5119,6 +5119,7 @@ test_case!(either_item_proves_its_array);
 test_case!(static_closure_has_a_static_type);
 test_case!(callable_names_an_instance_method_without_an_object);
 test_case!(variadic_assertion_covers_every_argument);
+test_case!(assertion_about_a_member_says_little_about_its_object);
 test_case!(callable_names_an_instance_method_before_php_8, {
     let mut settings = default_test_settings();
     settings.version = mago_php_version::PHPVersion::PHP74;
