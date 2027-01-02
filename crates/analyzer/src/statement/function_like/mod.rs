@@ -625,6 +625,10 @@ where
                 )
         });
 
+        let reference_type = (parameter_metadata.flags.is_by_reference()
+            && parameter_metadata.get_type_metadata().is_some())
+        .then(|| declared_parameter_type.clone());
+
         let mut final_parameter_type = if declared_type_is_specific {
             inferred_parameter_types
                 .as_ref()
@@ -679,7 +683,7 @@ where
                 .map(|type_metadata| {
                     expand_type_metadata(context, block_context, artifacts, function_like_metadata, type_metadata)
                 })
-                .or_else(|| parameter_metadata.get_type_metadata().is_some().then(|| final_parameter_type.clone()));
+                .or(reference_type);
 
             block_context.by_reference_constraints.insert(
                 parameter_variable_str,
