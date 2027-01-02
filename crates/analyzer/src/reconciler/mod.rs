@@ -22,6 +22,7 @@ use mago_codex::ttype::atomic::array::keyed::TKeyedArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
 use mago_codex::ttype::atomic::object::TObject;
+use mago_codex::ttype::atomic::object::named::TNamedObject;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
@@ -1868,7 +1869,8 @@ where
                                 property_name,
                                 divider == b"->",
                                 block_context.scope.get_class_like_name(),
-                            )?;
+                            )
+                            .or_else(|| get_magic_property_type(context, named_object).filter(|_| divider == b"->"))?;
                         }
                     } else if let TAtomic::Object(TObject::WithProperties(shape)) = existing_key_type_part
                         && let Some((optional, property_type)) = shape.known_properties.get(&word(property_name))
@@ -1941,6 +1943,7 @@ fn get_method_result_type<A>(
     class_name: Word,
     type_parameters: &[TUnion],
     method_name: &[u8],
+    must_be_stable: bool,
 ) -> Option<TUnion>
 where
     A: Arena,
@@ -1949,7 +1952,7 @@ where
     let declaring_class = context.codebase.get_declaring_method_class(class_name.as_bytes(), method_name)?;
     let declaring_class = context.codebase.get_class_like(declaring_class.as_bytes())?;
     let method = context.codebase.get_method(declaring_class.name.as_bytes(), method_name)?;
-    if !method.flags.is_pure() && !method.flags.is_mutation_free() {
+    if must_be_stable && !method.flags.is_pure() && !method.flags.is_mutation_free() {
         return None;
     }
 
@@ -1971,6 +1974,20 @@ where
     Some(result_type)
 }
 
+fn get_magic_property_type<A>(context: &Context<'_, '_, A>, object: &TNamedObject) -> Option<TUnion>
+where
+    A: Arena,
+{
+    let class_metadata = context.codebase.get_class_like(object.name.as_bytes())?;
+    if !class_metadata.mixins.is_empty() {
+        return None;
+    }
+
+    let type_parameters = object.get_type_parameters().unwrap_or_default();
+
+    get_method_result_type(context, object.name, type_parameters, b"__get", false)
+}
+
 fn get_property_type<A>(
     context: &Context<'_, '_, A>,
     classlike_name: Word,
@@ -1983,7 +2000,7 @@ where
     A: Arena,
 {
     if let Some(method_name) = property_name_str.strip_suffix(b"()") {
-        return get_method_result_type(context, classlike_name, type_parameters, method_name);
+        return get_method_result_type(context, classlike_name, type_parameters, method_name, true);
     }
 
     // Add `$` prefix
