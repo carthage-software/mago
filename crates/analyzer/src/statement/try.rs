@@ -14,6 +14,7 @@ use mago_word::WordSet;
 use mago_word::word;
 
 use mago_codex::ttype;
+use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::named::TNamedObject;
@@ -514,7 +515,16 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Try<'arena> {
                 let exception_type = TUnion::new(
                     caught_classes
                         .iter()
-                        .map(|caught_class| TAtomic::Object(TObject::Named(TNamedObject::new(*caught_class))))
+                        .map(|caught_class| {
+                            let mut exception = TAtomic::Object(TObject::Named(TNamedObject::new(*caught_class)));
+                            if !context.codebase.is_instance_of(caught_class.as_bytes(), b"Throwable") {
+                                exception.add_intersection_type(TAtomic::Object(TObject::Named(TNamedObject::new(
+                                    word("Throwable"),
+                                ))));
+                            }
+
+                            exception
+                        })
                         .collect(),
                 );
 
