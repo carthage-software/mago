@@ -30,7 +30,7 @@ where
         }
 
         if (next.value.eq_ignore_ascii_case(b"Closure") || next.value.eq_ignore_ascii_case(b"\\Closure"))
-            && self.stream.lookahead(1).is_some_and(|t| t.kind == TokenKind::LeftParenthesis)
+            && self.is_at_callable_parameters(1)
         {
             let keyword = self.parse_keyword()?;
             let specification = self.parse_callable_type_specifications()?;

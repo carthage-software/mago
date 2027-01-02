@@ -14,6 +14,7 @@ use mago_phpdoc_syntax::cst::TagVendor;
 use mago_phpdoc_syntax::cst::Text;
 use mago_phpdoc_syntax::cst::TextSegment;
 use mago_phpdoc_syntax::cst::WhereTagValueModifier;
+use mago_phpdoc_syntax::cst::r#type::CallableType;
 use mago_phpdoc_syntax::cst::r#type::Type;
 use mago_span::HasSpan;
 use mago_span::Span;
@@ -647,6 +648,43 @@ fn return_description_starting_with_bracket_is_not_index_access() {
 
     let Some(description) = &return_tag.description else { panic!("expected a description") };
     assert_eq!(plain(description), b"[bytes_a_to_b, bytes_b_to_a]");
+}
+
+#[test]
+fn return_description_in_parentheses_is_not_a_parameter_list() {
+    let arena = LocalArena::new();
+
+    for (source, expected) in [
+        (&b"/** @return callable (see the docs) */"[..], &b"(see the docs)"[..]),
+        (b"/** @return Closure (a callback) that runs later */", b"(a callback) that runs later"),
+        (b"/** @return callable (e.g. strlen) */", b"(e.g. strlen)"),
+    ] {
+        let document = parse(&arena, source);
+        assert!(!document.has_errors(), "expected no errors, got {:?}", document.errors);
+
+        let TagValue::Return(return_tag) = &first_tag(&document).value else { panic!() };
+        assert!(matches!(
+            return_tag.r#type,
+            Type::Callable(CallableType { specification: None, .. }) | Type::Reference(_)
+        ));
+
+        let Some(description) = &return_tag.description else { panic!("expected a description") };
+        assert_eq!(plain(description), expected);
+    }
+
+    for source in [
+        &b"/** @return callable (int): void */"[..],
+        b"/** @return Closure ( int, string $name ) : string */",
+        b"/** @return callable (T is int ? int : string): void */",
+        b"/** @return callable (int) */",
+    ] {
+        let document = parse(&arena, source);
+        assert!(!document.has_errors(), "expected no errors, got {:?}", document.errors);
+
+        let TagValue::Return(return_tag) = &first_tag(&document).value else { panic!() };
+        assert!(matches!(return_tag.r#type, Type::Callable(CallableType { specification: Some(_), .. })));
+        assert!(return_tag.description.is_none());
+    }
 }
 
 #[test]

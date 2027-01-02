@@ -99,10 +99,16 @@ where
     pub(crate) fn parse_optional_callable_type_specifications(
         &mut self,
     ) -> Result<Option<CallableTypeSpecification<'arena>>, ParseError> {
-        if self.stream.is_at(TokenKind::LeftParenthesis) {
-            Ok(Some(self.parse_callable_type_specifications()?))
-        } else {
-            Ok(None)
-        }
+        if self.is_at_callable_parameters(0) { Ok(Some(self.parse_callable_type_specifications()?)) } else { Ok(None) }
+    }
+
+    pub(crate) fn is_at_callable_parameters(&mut self, offset: usize) -> bool {
+        self.stream.peek_kind(offset) == Some(TokenKind::LeftParenthesis)
+            && !(self.stream.is_preceded_by_whitespace(offset)
+                && self.stream.peek_kind(offset + 1) == Some(TokenKind::Identifier)
+                && self.stream.lookahead(offset + 2).is_some_and(|token| match token.kind {
+                    TokenKind::Identifier => token.value != b"is",
+                    kind => kind == TokenKind::Other,
+                }))
     }
 }
