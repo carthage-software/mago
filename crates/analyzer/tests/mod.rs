@@ -5181,6 +5181,7 @@ test_case!(array_map_types_each_item_by_what_its_callback_is_given);
 test_case!(array_map_zips_null_only_into_shorter_arrays);
 test_case!(docblock_type_outside_the_native_type);
 test_case!(get_class_of_a_final_class_is_its_name);
+test_case!(iterable_docblock_on_an_array_or_traversable);
 test_case!(callable_names_an_instance_method_before_php_8, {
     let mut settings = default_test_settings();
     settings.version = mago_php_version::PHPVersion::PHP74;

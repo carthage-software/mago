@@ -18,6 +18,7 @@ use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::invocation::Invocation;
 use crate::invocation::resolver::resolve_invocation_type;
+use crate::utils::docblock::leaves_out_native_kind;
 
 pub fn fetch_invocation_return_type<'ctx, 'arena, A>(
     context: &mut Context<'ctx, 'arena, A>,
@@ -117,15 +118,7 @@ where
                 || matches!(t, TAtomic::Alias(_) | TAtomic::Reference(_) | TAtomic::GenericParameter(_))
         })
         && let Some(native_return) = function_like_metadata.return_type_declaration_metadata.as_ref()
-        && ((native_return.type_union.has_object_type()
-            && !docblock_return.type_union.has_object_type()
-            && !docblock_return.type_union.has_mixed())
-            || (native_return.type_union.is_void() && !docblock_return.type_union.is_void())
-            || (native_return.type_union.is_array()
-                && !docblock_return.type_union.is_array()
-                && !docblock_return.type_union.is_list()
-                && !docblock_return.type_union.has_iterable()
-                && !docblock_return.type_union.has_mixed()))
+        && leaves_out_native_kind(&docblock_return.type_union, &native_return.type_union)
     {
         (Some(native_return.type_union.clone()), true)
     } else {

@@ -441,6 +441,26 @@ pub fn insert_variable_from_docblock<'ctx, A>(
     }
 }
 
+pub(crate) fn leaves_out_native_kind(docblock_type: &TUnion, native_type: &TUnion) -> bool {
+    let describes_objects = docblock_type.has_object_type()
+        || docblock_type.has_mixed()
+        || (docblock_type.has_iterable()
+            && native_type.has_array()
+            && native_type.types.iter().all(|atomic| match atomic {
+                TAtomic::Object(TObject::Named(named)) => named.name.as_bytes().eq_ignore_ascii_case(b"Traversable"),
+                TAtomic::Object(_) => false,
+                _ => true,
+            }));
+
+    (native_type.has_object_type() && !describes_objects)
+        || (native_type.is_void() && !docblock_type.is_void())
+        || (native_type.is_array()
+            && !docblock_type.is_array()
+            && !docblock_type.is_list()
+            && !docblock_type.has_iterable()
+            && !docblock_type.has_mixed())
+}
+
 pub(crate) fn report_docblock_type_mismatch<A>(
     context: &mut Context<'_, '_, A>,
     subject: &str,

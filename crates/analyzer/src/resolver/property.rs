@@ -56,6 +56,7 @@ use crate::resolver::class_name::report_non_existent_class_like;
 use crate::resolver::method::collect_mixin_types;
 use crate::resolver::method::has_incomplete_hierarchy;
 use crate::resolver::selector::resolve_nullsafe_member_selector;
+use crate::utils::docblock::leaves_out_native_kind;
 use crate::utils::exception::get_throw_type_object_names;
 use crate::utils::exception::is_structural_throw_type;
 use crate::utils::names::display_class_like_name;
@@ -855,15 +856,7 @@ impl DeclaredProperty<'_> {
                     || matches!(t, TAtomic::Alias(_) | TAtomic::Reference(_) | TAtomic::GenericParameter(_))
             })
             && let Some(native_meta) = self.property.type_declaration_metadata.as_ref()
-            && ((native_meta.type_union.has_object_type()
-                && !docblock_meta.type_union.has_object_type()
-                && !docblock_meta.type_union.has_mixed())
-                || (native_meta.type_union.is_void() && !docblock_meta.type_union.is_void())
-                || (native_meta.type_union.is_array()
-                    && !docblock_meta.type_union.is_array()
-                    && !docblock_meta.type_union.is_list()
-                    && !docblock_meta.type_union.has_iterable()
-                    && !docblock_meta.type_union.has_mixed()))
+            && leaves_out_native_kind(&docblock_meta.type_union, &native_meta.type_union)
         {
             Some(native_meta)
         } else {
