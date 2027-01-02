@@ -211,6 +211,13 @@ where
     let mut resulting_type = None;
     let mut returns_by_reference = false;
     let has_targets = !invocation_targets.is_empty();
+    let is_declared_never = has_targets
+        && invocation_targets.iter().all(|target| {
+            target
+                .get_function_like_metadata()
+                .and_then(|metadata| metadata.return_type_metadata.as_ref())
+                .is_some_and(|return_type| return_type.type_union.is_never())
+        });
     let mut all_targets_non_nullable_return = has_targets;
     let pre_invocation_locals = (invocation_targets.len() > 1).then(|| block_context.locals.clone());
     let pre_invocation_constraints =
@@ -490,7 +497,7 @@ where
         resulting_type = remember_method_result(context, block_context, method_call_id, resulting_type);
     }
 
-    if resulting_type.is_never() && !block_context.flags.inside_loop() {
+    if resulting_type.is_never() && (is_declared_never || !block_context.flags.inside_loop()) {
         artifacts.set_expression_type(&call_span, resulting_type);
 
         block_context.flags.set_has_returned(true);
