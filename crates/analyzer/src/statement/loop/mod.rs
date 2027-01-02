@@ -54,11 +54,14 @@ use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_span::Span;
+use mago_syntax::cst::AnonymousClass;
+use mago_syntax::cst::ArrowFunction;
 use mago_syntax::cst::Assignment;
 use mago_syntax::cst::AssignmentOperator;
 use mago_syntax::cst::Binary;
 use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Break;
+use mago_syntax::cst::Closure;
 use mago_syntax::cst::Conditional;
 use mago_syntax::cst::DirectVariable;
 use mago_syntax::cst::DoWhile;
@@ -1536,16 +1539,30 @@ where
             context.settings.formula_size_threshold,
         );
 
-        let mut assignments = vec![];
+        let mut assignments = ConditionAssignments::default();
         for pre_condition in pre_conditions {
-            collect_condition_assignments(pre_condition, &mut assignments);
+            assignments.walk_expression(pre_condition, &mut ());
         }
 
-        for (variable, value) in assignments {
-            let variable_id = word(variable.name);
-            let Some(value_type) = artifacts.get_rc_expression_type(value) else {
+        let mut always_evaluated = ShortCircuitedVariables::default();
+        if !assignments.0.is_empty() && !does_sometimes_break {
+            for pre_condition in pre_conditions {
+                always_evaluated.walk_expression(pre_condition, &mut ());
+            }
+        }
+
+        for (variable_id, value) in assignments.0 {
+            let Some(value_type) = artifacts.get_rc_expression_type(&value) else {
                 continue;
             };
+
+            if let Some(parent_type) = loop_parent_context.locals.get_mut(&variable_id) {
+                *parent_type = if always_evaluated.assigned.contains(&variable_id) {
+                    Rc::clone(value_type)
+                } else {
+                    combine_union_types_rc(parent_type, value_type, codebase, CombinerOptions::default())
+                };
+            }
 
             if only_condition_variables.is_none_or(|variable_ids| variable_ids.contains(&variable_id)) {
                 if let Some(inner_do_context) = inner_do_context.as_mut() {
@@ -2051,36 +2068,29 @@ fn initial_int_bounds(
     })
 }
 
-fn collect_condition_assignments<'ast, 'arena>(
-    expression: &'ast Expression<'arena>,
-    assignments: &mut Vec<(&'ast DirectVariable<'arena>, &'ast Expression<'arena>)>,
-) {
-    match expression {
-        Expression::Parenthesized(parenthesized) => {
-            collect_condition_assignments(parenthesized.expression, assignments)
-        }
-        Expression::UnaryPrefix(unary) => {
-            if matches!(unary.operator, UnaryPrefixOperator::PreIncrement(_) | UnaryPrefixOperator::PreDecrement(_))
-                && let Expression::Variable(Variable::Direct(variable)) = unary.operand
-            {
-                assignments.push((variable, expression));
-            }
+#[derive(Default)]
+struct ConditionAssignments(Vec<(Word, Span)>);
 
-            collect_condition_assignments(unary.operand, assignments);
+impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for ConditionAssignments {
+    fn walk_in_unary_prefix(&mut self, unary: &'ast UnaryPrefix<'arena>, _context: &mut ()) {
+        if matches!(unary.operator, UnaryPrefixOperator::PreIncrement(_) | UnaryPrefixOperator::PreDecrement(_))
+            && let Expression::Variable(Variable::Direct(variable)) = unary.operand
+        {
+            self.0.push((word(variable.name), unary.span()));
         }
-        Expression::Binary(binary) => {
-            collect_condition_assignments(binary.lhs, assignments);
-            collect_condition_assignments(binary.rhs, assignments);
-        }
-        Expression::Assignment(assignment) if matches!(assignment.operator, AssignmentOperator::Assign(_)) => {
-            if let Expression::Variable(Variable::Direct(variable)) = assignment.lhs {
-                assignments.push((variable, assignment.rhs));
-            }
-
-            collect_condition_assignments(assignment.rhs, assignments);
-        }
-        _ => {}
     }
+
+    fn walk_in_assignment(&mut self, assignment: &'ast Assignment<'arena>, _context: &mut ()) {
+        if matches!(assignment.operator, AssignmentOperator::Assign(_))
+            && let Expression::Variable(Variable::Direct(variable)) = assignment.lhs
+        {
+            self.0.push((word(variable.name), assignment.rhs.span()));
+        }
+    }
+
+    fn walk_closure(&mut self, _closure: &'ast Closure<'arena>, _context: &mut ()) {}
+    fn walk_arrow_function(&mut self, _arrow_function: &'ast ArrowFunction<'arena>, _context: &mut ()) {}
+    fn walk_anonymous_class(&mut self, _class: &'ast AnonymousClass<'arena>, _context: &mut ()) {}
 }
 
 /// The variables a condition assigns whenever it is true: when an `&&` chain is true, each of its operands ran.
@@ -2311,6 +2321,10 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for ShortCircuitedVariables {
         self.walk_expression(conditional.r#else, context);
         self.depth -= 1;
     }
+
+    fn walk_closure(&mut self, _closure: &'ast Closure<'arena>, _context: &mut ()) {}
+    fn walk_arrow_function(&mut self, _arrow_function: &'ast ArrowFunction<'arena>, _context: &mut ()) {}
+    fn walk_anonymous_class(&mut self, _class: &'ast AnonymousClass<'arena>, _context: &mut ()) {}
 }
 
 pub(super) fn is_always_true_condition<A>(context: &Context<'_, '_, A>, expression: &Expression<'_>) -> bool
@@ -2360,10 +2374,10 @@ fn condition_needs_analyzed_types(expression: &Expression<'_>) -> bool {
                     .any(|side| matches!(unwrap_expression(side), Expression::Literal(Literal::Null(_))))
             }
             BinaryOperator::And(_) | BinaryOperator::Or(_) | BinaryOperator::LowAnd(_) | BinaryOperator::LowOr(_) => {
-                let mut right_assignments = vec![];
-                collect_condition_assignments(binary.rhs, &mut right_assignments);
+                let mut right_assignments = ConditionAssignments::default();
+                right_assignments.walk_expression(binary.rhs, &mut ());
 
-                !right_assignments.is_empty()
+                !right_assignments.0.is_empty()
                     || condition_needs_analyzed_types(binary.lhs)
                     || condition_needs_analyzed_types(binary.rhs)
             }
