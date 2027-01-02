@@ -1332,9 +1332,8 @@ fn add_null_equality_base_clauses<A>(
     }
 
     let mut modified = false;
-    if let Some(expression_id) = assertion_context.get_expression_id(expression)
-        && let Some(non_nullsafe_id) = get_non_nullsafe_expression_id(expression_id)
-    {
+    if let Some(expression_id) = assertion_context.get_expression_id(expression) {
+        let non_nullsafe_id = get_non_nullsafe_expression_id(expression_id).unwrap_or(expression_id);
         for clause in formula.iter_mut() {
             let Some(expression_assertions) = clause
                 .possibilities
