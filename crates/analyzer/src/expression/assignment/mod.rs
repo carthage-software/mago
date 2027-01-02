@@ -41,6 +41,7 @@ use mago_syntax::cst::Binary;
 use mago_syntax::cst::BinaryOperator;
 use mago_syntax::cst::Call;
 use mago_syntax::cst::ClassLikeMemberSelector;
+use mago_syntax::cst::Construct;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::StaticPropertyAccess;
 use mago_syntax::cst::UnaryPrefix;
@@ -1756,10 +1757,13 @@ where
 
 fn is_boolean_logic(expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> bool {
     match unwrap_expression(expression) {
-        Expression::Binary(_) => true,
-        Expression::UnaryPrefix(UnaryPrefix { operator: UnaryPrefixOperator::Not(_), operand }) => {
-            is_boolean_logic(operand, artifacts)
-        }
+        Expression::Binary(_)
+        | Expression::UnaryPrefix(UnaryPrefix {
+            operator:
+                UnaryPrefixOperator::Not(_) | UnaryPrefixOperator::BoolCast(..) | UnaryPrefixOperator::BooleanCast(..),
+            ..
+        })
+        | Expression::Construct(Construct::Isset(_) | Construct::Empty(_)) => true,
         Expression::Assignment(assignment) if matches!(assignment.operator, AssignmentOperator::Assign(_)) => {
             is_boolean_logic(assignment.rhs, artifacts)
         }

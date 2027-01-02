@@ -5071,6 +5071,7 @@ test_case!(assigned_condition_too_large_to_negate);
 test_case!(bound_naming_another_template);
 test_case!(nested_write_into_null);
 test_case!(switch_compares_booleans_with_any_type);
+test_case!(variable_holds_a_truth_test);
 test_case!(array_with_keys_in_either_order);
 test_case!(unset_may_break_a_list);
 test_case!(null_check_of_an_item_that_may_be_missing, {
