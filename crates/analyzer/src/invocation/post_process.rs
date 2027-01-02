@@ -1122,6 +1122,8 @@ where
             refresh_array_root_type(context, block_context, artifacts, argument);
 
             let new_type = Rc::new(new_type);
+            let was_target_analyzed = block_context.flags.target_operands_analyzed();
+            block_context.flags.set_target_operands_analyzed(true);
             if constraint_type && let Some(argument_id) = argument_id {
                 if let Some(existing_type) = block_context.locals.get(&argument_id).cloned() {
                     block_context.remove_descendants(context, argument_id, &existing_type, Some(&new_type));
@@ -1179,6 +1181,7 @@ where
                     block_context.possibly_assigned_variable_ids.insert(argument_id);
                 }
             }
+            block_context.flags.set_target_operands_analyzed(was_target_analyzed);
         }
     }
 

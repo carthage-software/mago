@@ -36,6 +36,7 @@ use crate::error::AnalysisError;
 use crate::expression::assignment::PropertyWriteKind;
 use crate::resolver::property::resolve_instance_properties;
 use crate::utils::expected_type::infer_written_property_type;
+use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_property_access_expression_id;
 use crate::utils::get_type_diff;
 
@@ -355,15 +356,16 @@ where
 
     if let Some(property_access_id) = property_access_id {
         block_context.definitely_uninitialized_property_ids.remove(&property_access_id);
-        forget_aliased_properties(
-            context,
-            block_context,
-            artifacts,
-            property_access,
-            property_access_id,
-            assigned_value_type,
-        );
     }
+
+    forget_aliased_properties(
+        context,
+        block_context,
+        artifacts,
+        property_access,
+        property_access_id,
+        assigned_value_type,
+    );
 
     if matches!(write_kind, PropertyWriteKind::Direct | PropertyWriteKind::Coalesce)
         || (write_kind == PropertyWriteKind::Mutation
@@ -385,42 +387,51 @@ fn forget_aliased_properties<'ctx, A>(
     block_context: &mut BlockContext<'ctx>,
     artifacts: &AnalysisArtifacts,
     property_access: &PropertyAccess<'_>,
-    property_access_id: Word,
+    property_access_id: Option<Word>,
     assigned_type: &TUnion,
 ) where
     A: Arena,
 {
-    let ClassLikeMemberSelector::Identifier(property_name) = &property_access.property else {
-        return;
+    let names = match &property_access.property {
+        ClassLikeMemberSelector::Identifier(name) => Some(vec![word(name.value)]),
+        ClassLikeMemberSelector::Variable(name) => get_literal_names(artifacts.get_expression_type(name)),
+        ClassLikeMemberSelector::Expression(name) => get_literal_names(artifacts.get_expression_type(name.expression)),
+        ClassLikeMemberSelector::Missing(_) => return,
     };
 
-    let suffix = concat_word!(b"->", property_name.value);
     let object_type = artifacts.get_expression_type(property_access.object);
+    let written_id = match (names.as_deref(), get_block_expression_id(property_access.object, context, block_context)) {
+        (Some([name]), Some(object_id)) => Some(concat_word!(object_id.as_bytes(), b"->", name.as_bytes())),
+        _ => None,
+    };
+
     let aliases = block_context
         .locals
         .keys()
         .chain(block_context.clauses.iter().flat_map(|clause| clause.possibilities.keys()))
+        .filter(|key| key.as_bytes().starts_with(b"$"))
         .filter_map(|key| {
             let key = key.as_bytes();
-            memchr::memmem::find_iter(key, suffix.as_bytes()).find_map(|start| {
-                let end = start + suffix.len();
-                matches!(key.get(end), None | Some(b'[' | b'-')).then(|| word(&key[..end]))
-            })
-        })
-        .filter(|key| {
-            let Some(base) = key.as_bytes().strip_suffix(suffix.as_bytes()) else {
-                return false;
-            };
+            memchr::memmem::find_iter(key, b"->").find_map(|start| {
+                let member = &key[start + 2..];
+                let member = &member[..memchr::memchr2(b'[', b'-', member).unwrap_or(member.len())];
+                let alias = &key[..start + 2 + member.len()];
+                if property_access_id.is_some_and(|id| id.as_bytes() == alias)
+                    || names.as_ref().is_some_and(|names| !names.iter().any(|name| name.as_bytes() == member))
+                {
+                    return None;
+                }
 
-            let base = base.strip_suffix(b"?").unwrap_or(base);
-            *key != property_access_id
-                && base.starts_with(b"$")
-                && match (object_type, block_context.locals.get(&word(base))) {
+                let base = key[..start].strip_suffix(b"?").unwrap_or(&key[..start]);
+                let may_be_written = match (object_type, block_context.locals.get(&word(base))) {
                     (Some(object_type), Some(base_type)) => {
                         union_comparator::can_be_identical(context.codebase, object_type, base_type)
                     }
                     _ => true,
-                }
+                };
+
+                may_be_written.then(|| word(alias))
+            })
         })
         .collect::<WordSet>();
 
@@ -428,10 +439,15 @@ fn forget_aliased_properties<'ctx, A>(
         let existing_type = block_context.locals.get(&alias).cloned();
         block_context.remove_descendants(context, alias, existing_type.as_deref().unwrap_or(&get_mixed()), None);
 
-        if let Some(existing_type) = existing_type
-            && !assigned_type.is_mixed()
-            && alias.as_bytes().ends_with(suffix.as_bytes())
-        {
+        let Some(existing_type) = existing_type else {
+            continue;
+        };
+
+        if names.is_none() || assigned_type.is_mixed() {
+            block_context.locals.remove(&alias);
+        } else if written_id == Some(alias) {
+            block_context.locals.insert(alias, Rc::new(assigned_type.clone()));
+        } else {
             block_context.locals.insert(
                 alias,
                 Rc::new(add_union_type(
@@ -443,6 +459,10 @@ fn forget_aliased_properties<'ctx, A>(
             );
         }
     }
+}
+
+pub(super) fn get_literal_names(name_type: Option<&TUnion>) -> Option<Vec<Word>> {
+    name_type?.types.iter().map(|atomic| atomic.get_literal_string_value().map(word)).collect()
 }
 
 pub(crate) fn record_initialization(block_context: &mut BlockContext<'_>, property_access: &PropertyAccess<'_>) {

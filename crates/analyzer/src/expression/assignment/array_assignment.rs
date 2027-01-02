@@ -180,6 +180,8 @@ where
         root_array_type
     };
 
+    let was_target_analyzed = block_context.flags.target_operands_analyzed();
+    block_context.flags.set_target_operands_analyzed(true);
     if let Expression::Access(Access::Property(property_access)) = &root_array_expression {
         property_assignment::analyze(
             context,
@@ -223,6 +225,7 @@ where
             })
         }));
     }
+    block_context.flags.set_target_operands_analyzed(was_target_analyzed);
 
     let root_array_type = if root_is_array_access_object
         && writes_container_directly

@@ -16,7 +16,9 @@ use mago_reporting::Issue;
 use mago_span::HasSpan;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::StaticPropertyAccess;
+use mago_syntax::cst::Variable;
 use mago_word::Word;
+use mago_word::word;
 
 use crate::artifacts::AnalysisArtifacts;
 use crate::code::IssueCode;
@@ -24,6 +26,7 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::assignment::PropertyWriteKind;
+use crate::expression::assignment::property_assignment::get_literal_names;
 use crate::resolver::static_property::resolve_static_properties;
 use crate::utils::expected_type::infer_written_property_type;
 use crate::utils::get_type_diff;
@@ -209,17 +212,31 @@ where
 
     let resulting_type = Rc::new(resulting_type.unwrap_or_else(get_never));
 
-    if let Some(property_access_id) = property_access_id
-        && let Some(separator) = memchr::memmem::find(property_access_id.as_bytes(), b"::$")
-    {
-        let member = &property_access_id.as_bytes()[separator..];
-        block_context.forget_locals(|id, _| {
-            id != property_access_id
-                && memchr::memmem::find_iter(id.as_bytes(), member).any(|start| {
-                    id.as_bytes().get(start + member.len()).is_none_or(|next| matches!(next, b'-' | b'[' | b']'))
+    let written_members = match (property_access_id, &property_access.property) {
+        (Some(id), _) => Some(
+            memchr::memmem::find(id.as_bytes(), b"::$")
+                .map(|start| word(&id.as_bytes()[start + 3..]))
+                .into_iter()
+                .collect(),
+        ),
+        (None, Variable::Direct(_)) => Some(Vec::new()),
+        (None, Variable::Indirect(name)) => get_literal_names(artifacts.get_expression_type(name.expression)),
+        (None, Variable::Nested(name)) => get_literal_names(artifacts.get_expression_type(name.variable)),
+    };
+
+    block_context.forget_locals(|id, _| {
+        Some(id) != property_access_id
+            && memchr::memmem::find_iter(id.as_bytes(), b"::$").any(|start| {
+                let member = &id.as_bytes()[start + 3..];
+                written_members.as_ref().is_none_or(|names| {
+                    names.iter().any(|name| {
+                        member
+                            .strip_prefix(name.as_bytes())
+                            .is_some_and(|rest| rest.first().is_none_or(|next| matches!(next, b'-' | b'[' | b']')))
+                    })
                 })
-        });
-    }
+            })
+    });
 
     if context.settings.memoize_properties
         && let Some(property_access_id) = property_access_id

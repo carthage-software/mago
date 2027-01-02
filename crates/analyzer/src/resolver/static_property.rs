@@ -81,7 +81,11 @@ where
                 let was_inside_isset = block_context.flags.inside_isset();
                 block_context.flags.set_inside_general_use(true);
                 block_context.flags.set_inside_isset(false);
-                indirect_variable.expression.analyze(context, block_context, artifacts)?;
+                if !block_context.flags.target_operands_analyzed()
+                    || artifacts.get_expression_type(indirect_variable.expression).is_none()
+                {
+                    indirect_variable.expression.analyze(context, block_context, artifacts)?;
+                }
                 block_context.flags.set_inside_general_use(was_inside_general_use);
                 block_context.flags.set_inside_isset(was_inside_isset);
 
