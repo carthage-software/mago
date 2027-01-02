@@ -141,6 +141,9 @@ where
         TypeRef::Atomic(TAtomic::Reference(TReference::Member { class_like_name, .. })) => {
             class_like_name.as_bytes().eq_ignore_ascii_case(b"static")
         }
+        TypeRef::Atomic(TAtomic::GenericParameter(parameter)) => {
+            inherits_static_argument(invocation, parameter.defining_entity, parameter.parameter_name)
+        }
         _ => false,
     });
 
@@ -224,6 +227,22 @@ where
     }
 
     resulting_union
+}
+
+fn inherits_static_argument(invocation: &Invocation<'_, '_, '_>, defining_entity: GenericParent, name: Word) -> bool {
+    let GenericParent::ClassLike(class) = defining_entity else {
+        return false;
+    };
+
+    invocation
+        .target
+        .get_method_context()
+        .and_then(|context| context.class_like_metadata.template_extended_parameters.get(&class)?.get(&name))
+        .is_some_and(|argument| {
+            argument.any_child_node(
+                |node| matches!(node, TypeRef::Atomic(TAtomic::Object(TObject::Named(named))) if named.is_static),
+            )
+        })
 }
 
 fn needs_invocation_resolution(atomic: &TAtomic) -> bool {
