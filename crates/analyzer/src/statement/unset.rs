@@ -462,16 +462,25 @@ where
         let mut object_type = (**object_type).clone();
         let mut changed = false;
         for atomic in object_type.types.to_mut() {
-            let TAtomic::Object(TObject::WithProperties(shape)) = atomic else {
-                continue;
+            let shapes = match atomic {
+                TAtomic::Object(TObject::Named(named)) => {
+                    named.intersection_types.as_deref_mut().map_or(&mut [][..], Vec::as_mut_slice)
+                }
+                atomic => std::slice::from_mut(atomic),
             };
 
-            match &member_type {
-                None => changed |= shape.known_properties.remove(&property_name).is_some(),
-                Some(member_type) => {
-                    if let Some((_, property_type)) = shape.known_properties.get_mut(&property_name) {
-                        *property_type = member_type.clone();
-                        changed = true;
+            for shape in shapes {
+                let TAtomic::Object(TObject::WithProperties(shape)) = shape else {
+                    continue;
+                };
+
+                match &member_type {
+                    None => changed |= shape.known_properties.remove(&property_name).is_some(),
+                    Some(member_type) => {
+                        if let Some((_, property_type)) = shape.known_properties.get_mut(&property_name) {
+                            *property_type = member_type.clone();
+                            changed = true;
+                        }
                     }
                 }
             }
