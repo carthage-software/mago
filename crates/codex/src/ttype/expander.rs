@@ -1566,6 +1566,7 @@ fn get_signature_of_function_like_metadata_with_options(
         .with_parameters(parameters)
         .with_return_type(return_type)
         .with_source(Some(*function_like_identifier))
+        .with_static(is_closure && function_like_metadata.flags.is_static())
 }
 
 #[must_use]
