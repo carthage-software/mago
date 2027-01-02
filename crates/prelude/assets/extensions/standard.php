@@ -3428,6 +3428,9 @@ function socket_set_timeout($stream, int $seconds, int $microseconds = 0): bool 
  */
 function socket_get_status($stream): array {}
 
+/**
+ * @return non-falsy-string|false
+ */
 function realpath(string $path): string|false {}
 
 function fnmatch(string $pattern, string $filename, int $flags = 0): bool {}

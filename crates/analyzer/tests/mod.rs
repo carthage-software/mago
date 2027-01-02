@@ -5052,6 +5052,7 @@ test_case!(property_hooks_of_several_interfaces);
 test_case!(array_splice_renumbers_int_keys);
 test_case!(exec_replaces_any_variable);
 test_case!(ldap_search_over_connections);
+test_case!(precise_builtin_returns);
 test_case!(preg_match_is_pure, {
     let mut settings = crate::framework::default_test_settings();
     settings.allow_side_effects_in_conditions = false;
