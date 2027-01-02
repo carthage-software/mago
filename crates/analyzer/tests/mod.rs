@@ -5129,6 +5129,7 @@ test_case!(set_hook_takes_self);
 test_case!(self_in_a_property_keeps_its_declared_name);
 test_case!(null_check_below_a_nullable_property);
 test_case!(check_of_a_magic_property_below_a_nullable_one);
+test_case!(child_of_a_missing_xml_element_is_null);
 test_case!(callable_names_an_instance_method_before_php_8, {
     let mut settings = default_test_settings();
     settings.version = mago_php_version::PHPVersion::PHP74;

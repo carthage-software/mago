@@ -14,7 +14,12 @@ class SimpleXMLElement implements Traversable, ArrayAccess, Countable, Iterator,
         bool $isPrefix = false,
     ) {}
 
-    public function __get(string $name): static {}
+    /**
+     * @return static|null
+     *
+     * @ignore-nullable-return
+     */
+    public function __get(string $name): ?static {}
 
     public function __set(string $name, string|int|float|bool|null|SimpleXMLElement $value): void {}
 
