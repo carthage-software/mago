@@ -148,7 +148,7 @@ where
         }
 
         if resolved_classname.is_possibly_invalid() {
-            result.has_invalid_path = true;
+            result.has_invalid_path |= !artifacts.get_expression_type(class_expression).is_some_and(TUnion::is_never);
             continue;
         }
 

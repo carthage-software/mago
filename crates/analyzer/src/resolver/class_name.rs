@@ -442,6 +442,9 @@ where
                     );
                 } else {
                     possible_types.push(ResolvedClassname::invalid());
+                    if atomic.is_never() {
+                        continue;
+                    }
 
                     context.collector.report_with_code(
                         IssueCode::InvalidClassStringExpression,

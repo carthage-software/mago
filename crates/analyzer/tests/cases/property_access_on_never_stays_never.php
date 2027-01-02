@@ -15,7 +15,7 @@ function report(array $items, Stack $stack): void
 {
     // @mago-expect analysis:impossible-condition
     if (! $stack instanceof Stack) {
-        // @mago-expect analysis:invalid-property-access,no-value
+        // @mago-expect analysis:no-value
         echo count(array_merge($items, $stack->items));
 
         return;

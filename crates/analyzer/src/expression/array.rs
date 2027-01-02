@@ -1217,6 +1217,7 @@ fn handle_variadic_array_element<'arena, A>(
                     (None, Cow::Borrowed(list_data.get_element_type()))
                 }
             },
+            TAtomic::Never => continue,
             atomic => {
                 all_non_empty = false;
 

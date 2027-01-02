@@ -66,6 +66,7 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for Clone<'arena> {
                 }
                 TAtomic::Scalar(scalar) if scalar.is_false() && object_type.ignore_falsable_issues() => {}
                 TAtomic::Null | TAtomic::Void if object_type.ignore_nullable_issues() => {}
+                TAtomic::Never => {}
                 TAtomic::Callable(callable)
                     if callable
                         .get_signature()

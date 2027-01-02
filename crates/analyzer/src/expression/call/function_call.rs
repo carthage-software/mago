@@ -324,6 +324,11 @@ where
                 source: None,
             });
         } else {
+            encountered_invalid_targets = true;
+            if atomic.is_never() {
+                continue;
+            }
+
             let type_name = atomic.get_id();
 
             context.collector.report_with_code(
@@ -338,8 +343,6 @@ where
                 .with_note("To be callable, an expression must resolve to a function name (string), a Closure, an invocable object (object with `__invoke` method), or an array representing a static/instance method.")
                 .with_help("Ensure the expression evaluates to a callable type. If it's a variable, check its assigned type. If it's a string, ensure it's a defined function name or valid callable array syntax.".to_string()),
             );
-
-            encountered_invalid_targets = true;
         }
     }
 
