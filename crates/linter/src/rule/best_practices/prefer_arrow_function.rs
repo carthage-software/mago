@@ -127,13 +127,22 @@ impl LintRule for PreferArrowFunctionRule {
         ctx.collector.propose(issue, |edits| {
             let function_span = closure.function.span;
             let to_replace_with_n = function_span.from_start(function_span.start.forward(1));
-            let to_replace_with_arrow = match &closure.use_clause {
-                Some(use_clause) => use_clause.span().join(keyword.span),
-                None => closure.body.left_brace.join(keyword.span),
+            let to_replace_with_arrow = match (&closure.use_clause, &closure.return_type_hint) {
+                (Some(use_clause), None) => use_clause.span().join(keyword.span),
+                _ => closure.body.left_brace.join(keyword.span),
             };
             let to_remove = terminator.span().join(closure.body.right_brace);
 
             edits.push(TextEdit::replace(to_replace_with_n, "n").with_safety(Safety::PotentiallyUnsafe));
+
+            if let (Some(use_clause), Some(_)) = (&closure.use_clause, &closure.return_type_hint) {
+                let (parameters_end, use_start) = (closure.parameter_list.end_offset(), use_clause.start_offset());
+                let gap = &ctx.source_file.contents[parameters_end as usize..use_start as usize];
+                let start = if gap.iter().all(u8::is_ascii_whitespace) { parameters_end } else { use_start };
+
+                edits.push(TextEdit::delete(start..use_clause.end_offset()).with_safety(Safety::PotentiallyUnsafe));
+            }
+
             edits.push(TextEdit::replace(to_replace_with_arrow, "=>").with_safety(Safety::PotentiallyUnsafe));
             edits.push(TextEdit::delete(to_remove).with_safety(Safety::PotentiallyUnsafe));
         });
@@ -146,6 +155,7 @@ mod tests {
 
     use super::PreferArrowFunctionRule;
     use crate::test_lint_failure;
+    use crate::test_lint_fix;
     use crate::test_lint_success;
 
     test_lint_failure! {
@@ -258,6 +268,48 @@ mod tests {
                 $y = $x + 1;
                 return $y;
             };
+        "#}
+    }
+
+    test_lint_fix! {
+        name = fix_keeps_the_return_type_after_a_use_clause,
+        rule = PreferArrowFunctionRule,
+        code = indoc! {r#"
+            <?php
+
+            $a = function (int $x) use ($y): int {
+                return $x + $y;
+            };
+            $b = static function (array $row) use ($key, $map): ?string {
+                return $map[$row[$key]] ?? null;
+            };
+            $c = function ($x) use ($y) {
+                return $x + $y;
+            };
+            $d = function (int $x): int {
+                return $x + 1;
+            };
+            $e = function ($x) use ($y)
+            {
+                return $x + $y;
+            };
+            $f = function ($x) /* rounded */ use ($y): int {
+                return $x + $y;
+            };
+            $g = function ($x)use ($y): int {
+                return $x + $y;
+            };
+        "#},
+        fixed = indoc! {r#"
+            <?php
+
+            $a = fn (int $x): int => $x + $y;
+            $b = static fn (array $row): ?string => $map[$row[$key]] ?? null;
+            $c = fn ($x) => $x + $y;
+            $d = fn (int $x): int => $x + 1;
+            $e = fn ($x) => $x + $y;
+            $f = fn ($x) /* rounded */ : int => $x + $y;
+            $g = fn ($x): int => $x + $y;
         "#}
     }
 }
