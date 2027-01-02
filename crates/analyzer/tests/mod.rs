@@ -5095,6 +5095,7 @@ test_case!(docblock_return_that_allows_null_may_fall_off_the_end);
 test_case!(existence_check_of_a_name_mago_does_not_know);
 test_case!(operation_on_never_is_not_reported);
 test_case!(keys_of_a_bare_iterable);
+test_case!(left_out_parameter_decides_a_closure_type);
 test_case!(array_with_keys_in_either_order);
 test_case!(unset_may_break_a_list);
 test_case!(null_check_of_an_item_that_may_be_missing, {

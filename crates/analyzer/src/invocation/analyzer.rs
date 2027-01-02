@@ -468,6 +468,10 @@ where
         }
     }
 
+    if !has_unpacked_arguments {
+        insert_default_types(invocation, &closure_arguments, parameter_types);
+    }
+
     let global_closure_bind_scope = detect_closure_bind_scope(context, invocation, &analyzed_argument_types);
     let previous_bind_scope = artifacts.closure_bind_scope.take();
 
@@ -630,16 +634,7 @@ where
         parameter_types.insert(parameter_name.0, (**argument_type).clone());
     }
 
-    for parameter in invocation.target.iter_parameters() {
-        let Some(parameter_name) = parameter.get_name() else {
-            continue;
-        };
-        if parameter_types.contains_key(&parameter_name.0) || !parameter.has_default() {
-            continue;
-        }
-
-        parameter_types.insert(parameter_name.0, parameter.get_default_type().cloned().unwrap_or_else(get_mixed));
-    }
+    insert_default_types(invocation, &[], parameter_types);
 
     // Restore the previous closure bind scope after analyzing closure arguments
     artifacts.closure_bind_scope = previous_bind_scope;
@@ -1815,6 +1810,25 @@ fn remove_template_bounds_from_argument(template_result: &mut TemplateResult, ar
 
         !bounds_by_parent.is_empty()
     });
+}
+
+fn insert_default_types(
+    invocation: &Invocation<'_, '_, '_>,
+    given: &[(usize, Option<(usize, InvocationTargetParameter<'_>)>)],
+    parameter_types: &mut WordMap<TUnion>,
+) {
+    for parameter in invocation.target.iter_parameters() {
+        let Some(name) = parameter.get_name() else {
+            continue;
+        };
+
+        if parameter.has_default()
+            && !parameter_types.contains_key(&name.0)
+            && !given.iter().any(|(_, given)| given.is_some_and(|(_, given)| given.get_name() == Some(name)))
+        {
+            parameter_types.insert(name.0, parameter.get_default_type().cloned().unwrap_or_else(get_mixed));
+        }
+    }
 }
 
 /// Gets the effective parameter type, expanding class-relative types based on call context.
