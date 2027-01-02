@@ -3864,7 +3864,7 @@ function array_reverse(array $array, bool $preserve_keys = false): array {}
  * @param (callable(I, V): I) $callback
  * @param null|I $initial
  *
- * @return I
+ * @return ($initial is null ? I|null : I)
  */
 function array_reduce(array $array, callable $callback, mixed $initial = null): mixed {}
 

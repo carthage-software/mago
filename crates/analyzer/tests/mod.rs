@@ -5148,6 +5148,7 @@ test_case!(self_in_an_inherited_method_signature);
 test_case!(trait_constant_self_is_the_class_that_uses_it);
 test_case!(array_keys_named_through_constants);
 test_case!(class_string_of_anything);
+test_case!(array_reduce_without_a_first_value);
 test_case!(numeric_string_keys_in_the_rest_of_a_shape);
 test_case!(callable_names_an_instance_method_before_php_8, {
     let mut settings = default_test_settings();
