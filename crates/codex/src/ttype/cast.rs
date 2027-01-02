@@ -212,6 +212,33 @@ pub fn split_array_callables(types: &[TAtomic]) -> Cow<'_, [TAtomic]> {
 }
 
 #[must_use]
+pub fn get_instance_method_named_by_class(atomic: &TAtomic, codebase: &CodebaseMetadata) -> Option<MethodIdentifier> {
+    let names_a_class = match atomic {
+        TAtomic::Array(TArray::List(TList { known_elements: Some(elements), .. })) => {
+            matches!(elements.get(&0)?.1.types.as_ref(), [TAtomic::Scalar(_)])
+        }
+        TAtomic::Array(TArray::Keyed(TKeyedArray { known_items: Some(items), .. })) => {
+            matches!(items.get(&ArrayKey::Integer(0))?.1.types.as_ref(), [TAtomic::Scalar(_)])
+        }
+        _ => atomic.get_literal_string_value().is_some(),
+    };
+
+    if !names_a_class {
+        return None;
+    }
+
+    let function_like = match cast_atomic_to_callable(atomic, codebase, None)?.as_ref() {
+        TCallable::Alias(function_like) => *function_like,
+        TCallable::Signature(signature) => signature.get_source()?,
+    };
+
+    let method = codebase.get_declaring_method_identifier(&function_like.as_method_identifier()?);
+    let is_static = codebase.get_method_by_id(&method)?.method_metadata.as_ref()?.is_static;
+
+    (!is_static).then_some(method)
+}
+
+#[must_use]
 pub fn can_atomic_be_callable(atomic: &TAtomic, codebase: &CodebaseMetadata) -> bool {
     if cast_atomic_to_callable(atomic, codebase, None).is_some() {
         return true;

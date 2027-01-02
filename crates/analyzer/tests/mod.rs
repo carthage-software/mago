@@ -5117,6 +5117,12 @@ test_case!(nested_switch_without_default_may_fall_through);
 test_case!(switch_true_that_ends_with_a_group_of_cases);
 test_case!(either_item_proves_its_array);
 test_case!(static_closure_has_a_static_type);
+test_case!(callable_names_an_instance_method_without_an_object);
+test_case!(callable_names_an_instance_method_before_php_8, {
+    let mut settings = default_test_settings();
+    settings.version = mago_php_version::PHPVersion::PHP74;
+    settings
+});
 test_case!(multi_catch_after_a_catch_of_its_member, {
     let mut settings = default_test_settings();
     settings.check_dead_catch = true;

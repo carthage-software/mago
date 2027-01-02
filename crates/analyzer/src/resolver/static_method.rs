@@ -933,7 +933,7 @@ where
     );
 }
 
-fn report_non_static_access<A>(context: &mut Context<'_, '_, A>, method_id: &MethodIdentifier, span: Span)
+pub(crate) fn report_non_static_access<A>(context: &mut Context<'_, '_, A>, method_id: &MethodIdentifier, span: Span)
 where
     A: Arena,
 {

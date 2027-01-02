@@ -16,6 +16,8 @@ use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::callable::TCallableSignature;
 use mago_codex::ttype::atomic::callable::parameter::TCallableParameter;
 use mago_codex::ttype::cast::cast_atomic_to_callable;
+use mago_codex::ttype::cast::get_instance_method_named_by_class;
+use mago_codex::ttype::cast::split_array_callables;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator::can_expression_types_be_identical;
@@ -26,6 +28,7 @@ use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_never;
 use mago_codex::ttype::get_null;
 use mago_codex::ttype::union::TUnion;
+use mago_php_version::feature::Feature;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -47,6 +50,8 @@ use crate::invocation::InvocationTarget;
 use crate::utils::docblock::docblock_variant;
 use crate::utils::expected_type::infer_for_expected_type;
 use crate::utils::get_type_diff;
+use crate::utils::names::display_class_like_name;
+use crate::utils::names::display_method_name;
 
 /// Checks if an argument can be passed by reference.
 pub(super) fn is_argument_referenceable(argument_expression: &Expression, argument_type: &TUnion) -> bool {
@@ -657,6 +662,72 @@ pub fn verify_argument_type<'arena, A>(
 
         context.collector.report_with_code(kind, issue);
     }
+}
+
+pub(super) fn verify_callable_has_its_object<A>(
+    context: &mut Context<'_, '_, A>,
+    block_context: &BlockContext<'_>,
+    input_type: &TUnion,
+    parameter_type: &TUnion,
+    argument_offset: usize,
+    input_expression: &Expression<'_>,
+    invocation_target: &InvocationTarget<'_>,
+) where
+    A: Arena,
+{
+    if !parameter_type.types.iter().any(TAtomic::is_callable)
+        || context.settings.version.is_supported(Feature::CallableInstanceMethods)
+    {
+        return;
+    }
+
+    let is_built_in = invocation_target.get_function_like_metadata().is_some_and(|target| target.flags.is_built_in());
+    if !parameter_type.types.iter().all(|atomic| {
+        matches!(atomic, TAtomic::Callable(_) | TAtomic::Null | TAtomic::Object(_))
+            || (is_built_in && atomic.is_any_string())
+    }) {
+        return;
+    }
+
+    let codebase = context.codebase;
+    let calling_class =
+        block_context.scope.get_class_like().filter(|_| is_built_in && !block_context.scope.is_static());
+
+    let callables = split_array_callables(&input_type.types);
+    let methods = callables
+        .iter()
+        .filter_map(|atomic| get_instance_method_named_by_class(atomic, codebase))
+        .filter(|method| {
+            calling_class.is_none_or(|class| {
+                !class.kind.is_trait()
+                    && !codebase.is_instance_of(class.name.as_bytes(), method.get_class_name().as_bytes())
+            })
+        })
+        .collect::<Vec<_>>();
+
+    let Some(method) = methods.first() else {
+        return;
+    };
+
+    let class_name = display_class_like_name(context, method.get_class_name());
+    let method_name = display_method_name(context, method.get_class_name(), method.get_method_name());
+    context.collector.report_with_code(
+        if methods.len() == callables.len() {
+            IssueCode::InvalidArgument
+        } else {
+            IssueCode::PossiblyInvalidArgument
+        },
+        Issue::error(format!(
+            "Argument #{} of {} `{}` must be callable, but names the non-static method `{class_name}::{method_name}` without an object.",
+            argument_offset + 1,
+            invocation_target.guess_kind(),
+            invocation_target.guess_name(context),
+        ))
+        .with_annotation(
+            Annotation::primary(input_expression.span()).with_message("This names a class, and the method needs an object"),
+        )
+        .with_help(format!("Pass the object with the method name, or make `{method_name}` static.")),
+    );
 }
 
 /// Gets the element type when unpacking an argument with the spread operator.

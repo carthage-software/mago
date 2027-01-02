@@ -7,10 +7,12 @@ use mago_codex::ttype::atomic::callable::TCallable;
 use mago_codex::ttype::atomic::callable::TCallableSignature;
 use mago_codex::ttype::atomic::scalar::TScalar;
 use mago_codex::ttype::cast::cast_atomic_to_callable;
+use mago_codex::ttype::cast::get_instance_method_named_by_class;
 use mago_codex::ttype::cast::split_array_callables;
 use mago_codex::ttype::expander::contains_parameter_variable;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::union::TUnion;
+use mago_php_version::feature::Feature;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
 use mago_span::HasSpan;
@@ -33,6 +35,7 @@ use crate::invocation::InvocationArgumentsSource;
 use crate::invocation::InvocationTarget;
 use crate::plugin::ExpressionHookResult;
 use crate::plugin::context::HookContext;
+use crate::resolver::static_method::report_non_static_access;
 use crate::visibility::is_visible_from_scope;
 
 impl<'ast, 'arena> Analyzable<'ast, 'arena> for FunctionCall<'arena> {
@@ -275,6 +278,12 @@ where
         }
 
         if let Some(callable) = cast_atomic_to_callable(atomic, context.codebase, Some(template_result)) {
+            if !context.settings.version.is_supported(Feature::CallableInstanceMethods)
+                && let Some(method) = get_instance_method_named_by_class(atomic, context.codebase)
+            {
+                report_non_static_access(context, &method, expression.span());
+            }
+
             match callable.as_ref() {
                 TCallable::Signature(callable_signature) => {
                     if let Some(id) = callable_signature.get_source()

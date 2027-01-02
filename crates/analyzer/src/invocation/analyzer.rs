@@ -69,6 +69,7 @@ use crate::invocation::arguments::get_unpacked_argument_type;
 use crate::invocation::arguments::holds_closure;
 use crate::invocation::arguments::minimum_unpacked_count;
 use crate::invocation::arguments::verify_argument_type;
+use crate::invocation::arguments::verify_callable_has_its_object;
 use crate::invocation::resolver::resolve_invocation_type;
 use crate::invocation::template_inference::infer_parameter_templates_from_argument;
 use crate::invocation::template_inference::infer_parameter_templates_from_default;
@@ -943,6 +944,15 @@ where
                 verify_argument_type(
                     context,
                     Some(artifacts),
+                    &argument_value_type,
+                    &final_parameter_type,
+                    *argument_offset,
+                    argument_expression,
+                    &invocation.target,
+                );
+                verify_callable_has_its_object(
+                    context,
+                    block_context,
                     &argument_value_type,
                     &final_parameter_type,
                     *argument_offset,
