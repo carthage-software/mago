@@ -1398,7 +1398,7 @@ fn get_class_string_type(
                         | TDerived::Intersection(_),
                     ) => class_strings
                         .push(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::of_type(kind, constraint)))),
-                    TAtomic::Object(TObject::Any) => {
+                    TAtomic::Object(TObject::Any) | TAtomic::Mixed(_) | TAtomic::Placeholder => {
                         class_strings.push(TAtomic::Scalar(TScalar::ClassLikeString(TClassLikeString::any(kind))));
                     }
                     TAtomic::Callable(TCallable::Signature(signature)) if signature.is_closure() => {
