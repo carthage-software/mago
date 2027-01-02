@@ -1,4 +1,5 @@
 use mago_allocator::Arena;
+use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -81,8 +82,11 @@ where
 
     let left_type = generic_bound(&left_type).map_or(left_type, Rc::new);
     let right_type = generic_bound(&right_type).map_or(right_type, Rc::new);
-    let left_type = split_array_key(&left_type).map_or(left_type, Rc::new);
-    let right_type = split_array_key(&right_type).map_or(right_type, Rc::new);
+    let split_left_type = split_array_key(&left_type);
+    let split_right_type = split_array_key(&right_type);
+    let (is_left_array_key, is_right_array_key) = (split_left_type.is_some(), split_right_type.is_some());
+    let left_type = split_left_type.map_or(left_type, Rc::new);
+    let right_type = split_right_type.map_or(right_type, Rc::new);
     let (left_type, right_type) = if matches!(
         binary.operator,
         BinaryOperator::Addition(_)
@@ -548,6 +552,11 @@ where
             if !invalid_pair {
                 has_pair_without_overloading |= !is_overloaded_pair;
                 result_atomic_types.extend(pair_result_atomics);
+            } else if !(left_atomic.is_numeric() && right_atomic.is_numeric())
+                && let Some(left_number) = number_read_from(left_atomic, is_left_array_key)
+                && let Some(right_number) = number_read_from(right_atomic, is_right_array_key)
+            {
+                result_atomic_types.extend(determine_numeric_result(&binary.operator, &left_number, &right_number));
             }
         }
     }
@@ -678,6 +687,16 @@ fn numeric_string_literals_as_numbers(union: &TUnion) -> Option<TUnion> {
         })
         .collect::<Option<Vec<_>>>()
         .map(TUnion::from_vec)
+}
+
+fn number_read_from(atomic: &TAtomic, is_array_key: bool) -> Option<Cow<'_, TAtomic>> {
+    match atomic {
+        _ if atomic.is_numeric() => Some(Cow::Borrowed(atomic)),
+        TAtomic::Scalar(TScalar::String(_)) if !is_array_key && atomic.get_literal_string_value().is_none() => {
+            Some(Cow::Owned(TAtomic::Scalar(TScalar::numeric_string())))
+        }
+        _ => None,
+    }
 }
 
 fn split_array_key(union: &TUnion) -> Option<TUnion> {
