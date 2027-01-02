@@ -8,6 +8,8 @@ use mago_span::HasSpan;
 use mago_span::Span;
 use mago_syntax::cst::ClassLikeConstantSelector;
 use mago_syntax::cst::ClassLikeMemberSelector;
+use mago_syntax::cst::Expression;
+use mago_syntax::cst::Node;
 use mago_word::Word;
 use mago_word::word;
 
@@ -17,6 +19,10 @@ use crate::code::IssueCode;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::nullsafe::enter_nullsafe_operands;
+use crate::expression::nullsafe::has_effects;
+use crate::expression::nullsafe::is_short_circuited;
+use crate::expression::nullsafe::leave_nullsafe_operands;
 use crate::expression::unary::cast_type_to_string;
 use crate::utils::expression::get_block_expression_id;
 use crate::utils::expression::get_variable_id;
@@ -142,6 +148,35 @@ where
         selector.span(),
         SelectorKind::Member,
     ))
+}
+
+pub(crate) fn resolve_nullsafe_member_selector<'ctx, 'arena, A>(
+    context: &mut Context<'ctx, 'arena, A>,
+    block_context: &mut BlockContext<'ctx>,
+    artifacts: &mut AnalysisArtifacts,
+    object: &Expression<'arena>,
+    selector: &ClassLikeMemberSelector<'arena>,
+    is_null_safe: bool,
+    coerce_to_string: bool,
+) -> Result<Vec<ResolvedSelector>, AnalysisError>
+where
+    A: Arena,
+{
+    if matches!(selector, ClassLikeMemberSelector::Identifier(_) | ClassLikeMemberSelector::Missing(_)) {
+        return resolve_member_selector(context, block_context, artifacts, selector, coerce_to_string);
+    }
+
+    if is_short_circuited(object, is_null_safe, artifacts) {
+        return Ok(vec![]);
+    }
+
+    let operands = enter_nullsafe_operands(context, block_context, artifacts, object, is_null_safe, || {
+        has_effects(Node::ClassLikeMemberSelector(selector))
+    });
+    let selectors = resolve_member_selector(context, block_context, artifacts, selector, coerce_to_string);
+    leave_nullsafe_operands(context, block_context, operands);
+
+    selectors
 }
 
 /// Resolves the selector part of a class constant access.

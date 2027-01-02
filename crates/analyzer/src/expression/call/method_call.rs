@@ -1,8 +1,6 @@
 use mago_allocator::Arena;
 use mago_word::Word;
 use mago_word::WordMap;
-use mago_word::word;
-use std::rc::Rc;
 
 use crate::expression::access::property_access::is_isset_from_loop_mixed;
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
@@ -17,7 +15,6 @@ use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_mixed_maybe_from_loop;
 use mago_codex::ttype::get_never;
-use mago_codex::ttype::get_null;
 use mago_codex::ttype::template::TemplateResult;
 use mago_codex::ttype::union::TUnion;
 use mago_span::HasSpan;
@@ -41,6 +38,11 @@ use crate::error::AnalysisError;
 use crate::expression::call::analyze_invocation_targets;
 use crate::expression::call::record_external_method_call;
 use crate::expression::call::record_external_method_call_targets;
+use crate::expression::nullsafe::enter_nullsafe_operands;
+use crate::expression::nullsafe::get_short_circuited_type;
+use crate::expression::nullsafe::has_effects;
+use crate::expression::nullsafe::is_short_circuited;
+use crate::expression::nullsafe::leave_nullsafe_operands;
 use crate::invocation::Invocation;
 use crate::invocation::InvocationArgumentsSource;
 use crate::invocation::InvocationTarget;
@@ -62,10 +64,7 @@ use crate::resolver::method::report_non_existent_method;
 use crate::resolver::method::resolve_method_targets;
 use crate::utils::availability;
 use crate::utils::expression::get_block_expression_id;
-use crate::utils::expression::has_assignment;
 use crate::utils::expression::may_reassign_access_chain;
-use crate::utils::expression::merge_conditional_locals;
-use crate::utils::misc::unwrap_expression;
 use crate::utils::symbol_existence::method_exists_key;
 use crate::visibility::check_method_visibility_by_id;
 
@@ -151,9 +150,6 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for NullSafeMethodCall<'arena> {
             }
         }
 
-        let pre_call_locals =
-            has_assignment(Node::ArgumentList(&self.argument_list)).then(|| block_context.locals.clone());
-
         analyze_method_call(
             context,
             block_context,
@@ -165,18 +161,6 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for NullSafeMethodCall<'arena> {
             self.question_mark_arrow.span(),
             self.span(),
         )?;
-
-        if let Some(mut pre_call_locals) = pre_call_locals
-            && artifacts.get_expression_type(self.object).is_some_and(TUnion::can_be_null)
-        {
-            if let Expression::Variable(Variable::Direct(receiver)) = unwrap_expression(self.object)
-                && let Some(receiver_type) = pre_call_locals.get_mut(&word(receiver.name))
-            {
-                *receiver_type = Rc::new(get_null());
-            }
-
-            merge_conditional_locals(context, block_context, &pre_call_locals);
-        }
 
         if context.plugin_registry.has_nullsafe_method_call_hooks() {
             let mut hook_context = HookContext::new(context.codebase, context.source_file, block_context, artifacts);
@@ -319,32 +303,22 @@ where
     let mut method_resolution =
         resolve_method_targets(context, block_context, artifacts, object, selector, is_null_safe, operator_span, span)?;
 
-    if artifacts.get_expression_type(object).is_some_and(|ty| ty.is_null() && (is_null_safe || ty.has_nullsafe_null()))
-    {
-        let mut return_type = get_null();
-        return_type.set_nullsafe_null(true);
-        artifacts.set_expression_type(&span, return_type);
+    if is_short_circuited(object, is_null_safe, artifacts) {
+        artifacts.set_expression_type(&span, get_short_circuited_type());
 
         return Ok(());
     }
 
-    // The arguments of a nullsafe call, or of a later call in its chain, only run when the receiver is not null.
-    let narrowed_receiver = if let Some(receiver) = if is_null_safe { Some(object) } else { nullsafe_receiver(object) }
-        && let Some(object_id) = get_block_expression_id(receiver, context, block_context)
-    {
-        let existing_type = block_context.locals.get(&object_id).cloned();
-        match existing_type.clone().or_else(|| artifacts.get_rc_expression_type(receiver).cloned()) {
-            Some(object_type) if object_type.can_be_null() => {
-                let narrowed = Rc::new(object_type.to_non_nullable());
-                block_context.locals.insert(object_id, Rc::clone(&narrowed));
+    let takes_references = method_resolution.resolved_methods.iter().any(|resolved_method| {
+        context
+            .codebase
+            .get_method_by_id(&resolved_method.method_identifier)
+            .is_some_and(|method| method.parameters.iter().any(|parameter| parameter.flags.is_by_reference()))
+    });
 
-                Some((object_id, existing_type, narrowed))
-            }
-            _ => None,
-        }
-    } else {
-        None
-    };
+    let nullsafe_operands = enter_nullsafe_operands(context, block_context, artifacts, object, is_null_safe, || {
+        takes_references || has_effects(Node::ArgumentList(argument_list))
+    });
 
     let mut invocation_targets = vec![];
     let mut template_results = vec![];
@@ -496,19 +470,7 @@ where
         artifacts.set_expression_type(&span, get_mixed_maybe_from_loop(true));
     }
 
-    if let Some((object_id, existing_type, narrowed)) = narrowed_receiver
-        && let Some(current) = block_context.locals.get(&object_id)
-    {
-        if Rc::ptr_eq(current, &narrowed) {
-            match existing_type {
-                Some(existing_type) => block_context.locals.insert(object_id, existing_type),
-                None => block_context.locals.remove(&object_id),
-            };
-        } else if !current.can_be_null() {
-            let current = add_optional_union_type(current.as_ref().clone(), Some(&get_null()), context.codebase);
-            block_context.locals.insert(object_id, Rc::new(current));
-        }
-    }
+    leave_nullsafe_operands(context, block_context, nullsafe_operands);
 
     Ok(())
 }
@@ -777,18 +739,6 @@ where
 }
 
 /// The receiver of the nearest `?->` in a call or property chain; PHP skips the rest of the chain when it is null.
-fn nullsafe_receiver<'ast, 'arena>(mut expression: &'ast Expression<'arena>) -> Option<&'ast Expression<'arena>> {
-    loop {
-        expression = match expression {
-            Expression::Call(Call::NullSafeMethod(call)) => return Some(call.object),
-            Expression::Access(Access::NullSafeProperty(access)) => return Some(access.object),
-            Expression::Call(Call::Method(call)) => call.object,
-            Expression::Access(Access::Property(access)) => access.object,
-            _ => return None,
-        };
-    }
-}
-
 fn nullsafe_chain_may_short_circuit(mut expression: &Expression<'_>, artifacts: &AnalysisArtifacts) -> bool {
     loop {
         expression = match expression.unparenthesized() {

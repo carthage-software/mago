@@ -44,7 +44,7 @@ use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::resolver::class_name::report_non_existent_class_like;
 use crate::resolver::property::report_redundant_nullsafe;
-use crate::resolver::selector::resolve_member_selector;
+use crate::resolver::selector::resolve_nullsafe_member_selector;
 use crate::statement::class_like::type_contains_template_param;
 use crate::utils::names::display_class_like_name;
 use crate::utils::names::display_method_name;
@@ -194,7 +194,8 @@ where
     block_context.flags.set_inside_general_use(was_inside_general_use);
     block_context.flags.set_inside_isset(was_inside_isset);
 
-    let resolved_selectors = resolve_member_selector(context, block_context, artifacts, selector, false)?;
+    let resolved_selectors =
+        resolve_nullsafe_member_selector(context, block_context, artifacts, object, selector, is_null_safe, false)?;
     let mut method_names = Vec::new();
 
     for resolved_selector in resolved_selectors {

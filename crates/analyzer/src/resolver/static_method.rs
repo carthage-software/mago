@@ -49,7 +49,7 @@ use crate::resolver::method::report_non_existent_method;
 use crate::resolver::method::report_possibly_missing_magic_call;
 use crate::resolver::method::specialize_mixin_object;
 use crate::resolver::method::type_has_method_assertion;
-use crate::resolver::selector::resolve_member_selector;
+use crate::resolver::selector::resolve_nullsafe_member_selector;
 use crate::utils::names::display_class_like_name;
 use crate::utils::names::display_method_name;
 use crate::utils::symbol_existence::is_static_method_proven;
@@ -85,7 +85,8 @@ where
     {
         result.encountered_null = true;
     }
-    let selector_resolutions = resolve_member_selector(context, block_context, artifacts, method_selector, false)?;
+    let selector_resolutions =
+        resolve_nullsafe_member_selector(context, block_context, artifacts, class_expr, method_selector, false, false)?;
 
     let mut asserted_descendant_method_references = Vec::new();
     let mut method_names = vec![];

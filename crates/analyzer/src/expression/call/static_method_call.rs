@@ -6,6 +6,7 @@ use mago_span::HasSpan;
 use mago_syntax::cst::Access;
 use mago_syntax::cst::ClassLikeMemberSelector;
 use mago_syntax::cst::Expression;
+use mago_syntax::cst::Node;
 use mago_syntax::cst::StaticMethodCall;
 use mago_syntax::cst::Variable;
 
@@ -19,6 +20,11 @@ use crate::expression::call::method_call::analyze_undocumented_method_return_typ
 use crate::expression::call::method_call::prepare_unresolved_method_targets;
 use crate::expression::call::record_external_method_call;
 use crate::expression::call::record_external_method_call_targets;
+use crate::expression::nullsafe::enter_nullsafe_operands;
+use crate::expression::nullsafe::get_short_circuited_type;
+use crate::expression::nullsafe::has_effects;
+use crate::expression::nullsafe::is_short_circuited;
+use crate::expression::nullsafe::leave_nullsafe_operands;
 use crate::invocation::InvocationArgumentsSource;
 use crate::invocation::InvocationTarget;
 use crate::invocation::MethodInvocationKind;
@@ -113,6 +119,23 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
 
         let mut method_resolution =
             resolve_static_method_targets(context, block_context, artifacts, self.class, &self.method, self.span())?;
+
+        if is_short_circuited(self.class, false, artifacts) {
+            artifacts.set_expression_type(&self.span(), get_short_circuited_type());
+
+            return Ok(());
+        }
+
+        let takes_references = method_resolution.resolved_methods.iter().any(|resolved_method| {
+            context
+                .codebase
+                .get_method_by_id(&resolved_method.method_identifier)
+                .is_some_and(|method| method.parameters.iter().any(|parameter| parameter.flags.is_by_reference()))
+        });
+
+        let nullsafe_operands = enter_nullsafe_operands(context, block_context, artifacts, self.class, false, || {
+            takes_references || has_effects(Node::ArgumentList(&self.argument_list))
+        });
 
         let mut template_results = vec![];
         let mut invocation_targets = vec![];
@@ -229,6 +252,8 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticMethodCall<'arena> {
                 !has_resolved_methods,
             )?;
         }
+
+        leave_nullsafe_operands(context, block_context, nullsafe_operands);
 
         if context.plugin_registry.has_static_method_call_hooks() {
             let mut hook_context = HookContext::new(context.codebase, context.source_file, block_context, artifacts);

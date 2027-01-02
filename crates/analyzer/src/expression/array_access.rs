@@ -11,6 +11,7 @@ use mago_span::HasSpan;
 use mago_syntax::cst::Access;
 use mago_syntax::cst::ArrayAccess;
 use mago_syntax::cst::Expression;
+use mago_syntax::cst::Node;
 use mago_word::concat_word;
 
 use crate::analyzable::Analyzable;
@@ -19,6 +20,12 @@ use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
 use crate::expression::binary::arithmetic::report_fractional_float_operand;
+use crate::expression::nullsafe::enter_nullsafe_operands;
+use crate::expression::nullsafe::get_short_circuited_type;
+use crate::expression::nullsafe::has_effects;
+use crate::expression::nullsafe::has_null_receiver;
+use crate::expression::nullsafe::is_short_circuited;
+use crate::expression::nullsafe::leave_nullsafe_operands;
 use crate::utils::expression::array::get_array_target_type_given_index;
 use crate::utils::expression::expression_has_observable_side_effect;
 use crate::utils::expression::expression_is_nullsafe;
@@ -51,12 +58,21 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
             None
         };
 
-        let analyze_array_first = !is_delayed_fetch(self.array);
+        let analyze_array_first = !is_delayed_fetch(self.array)
+            || (expression_is_nullsafe(self.array)
+                && (!expression_has_observable_side_effect(self.index)
+                    || has_null_receiver(context, block_context, self.array)));
         if analyze_array_first {
             let was_inside_general_use = block_context.flags.inside_general_use();
             block_context.flags.set_inside_general_use(true);
             self.array.analyze(context, block_context, artifacts)?;
             block_context.flags.set_inside_general_use(was_inside_general_use);
+
+            if is_short_circuited(self.array, false, artifacts) {
+                artifacts.set_expression_type(self, get_short_circuited_type());
+
+                return Ok(());
+            }
         }
 
         let was_inside_isset = block_context.flags.inside_isset();
@@ -69,7 +85,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
         block_context.flags.set_inside_unset(false);
         block_context.flags.set_inside_reference(false);
 
+        let nullsafe_operands = enter_nullsafe_operands(context, block_context, artifacts, self.array, false, || {
+            has_effects(Node::Expression(self.index))
+        });
         self.index.analyze(context, block_context, artifacts)?;
+        let may_skip_index = nullsafe_operands.is_some();
+        leave_nullsafe_operands(context, block_context, nullsafe_operands);
 
         block_context.flags.set_inside_isset(was_inside_isset);
         block_context.flags.set_inside_unset(was_inside_unset);
@@ -91,6 +112,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for ArrayAccess<'arena> {
             .is_some_and(|container| container.has_array() || container.has_string())
         {
             report_fractional_float_operand(context, self.index.span(), &index_type, "This array key");
+        }
+
+        if may_skip_index && index_type.is_never() {
+            artifacts.set_expression_type(self, get_short_circuited_type());
+
+            return Ok(());
         }
 
         let isset_on_unlisted_offset = was_inside_isset

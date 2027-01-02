@@ -17,6 +17,8 @@ use crate::artifacts::editor::MemberReference;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::nullsafe::get_short_circuited_type;
+use crate::expression::nullsafe::is_short_circuited;
 use crate::resolver::class_name::get_class_name_from_atomic;
 use crate::resolver::property::report_deprecated_property;
 use crate::resolver::static_property::resolve_static_properties;
@@ -54,6 +56,12 @@ impl<'ast, 'arena> Analyzable<'ast, 'arena> for StaticPropertyAccess<'arena> {
 
         let resolution_result =
             resolve_static_properties(context, block_context, artifacts, self.class, &self.property, false)?;
+
+        if is_short_circuited(self.class, false, artifacts) {
+            artifacts.set_expression_type(self, get_short_circuited_type());
+
+            return Ok(());
+        }
 
         let mut resulting_expression_type = None;
         let memoize = !matches!(self.class, Expression::Identifier(identifier) if !context.codebase.class_like_exists(context.resolved_names.get(identifier)));

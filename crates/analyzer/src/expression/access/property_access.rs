@@ -34,6 +34,8 @@ use crate::artifacts::editor::MemberReference;
 use crate::context::Context;
 use crate::context::block::BlockContext;
 use crate::error::AnalysisError;
+use crate::expression::nullsafe::get_short_circuited_type;
+use crate::expression::nullsafe::is_short_circuited;
 use crate::resolver::property::add_property_hook_thrown_exceptions;
 use crate::resolver::property::report_deprecated_property;
 use crate::resolver::property::resolve_declared_property;
@@ -230,6 +232,16 @@ where
             .entry(var_id)
             .or_default()
             .push(vec![Assertion::IsNotType(TAtomic::Null)]);
+    }
+
+    if is_short_circuited(object, is_null_safe, artifacts) {
+        let short_circuited_type = Rc::new(get_short_circuited_type());
+        if let Some(property_access_id) = property_access_id {
+            block_context.locals.insert(property_access_id, Rc::clone(&short_circuited_type));
+        }
+
+        artifacts.set_rc_expression_type(&span, short_circuited_type);
+        return Ok(());
     }
 
     if let Some(narrowed_rc) = narrowed_from_non_nullsafe {
