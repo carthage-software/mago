@@ -38,6 +38,7 @@ use mago_codex::ttype::get_mixed_maybe_from_loop;
 use mago_codex::ttype::get_never;
 use mago_codex::ttype::get_null;
 use mago_codex::ttype::get_string;
+use mago_codex::ttype::get_undefined_null;
 use mago_codex::ttype::intersect_union_types;
 use mago_codex::ttype::union::TUnion;
 use mago_codex::ttype::wrap_atomic;
@@ -384,7 +385,7 @@ pub fn reconcile_keyed_types<'ctx, A>(
                     block_context,
                     changed_var_ids,
                     context.codebase,
-                    false,
+                    has_inverted_isset && !has_inverted_key_exists,
                 );
             } else if key_str.ends_with(b"]")
                 && !has_isset
@@ -1027,7 +1028,7 @@ fn adjust_array_type_for_missing_key(
                 changed_var_ids,
                 &wrap_atomic(base_atomic_type.clone()),
                 codebase,
-                base_possibly_undefined,
+                preserve_null || base_possibly_undefined,
             );
         }
 
@@ -1035,7 +1036,7 @@ fn adjust_array_type_for_missing_key(
     });
 
     if existing_type.types.is_empty() {
-        existing_type = get_never();
+        existing_type = if base_possibly_undefined { get_undefined_null() } else { get_never() };
     }
 
     context.locals.insert(base_key_atom, Rc::new(existing_type));
@@ -1669,6 +1670,7 @@ where
 
                             new_base_type_candidate = match parameters {
                                 Some((_, fallback_value)) if resolved_key.is_some() => (**fallback_value).clone(),
+                                None if resolved_key.is_some() && has_inverted_isset => get_null(),
                                 None if resolved_key.is_some() => continue,
                                 _ => get_iterable_value_parameter(existing_key_type_part, context.codebase)?,
                             };
@@ -1799,7 +1801,7 @@ where
                     } else if has_inverted_isset
                         && matches!(
                             existing_key_type_part,
-                            TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_) | TScalar::Bool(_))
+                            TAtomic::Null | TAtomic::Scalar(TScalar::Integer(_) | TScalar::Float(_) | TScalar::Bool(_))
                         )
                     {
                         new_base_type_candidate = get_null();
