@@ -90,6 +90,24 @@ impl LintRule for NoRedundantElseRule {
             return;
         }
 
+        // The braceless body of a loop or another branch, such as the second `if` of `if ... else if ... else`, is a
+        // single statement. What follows the `if` runs whether or not that branch is taken.
+        if matches!(
+            ctx.get_nth_parent(1),
+            Some(
+                Node::WhileBody(_)
+                    | Node::ForBody(_)
+                    | Node::ForeachBody(_)
+                    | Node::DeclareBody(_)
+                    | Node::DoWhile(_)
+                    | Node::IfStatementBody(_)
+                    | Node::IfStatementBodyElseIfClause(_)
+                    | Node::IfStatementBodyElseClause(_)
+            )
+        ) {
+            return;
+        }
+
         match &if_stmt.body {
             IfBody::Statement(body) => {
                 let has_branches = !body.else_if_clauses.is_empty() || body.else_clause.is_some();
@@ -691,6 +709,74 @@ mod tests {
                 handle_other();
             }
         "#}
+    }
+
+    test_lint_success! {
+        name = else_if_chain_is_kept_when_an_earlier_branch_continues,
+        rule = NoRedundantElseRule,
+        code = indoc! {r"
+            <?php
+
+            foreach ($paths as $path) {
+                if (is_file($path)) {
+                    $type = 'file';
+                } else if (is_link($path)) {
+                    continue;
+                } else {
+                    continue;
+                }
+
+                $found[$path] = $type;
+            }
+        "}
+    }
+
+    test_lint_success! {
+        name = braceless_loop_body_is_kept,
+        rule = NoRedundantElseRule,
+        code = indoc! {r"
+            <?php
+
+            foreach ($paths as $path)
+                if (is_link($path)) {
+                    continue;
+                } else {
+                    $found[] = $path;
+                }
+        "}
+    }
+
+    test_lint_fix! {
+        name = fix_unwraps_only_the_first_if_of_an_else_if_chain,
+        rule = NoRedundantElseRule,
+        code = indoc! {r"
+            <?php
+
+            function f($a, $b) {
+                if ($a) {
+                    return 1;
+                } else if ($b) {
+                    return 2;
+                } else {
+                    return 3;
+                }
+            }
+        "},
+        fixed = indoc! {r"
+            <?php
+
+            function f($a, $b) {
+                if ($a) {
+                    return 1;
+                }
+
+            if ($b) {
+                    return 2;
+                } else {
+                    return 3;
+                }
+            }
+        "}
     }
 
     test_lint_fix! {
