@@ -1276,9 +1276,19 @@ fn case_can_match(codebase: &CodebaseMetadata, subject: &TUnion, condition: &TUn
         })
     };
 
+    let equals_as_bool = |left: &TUnion, right: &TUnion| {
+        left.types.iter().any(|atomic| {
+            matches!(atomic, TAtomic::Scalar(TScalar::Bool(boolean))
+                if (boolean.value != Some(false) && !right.is_always_falsy())
+                    || (boolean.value != Some(true) && !right.is_always_truthy()))
+        })
+    };
+
     can_expression_types_be_identical(codebase, subject, condition, false, true)
         || (subject.is_null() && loosely_null(condition))
         || (condition.is_null() && loosely_null(subject))
+        || equals_as_bool(subject, condition)
+        || equals_as_bool(condition, subject)
 }
 
 fn report_never_matching_switch_case<A>(
