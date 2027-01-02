@@ -1,3 +1,5 @@
+use mago_word::Word;
+
 use crate::metadata::class_like::ClassLikeMetadata;
 
 /// Inherits property declarations and appearances from a parent class-like.
@@ -13,8 +15,16 @@ pub fn inherit_properties_from_parent(metadata: &mut ClassLikeMetadata, parent_m
         metadata.magic_property_ids.entry(*property_name).or_insert(*declaring_classlike);
     }
 
+    let is_inherited_by_parent = |declaring: Option<&Word>| {
+        declaring.is_some_and(|declaring| {
+            parent_metadata.kind.is_interface() && parent_metadata.all_parent_interfaces.contains(declaring)
+        })
+    };
+
     for (property_name, appearing_classlike) in &parent_metadata.appearing_property_ids {
-        if metadata.has_appearing_property(*property_name) {
+        if metadata.has_appearing_property(*property_name)
+            && !is_inherited_by_parent(metadata.appearing_property_ids.get(property_name))
+        {
             continue;
         }
 
@@ -44,7 +54,9 @@ pub fn inherit_properties_from_parent(metadata: &mut ClassLikeMetadata, parent_m
             continue;
         }
 
-        if metadata.declaring_property_ids.contains_key(property_name) {
+        if metadata.declaring_property_ids.contains_key(property_name)
+            && !is_inherited_by_parent(metadata.declaring_property_ids.get(property_name))
+        {
             continue;
         }
 

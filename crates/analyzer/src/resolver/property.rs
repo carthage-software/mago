@@ -1078,6 +1078,30 @@ where
         resolution => resolution,
     };
 
+    let hook = word(if for_assignment { b"set" } else { b"get" });
+    let resolution = resolution.map(|resolution| {
+        let lacks_hook =
+            |property: &PropertyMetadata| !property.hooks.is_empty() && !property.hooks.contains_key(&hook);
+        if !resolution.declaring_class.kind.is_interface() || !lacks_hook(resolution.property) {
+            return resolution;
+        }
+
+        let members = object.get_intersection_types().into_iter().flatten().filter_map(|atomic| match atomic {
+            TAtomic::Object(TObject::Named(TNamedObject { name, .. })) => Some(name),
+            _ => None,
+        });
+
+        class_metadata
+            .all_parent_interfaces
+            .iter()
+            .chain(members)
+            .filter_map(|name| context.codebase.get_class_like(name.as_bytes()))
+            .filter_map(|member| resolve_property_for_external_access(context.codebase, member, prop_name))
+            .filter(|member_resolution| !member_resolution.is_magic() && !lacks_hook(member_resolution.property))
+            .min_by_key(|member_resolution| member_resolution.declaring_class.name)
+            .unwrap_or(resolution)
+    });
+
     let Some(resolution) = resolution else {
         for required_class in class_metadata.require_extends.iter().chain(class_metadata.require_implements.iter()) {
             let Some(required_metadata) = context.codebase.get_class_like(required_class.as_bytes()) else {
