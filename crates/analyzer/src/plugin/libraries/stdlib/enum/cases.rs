@@ -7,8 +7,12 @@ use mago_codex::ttype::atomic::array::TArray;
 use mago_codex::ttype::atomic::array::list::TList;
 use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::atomic::object::r#enum::TEnum;
+use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::union::TUnion;
+use mago_codex::ttype::wrap_atomic;
+use mago_word::word;
 
+use crate::invocation::MethodInvocationKind;
 use crate::plugin::context::InvocationInfo;
 use crate::plugin::context::ProviderContext;
 use crate::plugin::provider::Provider;
@@ -47,10 +51,24 @@ impl MethodReturnTypeProvider for EnumCasesProvider {
         _method_name: &[u8],
         invocation_info: &InvocationInfo<'_, '_, '_>,
     ) -> Option<TUnion> {
-        let class_metadata = invocation_info.invocation.target.get_method_context()?.class_like_metadata;
+        let method_context = invocation_info.invocation.target.get_method_context()?;
+        let class_metadata = method_context.class_like_metadata;
 
         if !class_metadata.kind.is_enum() {
-            return None;
+            if method_context.invocation_kind != MethodInvocationKind::Instance
+                || !(class_metadata.name.as_bytes() == b"unitenum"
+                    || class_metadata.all_parent_interfaces.contains(&word(b"unitenum")))
+            {
+                return None;
+            }
+
+            let case = match &method_context.class_type {
+                StaticClassType::Object(object) => TAtomic::Object(object.clone()),
+                StaticClassType::Generic(parameter) => TAtomic::GenericParameter(parameter.clone()),
+                _ => return None,
+            };
+
+            return Some(wrap_atomic(TAtomic::Array(TArray::List(TList::new_non_empty(Arc::new(wrap_atomic(case)))))));
         }
 
         let enum_type = TUnion::from_atomic(TAtomic::Object(TObject::Enum(TEnum {
