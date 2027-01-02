@@ -1205,6 +1205,14 @@ where
                         mixin_metadata,
                         resolution.declaring_class,
                     );
+                    expander::expand_union(
+                        context.codebase,
+                        &mut resolved.property_type,
+                        &TypeExpansionOptions {
+                            static_class_type: StaticClassType::Object(object.clone()),
+                            ..Default::default()
+                        },
+                    );
                 }
 
                 // For an annotation-governed mixin property, the caller reports a missing
